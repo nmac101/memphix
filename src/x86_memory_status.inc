@@ -1,5 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 namespace {
+// A compatibility limit on the Windows report, not a host allocation limit.
+// Keep the default one page below 1 GiB: RAM and paging together must fit
+// below KERNEL32's 2 GiB boundary. Ignore invalid and out-of-range values.
+unsigned ReportedPageLimit(const char *text)
+{
+    constexpr unsigned usual = 0x3ffff;
+    if (!text) return usual;
+    unsigned mb = 0;
+    for (; *text; ++text)
+    {
+        if (*text < '0' || *text > '9') return usual;
+        mb = mb * 10 + unsigned(*text - '0');
+        if (mb >= 1024) return usual;
+    }
+    return mb >= 16 ? mb * 256 : usual;
+}
 bool PlatformMemoryPages(unsigned&physical,unsigned&free){
  unsigned long long total=0,available=0;
  struct sysinfo info{};if(sysinfo(&info))return false;total=static_cast<unsigned long long>(info.totalram)*info.mem_unit;available=static_cast<unsigned long long>(info.freeram)*info.mem_unit;
@@ -25,7 +41,9 @@ bool Application::GuestDemandInfo(unsigned *info)
 {
  Win98MemoryStatus::Counters counters{};unsigned mapped=0;
  if(!PlatformMemoryPages(counters.physical,counters.free_physical)||!VirtualMemory::Space::GlobalMappedPages(mapped))return false;
- if(counters.physical>0x3ffff)counters.physical=0x3ffff;if(counters.free_physical>counters.physical)counters.free_physical=counters.physical;
+ const unsigned limit=ReportedPageLimit(getenv("NEO98_RAM_MB"));
+ if(counters.physical>limit)counters.physical=limit;
+ if(counters.free_physical>counters.physical)counters.free_physical=counters.physical;
  const unsigned paging=counters.physical;
  counters.commit0=mapped<counters.physical+paging?mapped:counters.physical+paging;counters.paging=true;counters.paging_mask=0xffffffffu;
  struct E{Application&app;unsigned paging;unsigned FreeArena(unsigned){return app.virtual_memory.FreePrivatePages();}unsigned PagingPages(){return paging;}}e{*this,paging};
@@ -42,6 +60,7 @@ unsigned Application::MemoryStatusApi(const unsigned*a){
 unsigned Application::InstalledMemory()
 {
  unsigned physical=0,free=0;if(!PlatformMemoryPages(physical,free))return 0;
+ if(const unsigned limit=ReportedPageLimit(getenv("NEO98_RAM_MB"));limit<0x3ffff&&physical>limit)physical=limit;
  return physical>0xfff00?0xfff00000u:((physical+255)&~255u)<<12;
 }
 // DPMI 0500h, Get Free Memory Information, as VMM Windows 98 answers it for

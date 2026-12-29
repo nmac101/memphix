@@ -82,7 +82,7 @@ class Types
             char *ansi = text ? g_convert_with_fallback(text, -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr) : nullptr;
             Put(name, ansi ? ansi : type);
             g_free(ansi); g_free(text);
-            char leaf[32]; snprintf(leaf, sizeof leaf, "\\%08X.ICO", g_str_hash(id));
+            const std::string leaf = Icon(app);
             unsigned node = 0;
             if (!Files::System().Lookup((icons + leaf).c_str(), node)) Put(name + "\\DefaultIcon", icons + leaf + ",0");
             // "Open with" may have put another program here; that stays.
@@ -93,6 +93,21 @@ class Types
     }
 
   public:
+    // When the entry of a program arrived on this computer; packages keep the
+    // time of their build as the time of the last change.
+    static std::string Stamp(GAppInfo *app)
+    {
+        struct stat status{};
+        const char *source = G_IS_DESKTOP_APP_INFO(app) ? g_desktop_app_info_get_filename(G_DESKTOP_APP_INFO(app)) : nullptr;
+        return std::to_string(source && !stat(source, &status) ? (long long)status.st_ctime : 0) + " 9x";
+    }
+    // Its icon file: a name that is short and safe on FAT, and a new one when it
+    // is drawn again, as Explorer keeps the picture of a name (ShellIconCache).
+    static std::string Icon(GAppInfo *app)
+    {
+        char leaf[32]; snprintf(leaf, sizeof leaf, "\\%08X.ICO", g_str_hash((g_app_info_get_id(app) + Stamp(app)).c_str()));
+        return leaf;
+    }
     void Begin()
     {
         pending.clear(); classes.clear(); chosen.clear(); programs.clear(); extensions.clear();

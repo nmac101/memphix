@@ -22,6 +22,7 @@ xprop, xwininfo, import (ImageMagick), GTK 3 for Python and a built neo98-host.
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import signal
 import subprocess
@@ -122,6 +123,12 @@ def run(home, machines):
         (home / name).mkdir(exist_ok=True)
     (home / 'config/mimeapps.list').write_text('[Default Applications]\napplication/pdf=viewer.desktop\n')
     (home / 'config/user-dirs.dirs').write_text('XDG_DOCUMENTS_DIR="$HOME/Papers"\n')
+    # A shortcut from before, whose icon is drawn again under a new name.
+    windows = home / 'm/Windows98/WINDOWS'
+    for file, data in ((windows / 'MEMPHIX/00000000.ICO', b'old'),
+                       (windows / 'Start Menu/Programs/Linux/Multimedia/Memphix Test.lnk', b'C:\\WINDOWS\\LINUX.EXE C:\\WINDOWS\\MEMPHIX\\00000000.ICO')):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
     session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'],
                                env=env, stdout=log, stderr=log, start_new_session=True)
 
@@ -172,6 +179,10 @@ def run(home, machines):
         until('all entries', lambda: b'HOST desktop programs=' in read(home / 'log'))
         links = [read(file) for file in (home / 'm/Windows98').rglob('*.lnk')]
         assert any(b'\\LINUX.EXE' in link for link in links) and not any(b'\\MEMPHIX.EXE' in link for link in links)
+        # A name of the file for every drawing: Explorer keeps the picture of a name.
+        icons = {file.name for file in (home / 'm/Windows98/WINDOWS/MEMPHIX').glob('*.ICO')}
+        named = {name.decode() for link in links for name in re.findall(rb'MEMPHIX.([0-9A-F]{8}[.]ICO)', link)}
+        assert named and named == icons, (named, icons)
         time.sleep(3)
         key('Return')
         user = pwd.getpwuid(os.getuid()).pw_name.upper()

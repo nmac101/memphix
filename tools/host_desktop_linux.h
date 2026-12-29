@@ -1474,21 +1474,20 @@ private:
             (g_app_info_supports_files(app) || g_app_info_supports_uris(app)) && !links.count(Upper(opener)))
         { AddOpener(opener); types.Program(opener, id.c_str()); }
         AddRemovable(id, title);
-        // A name of its own that is short and safe on FAT.
-        char leaf[32]; snprintf(leaf, sizeof leaf, "\\%08X.ICO", g_str_hash(id.c_str()));
-        const std::string icon = Icons + std::string(leaf);
-        unsigned node = 0; struct stat status{};
-        const char *source = g_desktop_app_info_get_filename(G_DESKTOP_APP_INFO(app));
-        // The time the entry arrived on this computer; packages keep the time
-        // of their build as the time of the last change.
-        const bool installed = source && !stat(source, &status);
-        const std::string stamp = std::to_string(installed ? (long long)status.st_ctime : 0);
+        unsigned node = 0;
+        const std::string icon = Icons + LinuxTypes::Types::Icon(app);
         const std::string comment = Ansi(g_app_info_get_description(app) ? g_app_info_get_description(app) : "").substr(0, 200);
-        const std::string data = Shortcut(Agent, Ansi(id), icon, comment) + stamp + " 9x";
+        const std::string data = Shortcut(Agent, Ansi(id), icon, comment) + LinuxTypes::Types::Stamp(app);
         // shortcut: a new icon theme alone changes no icon, delete C:\WINDOWS\MEMPHIX for that.
         if (!files.Lookup(link.c_str(), node) && !files.Materialize(node) && files.Get(node)->size == data.size() &&
             !memcmp(files.Bytes(node), data.data(), data.size()) && !files.Lookup(icon.c_str(), node))
             return;
+        if (!files.Lookup(link.c_str(), node) && !files.Materialize(node))
+        {
+            const std::string before(reinterpret_cast<const char *>(files.Bytes(node)), files.Get(node)->size);
+            if (const size_t at = before.find(Icons + std::string("\\")); at != std::string::npos)
+                if (const std::string old = before.substr(at, icon.size()); old != icon && g_str_has_suffix(old.c_str(), ".ICO")) files.Remove(old.c_str(), false);
+        }
         std::vector<Pixbuf> images;
         for (const int size : {16, 32, 48})
         {

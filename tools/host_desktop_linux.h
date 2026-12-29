@@ -833,6 +833,9 @@ private:
             }
             else
                 for (const auto &[id, c] : clients) if (c.frame == event.xbutton.window) { loose = id; XRaiseWindow(display, c.frame); }
+            // As in Windows, the middle button pastes nothing: the program gets the
+            // press after the selected text is gone, and xterm's older buffer too.
+            if (event.xbutton.button == 2) { XSetSelectionOwner(display, XA_PRIMARY, 0, CurrentTime); XDeleteProperty(display, root, XA_CUT_BUFFER0); }
             XAllowEvents(display, ReplayPointer, event.xbutton.time);
             break;
         case MotionNotify: if (dragging) Mouse(SDL_MOUSEMOTION, event.xmotion.x_root, event.xmotion.y_root); break;

@@ -49,6 +49,26 @@ window.show_all()
 Gtk.main()
 '''
 
+MIDDLE = '''import sys, gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib
+window = Gtk.Window(title='memphix-middle')
+view = Gtk.TextView()
+window.add(view)
+window.set_default_size(300, 120)
+selected = Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY)
+def text():
+    buffer = view.get_buffer()
+    return buffer.get_text(*buffer.get_bounds(), True)
+def pressed(widget, event):
+    if event.button == 2:
+        GLib.timeout_add(700, lambda: open(sys.argv[1], 'w').write('pressed text=' + text()) and False)
+view.connect('button-press-event', pressed)
+window.connect('map-event', lambda *rest: selected.set_text('selected', -1))
+window.show_all()
+Gtk.main()
+'''
+
 
 def main():
     machines = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / '.local/share/neo98/Machines')
@@ -403,6 +423,17 @@ def run(home, machines):
         until('it is itself again', lambda: dots() == b'\xff' * 6)
         key('super+m')
         until('Win+M minimizes it', minimized)
+        # The middle button pastes nothing, but the program still gets the click.
+        middle = subprocess.Popen([sys.executable, '-c', MIDDLE, home / 'middle'], env=env, stderr=log)
+        until('the window to click', lambda: window('memphix-middle'))
+        time.sleep(2)
+        text = output('xwininfo', '-id', window('memphix-middle'))
+        x, y = (int(text.split(f'Absolute upper-left {axis}:')[1].split()[0]) for axis in 'XY')
+        output('xdotool', 'mousemove', str(x + 80), str(y + 40), 'sleep', '.3', 'click', '2')
+        until('the middle click arrives', lambda: read(home / 'middle'))
+        assert read(home / 'middle') == b'pressed text=', read(home / 'middle')
+        middle.terminate()
+        middle.wait()
         # A file dragged from a Linux program is copied, not opened.
         (home / 'dragged.txt').write_text('x')
         source = subprocess.Popen([sys.executable, '-c', DRAG, home / 'dragged.txt'], env=env, stderr=log)

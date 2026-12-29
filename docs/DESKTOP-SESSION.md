@@ -73,6 +73,7 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   font of MS-DOS (from `EGA.CPI` of drive C:, `tools/host_dos_font_linux.h`), 80 by
   25 and the colours of a VGA, with the shell of the user. Linux programs of this
   session find it before any other terminal; other desktops keep theirs.
+  Ctrl+Shift+C copies and Ctrl+Shift+V pastes.
 - **Special keys** (XF86 keysyms, `tools/host_media_keys_linux.h`). Volume and
   mute set the volume of Windows and Linux; mute of the microphone and the
   brightness of a laptop's screen (logind) are those of Linux. Play, stop,
@@ -145,6 +146,9 @@ Settings are in `~/.config/memphix/settings.ini`.
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
   Linux when it starts; a change made in Linux later shows at the next start.
+- **Middle button.** It does not paste the selected text in Linux programs, as in
+  Windows; links, tabs and scrolling with it work. Ctrl+C and Ctrl+V are not
+  affected.
 - **Dropped files.** What is dragged from a Linux program to Explorer, the
   desktop or a Windows program is dropped there by OLE, always as a copy.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written

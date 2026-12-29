@@ -18,6 +18,7 @@
 #include <map>
 #include <spawn.h>
 #include <string>
+#include <thread>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -32,7 +33,10 @@ inline bool Move(const std::string &from, const std::string &to)
 {
     const char *command[] = {"mv", "-T", "--", from.c_str(), to.c_str(), nullptr};
     pid_t child; int status = 0;
-    if (posix_spawnp(&child, "mv", nullptr, nullptr, const_cast<char **>(command), environ)) return false;
+    // A thread of its own, like Desktop::Run of host_desktop_linux.h.
+    int failed = 0;
+    std::thread([&] { failed = posix_spawnp(&child, "mv", nullptr, nullptr, const_cast<char **>(command), environ); }).join();
+    if (failed) return false;
     while (waitpid(child, &status, 0) < 0) if (errno != EINTR) return false;
     return WIFEXITED(status) && !WEXITSTATUS(status);
 }

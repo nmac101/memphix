@@ -145,6 +145,11 @@ long long Application::GuestClockOffset(){
     const long long host=(long long)shared.host_local-(long long)(shared.host_anchor*10);
     return (guest-host)/10000;
 }
+void Application::FollowHostClock(const unsigned short fields[8]){
+    if(guest_clock_storage)guest_clock_storage->Save(0);
+    TimezoneEnvironment::System().loaded=false; // the zone is read again: the host may have changed it
+    StartGuestClock(fields);
+}
 void Application::KeepGuestClock(){
     if(!guest_clock_storage||!TimezoneEnvironment::System().hosted||guest_clock_frozen)return;
     guest_clock_storage->Save(GuestClockOffset());

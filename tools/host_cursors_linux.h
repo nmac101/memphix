@@ -2,7 +2,6 @@
 // The pointers of Windows, its scheme's included, as the Xcursor theme
 // "Memphix" for Linux programs (docs/DESKTOP-SESSION.md); memphix-session
 // names it in XCURSOR_THEME. Written from the user's own Windows.
-// shortcut: one picture of an animated pointer.
 #pragma once
 #include "../src/win98_cursor.h"
 #include "../src/registry.h"
@@ -17,7 +16,10 @@
 #include <string>
 #include <vector>
 // Its header needs the Status of Xlib, which others here undefine.
-extern "C" void XFixesChangeCursorByName(Display *, Cursor, const char *);
+#define Status int
+#include <X11/extensions/Xfixes.h>
+#undef Status
+#include <X11/extensions/shape.h>
 namespace LinuxCursors
 {
 // The files of the chosen scheme, as text to compare: the picture of an
@@ -61,11 +63,24 @@ inline bool Write(X86::Application &app)
     for (const auto &shape : shapes)
     {
         static unsigned argb[64 * 64];
-        unsigned identifier = 0, handle = 0; int w = 0, h = 0, x = 0, y = 0;
-        if (!X86::Application::HostCursorPicture(&app, app.SystemCursor(shape.id), identifier, handle, w, h, x, y, argb, 64 * 64) || w <= 0 || h <= 0) continue;
-        // The file of libXcursor: a header, a table of one entry, the picture.
-        const unsigned size = unsigned(w), kind = 0xfffd0002u;
-        const unsigned header[] = {0x72756358u, 16, 0x10000, 1, kind, size, 28, 36, kind, size, 1, unsigned(w), unsigned(h), unsigned(std::clamp(x, 0, w - 1)), unsigned(std::clamp(y, 0, h - 1)), 0};
+        unsigned identifier = 0, handle = 0, steps = 0, delay = 0; int w = 0, h = 0, x = 0, y = 0;
+        const unsigned cursor = app.SystemCursor(shape.id);
+        std::vector<std::vector<unsigned>> pictures;
+        const auto add = [&] {
+            std::vector<unsigned> picture{36, 0xfffd0002u, unsigned(w), 1, unsigned(w), unsigned(h), unsigned(std::clamp(x, 0, w - 1)), unsigned(std::clamp(y, 0, h - 1)), delay};
+            picture.insert(picture.end(), argb, argb + size_t(w) * h);
+            pictures.push_back(std::move(picture));
+        };
+        while (pictures.size() < 256 && X86::Application::HostCursorStep(&app, cursor, unsigned(pictures.size()), steps, delay, w, h, x, y, argb, 64 * 64)) add();
+        delay = 0;
+        if (pictures.empty() && X86::Application::HostCursorPicture(&app, cursor, identifier, handle, w, h, x, y, argb, 64 * 64) && w > 0 && h > 0) add();
+        if (pictures.empty()) continue;
+        // The file of libXcursor: a header, a table, and the pictures, which
+        // an animated pointer shows in turn.
+        std::vector<unsigned> file_of{0x72756358u, 16, 0x10000, unsigned(pictures.size())};
+        size_t at = 4 * (4 + 3 * pictures.size());
+        for (const auto &picture : pictures) { file_of.insert(file_of.end(), {picture[1], picture[2], unsigned(at)}); at += 4 * picture.size(); }
+        for (const auto &picture : pictures) file_of.insert(file_of.end(), picture.begin(), picture.end());
         std::istringstream names(shape.names);
         std::string name, first;
         while (names >> name)
@@ -77,7 +92,7 @@ inline bool Write(X86::Application &app)
                 const std::string fresh = file.string() + ".new";
                 FILE *out = fopen(fresh.c_str(), "wb");
                 if (!out) return false;
-                const bool whole = fwrite(header, sizeof header, 1, out) == 1 && fwrite(argb, sizeof *argb, size_t(w) * h, out) == size_t(w) * h;
+                const bool whole = fwrite(file_of.data(), sizeof file_of[0], file_of.size(), out) == file_of.size();
                 if (fclose(out) || !whole) { fs::remove(fresh, error); return false; }
                 fs::rename(fresh, file, error);
                 first = name; arrow |= shape.id == Win98Cursor::Arrow;
@@ -108,4 +123,71 @@ inline void Root(Display *display)
             }
     }
 }
+// Pointer trails over Linux windows, whose movements Windows does not see: up
+// to `length` - 1 windows with the picture the pointer had there. Like the
+// driver of Windows, one that rests loses the oldest every 55 ms.
+class Trails
+{
+    std::vector<Window> shadows; // oldest first
+    int last_x = 0, last_y = 0;
+    bool known = false, moved = false;
+    gint64 ticked = 0;
+    void Drop(Display *display) { XDestroyWindow(display, shadows.front()); shadows.erase(shadows.begin()); }
+    static Window Show(Display *display, int x, int y)
+    {
+        XFixesCursorImage *image = XFixesGetCursorImage(display);
+        if (!image) return 0;
+        const int w = image->width, h = image->height, screen = DefaultScreen(display);
+        std::vector<XRectangle> solid;
+        XImage *picture = XCreateImage(display, DefaultVisual(display, screen), unsigned(DefaultDepth(display, screen)), ZPixmap, 0, nullptr, unsigned(w), unsigned(h), 32, 0);
+        if (picture) picture->data = static_cast<char *>(calloc(size_t(picture->bytes_per_line), size_t(h)));
+        for (int row = 0; picture && picture->data && row < h; ++row)
+            for (int column = 0; column < w; ++column)
+            {
+                const unsigned long pixel = image->pixels[row * w + column];
+                if (!(pixel >> 24 & 255)) continue;
+                XPutPixel(picture, column, row, pixel & 0xffffff);
+                solid.push_back({short(column), short(row), 1, 1});
+            }
+        Window window = 0;
+        if (!solid.empty())
+        {
+            XSetWindowAttributes attributes{}; attributes.override_redirect = True;
+            window = XCreateWindow(display, DefaultRootWindow(display), x - image->xhot, y - image->yhot, unsigned(w), unsigned(h), 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect, &attributes);
+            const Pixmap back = XCreatePixmap(display, window, unsigned(w), unsigned(h), unsigned(DefaultDepth(display, screen)));
+            XPutImage(display, back, DefaultGC(display, screen), picture, 0, 0, 0, 0, unsigned(w), unsigned(h));
+            XSetWindowBackgroundPixmap(display, window, back); XFreePixmap(display, back);
+            XShapeCombineRectangles(display, window, ShapeBounding, 0, 0, solid.data(), int(solid.size()), ShapeSet, Unsorted);
+            XShapeCombineRectangles(display, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
+            XMapRaised(display, window);
+        }
+        if (picture) XDestroyImage(picture);
+        XFree(image);
+        return window;
+    }
+public:
+    // `windows` is the X11 window with the desktop of Windows, which draws its own.
+    void Pump(Display *display, Window windows, unsigned length)
+    {
+        Window at = 0, over = 0; int x = 0, y = 0, u = 0, v = 0; unsigned mask = 0;
+        if (length < 2 || !XQueryPointer(display, DefaultRootWindow(display), &at, &over, &x, &y, &u, &v, &mask) || !over || over == windows)
+        {
+            while (!shadows.empty()) Drop(display);
+            known = false;
+            return;
+        }
+        if (known && (x != last_x || y != last_y))
+        {
+            while (shadows.size() > length - 2) Drop(display);
+            if (const Window window = Show(display, last_x, last_y)) shadows.push_back(window);
+            moved = true;
+        }
+        known = true; last_x = x; last_y = y;
+        if (const gint64 now = g_get_monotonic_time(); now - ticked >= 55000)
+        {
+            ticked = now;
+            if (!std::exchange(moved, false) && !shadows.empty()) Drop(display);
+        }
+    }
+};
 }

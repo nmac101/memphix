@@ -11,6 +11,7 @@
 #include "host_volume.h"
 #include "host_volume_linux.h"
 #include "host_types_linux.h"
+#include "host_control_linux.h"
 #include "../src/files.h"
 #include "../src/host_devices.h"
 #include "../src/user.h"
@@ -40,7 +41,10 @@ inline Pixbuf Own(GdkPixbuf *p) { return Pixbuf(p, [](GdkPixbuf *q) { if (q) g_o
 // UTF-8 as Windows-1252, "_" for what it does not have.
 inline std::string Ansi(const std::string &text)
 {
-    char *made = g_convert_with_fallback(text.c_str(), -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr);
+    // The font of the menus has no ellipsis.
+    std::string plain = text;
+    for (size_t at; (at = plain.find("\u2026")) != std::string::npos;) plain.replace(at, strlen("\u2026"), "...");
+    char *made = g_convert_with_fallback(plain.c_str(), -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr);
     std::string out = made ? made : "";
     g_free(made);
     return out;
@@ -160,6 +164,8 @@ class Desktop final : public HostDevices::Desktop
     // What Linux programs show of the user's scheme, as last seen and as written.
     std::string look, looked_like, chosen, pointed;
     LinuxLook::Settings settings;
+    LinuxControl::Panel panel;
+    LinuxCursors::Trails trails;
     unsigned dressed = 0;
     // Once a second, and when it stays: the Control Panel changes a scheme in steps.
     void Dress(X86::Application &app)
@@ -186,7 +192,7 @@ class Desktop final : public HostDevices::Desktop
             looked_like = name;
             gchar *text = nullptr;
             if (g_file_get_contents(sheet, &text, nullptr, nullptr) &&
-                LinuxLook::Write(scheme, std::filesystem::path(g_get_home_dir()) / ".themes", text, config)) LinuxLook::Tell(settings, display, scheme);
+                LinuxLook::Write(scheme, std::filesystem::path(g_get_home_dir()) / ".themes", text, config, panel.kde)) LinuxLook::Tell(settings, display, scheme, panel.strings, panel.numbers);
             else fprintf(stderr, "NEO98 desktop: the theme of Linux programs was not written\n");
             g_free(text);
         }
@@ -1258,6 +1264,36 @@ private:
         g_list_free(all);
         if (pending.empty()) Sweep(programs + "\\Linux");
     }
+    // Add/Remove Programs lists the Linux programs too.
+    static constexpr const char *Removable = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+    std::set<std::string> removable;
+    void AddRemovable(const std::string &id, const std::string &title)
+    {
+        auto &store = Registry::System();
+        char name[32]; snprintf(name, sizeof name, "Memphix.%08X", g_str_hash(id.c_str()));
+        removable.insert(name);
+        unsigned key = 0; bool created = false;
+        if (store.Open(store.roots[2], (std::string(Removable) + "\\" + name).c_str(), true, key, created)) return;
+        const std::string shown = title + " (Linux)", command = std::string("\"") + Agent + "\" -" + Ansi(id);
+        if (LinuxControl::Text(LinuxControl::Machine, std::string(Removable) + "\\" + name, "DisplayName") == shown) return;
+        store.Set(key, "DisplayName", 1, shown.c_str(), unsigned(shown.size()) + 1);
+        store.Set(key, "UninstallString", 1, command.c_str(), unsigned(command.size()) + 1);
+    }
+    void SweepRemovable()
+    {
+        auto &store = Registry::System();
+        unsigned key = 0, child = 0; bool created = false;
+        if (store.Open(store.roots[2], Removable, false, key, created)) return;
+        std::vector<std::string> gone;
+        for (unsigned i = 0; !store.EnumKey(key, i, child); ++i)
+        {
+            char path[1024];
+            const char *slash = store.Path(child, path, sizeof path) ? strrchr(path, '\\') : nullptr;
+            if (slash && !strncmp(slash + 1, "Memphix.", 8) && !removable.count(slash + 1)) gone.push_back(slash + 1);
+        }
+        for (const auto &name : gone) store.DeleteKey(key, name.c_str());
+        removable.clear();
+    }
     void AddProgram(GAppInfo *app)
     {
         auto &files = Files::System();
@@ -1272,6 +1308,7 @@ private:
         if (const std::string opener = Icons + ("\\" + title) + ".exe";
             (g_app_info_supports_files(app) || g_app_info_supports_uris(app)) && !links.count(Upper(opener)))
         { AddOpener(opener); types.Program(opener, id.c_str()); }
+        AddRemovable(id, title);
         // A name of its own that is short and safe on FAT.
         char leaf[32]; snprintf(leaf, sizeof leaf, "\\%08X.ICO", g_str_hash(id.c_str()));
         const std::string icon = Icons + std::string(leaf);
@@ -1335,6 +1372,7 @@ private:
             {
                 Sweep(programs + "\\Linux");
                 AddOpener(Opener);
+                SweepRemovable();
                 Sweep(Icons);
                 printf("NEO98 HOST desktop programs=%zu\n", links.size()); fflush(stdout);
             }
@@ -1354,6 +1392,7 @@ private:
             if (g_str_has_prefix(*at, "NEO98_")) g_app_launch_context_unsetenv(context, std::string(*at, strcspn(*at, "=")).c_str());
         g_strfreev(variables);
         if (const char *path = getenv("MEMPHIX_PATH")) g_app_launch_context_setenv(context, "PATH", path);
+        LinuxControl::Panel::Launch(context);
         GError *error = nullptr;
         // A thread of its own: this one runs the guest and traps on RDTSC, which a
         // program started from it would inherit, and crash (tools/host_native_cpu.cpp).
@@ -1366,6 +1405,14 @@ private:
         return okay ? 0 : 31;
     }
     // The programs that start with a login, the user's entries before the system's.
+    // shortcut: an adapter plugged in later needs a new login; when that is
+    // missed, watch org.bluez.
+    static bool Bluetooth()
+    {
+        std::error_code error;
+        const std::filesystem::directory_iterator adapters("/sys/class/bluetooth", error);
+        return !error && adapters != std::filesystem::directory_iterator();
+    }
     static void Autostart()
     {
         std::vector<std::string> folders{g_get_user_config_dir()};
@@ -1383,6 +1430,14 @@ private:
                 if (g_desktop_app_info_get_is_hidden(app) || !g_desktop_app_info_get_show_in(app, nullptr) ||
                     (g_desktop_app_info_has_key(app, "X-GNOME-Autostart-enabled") && !g_desktop_app_info_get_boolean(app, "X-GNOME-Autostart-enabled")))
                     g_object_unref(app);
+                // Wi-Fi: with a menu the tray of Windows can show, which it does
+                // not have by itself.
+                else if (!strcmp(file, "nm-applet.desktop"))
+                {
+                    g_object_unref(app);
+                    Run(G_DESKTOP_APP_INFO(g_app_info_create_from_commandline("nm-applet --indicator", "Network", G_APP_INFO_CREATE_NONE, nullptr)));
+                }
+                else if (!strcmp(file, "blueman.desktop") && !Bluetooth()) g_object_unref(app);
                 else Run(app);
             }
             g_dir_close(directory);
@@ -1390,6 +1445,8 @@ private:
     }
 
   public:
+    // The X server swaps the buttons for all windows, Windows for its own again.
+    unsigned Button(unsigned button) const { return panel.Swapped() && (button == 1 || button == 3) ? 4 - button : button; }
     ~Desktop() override
     {
         if (HostDevices::desktop == this) HostDevices::desktop = nullptr;
@@ -1401,6 +1458,7 @@ private:
         SDL_SysWMinfo info; SDL_VERSION(&info.version);
         display = XOpenDisplay(nullptr);
         if (!display || !SDL_GetWindowWMInfo(shows, &info) || info.subsystem != SDL_SYSWM_X11) return false;
+        panel.Start(display);
         canvas = shows; canvas_id = info.info.x11.window; sdl_display = info.info.x11.display;
         root = DefaultRootWindow(display); shell = gdk_x11_window_get_xid(gtk_widget_get_window(window));
         Quiet quiet(display);
@@ -1418,6 +1476,18 @@ private:
         monitor = g_app_info_monitor_get();
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;
+    }
+    // The child of the root window that holds `window`.
+    Window Top(Window window)
+    {
+        Window above = 0, parent = window, *children = nullptr; unsigned count = 0;
+        while (parent && parent != root)
+        {
+            window = parent;
+            if (!XQueryTree(display, window, &above, &parent, &children, &count)) return 0;
+            if (children) XFree(children);
+        }
+        return window;
     }
     void Pump(X86::Application &app)
     {
@@ -1443,8 +1513,11 @@ private:
         Area(Screen());
         Layout();
         Look(app);
+        trails.Pump(display, Top(canvas_id), User::PointerTrails());
         if (!agent) return;
         volume.Pump();
+        const SDL_Rect screen = Screen();
+        if (panel.Pump(app, screen.w, screen.h, focused)) looked_like.clear();
         Dress(app);
         Programs();
         if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
@@ -1463,6 +1536,14 @@ private:
             char title[sizeof asked.pixels + 1] = {};
             memcpy(title, asked.pixels, sizeof asked.pixels);
             return Open(title, std::string(asked.text, strnlen(asked.text, sizeof asked.text)).c_str());
+        }
+        if (asked.op == AH_DESK_RUN && asked.text[0] == '-')
+        {
+            GDesktopAppInfo *app = g_desktop_app_info_new(asked.text + 1);
+            if (!app) return 2;
+            panel.Uninstall(g_desktop_app_info_get_filename(app), g_app_info_get_display_name(G_APP_INFO(app)));
+            g_object_unref(app);
+            return 0;
         }
         if (asked.op == AH_DESK_RUN) return Run(g_desktop_app_info_new(asked.text));
         Quiet quiet(display);

@@ -102,7 +102,7 @@ Settings are in `~/.config/memphix/settings.ini`.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written
   to `~/.icons/Memphix` as an X cursor theme, and Linux programs get it through
   `XCURSOR_THEME`. A scheme chosen in the Control Panel shows in open programs
-  too, when the pointer next enters a window; an animated one stands still there.
+  too, when the pointer next enters a window; animated ones move there, and pointer trails follow them.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
   scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`), and both the fonts of drive C:
@@ -115,10 +115,42 @@ Settings are in `~/.config/memphix/settings.ini`.
   first session on an older drive renames what its registry kept. Files and
   registry keys that programs look up still say `NEO98`.
 
+### Control Panel
+
+What a page changes also holds for Linux programs (`tools/host_control_linux.h`).
+
+| Page | In Linux |
+| --- | --- |
+| Mouse | buttons for the left hand, double-click, speed (once it was set in Windows), pointers, trails |
+| Keyboard | repeat and its delay, blinking of the cursor, layout (`setxkbmap`) |
+| Accessibility | StickyKeys, FilterKeys and MouseKeys in Linux windows too |
+| Display | resolution (`xrandr`), colours, fonts, screen saver; input in Linux windows and films hold the saver back |
+| Power Management | turns the monitor off (DPMS) |
+| Date/Time | clock and time zone (`timedatectl`); a clock set by hand is no longer set over the network |
+| Network | name of the computer (`hostnamectl`); addresses stay with Linux |
+| Internet | proxy, for GNOME's setting and in the environment of programs started afterwards |
+| Regional Settings | formats of programs started afterwards, when Linux has that locale |
+| Sounds | a sound theme with the sounds of Windows |
+| Add/Remove Programs | lists Linux programs and removes their package (apt, dnf, pacman, Flatpak, Snap) |
+| Printers | a PostScript printer at LPT1 prints on the default printer of Linux (`lp`) |
+
+Clock, time zone, name and removing a program concern the whole computer: a
+terminal opens and asks for the password. Refused, Windows takes the value of
+Linux back. At every login Windows has the clock, zone and name of Linux.
+
+Not connected: Add New Hardware, Modems, Telephony, ODBC, Passwords and Users
+(accounts are those of Linux), and suspending the computer.
+
+### Wi-Fi and Bluetooth
+
+The tray shows `nm-applet` (package network-manager-gnome, or
+network-manager-applet) and `blueman-applet` (blueman) when they are installed;
+the latter only with a Bluetooth adapter. NetworkManager must manage the network.
+
 ## Limits
 
 - Windows uses the first screen only, and nothing is scaled for HiDPI.
-- There is no screen lock, notification service or display settings; programs
+- There is no screen lock, notification service or setting for several screens; programs
   such as `xscreensaver`, `dunst` and `arandr` do that. Log-in autostart entries
   (`~/.config/autostart`) start with the session.
 - A file deleted on another drive than H: cannot be restored from Windows, only
@@ -135,6 +167,7 @@ Settings are in `~/.config/memphix/settings.ini`.
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
+| `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `MEMPHIX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |

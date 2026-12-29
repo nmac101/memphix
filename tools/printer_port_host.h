@@ -16,6 +16,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 
 extern char **environ;
@@ -25,7 +26,8 @@ namespace PrinterPortHost
 class Directory final : public PrinterPort::Sink
 {
   public:
-    explicit Directory(std::string directory) : root(std::move(directory)) {}
+    // `spool` hands PostScript to the printer of the host too, by CUPS.
+    explicit Directory(std::string directory, bool spool = false) : root(std::move(directory)), spool(spool) {}
     bool Open(unsigned port) override
     {
         mkdir(root.c_str(), 0755);
@@ -65,6 +67,11 @@ class Directory final : public PrinterPort::Sink
             result = ps;
             const std::string pdf = path.substr(0, path.size() - 4) + ".pdf";
             const char *tool = Convert(ps, pdf);
+            if (spool)
+            {
+                const char *print[] = {"lp", "-t", "Windows 98", ps.c_str(), nullptr};
+                fprintf(stderr, "PRINTER_JOB lp=%d\n", Run(print, "/dev/null"));
+            }
             fprintf(stderr, "PRINTER_JOB bytes=%lu file=%s pdf=%s tool=%s\n", written, ps.c_str(),
                     tool ? pdf.c_str() : "-", tool ? tool : "none");
             return;
@@ -77,6 +84,7 @@ class Directory final : public PrinterPort::Sink
 
   private:
     std::string root, path;
+    bool spool = false;
     FILE *file = nullptr;
     unsigned long written = 0;
     unsigned jobs = 0, completed = 0;
@@ -103,8 +111,10 @@ class Directory final : public PrinterPort::Sink
             posix_spawn_file_actions_addopen(&actions, 1, output, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
         pid_t pid = 0;
-        const int spawned =
-            posix_spawnp(&pid, argv[0], &actions, nullptr, const_cast<char *const *>(argv), environ);
+        // A thread of its own: the one of the guest traps on RDTSC, which the
+        // program would inherit, and crash (tools/host_native_cpu.cpp).
+        int spawned = 0;
+        std::thread([&] { spawned = posix_spawnp(&pid, argv[0], &actions, nullptr, const_cast<char *const *>(argv), environ); }).join();
         posix_spawn_file_actions_destroy(&actions);
         if (spawned)
             return -1;

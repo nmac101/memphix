@@ -141,6 +141,22 @@ inline void RenameDevices(Registry::Store &store, unsigned key)
     for (unsigned i = 0; !store.EnumKey(key, i, child); ++i) RenameDevices(store, child);
 }
 
+// The name of the computer in the network, from the host name of Linux.
+inline void NameComputer(Registry::Store &store, const char *host)
+{
+    unsigned key = 0; bool created = false; const Registry::Value *value = nullptr;
+    // As a NetBIOS name, like computer_name() of tools/setup_win98.py.
+    std::string computer;
+    for (const char *at = host; at && *at && *at != '.' && computer.size() < 15; ++at)
+        if ((*at >= '0' && *at <= '9') || (*at >= 'A' && *at <= 'Z') || *at == '-' || *at == '_') computer += *at;
+        else if (*at >= 'a' && *at <= 'z') computer += char(*at - 'a' + 'A');
+    const unsigned length = unsigned(computer.size()) + 1;
+    if (!computer.empty() && computer != "LOCALHOST")
+        for (const char *path : {"System\\CurrentControlSet\\Control\\ComputerName\\ComputerName", "System\\CurrentControlSet\\Services\\VxD\\VNETSUP"})
+            if (!store.Open(store.roots[2], path, true, key, created) &&
+                (store.Query(key, "ComputerName", value) || value->size != length || memcmp(value->data, computer.c_str(), length)))
+                store.Set(key, "ComputerName", 1, computer.c_str(), length);
+}
 // The desktop session (docs/DESKTOP-SESSION.md). The user of Windows has the
 // name of the one who logged in to Linux, and the PC that of the host. And "Welcome to Windows 98" is back
 // in the Run key, where Windows Setup had put it and Neo98's took it out: once
@@ -162,17 +178,7 @@ inline void StartDesktopSession(Registry::Store &store, const char *user, const 
     if (plain && !store.Open(store.roots[2], "Software\\Microsoft\\Windows\\CurrentVersion", false, key, created) &&
         !store.Query(key, "RegisteredOwner", value) && value->size >= 5 && value->size <= 6 && !memcmp(value->data, "NEO98", 5))
         store.Set(key, "RegisteredOwner", 1, user, size);
-    // As a NetBIOS name, like computer_name() of tools/setup_win98.py.
-    std::string computer;
-    for (const char *at = host; at && *at && *at != '.' && computer.size() < 15; ++at)
-        if ((*at >= '0' && *at <= '9') || (*at >= 'A' && *at <= 'Z') || *at == '-' || *at == '_') computer += *at;
-        else if (*at >= 'a' && *at <= 'z') computer += char(*at - 'a' + 'A');
-    const unsigned length = unsigned(computer.size()) + 1;
-    if (!computer.empty() && computer != "LOCALHOST")
-        for (const char *path : {"System\\CurrentControlSet\\Control\\ComputerName\\ComputerName", "System\\CurrentControlSet\\Services\\VxD\\VNETSUP"})
-            if (!store.Open(store.roots[2], path, true, key, created) &&
-                (store.Query(key, "ComputerName", value) || value->size != length || memcmp(value->data, computer.c_str(), length)))
-                store.Set(key, "ComputerName", 1, computer.c_str(), length);
+    NameComputer(store, host);
     static const char program[] = "C:\\WINDOWS\\welcome.exe";
     const unsigned done = 1;
     unsigned mark = 0;

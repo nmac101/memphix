@@ -337,6 +337,16 @@ bool Application::HostPointer(unsigned &identifier, unsigned &handle, int &width
     if (!owner || !cursor || !User::PointerVisible()) return false;
     return HostCursorPicture(owner, cursor, identifier, handle, width, height, hot_x, hot_y, argb, capacity);
 }
+static void HostPixels(const WinImage::Image &image, unsigned *argb)
+{
+    for (unsigned i = 0; i < image.width * image.height; ++i)
+    {
+        // The AND plane keeps the screen where it is set; the XOR plane then
+        // inverts it where it is set as well.
+        const unsigned keep = image.mask[i] & 0xffffffu, colour = image.color[i] & 0xffffffu;
+        argb[i] = !keep ? 0xff000000u | colour : colour ? 0xff000000u : 0u;
+    }
+}
 // The picture of a cursor of a process for the host: ARGB, the AND plane's
 // kept pixels clear, the inverted ones black.
 bool Application::HostCursorPicture(void *context, unsigned cursor, unsigned &identifier, unsigned &handle, int &width,
@@ -362,13 +372,22 @@ bool Application::HostCursorPicture(void *context, unsigned cursor, unsigned &id
     height = int(image.height);
     hot_x = int(picture.hot_x);
     hot_y = int(picture.hot_y);
-    for (unsigned i = 0; i < image.width * image.height; ++i)
-    {
-        // The AND plane keeps the screen where it is set; the XOR plane then
-        // inverts it where it is set as well.
-        const unsigned keep = image.mask[i] & 0xffffffu, colour = image.color[i] & 0xffffffu;
-        argb[i] = !keep ? 0xff000000u | colour : colour ? 0xff000000u : 0u;
-    }
+    HostPixels(image, argb);
+    return true;
+}
+bool Application::HostCursorStep(void *context, unsigned cursor, unsigned step, unsigned &steps, unsigned &milliseconds,
+                                 int &width, int &height, int &hot_x, int &hot_y, unsigned *argb, unsigned capacity)
+{
+    auto *owner = static_cast<Application *>(context);
+    const auto *record = owner && cursor ? owner->FindIcon(cursor) : nullptr;
+    const auto *animation = record ? record->animation : nullptr;
+    unsigned x = 0, y = 0;
+    const auto *image = animation ? animation->Frame(step, x, y) : nullptr;
+    if (!image || !image->color || !image->mask || !image->width || !image->height || image->width * image->height > capacity) return false;
+    steps = animation->steps;
+    milliseconds = (animation->rates[step] ? animation->rates[step] : 1) * 1000 / 60;
+    width = int(image->width); height = int(image->height); hot_x = int(x); hot_y = int(y);
+    HostPixels(*image, argb);
     return true;
 }
 bool Application::HostWindowProgram(unsigned hwnd, unsigned &process, char *program, unsigned program_size, int &width,

@@ -46,6 +46,11 @@ command -v dbus-update-activation-environment >/dev/null &&
     dbus-update-activation-environment ${login:+--systemd} DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GDK_BACKEND XCURSOR_THEME XCURSOR_SIZE MOZ_GTK_TITLEBAR_DECORATION \
         XDG_CONFIG_DIRS KDE_SESSION_VERSION QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE FONTCONFIG_FILE
 
+# The monitor and keyboard as last chosen in the Control Panel of Windows
+# (tools/host_control_linux.h).
+if [ -r "$config/monitor" ] && read -r output mode < "$config/monitor"; then xrandr --output "$output" --mode "$mode" 2>/dev/null || :; fi
+if [ -r "$config/keyboard" ] && { read -r layout variant < "$config/keyboard" || [ -n "$layout" ]; }; then setxkbmap -layout "$layout" -variant "${variant-}" 2>/dev/null || :; fi
+
 command -v xsetroot >/dev/null && xsetroot -solid '#008080' -cursor_name left_ptr
 started=
 # Icons of the older XEmbed kind become StatusNotifier items (part of KDE Plasma).

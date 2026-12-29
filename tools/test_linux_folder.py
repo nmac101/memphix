@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build and run tools/test_linux_folder.cpp and test_linux_types.cpp."""
+"""Build and run tools/test_linux_folder.cpp, test_linux_types.cpp and test_linux_control.cpp."""
 import subprocess
 import sys
 import tempfile
@@ -12,7 +12,7 @@ import neo98  # noqa: E402
 
 with tempfile.TemporaryDirectory() as folder:
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gio-unix-2.0'], text=True).split()
-    for name, extra in (('test_linux_folder', []), ('test_linux_types', flags)):
+    for name, extra in (('test_linux_folder', []), ('test_linux_types', flags), ('test_linux_control', [])):
         binary = Path(folder) / name
         subprocess.run(['clang++', '-std=c++17', '-g', '-fsanitize=address,undefined', str(ROOT / f'tools/{name}.cpp'), *extra, '-o', str(binary)],
                        check=True, env=neo98.tool_environment())

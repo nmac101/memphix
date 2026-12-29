@@ -1687,6 +1687,7 @@ int main(int argc, char **argv)
             }
             else if ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) && !machine_paused)
             {
+                if (options.desktop_session) event.button.button = Uint8(desktop.Button(event.button.button));
                 if (options.desktop_session) desktop.Hold(event.button);
                 if (event.type == SDL_MOUSEBUTTONDOWN && !seamless_enabled && LinuxGtk::embedded && !options.desktop_session)
                 {

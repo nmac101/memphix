@@ -124,7 +124,7 @@ inline std::string Name(const Scheme &scheme)
     return out;
 }
 // themes: ~/.themes; sheet: the text of gtk.css; config: the folder of the session.
-inline bool Write(const Scheme &scheme, const fs::path &themes, const std::string &sheet, const fs::path &config)
+inline bool Write(const Scheme &scheme, const fs::path &themes, const std::string &sheet, const fs::path &config, const std::string &behaviour)
 {
     const auto &c = scheme.colors;
     std::error_code error;
@@ -161,7 +161,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     snprintf(line, sizeof line, "}\nstyle \"menu\" {\n  bg[PRELIGHT] = \"#%06x\"\n  fg[PRELIGHT] = \"#%06x\"\n}\nclass \"GtkWidget\" style \"windows\"\nwidget_class \"*<GtkMenuItem>*\" style \"menu\"\n", c[13] & 0xffffff, c[14] & 0xffffff);
     if (!Put(theme / "gtk-2.0/gtkrc", rc + line)) return false;
     // Qt
-    std::string kde = "[KDE]\nwidgetStyle=Windows\n[General]\n";
+    std::string kde = "[KDE]\nwidgetStyle=Windows\n" + behaviour + "[General]\n";
     const auto font = [](const Font &f) { return f.face + "," + f.Points() + ",-1,5," + (f.bold ? "75" : "50") + "," + (f.italic ? "1" : "0") + ",0,0,0,0\n"; };
     kde += "font=" + font(scheme.message) + "toolBarFont=" + font(scheme.message) + "smallestReadableFont=" + font(scheme.message) + "menuFont=" + font(scheme.menu);
     const auto group = [&](const char *name, int back, int text) {
@@ -240,10 +240,12 @@ public:
         XFlush(display);
     }
 };
-inline void Tell(Settings &settings, Display *display, const Scheme &scheme)
+// `strings` and `numbers` are of the Control Panel (LinuxControl::Panel).
+inline void Tell(Settings &settings, Display *display, const Scheme &scheme, std::map<std::string, std::string> strings, std::map<std::string, int> numbers)
 {
-    settings.Publish(display, {{"Net/ThemeName", Name(scheme)}, {"Gtk/FontName", scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()},
-        {"Gtk/CursorThemeName", "Memphix"}, {"Gtk/DecorationLayout", "icon:minimize,maximize,close"}},
-        {{"Gtk/OverlayScrolling", 0}, {"Gtk/PrimaryButtonWarpsSlider", 0}, {"Gtk/EnableAnimations", 0}, {"Gtk/DialogsUseHeader", 0}, {"Gtk/CursorThemeSize", 32}, {"Xft/DPI", 96 * 1024}});
+    strings.insert({{"Net/ThemeName", Name(scheme)}, {"Gtk/FontName", scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()},
+        {"Gtk/CursorThemeName", "Memphix"}, {"Gtk/DecorationLayout", "icon:minimize,maximize,close"}});
+    numbers.insert({{"Gtk/OverlayScrolling", 0}, {"Gtk/PrimaryButtonWarpsSlider", 0}, {"Gtk/EnableAnimations", 0}, {"Gtk/DialogsUseHeader", 0}, {"Gtk/CursorThemeSize", 32}, {"Xft/DPI", 96 * 1024}});
+    settings.Publish(display, strings, numbers);
 }
 }

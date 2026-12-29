@@ -20,6 +20,7 @@
 #include "host_comm.h"
 #include "host_net.h"
 #include "printer_port_host.h"
+#include "host_clock_linux.h"
 #include "host_refresh.h"
 #include "host_single.h"
 #ifdef NEO98_WITH_DOSBOX
@@ -378,6 +379,7 @@ class Session
             const passwd *user = getpwuid(getuid());
             char host[256] = {};
             gethostname(host, sizeof host - 1);
+            LinuxClock::Store(Registry::System(), time(nullptr));
             HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
         }
         for (const auto &[name, variable, before] : {std::tuple{"Personal", "MEMPHIX_DOCUMENTS", "C:\\My Documents"},
@@ -407,7 +409,7 @@ class Session
         NetHost::Install(options.safe_mode ? nullptr : &network);
         if (options.safe_mode) User::SetSafeMode();
         serial.Install();
-        printer = std::make_unique<PrinterPortHost::Directory>(options.printer); PrinterPort::Install(printer.get());
+        printer = std::make_unique<PrinterPortHost::Directory>(options.printer, options.desktop_session); PrinterPort::Install(printer.get());
         // With its milliseconds: a clock set in Windows is kept as its
         // distance to this one (tools/clock_file.h), and whole seconds here
         // would move it by up to a second at every start.
@@ -417,7 +419,8 @@ class Session
             static_cast<unsigned short>(clock.tm_wday), static_cast<unsigned short>(clock.tm_mday), static_cast<unsigned short>(clock.tm_hour),
             static_cast<unsigned short>(clock.tm_min), static_cast<unsigned short>(clock.tm_sec > 59 ? 59 : clock.tm_sec),
             static_cast<unsigned short>(exact.tv_nsec / 1000000)};
-        X86::Application::StartGuestClock(fields);
+        if (options.desktop_session) X86::Application::FollowHostClock(fields);
+        else X86::Application::StartGuestClock(fields);
         if (options.desktop_width) X86::Application::SetHostDisplay(options.desktop_width, options.desktop_height, false);
         app = std::make_unique<X86::Application>(Log);
         X86::Application::ReturnZeroPages(*app);

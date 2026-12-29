@@ -128,6 +128,8 @@ class Application final : private Pe32::AddressSpace
     void ConfigureTimeZoneBias(int minutes);
     // The local time the guest clock starts from, SYSTEMTIME order.
     static void StartGuestClock(const unsigned short fields[8]);
+    // The same, and what Windows set is forgotten.
+    static void FollowHostClock(const unsigned short fields[8]);
     // Where the host keeps the distance between the guest clock and its own,
     // in milliseconds, over the end of a run (src/x86_time.cpp). Load answers
     // false when nothing is stored.
@@ -370,6 +372,10 @@ class Application final : private Pe32::AddressSpace
                             unsigned *argb, unsigned capacity);
     static bool HostCursorPicture(void *context, unsigned cursor, unsigned &identifier, unsigned &handle, int &width,
                                   int &height, int &hot_x, int &hot_y, unsigned *argb, unsigned capacity);
+    // The same of one step of an animated cursor, with the steps it has and
+    // the milliseconds of this one; false without that step.
+    static bool HostCursorStep(void *context, unsigned cursor, unsigned step, unsigned &steps, unsigned &milliseconds,
+                               int &width, int &height, int &hot_x, int &hot_y, unsigned *argb, unsigned capacity);
     // The program a window of the guest belongs to, for a host that shows
     // every program with an entry of its own (the Dock):
     // the process, its program name, and the icon of the window as ARGB rows

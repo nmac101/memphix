@@ -65,6 +65,13 @@ def run(home, machines):
     amixer = home / 'bin/amixer'
     amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\necho "  Front Left: Playback 26214 [40%] [on]"\n')
     amixer.chmod(0o755)
+    # What would change this computer only writes down what it was asked.
+    for name in ('timedatectl', 'hostnamectl', 'setxkbmap', 'xrandr'):
+        (home / 'bin' / name).write_text(f'#!/bin/sh\necho {name} "$@" >> {home}/asked\n')
+    for name in ('sudo', 'su'):
+        (home / 'bin' / name).write_text(f'#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
+    for file in (home / 'bin').iterdir():
+        file.chmod(0o755)
     reader, writer = os.pipe()
     server = subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'],
                               pass_fds=[writer], stderr=subprocess.DEVNULL)
@@ -229,6 +236,18 @@ def run(home, machines):
             until(f'{name} from Linux', lambda: f'HOST OPEN {name} started'.encode() in read(home / 'log'))
         time.sleep(1)
         assert not list((home / 'm').rglob('OEMINFO.INI')), 'the page of Neo98 in System Properties'
+        # Settings of the Control Panel, as its pages write them.
+        zone = r'HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control'
+        for part, value, asked in ((zone + r'\TimeZoneInformation', '"StandardName"="Tokyo Standard Time"', b'timedatectl set-timezone Asia/Tokyo'),
+                                   (zone + r'\ComputerName\ComputerName', '"ComputerName"="OTHERPC"', b'hostnamectl set-hostname otherpc'),
+                                   (r'HKEY_CURRENT_USER\Keyboard Layout\Preload\1', '@="00000407"', b'setxkbmap -layout de -variant')):
+            (home / 'Papers/a.reg').write_text(f'REGEDIT4\r\n\r\n[{part}]\r\n{value}\r\n\r\n')
+            key('super+r')
+            time.sleep(2)
+            output('xdotool', 'type', r'regedit /s H:\Papers\a.reg')
+            key('Return')
+            until(asked.decode(), lambda: asked in read(home / 'asked'))
+            time.sleep(2)
         # The volume control of Windows is the volume of Linux.
         key('super+r')
         time.sleep(2)

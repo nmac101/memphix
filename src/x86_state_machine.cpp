@@ -1027,6 +1027,7 @@ struct Machine
                 continue;
             // A new fiber: the stack of the old one belonged to the process
             // that saved, and a thread stands where its registers say.
+            if (a.thread_top <= i) a.thread_top = i + 1;
             t.fiber = Application::NewThreadFiber();
             const bool started = bits & Started, finished = bits & Finished;
             const bool first_thread = i == 0;

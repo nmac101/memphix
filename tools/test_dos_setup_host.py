@@ -102,7 +102,7 @@ def run(home):
             keys('Return')  # five letters: stays on the page
             subprocess.run(['xdotool', 'type', '--', '-'.join([''] + ['ab1cd'] * 4)], env=env, check=True)
             keys('Return', 'Return')
-            assert calls(1 if key == 'WRONG' else 2) == ['auto', str(image), str(home / 'data/neo98/Machines/Windows98'), key + 'AB1CD' * 4]
+            assert calls(1 if key == 'WRONG' else 2) == ['auto', str(image), str(home / '.memphix/Windows98'), key + 'AB1CD' * 4]
             if key == 'WRONG':
                 time.sleep(1)
                 keys('Return', *['BackSpace'] * 25)

@@ -353,6 +353,11 @@ class Seamless
     }
     void Pointer()
     {
+        // Making the picture takes far longer than a turn of an idle desktop.
+        static Uint32 looked = 0;
+        const Uint32 now = SDL_GetTicks();
+        if (looked && now - looked < 15) return;
+        looked = now | 1;
         unsigned identifier = 0, handle = 0, argb[128 * 128];
         int w = 0, h = 0, hot_x = 0, hot_y = 0;
         const bool shown =
@@ -360,9 +365,9 @@ class Seamless
         SDL_ShowCursor(shown ? SDL_ENABLE : SDL_DISABLE);
         if (!shown || w <= 0 || h <= 0 || w > 128 || h > 128)
             return;
-        std::vector<unsigned> picture(argb, argb + w * h);
-        if (handle == cursor_handle && picture == cursor_pixels)
+        if (handle == cursor_handle && cursor_pixels.size() == size_t(w) * h && std::equal(argb, argb + w * h, cursor_pixels.begin()))
             return;
+        std::vector<unsigned> picture(argb, argb + w * h);
         SDL_Surface *surface =
             SDL_CreateRGBSurfaceWithFormatFrom(picture.data(), w, h, 32, w * 4, SDL_PIXELFORMAT_ARGB8888);
         SDL_Cursor *made =

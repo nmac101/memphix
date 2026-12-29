@@ -80,7 +80,13 @@ def serve(address, directory, ready, report):
                     stem: {'org.freedesktop.UDisks2.Block': {'Drive': prop('o', drive if bus_type=='usb' else drive+'Internal'), 'IdLabel': prop('s', 'Test medium')},
                            'org.freedesktop.UDisks2.Filesystem': {'MountPoints': prop('aay', [os.fsencode(directory)+b'\0'] if state['mounted'] else [])}},
                     drive if bus_type=='usb' else drive+'Internal': {'org.freedesktop.UDisks2.Drive': {'ConnectionBus': prop('s', bus_type), 'Removable': prop('b', bus_type=='usb'), 'Ejectable': prop('b', True)}}}
-            return '(a{oa{sa{sv}}})', ({**objects('usb',block), **objects('ata',block+'Internal')},)
+            def reader(stem, kinds, there, tracks=0):
+                return {stem: {'org.freedesktop.UDisks2.Block': {'Drive': prop('o', stem+'Drive'), 'Device': prop('ay', b'/dev/none\0'), 'IdUsage': prop('s', '')},
+                               'org.freedesktop.UDisks2.Filesystem': {'MountPoints': prop('aay', [])}},
+                        stem+'Drive': {'org.freedesktop.UDisks2.Drive': {'Removable': prop('b', True), 'MediaAvailable': prop('b', there), 'MediaCompatibility': prop('as', kinds),
+                                                                         'Optical': prop('b', there), 'OpticalNumAudioTracks': prop('u', tracks), 'TimeMediaDetected': prop('t', 5)}}}
+            return '(a{oa{sa{sv}}})', ({**objects('usb',block), **objects('ata',block+'Internal'), **reader(block+'Empty', ['optical_cd'], False),
+                                        **reader(block+'Floppy', ['floppy'], True), **reader(block+'Audio', ['optical_cd'], True, 3), **reader(block+'Blank', ['optical_cd'], True)},)
         if method == 'Mount':
             state['mounted']=True;record('mount');return '(s)', (directory,)
         if method == 'Unmount':

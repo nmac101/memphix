@@ -412,7 +412,7 @@ int main(int argc, char **argv)
         static_cast<std::vector<std::pair<std::string, std::string>> *>(context)->emplace_back(path, error);
     });
     struct DosFailures { ~DosFailures() { X86::Application::SetDosFailureHook(nullptr, nullptr); } } dos_failure_hook;
-    HostDeviceService::Service hardware; hardware.Install();
+    HostDeviceService::Service hardware; hardware.Install(); if (options.desktop_session) hardware.OfLinux();
 #ifdef NEO98_WITH_HOST_MEDIA
     // Kodi's catalogue for Media Center 98, only in a
     // build with NEO98_WITH_HOST_MEDIA=1. A Kodi this host starts draws into
@@ -1464,6 +1464,7 @@ int main(int argc, char **argv)
                    Sound::Shared().RenderedFrames(), Sound::Shared().AudibleFrames(), cpu / 100, cpu % 100);
             fflush(stdout);
         }
+        audio.Rest();
         hardware.Pump(*session.app,preferences.Game().empty()&&!options.safe_mode);
         if (options.desktop_session)
         {
@@ -2293,7 +2294,11 @@ int main(int argc, char **argv)
             // A deliberate pause is not time spent answering guest input.
             if (machine_paused) last_call_time = now;
             const bool input_waiting = last_input_time > last_call_time;
-            const bool waiting = !machine_paused && (input_waiting || session.app->SystemRunnable());
+            // It tells of seconds, so it need not look at every thread each turn.
+            static bool runnable = false;
+            static auto looked = start;
+            if (now - looked >= std::chrono::milliseconds(100)) { runnable = session.app->SystemRunnable(); looked = now; }
+            const bool waiting = !machine_paused && (input_waiting || runnable);
             HostHang::Observe(waiting_since, was_waiting, now, last_call_time, last_input_time, input_waiting, waiting);
             const bool stalled = waiting && now - waiting_since >= std::chrono::seconds(3);
             const unsigned stalled_seconds =
@@ -2689,8 +2694,10 @@ int main(int argc, char **argv)
             if (const auto audible = Sound::Shared().AudibleFrames(); audible != heard) { heard = audible; sounded = now; }
             const auto quiet = now - std::max(last_call_time, sounded);
             // The longer the quiet, the longer the rest: a timer is late by a
-            // quarter of its period at most, and never by more than 10 ms.
-            const int rest = int(std::min<long long>(quiet / std::chrono::milliseconds(4), 10));
+            // quarter of its period at most, by 10 ms at most up to a quarter
+            // of a second, and by 4 % (30 ms at most) after that.
+            const int rest = int(std::max(std::min<long long>(quiet / std::chrono::milliseconds(4), 10),
+                                          std::min<long long>(quiet / std::chrono::milliseconds(25), 30)));
             if (options.desktop_session && !texture_dirty && !display_dirty && rest > 1) desktop.Rest(rest);
             else SDL_Delay(1);
         }

@@ -160,7 +160,7 @@ void Application::ScanThreadPriorities()
     for (unsigned n = 0; n < ThreadCapacity; ++n)
     {
         const unsigned i = (scheduler_cursor + n) % ThreadCapacity;
-        if (i != current_thread && Runnable(i)) e.ready[e.ready_count++] = i + 1;
+        if (i < thread_top && i != current_thread && Runnable(i)) e.ready[e.ready_count++] = i + 1;
     }
     if (Runnable(current_thread)) e.ready[e.ready_count++] = current_thread + 1;
     if (e.ready_count)

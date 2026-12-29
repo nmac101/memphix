@@ -187,6 +187,12 @@ class Device
         Sound::SetOutput(output);
     }
     ~Device() { Stop(); }
+    // An open device wakes the sound server and this program hundreds of
+    // times a second, with nothing to play too.
+    void Rest()
+    {
+        if (device && !tap && Sound::Shared().Quiet() > 5 * Sound::OutputRate) Stop();
+    }
 
   private:
     // What the device takes out of the mixer per callback: 1024 frames, 23

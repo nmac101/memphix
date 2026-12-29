@@ -107,7 +107,12 @@ class Store
     // working, and it takes whatever Volume::Mount now names for the letter,
     // a disc, no disc, or no drive at all. Observers see the root change.
     // C: cannot change. Returns 0 or a Win32 error.
-    U ChangeMedium(char letter);
+    // `quiet`: nobody is told; the same floppy comes and goes (Volume::Wake).
+    U ChangeMedium(char letter, bool quiet = false);
+    // Ready, after a look into a floppy drive.
+    bool Awake(char letter) const;
+    // Whether a handle is open on the drive.
+    bool InUse(char letter) const;
     // Pushes everything the mounted providers still hold in memory out.
     void Flush();
     // After a saved state was loaded: the providers hold the open files again.

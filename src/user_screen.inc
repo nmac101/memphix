@@ -581,7 +581,7 @@ Modes::Surface ShownSurface()
 } // namespace
 // Refresh the host image from the screen surface. Copy matching modes
 // directly; scale other modes and expand indexed pixels through the palette.
-void PublishScreenBytes()
+void PublishScreenBytes(int top = 0, int bottom = 0x7fffffff)
 {
     if (!published_frame || !screen_surface.bits) return;
     const unsigned char *bits = scanout_bits ? scanout_bits : screen_surface.bits;
@@ -593,7 +593,7 @@ void PublishScreenBytes()
         // Mostly little of the screen changed. Reading both costs no more
         // than copying, and saves the host comparing the whole again.
         if (gamma_active) { memcpy(published_frame, bits, row * published_height); TouchAllRows(); }
-        else for (int y = 0; y < published_height; ++y)
+        else for (int y = top > 0 ? top : 0; y < published_height && y < bottom; ++y)
             if (memcmp(published_frame + y * row, bits + y * row, row))
             {
                 memcpy(published_frame + y * row, bits + y * row, row);
@@ -628,26 +628,26 @@ bool DeferScreenRead()
         (ScreenModeActive() || exclusive_mode || scanout_bits) && !Overlay(ow, oh, serial) &&
         host_scanout(host_scanout_context, ScanoutBits(), false);
 }
-void PublishScreen()
+void PublishRows(int top, int bottom)
 {
     // Coalesce CPU conversion just as the GPU readback is coalesced. Pixels
     // reads the latest bytes, including direct stores made after a flip or
     // after ScanoutScreen. The cursor is composed when those bytes are read.
     bool cpu_deferred = (!host_scanout || host_scanout_view) && !rendering &&
         screen_surface.depth == 16 && (ScreenModeActive() || exclusive_mode || scanout_bits);
-#if defined(__APPLE__) && defined(__aarch64__)
-    // A 32-bit flip chain may notify USER after every GDI operation. Take
+    // A 32-bit flip chain and a program that draws on the screen itself (an
+    // outline, an animation) notify USER after every GDI operation. Take
     // one snapshot at Pixels() rather than copying the same front buffer
     // on each notification. A Metal view can also supply this frame directly.
-    if ((!host_scanout || host_scanout_view) && !rendering && (exclusive_mode || scanout_bits) &&
+    if ((!host_scanout || host_scanout_view) && !rendering &&
         PublishedDirect(screen_surface.width, screen_surface.height, screen_surface.depth))
         cpu_deferred = true;
-#endif
     published_deferred = cpu_deferred || DeferScreenRead();
     if (published_deferred) return;
     if (host_scanout) host_scanout(host_scanout_context, ScanoutBits(), true);
-    PublishScreenBytes();
+    PublishScreenBytes(top, bottom);
 }
+void PublishScreen() { PublishRows(0, 0x7fffffff); }
 namespace
 {
 void MaterializeScreen()

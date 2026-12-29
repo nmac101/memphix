@@ -308,7 +308,9 @@ class Drive final : public Volume::Backend
     // but what the guest writes, its permissions stay, and no deletion goes
     // through a link of the user. Its Recycle Bin is the trash of Linux, and the
     // desktop.ini of a folder is an extended attribute of the folder.
-    void Shared() { shared = true; }
+    // Without `recycled` it has no Recycle Bin, as a removable disk of Windows.
+    void Shared(bool recycled = true) { shared = true; bin = recycled; }
+    bool OfLinux() const { return shared; }
     // `root` is created when it is missing. A read-only drive (a CD-ROM) never
     // writes anything, not even a sidecar.
     bool Open(const char *root_directory, bool writable_drive, const char *fallback_label)
@@ -881,12 +883,12 @@ class Drive final : public Volume::Backend
         Record *record = nullptr;
     };
     std::string root, description, label;
-    bool writable = true, shared = false;
+    bool writable = true, shared = false, bin = true;
     HostTrash::Trash trash;
     std::unordered_map<std::string, std::string> settings; // desktop.ini by the folder on the disk
     static constexpr const char *SettingsAttribute = "user.memphix.desktop.ini", *DosAttribute = "user.DOSATTRIB";
     static constexpr const char *Bin = "RECYCLED";
-    static bool InBin(const std::string &relative) { return Same(relative, Bin); }
+    bool InBin(const std::string &relative) const { return bin && Same(relative, Bin); }
     bool Info(const Place &place) const { return writable && InBin(place.parent) && Same(place.name, "INFO2"); }
     std::string *Memo(const Place &place)
     {
@@ -949,7 +951,7 @@ class Drive final : public Volume::Backend
     // What a folder shows beside its files.
     void Memories(Folder &folder)
     {
-        if (writable && folder.relative.empty())
+        if (writable && bin && folder.relative.empty())
         {
             Remember(folder, Bin);
             for (auto &record : folder.records)

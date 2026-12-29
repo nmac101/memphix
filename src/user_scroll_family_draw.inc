@@ -121,7 +121,7 @@ bool PaintControlTrack(HWND h,Window&w){
  Gdi::RestoreDC(screen,saved);
  // The composition keeps this picture: the control did not change for it.
  w.native_signature=NativeSignature(h,w);
- screen_touched=true;
+ screen_touched=true;DrawnRows(0,0x7fffffff);
  return true;
 }
 // SBS_SIZEBOX and SBS_SIZEGRIP draw the size box instead of a bar.

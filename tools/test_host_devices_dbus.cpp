@@ -19,7 +19,9 @@ int main(int argc,char **argv)
     auto platform=MakePlatform();platform->wifi=true;AH_Status status{};std::map<unsigned,Medium> media;
     auto refresh=[&]{status={};media.clear();platform->Refresh(status,media);};refresh();
     assert(status.features&AH_WIFI);assert(status.features&AH_MEDIA);assert(status.wifi_on&&status.wifi_connected);
-    assert(!strcmp(status.wifi_name,"NEO98 Active"));assert(status.networks==6&&status.media==1&&media.size()==1);
+    assert(!strcmp(status.wifi_name,"NEO98 Active"));assert(status.networks==6);
+    // The stick and the audio CD; not the empty, floppy and blank ones.
+    assert(status.media==2&&media.size()==2);
     assert(status.adapters==2&&status.adapter==0&&!strcmp(status.adapter_name[0],"wlp1s0")&&!strcmp(status.adapter_name[1],"wlx0011"));
     assert(status.wifi_bitrate==866700&&status.wifi_address==(10u|42u<<24));
     auto id=[&](const char *name){for(unsigned i=0;i<status.networks;++i)if(!strcmp(status.network[i].name,name))return status.network[i].id;assert(false);return 0u;};
@@ -38,9 +40,10 @@ int main(int argc,char **argv)
     {AH_Request r{};r.version=AH_VERSION;r.action=AH_CONNECT_HIDDEN;r.flags=AH_HIDDEN_SECURE;Text(r.ssid,"NEO98 Hidden");assert(platform->Action(r,message)==87);}
     assert(!action(AH_SELECT_ADAPTER,1));refresh();assert(status.adapter==1&&!status.wifi_connected&&!status.wifi_bitrate);
     assert(!action(AH_SELECT_ADAPTER,0));refresh();assert(status.adapter==0&&status.wifi_connected);
-    const unsigned medium=status.medium[0].id;std::string path;
+    const unsigned stick=strcmp(status.medium[0].name,"Test medium")?1:0,medium=status.medium[stick].id;std::string path;
+    assert(!strcmp(status.medium[!stick].name,"Audio CD")&&status.medium[!stick].flags==(AH_MEDIA_OPTICAL|AH_MEDIA_READONLY)&&media[status.medium[!stick].id].disc=="/dev/none");
     assert(!platform->Mount(medium,path,message)&&path==argv[1]);refresh();
-    assert(status.medium[0].flags&AH_MEDIA_MOUNTED);
+    assert(media[medium].flags&AH_MEDIA_MOUNTED);
     assert(!platform->Eject(medium,message));
     assert(platform->Mount(0xdead,path,message)==1167);
     assert(!action(AH_CAMERA_STOP));

@@ -159,8 +159,9 @@ void RenderSquare(void *, short *out, unsigned frames)
 void Ensure()
 {
     if (state.source && Shared().Valid(state.source))
-        return;
-    state.source = Shared().OpenGenerator(RenderSquare, nullptr);
+        return Shared().WakeOutput();
+    state.source = Shared().OpenGenerator(RenderSquare, nullptr,
+                                          [](void *) { return !Current() && !state.tone_frames && !voice.active; });
 }
 } // namespace
 

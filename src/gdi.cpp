@@ -718,6 +718,21 @@ bool PtVisible(HDC handle, int x, int y)
 // GDI32 ordinal 241 through GDI.77. Native USER keeps the effective
 // clip current, so the visible-region realization never has to run,
 // and NEO98 has no metafile recording object at DC+106h.
+bool ClipRows(HDC handle, int &top, int &bottom)
+{
+    const auto *c = DC(handle);
+    if (!c) return false;
+    top = bottom = 0;
+    for (unsigned i = 0; i < c->current.clips; ++i)
+    {
+        const RECT &r = ClipAt(c->current, i);
+        if (r.top >= r.bottom) continue;
+        const bool none = top >= bottom;
+        if (none || r.top < top) top = r.top;
+        if (none || r.bottom > bottom) bottom = r.bottom;
+    }
+    return true;
+}
 unsigned GetClipBox(HDC handle, RECT *rect)
 {
     const auto *c = DC(handle);
@@ -2419,10 +2434,21 @@ bool ConvertDepth(const DibEng::Bitmap &source, const State &state, bool source5
     const int stride = ((source.width * depth + 31) / 32) * 4;
     storage = new unsigned char[(DibEng::Size)stride * source.height]{};
     out = {storage, source.width, source.height, stride, depth};
+    // Pictures have runs of one colour, which convert alike; a dithered
+    // monochrome pixel also depends on its column.
+    const bool runs = source.depth == 1 || depth != 1 || mono_key;
+    bool known = false;
+    unsigned last = 0, converted = 0;
     for (int y = 0; y < source.height; ++y)
         for (int x = 0; x < source.width; ++x)
         {
             unsigned value = DibEng::ReadPixel(source, x, y);
+            if (known && value == last)
+            {
+                DibEng::WritePixel(out, x, y, converted);
+                continue;
+            }
+            last = value;
             if (source.depth == 1)
             {
                 value = Win98PatternBrush::MonoColor(value, state.text_mode.foreground,
@@ -2441,6 +2467,8 @@ bool ConvertDepth(const DibEng::Bitmap &source, const State &state, bool source5
             else
                 value = Win98DibRaster::Convert(value, unsigned(source.depth), source565,
                                                 unsigned(depth), target565);
+            converted = value;
+            known = runs;
             DibEng::WritePixel(out, x, y, value);
         }
     return true;
@@ -2519,12 +2547,30 @@ bool BitBlt(HDC target, int x, int y, int w, int h, HDC source, int sx, int sy, 
     // original COMCTL32 image list needs: it draws every icon into a 16-bit
     // image bitmap and a monochrome mask bitmap, and puts the mask back on a
     // 32-bit window surface.
+    // The copies below need only the part of the source that is drawn.
+    const auto drawn_part = [&]
+    {
+        DibEng::Bitmap part = *src;
+        const RECT all = {0, 0, src->width, src->height};
+        RECT used = {sx, sy, sx + area.right - area.left, sy + area.bottom - area.top};
+        if (!Intersect(used, used, all)) return part;
+        // A row starts at a byte: eight monochrome pixels, two of 16 colours.
+        if (src->depth < 8) used.left &= ~7;
+        part.bits += (DibEng::Offset)used.top * src->stride + used.left * src->depth / 8;
+        part.width = used.right - used.left;
+        part.height = used.bottom - used.top;
+        sx -= used.left;
+        sy -= used.top;
+        return part;
+    };
     unsigned char *converted = nullptr;
     DibEng::Bitmap converted_bitmap = {};
     if (src && src->depth != dest.depth)
     {
         const auto *destination_object = Find(d->current.bitmap, BitmapObject);
-        if (!ConvertDepth(*src, d->current, false,
+        // An image list keeps all of its icons in one bitmap, and a toolbar
+        // draws them one by one.
+        if (!ConvertDepth(drawn_part(), d->current, false,
                           destination_object->dib && destination_object->dib->format.rgb565,
                           dest.depth, converted, converted_bitmap,
                           dest.depth == 1 ? &s->current.text_mode.background : nullptr))
@@ -2536,11 +2582,13 @@ bool BitBlt(HDC target, int x, int y, int w, int h, HDC source, int sx, int sy, 
     // Multiple clip rectangles can otherwise overwrite source pixels needed by
     // a later rectangle. Also avoid the unresolved monochrome reverse emitter.
     if (src && src->bits == dest.bits && (d->current.clips > 1 || dest.depth == 1)) {
-        const int stride = ((src->width * src->depth + 31) / 32) * 4;
-        snapshot = new unsigned char[(DibEng::Size)stride * src->height]{};
-        copy = {snapshot, src->width, src->height, stride, src->depth};
-        for (int row = 0; row < src->height; ++row) for (int col = 0; col < src->width; ++col)
-            DibEng::WritePixel(copy, col, row, DibEng::ReadPixel(*src, col, row));
+        const DibEng::Bitmap part = drawn_part();
+        const int stride = ((part.width * part.depth + 31) / 32) * 4;
+        snapshot = new unsigned char[(DibEng::Size)stride * part.height];
+        copy = {snapshot, part.width, part.height, stride, part.depth};
+        for (int row = 0; row < part.height; ++row)
+            __builtin_memcpy(snapshot + (DibEng::Size)row * stride, part.bits + (DibEng::Offset)row * part.stride,
+                             (unsigned(part.width) * part.depth + 7) / 8);
         src = &copy;
     }
     unsigned pattern[64]; DibEng::Brush brush{};

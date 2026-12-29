@@ -42,7 +42,13 @@ void Render(void *owner, short *out, unsigned frames)
         }
         if (drive.cached != drive.position)
         {
-            if (drive.disc->ReadAudio(drive.position, 1, drive.sector) != 1)
+            const U got = drive.disc->ReadAudio(drive.position, 1, drive.sector);
+            if (got == Disc::Later)
+            {
+                out[i * 2] = out[i * 2 + 1] = 0;
+                continue;
+            }
+            if (got != 1)
                 for (auto &b : drive.sector)
                     b = 0;
             drive.cached = drive.position;
@@ -96,7 +102,7 @@ bool Play(char letter, U start, U count)
         return false;
     if (!drive->source)
     {
-        drive->source = Sound::Shared().OpenGenerator(Render, drive);
+        drive->source = Sound::Shared().OpenGenerator(Render, drive, [](void *owner) { return !static_cast<Drive *>(owner)->playing; });
         if (!drive->source)
             return false;
     }
@@ -107,6 +113,7 @@ bool Play(char letter, U start, U count)
     drive->paused = false;
     drive->playing = count != 0;
     Sound::Unlock();
+    Sound::Shared().WakeOutput();
     return true;
 }
 void Stop(char letter)
@@ -133,6 +140,7 @@ bool Resume(char letter)
     drive->paused = false;
     drive->playing = drive->position < drive->end;
     Sound::Unlock();
+    Sound::Shared().WakeOutput();
     return true;
 }
 Status State(char letter)

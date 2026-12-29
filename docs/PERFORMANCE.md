@@ -247,6 +247,26 @@ per cent of one processor and wake-ups a second:
   every millisecond (`src/x86_animation.cpp`). At 60 Hz all 16 pictures of
   a flying caption are still shown, 17 ms apart.
 
+- **A blit from another colour depth converts only what it draws**
+  (`BitBlt`, `src/gdi.cpp`). An image list keeps its icons in one bitmap, and
+  each icon of a menu or toolbar converted all of them: opening the Start menu
+  went from 3.2 % to 2.2 %. Scrolling below another window copied the whole
+  screen pixel by pixel for the same reason.
+- **A program that draws in its window has only the rows of its clip region
+  compared** (`DrawnRows`, `src/user.cpp`); 200 ms later the whole screen once,
+  should a drawing have told too little. Drawing on the screen itself is
+  published once for a picture, not after every GDI call.
+- **Slots no thread ever used are not looked at** (`thread_top`), and the
+  scheduler asks only threads that would go first.
+- **A sound device with nothing to play is closed after 5 seconds**
+  (`Device::Rest`, `tools/host_audio.h`): SDL and PulseAudio wake for an open
+  one even in silence. The next sound opens it.
+- **The longer nothing happens, the longer the desktop sleeps**: up to 30 ms,
+  or until X has something to say.
+
+These were found by reading as much as by measuring: a computer of 2005 has a
+small cache and slow memory, and shows what a new one hides.
+
 ## How to look further
 
 `perf` needs `kernel.perf_event_paranoid` below 3. Without it, a small

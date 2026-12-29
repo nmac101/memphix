@@ -4896,8 +4896,10 @@ Application::State Application::Pump(unsigned slices, bool yield_on_frame)
         for (unsigned n = 0; n < ThreadCapacity; ++n)
         {
             unsigned i = (scheduler_cursor + n) % ThreadCapacity;
-            if (Runnable(i) && (index == ThreadCapacity ||
-                threads[i].control_priority.effective > threads[index].control_priority.effective))
+            // Ask only the threads that would go first; each question looks
+            // through the windows and queues of its thread.
+            if (i < thread_top && (index == ThreadCapacity ||
+                threads[i].control_priority.effective > threads[index].control_priority.effective) && Runnable(i))
                 index = i;
         }
         if (index == ThreadCapacity)

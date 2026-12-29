@@ -26,13 +26,13 @@ unsigned Application::VolumeInformationApi(ApiName name,const unsigned*a){
    const char*s=app.ReadString(root);if(strlen(s)!=3||s[1]!=':'||s[2]!='\\')return 15;
    if(!app.files.store.Drive(s[0]))return 15;
    // An empty CD-ROM drive.
-   if(!app.files.store.Ready(s[0]))return 21;
+   if(!app.files.store.Awake(s[0]))return 21;
    // Node::name[256] retains filename bytes. The store is case-insensitive and
    // implements no ACL, compression, encryption, sparse file or Unicode layer.
    Text(fs,"NEO98");maximum=255;flags=2;return 0;
   }
   bool Label(unsigned root,unsigned label){const char*s=app.ReadString(root);if(strlen(s)!=3||s[1]!=':')return false;
-   if(!app.files.store.Ready(s[0]))return false;
+   if(!app.files.store.Awake(s[0]))return false;
    const char*text=app.files.store.DriveLabel(s[0]);if(!text)return false;Text(label,text);return true;}
   unsigned Attributes(unsigned path){unsigned node,error=app.files.store.Lookup(app.ReadString(path),node);if(error){Error(error);return ~0u;}return app.files.store.Get(node)->attributes;}
   // The RAM volume allocates by the byte, so its unit stays one byte. A mounted
@@ -40,7 +40,7 @@ unsigned Application::VolumeInformationApi(ApiName name,const unsigned*a){
   // query caps its figures where FAT32 stops counting.
   bool Geometry(unsigned drive,Win98DiskSpace::Geometry&g,bool cap){
    const char letter=Letter(drive);
-   if(app.files.store.Drive(letter)&&!app.files.store.Ready(letter)){Error(21);return false;}
+   if(app.files.store.Drive(letter)&&!app.files.store.Awake(letter)){Error(21);return false;}
    const char*where=app.files.store.DriveDescription(letter);
    if(!where)return false;
    if(!strcmp(where,"RAM")){unsigned total,available;app.files.store.DataSpace(total,available);g={1,1,available,total};return true;}

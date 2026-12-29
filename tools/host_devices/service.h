@@ -8,6 +8,10 @@
 #include "../host_settings.h"
 #include "../../src/x86_app.h"
 #include "../../src/registry.h"
+#include "../../src/cd_audio.h"
+#ifdef __linux__
+#include "../host_cd_device.h"
+#endif
 #include <condition_variable>
 #include <chrono>
 #include <cstdio>
@@ -105,7 +109,36 @@ class Service final: public HostDevices::Provider
     std::deque<Pending> mounted;
     std::deque<AH_Request> local;
     std::map<unsigned,Medium> media;
-    struct Attached { char letter; std::unique_ptr<HostVolume::Drive> volume; bool optical,writable; };
+    struct Attached { char letter; std::shared_ptr<Volume::Backend> volume; bool optical,writable; std::shared_ptr<CdAudio::Disc> disc; };
+    // The disk in drive A:, for as long as a program uses it (Volume::Wake).
+    std::unique_ptr<HostVolume::Drive> floppy;
+    std::thread floppy_out;
+    unsigned floppy_used=0,floppy_failed=0;
+    static inline Service *floppy_of=nullptr;
+    bool of_linux=false;
+#ifdef __linux__
+    bool WakeFloppy()
+    {
+        if(floppy){floppy_used=SDL_GetTicks();return true;}
+        // Explorer asks several times in a row, and an empty drive takes seconds.
+        if(floppy_failed&&SDL_GetTicks()-floppy_failed<1500)return false;
+        if(floppy_out.joinable())floppy_out.join();
+        std::string path;auto disk=std::make_unique<HostVolume::Drive>();disk->Shared(false);
+        if(!Floppy(true,path)||!disk->Open(path.c_str(),!access(path.c_str(),W_OK),"")){floppy_failed=SDL_GetTicks()|1;return false;}
+        floppy=std::move(disk);floppy_used=SDL_GetTicks();floppy_failed=0;
+        Volume::Mount('A',floppy.get(),Volume::Removable,!access(path.c_str(),W_OK));Files::System().ChangeMedium('A',true);
+        return true;
+    }
+    // The disk may be taken out at any time, so everything is on it three
+    // seconds after the last use.
+    void RestFloppy()
+    {
+        if(!floppy||SDL_GetTicks()-floppy_used<3000)return;
+        if(Files::System().InUse('A')){floppy_used=SDL_GetTicks();return;}
+        Volume::Mount('A',nullptr,Volume::Removable,false);Files::System().ChangeMedium('A',true);floppy.reset();
+        floppy_out=std::thread([]{std::string path;Floppy(false,path);});
+    }
+#endif
     unsigned observed_generation=0;
     std::map<unsigned,Attached> attached;
     std::map<SDL_JoystickID,SDL_Joystick *> joysticks;
@@ -134,7 +167,9 @@ class Service final: public HostDevices::Provider
         while(true)
         {
             AH_Request request{};
-            {std::unique_lock<std::mutex> guard(lock);wake.wait_for(guard,std::chrono::milliseconds(50),[&]{return stopping||!requests.empty();});if(stopping)break;if(!requests.empty()){request=requests.front();std::fill(std::begin(requests.front().password),std::end(requests.front().password),0);requests.pop_front();}}
+            {std::unique_lock<std::mutex> guard(lock);// Twenty times a second only for the pictures of the camera.
+             const auto until=camera_generation?std::chrono::steady_clock::now()+std::chrono::milliseconds(50):next;
+             wake.wait_until(guard,until,[&]{return stopping||refresh_now||!requests.empty();});if(stopping)break;if(!requests.empty()){request=requests.front();std::fill(std::begin(requests.front().password),std::end(requests.front().password),0);requests.pop_front();}}
             if(request.action)
             {
                 std::string message;unsigned error=0;
@@ -243,6 +278,7 @@ class Service final: public HostDevices::Provider
         Volume::Mount(a.letter,nullptr,a.optical?Volume::Cdrom:2,false);
         if(!app.ChangeMedium(a.letter))
         {Volume::Mount(a.letter,a.volume.get(),a.optical?Volume::Cdrom:2,a.writable);return 170;}
+        if(a.disc){CdAudio::Stop(a.letter);CdAudio::Insert(a.letter,nullptr);}
         if(media_changed)media_changed(a.letter,"");
         attached.erase(found);return 0;
     }
@@ -255,6 +291,26 @@ public:
         {std::lock_guard<std::mutex> guard(lock);stopping=true;if(platform)platform->Cancel();for(auto &r:requests)std::fill(std::begin(r.password),std::end(r.password),0);}
         wake.notify_all();if(worker.joinable())worker.join();
         for(auto &j:joysticks)SDL_JoystickClose(j.second);
+#ifdef __linux__
+        if(floppy_of==this){Volume::Wake=nullptr;floppy_of=nullptr;}
+        if(floppy_out.joinable())floppy_out.join();
+        if(floppy){floppy->Flush();std::string path;Floppy(false,path);}
+#endif
+    }
+    // The desktop session: what is put in belongs to Linux too.
+    void OfLinux()
+    {
+        of_linux=true;
+#ifdef __linux__
+        floppy_of=this;Volume::Wake=[](char letter){return letter=='A'&&floppy_of->WakeFloppy();};
+#endif
+    }
+    unsigned Eject(char letter)override
+    {
+        AH_Request request{};request.version=AH_VERSION;request.action=AH_EJECT;
+        for(const auto &item:attached)if(item.second.letter==letter&&Volume::Mounted(letter)==item.second.volume.get())request.id=item.first;
+        if(!request.id&&(Volume::Mounted(letter)||Volume::Type(letter)!=Volume::Cdrom))return 50;
+        return Action(request);
     }
     void Attach(){HostDevices::current=this;}
     // Network > WLAN in Windows. Off, Windows has no wireless adapter, no
@@ -381,7 +437,11 @@ public:
             if(const auto tray=User::FindWindow("Shell_TrayWnd",nullptr);desktop&&!tray_started&&tray&&User::IsVisible(tray))
             {tray_started=true;Open(false);}
         }
-        if(int(now-next_input)>=0){next_input=now+16;Inputs();CaptureInput();}
+        // Without a controller only to see one plugged in.
+        if(int(now-next_input)>=0){next_input=now+(joysticks.empty()?500:16);Inputs();CaptureInput();}
+#ifdef __linux__
+        RestFloppy();
+#endif
         // Publish the initial inventory without inventing a hotplug during
         // DLL initialization. Subsequent arrivals/removals notify Windows.
         const bool camera_ready=camera_inventory_ready.load();
@@ -422,17 +482,28 @@ public:
             if(p.error){Result(p.request.action,p.error,p.message);continue;}
             if(attached.count(p.request.id)){Result(p.request.action,0,"The drive is already in use.");continue;}
             char letter=0;
-            for(char c=p.medium.flags&AH_MEDIA_FLOPPY?'A':p.medium.flags&AH_MEDIA_OPTICAL?'E':'F';c<='Z';++c)
-                if(c!='C'&&c!='D'&&(!Volume::Exists(c)||((p.medium.flags&AH_MEDIA_OPTICAL)&&Volume::Type(c)==Volume::Cdrom&&!Volume::Mounted(c)))){letter=c;break;}
+            // D: is for the menus of the host, unless it is the CD drive.
+            const bool cd_at_d=Volume::Exists('D')&&Volume::Type('D')==Volume::Cdrom;
+            for(char c=p.medium.flags&AH_MEDIA_FLOPPY?'A':p.medium.flags&AH_MEDIA_OPTICAL?(cd_at_d?'D':'E'):cd_at_d?'E':'F';c<='Z';++c)
+                if(c!='C'&&(c!='D'||cd_at_d)&&(!Volume::Exists(c)||((p.medium.flags&AH_MEDIA_OPTICAL)&&Volume::Type(c)==Volume::Cdrom&&!Volume::Mounted(c)))){letter=c;break;}
             if(!letter){Result(p.request.action,4,"No drive letter is available.");continue;}
             const bool writable=(p.request.flags&1)&&!(p.medium.flags&AH_MEDIA_READONLY);
-            auto volume=std::make_unique<HostVolume::Drive>();
-            if(!volume->Open(p.medium.path.c_str(),writable,p.medium.name.c_str())){Result(p.request.action,21,"The disk cannot be read.");continue;}
-            const bool optical=p.medium.flags&AH_MEDIA_OPTICAL;
+            const bool optical=p.medium.flags&AH_MEDIA_OPTICAL,audio=!p.medium.disc.empty()&&p.medium.path==p.medium.disc;
+            std::shared_ptr<Volume::Backend> volume;std::shared_ptr<CdAudio::Disc> disc;
+#ifdef __linux__
+            if(!p.medium.disc.empty())if(auto cd=std::make_shared<HostCdDevice::Disc>();cd->Open(p.medium.disc)){disc=cd;if(audio)volume=cd;}
+#endif
+            if(!audio)
+            {
+                auto folder=std::make_shared<HostVolume::Drive>();if(of_linux)folder->Shared(false);
+                if(folder->Open(p.medium.path.c_str(),writable&&(!of_linux||!access(p.medium.path.c_str(),W_OK)),p.medium.name.c_str()))volume=folder;
+            }
+            if(!volume){Result(p.request.action,21,"The disk cannot be read.");continue;}
             Volume::Mount(letter,volume.get(),optical?Volume::Cdrom:2,writable);
             if(!app.ChangeMedium(letter)){Volume::Mount(letter,nullptr,optical?Volume::Cdrom:2,false);Result(p.request.action,170,"The drive letter is in use.");continue;}
-            attached.emplace(p.request.id,Attached{letter,std::move(volume),optical,writable});
-            if(media_changed)media_changed(letter,p.medium.path);
+            if(disc)CdAudio::Insert(letter,disc.get());
+            attached.emplace(p.request.id,Attached{letter,std::move(volume),optical,writable,std::move(disc)});
+            if(media_changed)media_changed(letter,audio?"":p.medium.path);
             Result(p.request.action,0,std::string("Drive ")+letter+": is ready.");
         }
     }

@@ -312,7 +312,20 @@ bool Store::Ready(char letter) const
     const U i = Fold((unsigned char)letter) - 'A';
     return i < 26 && volumes[i].root != Invalid && volumes[i].present;
 }
-U Store::ChangeMedium(char letter)
+bool Store::Awake(char letter) const
+{
+    const U i = Fold((unsigned char)letter) - 'A';
+    return i < 2 && DriveType(letter) == Volume::Removable && Volume::Wake ? Volume::Wake(letter) : Ready(letter);
+}
+bool Store::InUse(char letter) const
+{
+    const U i = Fold((unsigned char)letter) - 'A';
+    for (const auto &h : handles)
+        if (h.owner && h.node < capacity && nodes[h.node].used && DriveOf(h.node) == i)
+            return true;
+    return false;
+}
+U Store::ChangeMedium(char letter, bool quiet)
 {
     const U i = Fold((unsigned char)letter) - 'A';
     if (i >= 26 || i == 2)
@@ -380,7 +393,7 @@ U Store::ChangeMedium(char letter)
     volume.writable = Volume::Writable(letter);
     volume.present = backend != nullptr;
     volume.live = backend && backend->Volatile();
-    Notify(volume.root, ChangeFileName | ChangeDirName);
+    if (!quiet) Notify(volume.root, ChangeFileName | ChangeDirName);
     return 0;
 }
 const char *Store::DriveDescription(char letter) const
@@ -708,7 +721,7 @@ U Store::Lookup(const char *path, U &node) const
     if (drive >= 26 || volumes[drive].root == Invalid)
         return 3;
     // An empty CD-ROM drive: ERROR_NOT_READY, for the root as for any path.
-    if (!volumes[drive].present)
+    if (!Awake(path[0]))
         return 21;
     node = volumes[drive].root;
     for (const char *p = path + 3; *p;)

@@ -35,7 +35,9 @@ struct Disc
     virtual U LeadOut() const = 0;
     // Raw audio sectors, 2352 bytes each. May run on the host audio thread, so
     // an implementation keeps no state between two calls. Answers the number
-    // of sectors read.
+    // of sectors read, or Later when a drive has to fetch them first: the
+    // player waits then, and is silent.
+    static constexpr U Later = ~0u;
     virtual U ReadAudio(U lba, U sectors, unsigned char *out) = 0;
 };
 // The disc of a drive letter, or none. A drive without a disc of its own (a

@@ -32,6 +32,7 @@ class Linux final: public Platform
     unsigned adapter=0; // the index of the Wi-Fi device Windows uses
     std::map<unsigned,Network> networks;
     std::map<unsigned,Medium> media;
+    std::string tray; // the CD drive, with or without a disc
     int camera=-1;
     unsigned width=0,height=0,stride=0,camera_sequence=0;
     struct Mapping { void *data=nullptr; unsigned bytes=0; } mappings[4];
@@ -57,6 +58,7 @@ class Linux final: public Platform
         Variant v(dict?g_variant_lookup_value(dict,key,nullptr):nullptr);if(!v)return 0;
         if(g_variant_is_of_type(v.p,G_VARIANT_TYPE_BYTE))return g_variant_get_byte(v.p);
         if(g_variant_is_of_type(v.p,G_VARIANT_TYPE_UINT32))return g_variant_get_uint32(v.p);
+        if(g_variant_is_of_type(v.p,G_VARIANT_TYPE_UINT64))return unsigned(g_variant_get_uint64(v.p)); // only to tell two apart
         if(g_variant_is_of_type(v.p,G_VARIANT_TYPE_BOOLEAN))return g_variant_get_boolean(v.p);
         return 0;
     }
@@ -178,17 +180,26 @@ class Linux final: public Platform
             Variant drive_ifaces(g_variant_lookup_value(objects.p,drive.c_str(),G_VARIANT_TYPE("a{sa{sv}}")));
             Variant props(drive_ifaces?g_variant_lookup_value(drive_ifaces.p,"org.freedesktop.UDisks2.Drive",G_VARIANT_TYPE("a{sv}")):nullptr);
             if(!props)continue;
+            Variant kinds(g_variant_lookup_value(props.p,"MediaCompatibility",G_VARIANT_TYPE("as"))),there(g_variant_lookup_value(props.p,"MediaAvailable",G_VARIANT_TYPE_BOOLEAN));
+            gchar *kind=kinds?g_variant_print(kinds.p,FALSE):nullptr;const bool floppy=kind&&strstr(kind,"'floppy"),cdrom=kind&&strstr(kind,"'optical_cd");g_free(kind);
+            if(cdrom)tray=drive;
+            // An empty drive has a Filesystem too. Windows asks for a medium
+            // once; it has to be another one when something is put in. A floppy
+            // drive never tells (Floppy).
+            if(floppy||(there&&!g_variant_get_boolean(there.p)))continue;
             const bool optical=Number(props.p,"Optical");const auto connection=String(props.p,"ConnectionBus"),compat=String(props.p,"Media");
             if(connection!="usb" && !Number(props.p,"Removable") && !Number(props.p,"MediaRemovable"))continue;
             Variant fs(g_variant_lookup_value(interfaces,"org.freedesktop.UDisks2.Filesystem",G_VARIANT_TYPE("a{sv}")));
-            if(!fs)continue;
-            Medium m;m.object=path;m.drive=drive;m.id=Id("media:"+m.object);m.name=String(block.p,"IdLabel");
+            const bool audio=optical&&Number(props.p,"OpticalNumAudioTracks"),files=fs&&(!optical||String(block.p,"IdUsage")=="filesystem");
+            if(!files&&!audio)continue;
+            Medium m;m.object=path;m.drive=drive;m.id=Id("media:"+m.object+":"+std::to_string(Number(props.p,"TimeMediaDetected")));m.name=String(block.p,"IdLabel");
+            if(audio){m.disc=String(block.p,"Device");if(!files){m.path=m.disc;m.name="Audio CD";}}
             if(m.name.empty())m.name=String(props.p,"Vendor")+" "+String(props.p,"Model");
             if(m.name.find_first_not_of(' ')==std::string::npos)m.name=optical?"CD-ROM":"Removable Disk";
             if(optical)m.flags|=AH_MEDIA_OPTICAL|AH_MEDIA_READONLY;
             if(compat.find("floppy")!=std::string::npos)m.flags|=AH_MEDIA_FLOPPY;
             if(Number(block.p,"ReadOnly"))m.flags|=AH_MEDIA_READONLY;
-            Variant mounts(g_variant_lookup_value(fs.p,"MountPoints",G_VARIANT_TYPE("aay")));
+            Variant mounts(files?g_variant_lookup_value(fs.p,"MountPoints",G_VARIANT_TYPE("aay")):nullptr);
             if(mounts&&g_variant_n_children(mounts.p))
             {Variant first(g_variant_get_child_value(mounts.p,0));gsize n=0;const char *s=(const char*)g_variant_get_fixed_array(first.p,&n,1);if(s){m.path=std::string(s,strnlen(s,n));m.flags|=AH_MEDIA_MOUNTED;}}
             media[m.id]=m;result[m.id]=m;
@@ -262,18 +273,18 @@ public:
     }
     unsigned Eject(unsigned id,std::string &message)override
     {
-        auto found=media.find(id);if(found==media.end())return 1167;
         GVariantBuilder options;
-        if(!found->second.path.empty())
+        const auto open=[&](const std::string &drive){g_variant_builder_init(&options,G_VARIANT_TYPE("a{sv}"));Variant reply(Call("org.freedesktop.UDisks2",drive,"org.freedesktop.UDisks2.Drive","Eject",g_variant_new("(a{sv})",&options)));if(!reply)message=failure;return reply?0u:5u;};
+        if(!id)return tray.empty()?1167u:open(tray); // nothing in it
+        auto found=media.find(id);if(found==media.end())return 1167;
+        if(!found->second.path.empty()&&found->second.path!=found->second.disc)
         {
             g_variant_builder_init(&options,G_VARIANT_TYPE("a{sv}"));
             Variant reply(Call("org.freedesktop.UDisks2",found->second.object,"org.freedesktop.UDisks2.Filesystem","Unmount",g_variant_new("(a{sv})",&options)));
             if(!reply){message=failure;return 5;}
         }
         Variant props(Properties("org.freedesktop.UDisks2",found->second.drive,"org.freedesktop.UDisks2.Drive"));
-        if(Number(props.p,"Ejectable"))
-        {g_variant_builder_init(&options,G_VARIANT_TYPE("a{sv}"));Variant eject(Call("org.freedesktop.UDisks2",found->second.drive,"org.freedesktop.UDisks2.Drive","Eject",g_variant_new("(a{sv})",&options)));if(!eject){message=failure;return 5;}}
-        return 0;
+        return Number(props.p,"Ejectable")?open(found->second.drive):0;
     }
     unsigned Action(const AH_Request &request,std::string &message)override
     {
@@ -378,6 +389,31 @@ public:
         ioctl(camera,VIDIOC_QBUF,&buffer);
     }
 };
+}
+bool Floppy(bool mount,std::string &path)
+{
+    GDBusConnection *bus=g_bus_get_sync(G_BUS_TYPE_SYSTEM,nullptr,nullptr);if(!bus)return false;
+    const char *disk="/org/freedesktop/UDisks2/block_devices/fd0";
+    GError *error=nullptr;
+    const auto call=[&](const char *method,const char *type){
+        GVariantBuilder options;g_variant_builder_init(&options,G_VARIANT_TYPE("a{sv}"));
+        if(type)g_variant_builder_add(&options,"{sv}","fstype",g_variant_new_string(type));
+        g_clear_error(&error);
+        return g_dbus_connection_call_sync(bus,"org.freedesktop.UDisks2",disk,"org.freedesktop.UDisks2.Filesystem",method,g_variant_new("(a{sv})",&options),nullptr,G_DBUS_CALL_FLAGS_NONE,30000,nullptr,&error);
+    };
+    // Linux does not look what is on a floppy. As vfat its files belong to the
+    // user, which "auto" does not do.
+    Variant reply(call(mount?"Mount":"Unmount",mount?"vfat":nullptr));
+    if(!reply&&mount&&strstr(error->message,"wrong fs type"))reply.p=call("Mount",nullptr);
+    if(!reply&&mount&&strstr(error->message,"already mounted"))
+    {
+        Variant all(g_dbus_connection_call_sync(bus,"org.freedesktop.UDisks2",disk,"org.freedesktop.DBus.Properties","Get",g_variant_new("(ss)","org.freedesktop.UDisks2.Filesystem","MountPoints"),nullptr,G_DBUS_CALL_FLAGS_NONE,10000,nullptr,nullptr));
+        Variant boxed(all?g_variant_get_child_value(all.p,0):nullptr),points(boxed?g_variant_get_variant(boxed.p):nullptr);
+        if(points&&g_variant_n_children(points.p)){Variant first(g_variant_get_child_value(points.p,0));path=g_variant_get_bytestring(first.p);g_clear_error(&error);g_object_unref(bus);return true;}
+    }
+    if(!reply)fprintf(stderr,"NEO98 desktop: floppy: %s\n",error->message);
+    else if(mount){const char *at=nullptr;g_variant_get(reply.p,"(&s)",&at);path=at;}
+    g_clear_error(&error);g_object_unref(bus);return bool(reply);
 }
 std::unique_ptr<Platform> MakePlatform(){return std::make_unique<Linux>();}
 void RequestPermission(unsigned){}

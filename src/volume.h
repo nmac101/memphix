@@ -15,7 +15,7 @@ namespace Volume
 {
 using U = unsigned;
 // Drive classes as GetDriveType names them; Files::Store passes them on.
-constexpr U Fixed = 3, Cdrom = 5;
+constexpr U Removable = 2, Fixed = 3, Cdrom = 5;
 struct Entry
 {
     char name[256] = {};   // long name, as the volume spells it
@@ -85,9 +85,14 @@ struct Backend
 void Mount(char letter, Backend *, U type = Fixed, bool writable = true);
 Backend *Mounted(char letter);
 // Whether the letter is a drive at all. A CD-ROM drive stays a drive while it
-// holds no disc: Mount(letter, nullptr, Cdrom, false).
+// holds no disc: Mount(letter, nullptr, Cdrom, false). So does a floppy drive,
+// Removable at A or B.
 bool Exists(char letter);
 U Type(char letter);
 bool Writable(char letter);
 void Clear();
+// No drive tells that a floppy is in it. The store asks here when a program
+// opens something on a removable drive; the host then looks, mounts it and
+// answers true (Files::Store::Awake).
+inline bool (*Wake)(char letter) = nullptr;
 } // namespace Volume

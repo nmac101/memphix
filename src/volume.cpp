@@ -23,7 +23,7 @@ void Mount(char letter, Backend *backend, U type, bool writable)
 {
     const U index = Index(letter);
     if (index < 26)
-        slots[index] = Slot{backend, type, writable, backend != nullptr || type == Cdrom};
+        slots[index] = Slot{backend, type, writable, backend != nullptr || type == Cdrom || (type == Removable && index < 2)};
 }
 Backend *Mounted(char letter)
 {

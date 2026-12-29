@@ -260,7 +260,11 @@ class Session
                 // shortcut: DOS programs do not see the folders of Linux; the DOS
                 // machine opens a folder by itself, without Drive::Shared.
                 if (entry.first != 'C' && !HostVolume::LinuxFolder(mounted, entry.first) && Volume::Mounted(entry.first) && Volume::Type(entry.first) != Volume::Cdrom)
-                    add(entry.first, entry.second.c_str(), !Volume::Writable(entry.first));
+                    {
+                    // Read only for the same reason: it leaves no index file there.
+                    const auto *drive = dynamic_cast<HostVolume::Drive *>(Volume::Mounted(entry.first));
+                    add(entry.first, entry.second.c_str(), !Volume::Writable(entry.first) || (drive && drive->OfLinux()));
+                }
         }
         else for (unsigned i = 0; i < mounted.count; ++i)
             if (!mounted.extra[i].cdrom && !mounted.extra[i].shared)
@@ -352,6 +356,16 @@ class Session
         if (before_mount && !before_mount()) return false;
         if (!SystemTreeHost::Mount(root) || !HostVolume::Mount(drives, root))
         { fprintf(stderr, "Could not open drive C: %s\n", root); return false; }
+        // The drives of the computer are there with nothing in them; what is
+        // put in comes with tools/host_devices/service.h.
+        // shortcut: one CD and one floppy drive; when a computer has two.
+        if (options.desktop_session)
+        {
+            const char *test = getenv("MEMPHIX_TEST_DRIVES");
+            const std::string blocks = test ? test : "/sys/block";
+            if (!Volume::Exists('D') && !access((blocks + "/sr0").c_str(), F_OK)) Volume::Mount('D', nullptr, Volume::Cdrom, false);
+            if (!Volume::Exists('A') && !access((blocks + "/fd0").c_str(), F_OK)) Volume::Mount('A', nullptr, Volume::Removable, false);
+        }
 #ifdef NEO98_RUNTIME_CONTENT
         {
             Files::Session files(Files::System()); std::string error;

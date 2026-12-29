@@ -565,7 +565,7 @@ inline bool DosForm(std::string &chosen, bool qemu)
     DosScreen screen;
     std::filesystem::path at = g_get_home_dir();
     if (const char *downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD); downloads && std::filesystem::is_directory(downloads)) at = downloads;
-    std::string from, key, to = DataDirectory() + "/Machines/Windows98";
+    std::string from, key, to = DefaultMachine();
     int page = 0;
     while (true)
     {

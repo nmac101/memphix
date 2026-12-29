@@ -47,7 +47,11 @@ inline bool CopyFrame(AH_Frame &frame, const unsigned char *bytes, unsigned widt
     }
     return true;
 }
-struct Medium { unsigned id=0, flags=0; std::string name, path, object, drive, image_source; };
+// `disc`: the device of a CD with audio tracks. Without files on it, that is
+// its path too.
+struct Medium { unsigned id=0, flags=0; std::string name, path, object, drive, image_source, disc; };
+// Mounts the disk in the floppy drive, or lets go of it. No other thread uses it.
+bool Floppy(bool mount, std::string &path);
 // The folders the host already serves as drives, set by the host whenever a
 // drive changes. A disc image the host attached with hdiutil for "Open with"
 // is a mounted, ejectable volume of the Mac, and without this the service

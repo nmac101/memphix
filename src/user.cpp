@@ -441,6 +441,16 @@ unsigned paint_clock = 0;
 // The screen changed without requiring USER repainting, for example through
 // application drawing or cursor movement.
 bool screen_touched = true;
+// Its rows drawn in since the last composition; everything unless a drawing
+// told less (DrawnRows).
+int drawn_top = 0, drawn_bottom = 0x7fffffff;
+unsigned partial_since = 0; // the time of a composition that trusted them
+void DrawnRows(int top, int bottom)
+{
+    const bool none = drawn_top >= drawn_bottom;
+    if (none || top < drawn_top) drawn_top = top;
+    if (none || bottom > drawn_bottom) drawn_bottom = bottom;
+}
 bool shift_down = false, control_down = false;
 HWND locked_window = 0;
 unsigned locked_process = 0, locked_thread = 0;
@@ -5197,6 +5207,7 @@ int ScrollWindowArea(HWND h, int dx, int dy, const Gdi::RECT *scroll, const Gdi:
         not_copied->Subtract(*target);
         delete visible; delete source; delete target;
         screen_touched = true;
+        DrawnRows(0, 0x7fffffff);
         if (AnySaved()) UnderlyingChanged(h, screen_area);
     }
     move_children();
@@ -8114,7 +8125,19 @@ bool Render()
     // exclusive DirectDraw window covers the screen, leaving no visible area
     // for other windows.
     if(PopupSlideDue())dirty=true;
-    if(!dirty&&!screen_touched)return false;
+    if(!dirty&&!screen_touched)
+    {
+        // A drawing outside of the rows it told shows now at the latest.
+        if(!partial_since||MessageClock()-partial_since<200)return false;
+        partial_since=0;
+        rendering=true;PublishScreen();rendering=false;
+        if(touched_top>=touched_bottom)return false;
+        ++frame_serial;ResetPointerOverlay();MovePointer();
+        return true;
+    }
+    // Composing the windows can draw anywhere; a program that drew by itself
+    // could only do so inside its clip region.
+    if(dirty||host_window_surfaces)DrawnRows(0,0x7fffffff);
     USER_PROFILE(UserRender);
     const int render_save=Gdi::SaveDC(screen);
     if(!render_save)return false;
@@ -8147,7 +8170,10 @@ bool Render()
     screen_touched=false;
     // Guest owner-draw and colour callbacks can yield to the host. Publish
     // only after the entire pass, never the buffer they are painting.
-    PublishScreen();
+    PublishRows(drawn_top,drawn_bottom);
+    if(drawn_top>0||drawn_bottom<published_height)partial_since=MessageClock()|1;
+    else partial_since=0;
+    drawn_top=drawn_bottom=0;
     rendering=false;++frame_serial;
     // The pointer is not part of the frame: the Win98 display driver draws it
     // over the finished frame, and so does MovePointer.
@@ -8196,6 +8222,9 @@ void DrawingChanged(Gdi::HDC dc)
         if(trace_paint){Gdi::RECT box{};const unsigned kind=Gdi::GetClipBox(dc,&box);USER_TRACE("DRAWN hwnd=%u dc=%x clip=%u:%d,%d,%d,%d\n",h,dc,kind,box.left,box.top,box.right,box.bottom);}
         w.drawn=true;
         screen_touched=true;
+        int top=0,bottom=0;
+        if(!Gdi::ClipRows(dc,top,bottom))top=0,bottom=0x7fffffff;
+        if(top<bottom)DrawnRows(top,bottom);
         if(!AnySaved())return;
         // Compare saved pixels against collected DCE drawing bounds
         // intersected with the window rectangle. Painting outside the saved

@@ -4203,6 +4203,7 @@ private:
         // frames (Application::PaceFrame, Application::Step).
         unsigned long long sleep_after_call = 0;
     } threads[ThreadCapacity];
+    unsigned thread_top = 1; // no slot from here on was ever used
     // Around the loop of a call that waits for objects (src/x86_multiwait.cpp).
     struct ObjectWaitScope
     {

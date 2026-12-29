@@ -421,13 +421,13 @@ bool Application::HoldsCriticalSection()
 }
 bool Application::AnyRunnable()
 {
-    for (unsigned i = 0; i < ThreadCapacity; ++i)
+    for (unsigned i = 0; i < thread_top; ++i)
         if (Runnable(i)) return true;
     return false;
 }
 bool Application::AnyRunnableExcept(const Application *app, unsigned thread)
 {
-    for (unsigned i = 0; i < ThreadCapacity; ++i)
+    for (unsigned i = 0; i < thread_top; ++i)
         if ((this != app || i != thread) && Runnable(i)) return true;
     return false;
 }
@@ -696,6 +696,7 @@ unsigned Application::CreateThread(const unsigned *a, unsigned crt_start_data)
                       }, &t)) return rollback();
     if (a[5]) Write32(a[5], t.id);
     if (state == Failed) return rollback();
+    if (thread_top <= unsigned(&t - threads)) thread_top = unsigned(&t - threads) + 1;
     t.fiber = fiber; // Publication is the final operation; no provider yields here.
     ++threads_created;
     return handle;

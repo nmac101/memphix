@@ -18,6 +18,9 @@ inline std::string DataDirectory()
     const char *xdg = getenv("XDG_DATA_HOME");
     return (xdg && *xdg ? std::string(xdg) : HostSettings::Home() + "/.local/share") + "/neo98";
 }
+// Where Setup puts a new drive C:. An installed one stays where it is: the
+// settings keep its path (FirstRun).
+inline std::string DefaultMachine() { return HostSettings::Home() + "/.memphix/Windows98"; }
 inline bool Valid(const std::string &root)
 {
     for (const char *name : {"WINDOWS/EXPLORER.EXE", "WINDOWS/SYSTEM.DAT", "WINDOWS/USER.DAT", "WINDOWS/FONTS/VGAFIX.FON"})
@@ -168,7 +171,7 @@ inline bool Form(std::string &chosen, bool qemu)
     gtk_box_pack_start(GTK_BOX(row), folder, TRUE, TRUE, 0); gtk_box_pack_start(GTK_BOX(row), image, TRUE, TRUE, 0);
     GtkWidget *source = gtk_entry_new(); gtk_entry_set_placeholder_text(GTK_ENTRY(source), "Windows 98 folder, ISO, ZIP or 7z");
     gtk_box_pack_start(GTK_BOX(box), source, FALSE, FALSE, 4);
-    GtkWidget *target = gtk_entry_new(); const std::string destination = DataDirectory() + "/Machines/Windows98";
+    GtkWidget *target = gtk_entry_new(); const std::string destination = DefaultMachine();
     gtk_entry_set_text(GTK_ENTRY(target), destination.c_str());
     gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Destination folder for an import or new installation"), FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(box), target, FALSE, FALSE, 4);

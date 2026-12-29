@@ -137,6 +137,21 @@ void Lock() { if (output.Lock) output.Lock(output.owner); }
 void Unlock() { if (output.Unlock) output.Unlock(output.owner); }
 bool Mixer::Live() const { return output.Start != nullptr; }
 bool Mixer::StartOutput() { return !Live() || output.Start(output.owner); }
+unsigned long long Mixer::Quiet() const
+{
+    Lock();
+    const unsigned long long frames = quiet_frames;
+    Unlock();
+    return frames;
+}
+void Mixer::WakeOutput()
+{
+    if (!Live()) return;
+    Lock();
+    quiet_frames = 0;
+    Unlock();
+    StartOutput();
+}
 // A mixer out of a saved state (src/x86_state_machine.cpp): its sources came
 // with the state, the device of the host did not. A source that is open has
 // started it once and never will again.
@@ -176,6 +191,7 @@ unsigned Mixer::Open(const Format &format)
         break;
     }
     Unlock();
+    if (found) quiet_frames = 0;
     if (found && Live() && !output.Start(output.owner))
     {
         Lock();
@@ -188,7 +204,7 @@ unsigned Mixer::Open(const Format &format)
 
 // A generator source has no format and no queue; it answers with frames in
 // the output format whenever the mixer renders.
-unsigned Mixer::OpenGenerator(Generator generator, void *owner)
+unsigned Mixer::OpenGenerator(Generator generator, void *owner, Resting resting)
 {
     if (!generator) return 0;
     Lock();
@@ -200,10 +216,12 @@ unsigned Mixer::OpenGenerator(Generator generator, void *owner)
         sources[i].open = true;
         sources[i].generator = generator;
         sources[i].generator_owner = owner;
+        sources[i].resting = resting;
         found = i + 1;
         break;
     }
     Unlock();
+    if (found) quiet_frames = 0;
     if (found && Live() && !output.Start(output.owner))
     {
         Lock();
@@ -232,6 +250,7 @@ unsigned Mixer::OpenRing(const unsigned char *memory, unsigned bytes, const Form
         break;
     }
     Unlock();
+    if (found) quiet_frames = 0;
     if (found && Live() && !output.Start(output.owner))
     {
         Lock();
@@ -248,6 +267,7 @@ void Mixer::PlayRing(unsigned source, bool looping)
     sources[source - 1].ring_playing = true;
     sources[source - 1].ring_looping = looping;
     Unlock();
+    WakeOutput();
 }
 void Mixer::StopRing(unsigned source)
 {
@@ -420,6 +440,7 @@ unsigned Mixer::Submit(unsigned source, unsigned bytes, unsigned tag, unsigned f
         }
     }
     Unlock();
+    if (!result) WakeOutput();
     return result;
 }
 
@@ -460,6 +481,7 @@ void Mixer::Restart(unsigned source)
     Lock();
     sources[source - 1].paused = false;
     Unlock();
+    WakeOutput();
 }
 void Mixer::BreakLoop(unsigned source)
 {
@@ -658,9 +680,12 @@ void Mixer::Render(short *out, unsigned frames)
     const bool hold = held || Stalled();
     if (hold && faded) return;
     if (hold && !held) stall_holds.fetch_add(1, std::memory_order_relaxed);
+    bool working = false;
     for (auto &source : sources)
     {
         if (!source.open || source.paused) continue;
+        working |= source.generator ? !source.resting || !source.resting(source.generator_owner)
+                                    : source.ring ? source.ring_playing : source.cursor != source.tail;
         // The group of the source carries the device volume of its line; a
         // muted group is silent without losing the value.
         const unsigned group = source.group < Groups ? source.group : 0;
@@ -686,6 +711,7 @@ void Mixer::Render(short *out, unsigned frames)
                 source.generator(source.generator_owner, scratch, step);
                 for (unsigned f = 0; f < step; ++f)
                 {
+                    working |= (scratch[f * 2] | scratch[f * 2 + 1]) != 0;
                     const int left = out[(done + f) * 2] +
                                      (int)((long long)scratch[f * 2] * left_volume / 0xffff);
                     const int right = out[(done + f) * 2 + 1] +
@@ -780,6 +806,7 @@ void Mixer::Render(short *out, unsigned frames)
     }
     // Counted before the volume of the output: what the programs played.
     rendered_frames += frames;
+    quiet_frames = working ? 0 : quiet_frames + frames;
     for (unsigned f = 0; f < frames; ++f)
     {
         bool audible = false;

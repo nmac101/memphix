@@ -13,6 +13,8 @@ struct Provider
     // Whether the host has a camera now; the Device Manager shows it
     // (src/config_manager.cpp).
     virtual bool Camera() { return false; }
+    // Opens the tray, or stops a removable drive; a Win32 error.
+    virtual unsigned Eject(char letter) { (void)letter; return 50; }
 };
 inline Provider *current = nullptr;
 // The Linux half of the desktop session (tools/host_desktop_linux.h).
@@ -31,6 +33,7 @@ struct Capture {
 inline Capture captures[2];
 inline unsigned thresholds[AH_MAX_JOYS]={};
 inline AH_Power Power() { return current ? current->Power() : AH_Power{1,128,255,0,~0u,~0u}; }
+inline unsigned Eject(char letter){return current?current->Eject(letter):50;}
 inline bool HasCamera(){return current&&current->Camera();}
 inline bool HasBattery(){const auto p=Power();return p.flags!=128&&p.flags!=255;}
 inline constexpr char BatteryGuid[]="{72631e54-78a4-11d0-bcf7-00aa00b7b32a}";

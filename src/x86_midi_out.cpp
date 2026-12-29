@@ -284,7 +284,7 @@ void Application::PumpMidiStream(void *opaque)
         const unsigned type = (event.event >> 24) & 0x7f;
         const unsigned parameter = event.event & 0xffffff;
         // MEVT_SHORTMSG 0, MEVT_TEMPO 1, MEVT_NOP 2.
-        if (type == 0) { Sound::Lock(); device.synth.ShortMessage(parameter); Sound::Unlock(); }
+        if (type == 0) { Sound::Shared().WakeOutput(); Sound::Lock(); device.synth.ShortMessage(parameter); Sound::Unlock(); }
         else if (type == 1) device.tempo = parameter ? parameter : device.tempo;
         if ((event.event >> 24) == 0x80 && event.data_bytes)
         {
@@ -404,7 +404,7 @@ unsigned Application::OpenMidiDevice(unsigned type, unsigned callback, unsigned 
         if (!device.process) { slot = &device; break; }
     if (!slot) return 0;
     slot->synth.Reset();
-    const unsigned source = Sound::Shared().OpenGenerator(RenderSynth, slot);
+    const unsigned source = Sound::Shared().OpenGenerator(RenderSynth, slot, [](void *) { return true; });
     // The synthesizer belongs to the MIDI line of the mixer device.
     if (source) Sound::Shared().SetSourceGroup(source, Win98Mixer::GroupSynth);
     if (!source) return 0;
@@ -588,6 +588,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         // A stream handle refuses a short message outside its own stream,
         // which is MIDIERR_BADOPENMODE.
         if (device.stream) return BadOpenMode;
+        Sound::Shared().WakeOutput();
         Sound::Lock();
         device.synth.ShortMessage(a[1]);
         Sound::Unlock();

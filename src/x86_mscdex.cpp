@@ -11,6 +11,7 @@
 // interface: IOCTL input (3) and output (12), SEEK (131), PLAY AUDIO (132),
 // STOP AUDIO (133) and RESUME AUDIO (136).
 #include "cd_audio.h"
+#include "host_devices.h"
 #include "volume.h"
 #include "x86_app.h"
 #include <stdio.h>
@@ -214,7 +215,10 @@ void Application::MscdexRequest(char letter, unsigned header)
             case 3: // audio channel control: channel and volume, four pairs
                 CdAudio::SetVolume(letter, byte_at(block + 2), byte_at(block + 4));
                 break;
-            default: // eject (0) and close tray (5) need a tray; an image has none
+            case 0: // eject
+                if (HostDevices::Eject(letter)) status = ErrorBit | Done | UnknownCommand;
+                break;
+            default: // close tray (5) needs a tray; an image has none
                 status = ErrorBit | Done | UnknownCommand;
                 break;
             }

@@ -287,6 +287,8 @@ bool ExtTextOutGlyphs(HDC,int,int,unsigned,const RECT*,const unsigned short*,uns
 bool GetTextExtentGlyphs(HDC,const unsigned short*,int,SIZE*);
 bool FontMetrics(const DibText::Font &, TEXTMETRICA *);
 bool RectVisible(HDC, const RECT *);                  // GDI32 ordinal 357 / GDI.104
+// The rows of its surface a DC can draw in now; false when it is unknown.
+bool ClipRows(HDC, int &top, int &bottom);
 unsigned GetClipBox(HDC, RECT *);                     // GDI32 ordinal 241 / GDI.77
 bool PtVisible(HDC, int x, int y);                   // GDI32 ordinal 354 / GDI.103
 unsigned GetObjectType(HGDIOBJ);

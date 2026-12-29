@@ -4,6 +4,7 @@
 // network redirector.
 #include "win98_ddraw_driver.h"
 #include "x86_app.h"
+#include "cd_audio.h"
 #include "host_devices.h"
 #include "host_media.h"
 #include "win98_kernel_pipes.h"
@@ -706,19 +707,53 @@ unsigned Application::Vwin32DeviceControl(const unsigned *a)
     if (code == 1)
     {
         const unsigned function = eax & 0xffff, drive = (ebx & 0xff) ? (ebx & 0xff) : 3;
-        if (function == 0x4408) { if (!drive_ok(drive)) carry(15); else eax = 1; }
+        if (function == 0x4408) { if (!drive_ok(drive)) carry(15); else eax = files.store.DriveType(char('A' + drive - 1)) != 2; }
         else if (function == 0x4409) { if (!drive_ok(drive)) carry(15); else { eax = 0; edx = 0; } }
         else if (function == 0x440d && (ecx & 0xff) == 0x66 && ((ecx >> 8) & 0xff) == 8)
         {
             if (!drive_ok(drive)) carry(15);
             else if (!virtual_memory.Access(edx, 25, true)) carry(87);
+            else if (!files.store.Awake(char('A' + drive - 1))) carry(21);
             else
             {
+                const char letter = char('A' + drive - 1);
+                const char *label = files.store.DriveLabel(letter);
+                // Explorer starts CD Player by this type.
+                CdAudio::Track first;
+                const auto *disc = CdAudio::At(letter);
+                const bool audio = disc && disc->TrackAt(0, first) && first.audio;
                 unsigned char mid[25] = {};
                 memcpy(mid + 6, "           ", 11);
-                memcpy(mid + 6, files.store.label, strlen(files.store.label) > 11 ? 11 : strlen(files.store.label));
-                memcpy(mid + 17, "FAT32   ", 8);
+                if (label) memcpy(mid + 6, label, strlen(label) > 11 ? 11 : strlen(label));
+                memcpy(mid + 17, files.store.DriveType(letter) == 5 ? audio ? "CDAUDIO " : "CDROM   " : "FAT32   ", 8);
                 Store(edx, mid, sizeof mid);
+                eax = 0;
+            }
+        }
+        // What kind of drive it is; Explorer calls A: a 3½ Floppy by it.
+        else if (function == 0x440d && (ecx & 0xff) == 0x60 && files.store.DriveType(char('A' + (drive & 0x1f) - 1)) == 2 && (drive & 0x1f) <= 2)
+        {
+            if (!virtual_memory.Access(edx, 38, true)) carry(87);
+            else
+            {
+                // The device parameters of a 1.44 MB drive: type 7, a medium
+                // change is not told, 80 cylinders, and its BPB.
+                const unsigned char parameters[38] = {0, 7, 0, 0, 80, 0, 0, 0, 2, 1, 1, 0, 2, 224, 0, 0x40, 0x0b, 0xf0, 9, 0, 18, 0, 2, 0};
+                Store(edx, parameters, sizeof parameters);
+                eax = 0;
+            }
+        }
+        // Eject of Explorer: lock the volume (4Ah) and the medium (48h), then
+        // 49h, then unlock (6Ah).
+        else if (function == 0x440d && ((ecx & 0xff) == 0x4a || (ecx & 0xff) == 0x6a || (ecx & 0xff) == 0x48 || (ecx & 0xff) == 0x49))
+        {
+            const char letter = char('A' + (drive & 0x1f) - 1);
+            if (!drive_ok(drive)) carry(15);
+            else if ((ecx & 0xff) == 0x49 && HostDevices::Eject(letter)) carry(1);
+            else
+            {
+                // No lock is open, the answer behind the operation.
+                if ((ecx & 0xff) == 0x48 && virtual_memory.Access(edx, 2, true)) { const unsigned char none = 0; Store(edx + 1, &none, 1); }
                 eax = 0;
             }
         }

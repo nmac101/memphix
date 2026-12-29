@@ -21,9 +21,10 @@ sudo build/Neo98.AppDir/usr/share/memphix/install.sh            # to /opt/memphi
 sudo build/Neo98.AppDir/usr/share/memphix/install.sh --remove   # and away again
 ```
 
-Choose **Memphix** as the session on the login screen. Drive C: is the one
-Neo98 already uses (`~/.local/share/neo98/Machines/Windows98`); without one
-Setup opens first. Do not use it in Neo98 and Memphix at once.
+Choose **Memphix** as the session on the login screen. Without a
+drive C: Setup opens first and puts it in `~/.memphix/Windows98`, unless you type
+another folder. One that is already installed stays where it is, also the one of
+Neo98 (`~/.local/share/neo98/Machines/Windows98`). Do not use it in Neo98 and Memphix at once.
 
 Setup fills the screen in the text mode of DOS and is used by keyboard. Choose
 the ISO of Windows 98 SE (also inside a ZIP or 7z), or a folder or ZIP with an
@@ -114,6 +115,15 @@ Settings are in `~/.config/memphix/settings.ini`.
   programs do not see H: and Z:. Without the session, My Documents is
   `C:\My Documents` again. (`HostVolume::Drive::Shared`,
   `tools/test_linux_folder.py`)
+- **Discs, sticks and floppies** (`tools/host_devices/linux.cpp`, needs
+  udisks2). The CD drive is D: and the floppy drive A:, also when empty; a stick
+  gets the next letter from E: when it is plugged in. AutoPlay runs the
+  `AUTORUN.INF` of a CD and plays an audio CD, which has its tracks as `.cda`
+  files. Eject in Explorer, CD Player or the tray opens the drive, and the tray
+  lets a stick be removed safely. A floppy tells nobody that it was put in, so it
+  is mounted when a program looks at A: and let go 3 seconds after the last use:
+  wait for the light to go out. These disks get no `.neo98-index` and no Recycle
+  Bin. DOS programs can only read a stick.
 - **Recycle Bin.** For H: it is the trash of Linux (`~/.local/share/Trash`):
   what one side deletes the other shows, restores and empties. Windows does not
   empty it by itself when it is full. Drive C: has its own bin.

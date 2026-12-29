@@ -85,7 +85,15 @@ class Mixer
     // one caller; a generator runs on the host audio thread and must not call
     // back into the mixer.
     using Generator = void (*)(void *owner, short *out, unsigned frames);
-    unsigned OpenGenerator(Generator generator, void *owner);
+    // A generator that stays open while it has nothing to play says so in
+    // `resting`; one without it always counts as playing (Quiet).
+    using Resting = bool (*)(void *owner);
+    unsigned OpenGenerator(Generator generator, void *owner, Resting resting = nullptr);
+    // How many frames in a row had no source at work. A host may close its
+    // device then; WakeOutput opens it again, and every call that starts a
+    // source does so by itself.
+    unsigned long long Quiet() const;
+    void WakeOutput();
     // Opens a source that plays out of memory its owner keeps: `bytes` of
     // sample data at `memory` in `format`. It has no queue. The mixer reads
     // the bytes at its play cursor at the moment it renders them, so what the
@@ -220,6 +228,7 @@ class Mixer
     {
         bool open = false, paused = false, break_loop = false;
         Generator generator = nullptr;
+        Resting resting = nullptr;
         void *generator_owner = nullptr;
         // A ring: memory of the owner instead of a queue. `frame` and
         // `fraction` are its play cursor.
@@ -246,6 +255,7 @@ class Mixer
     Source sources[MaximumSources];
     unsigned master_volume = 0xffffffff;
     bool master_mute = false, master_outside = false;
+    unsigned long long quiet_frames = 0; // Quiet
     unsigned long long rendered_frames = 0, audible_frames = 0;   // RenderedFrames, AudibleFrames
     bool held = false, faded = false;   // Hold (or a stall); faded once the last block went out
     std::atomic<long long> last_beat{0}; // Beat, in nanoseconds of the steady clock

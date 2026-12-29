@@ -71,6 +71,16 @@ Settings are in `~/.config/memphix/settings.ini`.
   treat it as any other; its own title bar and edges move and size it. Firefox
   is told that it may (`MOZ_GTK_TITLEBAR_DECORATION`); "Title Bar" in its
   Customize Toolbar page brings the one of Windows back.
+- **Files.** Explorer has the home folder as drive H: and all of Linux, to look
+  at, as Z:. My Documents is the Documents folder of XDG (`user-dirs.dirs`), and
+  Documents, Pictures, Music, Videos and Downloads are in the Favorites menu.
+  Windows may leave a `desktop.ini` and a `RECYCLED` there, but no index files of
+  Neo98, and permissions stay. Files whose name begins with a dot are hidden. No
+  folder is deleted through a link; files of 4 GB and more cannot be read;
+  `/proc`, `/sys`, `/dev`, pipes and links that lead back up are not shown. DOS
+  programs do not see H: and Z:. Without the session, My Documents is
+  `C:\My Documents` again. (`HostVolume::Drive::Shared`,
+  `tools/test_linux_folder.py`)
 - **Volume.** The volume control of Windows, also the one in the tray, sets the
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of

@@ -284,11 +284,28 @@ inline bool CopyFile(const std::string &from, const std::string &to)
 }
 
 class Layered;
+// The folders of the Linux user the session gave Windows (memphix-session):
+// Documents, Pictures and so on, which may be links to another disk.
+inline const std::vector<std::string> &UserFolders()
+{
+    static const std::vector<std::string> folders = [] {
+        std::vector<std::string> out;
+        for (const char *name : {"MEMPHIX_DOCUMENTS", "MEMPHIX_PICTURES", "MEMPHIX_MUSIC", "MEMPHIX_VIDEOS", "MEMPHIX_DOWNLOAD"})
+            if (const char *path = getenv(name))
+                out.push_back(path);
+        return out;
+    }();
+    return folders;
+}
 class Drive final : public Volume::Backend
 {
     friend class Layered;
 
   public:
+    // A folder of the Linux user, not one of Windows: nothing is written into it
+    // but what the guest writes, its permissions stay, and no deletion goes
+    // through a link of the user.
+    void Shared() { shared = true; }
     // `root` is created when it is missing. A read-only drive (a CD-ROM) never
     // writes anything, not even a sidecar.
     bool Open(const char *root_directory, bool writable_drive, const char *fallback_label)
@@ -355,6 +372,10 @@ class Drive final : public Volume::Backend
         const int file = Handle(place.host, false);
         if (file < 0)
             return 5;
+        // A copy of what the guest can reach of a larger file would pass for all of it.
+        struct stat info;
+        if (shared && !fstat(file, &info) && info.st_size > off_t(0xffffffff))
+            return 5;
         const ssize_t got = pread(file, buffer, size, off_t(offset));
         if (got < 0)
             return 30;
@@ -417,6 +438,8 @@ class Drive final : public Volume::Backend
             place.host = place.parent_host + "/" + ToHost(place.name);
         }
         const std::string host = place.host;
+        if (Unlisted(host))
+            return directory ? 183u : 80u;
         if (directory)
         {
             if (mkdir(host.c_str(), 0755) && errno != EEXIST)
@@ -469,7 +492,15 @@ class Drive final : public Volume::Backend
             return 3;
         Release(place.host);
         struct stat info;
-        if (!stat(place.host.c_str(), &info))
+        if (shared && ThroughLink(place.host))
+            return 5;
+        if (shared && !lstat(place.host.c_str(), &info) && S_ISLNK(info.st_mode))
+        {
+            if (unlink(place.host.c_str()))
+                return 5;
+            folders.erase(Upper(place.relative));
+        }
+        else if (!stat(place.host.c_str(), &info))
         {
             // The sidecar of a directory is part of that directory, so it goes
             // before the directory itself can go. An entry left inside keeps
@@ -534,6 +565,8 @@ class Drive final : public Volume::Backend
         struct stat old_file{}, new_file{};
         if (respelled && !lstat(from.host.c_str(), &old_file) && !lstat(to.host.c_str(), &new_file) &&
             (old_file.st_ino != new_file.st_ino || old_file.st_dev != new_file.st_dev))
+            return 183;
+        if (!respelled && Unlisted(to.host))
             return 183;
         Release(from.host);
         Release(to.host);
@@ -661,7 +694,13 @@ class Drive final : public Volume::Backend
         // there, and ADVPACK's probe of its destination failed; the
         // bit stays in the sidecar record.
         struct stat info;
-        if (!stat(place.host.c_str(), &info))
+        if (shared)
+        {
+            const bool locked = attributes & 1;
+            if (!stat(place.host.c_str(), &info) && S_ISREG(info.st_mode) && locked == bool(info.st_mode & S_IWUSR))
+                chmod(place.host.c_str(), (info.st_mode & 07777 & ~(locked ? 0222u : 0u)) | (locked ? 0u : unsigned(S_IWUSR)));
+        }
+        else if (!stat(place.host.c_str(), &info))
             chmod(place.host.c_str(), info.st_mode & S_IFDIR ? 0755u : Mode(attributes));
         return 0;
     }
@@ -747,7 +786,67 @@ class Drive final : public Volume::Backend
         Record *record = nullptr;
     };
     std::string root, description, label;
-    bool writable = true;
+    bool writable = true, shared = false;
+    // Something the guest is not shown stands there: a device, a link to
+    // nothing, a name that differs in its capitals alone.
+    bool Unlisted(const std::string &host) const
+    {
+        struct stat info;
+        return shared && !lstat(host.c_str(), &info);
+    }
+    // Whether a folder on the way to `host` is a link the user made. Windows
+    // deletes a folder by deleting all it holds, and knows no links.
+    bool ThroughLink(const std::string &host) const
+    {
+        for (size_t at = root.size() + 1; (at = host.find('/', at)) != std::string::npos; ++at)
+        {
+            const std::string part = host.substr(0, at);
+            struct stat info;
+            if (!lstat(part.c_str(), &info) && S_ISLNK(info.st_mode) && info.st_uid == geteuid() &&
+                std::find(UserFolders().begin(), UserFolders().end(), part) == UserFolders().end())
+                return true;
+        }
+        return false;
+    }
+    // Of a folder of Linux: whether the guest is shown `name`, and how.
+    bool Shows(const std::string &host, const std::string &name, U &attributes) const
+    {
+        const std::string path = (host == "/" ? "" : host) + "/" + name;
+        struct stat info, link;
+        if (lstat(path.c_str(), &link) || stat(path.c_str(), &info) || !(S_ISDIR(info.st_mode) || S_ISREG(info.st_mode)))
+            return false;
+        // Not files, and without an end.
+        if (host == "/" && (name == "proc" || name == "sys" || name == "dev"))
+            return false;
+        attributes = S_ISDIR(info.st_mode) ? 16u : access(path.c_str(), W_OK) ? 33u : 32u;
+        if (S_ISLNK(link.st_mode) && S_ISDIR(info.st_mode))
+        {
+            // The bin is emptied entry by entry: there a link is a file.
+            if (!strncasecmp(host.c_str() + (root == "/" ? 0 : root.size()), "/recycled", 9))
+                attributes = 32;
+            // One to a folder it is in has no end either.
+            char target[PATH_MAX], here[PATH_MAX];
+            if (!realpath(path.c_str(), target) || !realpath(host.c_str(), here))
+                return false;
+            const size_t length = strcmp(target, "/") ? strlen(target) : 0;
+            if (!strncmp(here, target, length) && (!here[length] || here[length] == '/'))
+                return false;
+        }
+        // What Windows itself leaves had the attribute until the folder was read again.
+        if (name[0] == '.' || !strcasecmp(name.c_str(), "desktop.ini") || !strcasecmp(name.c_str(), "recycled"))
+            attributes |= 2;
+        return true;
+    }
+    // A name of Linux as one Windows can use.
+    static std::string Usable(std::string name)
+    {
+        for (char &c : name)
+            if ((unsigned char)c < 32 || strchr("\\:*?\"<>|", c))
+                c = '_';
+        if (!name.empty() && (name.back() == '.' || name.back() == ' '))
+            name.back() = '_';
+        return name;
+    }
     Drive *below = nullptr;
     // A read-only drive keeps the files it last read open: a program reads
     // several data files in turn, and a file of the tree that goes away
@@ -950,7 +1049,7 @@ class Drive final : public Volume::Backend
         struct stat info;
         if (stat(host.c_str(), &info))
             return false;
-        out.size = S_ISDIR(info.st_mode) ? 0u : U(info.st_size);
+        out.size = S_ISDIR(info.st_mode) ? 0u : U(std::min<off_t>(info.st_size, off_t(0xffffffff)));
         U date = 0, time = 0;
         Encode(info.st_atime, date, time);
         out.times[1] = Files::TimeStamp{date, 0, 0};
@@ -1115,10 +1214,10 @@ class Drive final : public Volume::Backend
         folder.relative = relative;
         folder.changed = Changed(info);
         folder.inode = info.st_ino;
-        FILE *file = fopen(LegacyData::ReadPath(host + "/.neo98-index").c_str(), "r");
+        FILE *file = shared ? nullptr : fopen(LegacyData::ReadPath(host + "/.neo98-index").c_str(), "r");
         // Ended between taking the old index away and renaming the new one
         // (Save): the new one is complete.
-        if (!file)
+        if (!file && !shared)
             file = fopen((host + "/.neo98-index.new").c_str(), "r");
         if (file)
         {
@@ -1166,6 +1265,7 @@ class Drive final : public Volume::Backend
         // unless it is a tombstone.
         // Guest name and name on the disk.
         std::vector<std::pair<std::string, std::string>> present;
+        std::unordered_map<std::string, U> shown;
         if (DIR *directory = opendir(host.c_str()))
         {
             while (auto *entry = readdir(directory))
@@ -1173,7 +1273,14 @@ class Drive final : public Volume::Backend
                 const std::string name = entry->d_name;
                 if (name == "." || name == ".." || LegacyData::IsMetadata(name))
                     continue;
-                present.emplace_back(ToGuest(name), name);
+                if (shared)
+                {
+                    U attributes = 0;
+                    if (!Shows(host, name, attributes))
+                        continue;
+                    shown[name] = attributes;
+                }
+                present.emplace_back(shared ? Usable(ToGuest(name)) : ToGuest(name), name);
             }
             closedir(directory);
             std::sort(present.begin(), present.end());
@@ -1248,6 +1355,8 @@ class Drive final : public Volume::Backend
                 Encode(child.st_mtime, date, time);
                 record.created = Files::TimeStamp{date, time, 0};
             }
+            if (shared)
+                record.attributes = shown[disk];
             folder.records.push_back(record);
             folder.dirty = true;
         }
@@ -1287,6 +1396,12 @@ class Drive final : public Volume::Backend
             folder.dirty = false;
             return;
         }
+        if (shared)
+        {
+            folder.dirty = false;
+            Known(folder);
+            return;
+        }
         const std::string path = folder.host + "/.neo98-index";
         const std::string temporary = path + ".new";
         FILE *file = fopen(temporary.c_str(), "w");
@@ -1309,6 +1424,10 @@ class Drive final : public Volume::Backend
         unlink(path.c_str());
         rename(temporary.c_str(), path.c_str());
         folder.dirty = false;
+        Known(folder);
+    }
+    static void Known(Folder &folder)
+    {
         // The folder's change time now counts the writes of this provider;
         // it is taken as the time of what the records know only when the
         // folder holds just the entries they know. Another writer (the DOS
@@ -1496,7 +1615,7 @@ class Drive final : public Volume::Backend
         label = fallback ? fallback : "";
         if (label.size() > 11)
             label.resize(11);
-        FILE *file = fopen(LegacyData::ReadPath(root + "/.neo98-volume").c_str(), "r");
+        FILE *file = shared ? nullptr : fopen(LegacyData::ReadPath(root + "/.neo98-volume").c_str(), "r");
         if (file)
         {
             char line[256] = {};
@@ -1530,7 +1649,7 @@ class Drive final : public Volume::Backend
     }
     void SaveVolume()
     {
-        if (!writable)
+        if (!writable || shared)
             return;
         FILE *file = fopen((root + "/.neo98-volume").c_str(), "w");
         if (!file)
@@ -2508,6 +2627,8 @@ struct Options
         // (--drive-below X=DIRECTORY beside --drive X=LAYER; a game machine
         // mounts the drives D: to Z: of the normal machine so).
         const char *below = nullptr;
+        // A folder of the Linux user (Drive::Shared), under this label.
+        const char *shared = nullptr;
     } extra[8];
     unsigned count = 0;
 };
@@ -2555,6 +2676,25 @@ inline Options Scan(int argc, char **argv)
             continue;
         }
     }
+    // --desktop-session: the home folder of the user, and all of Linux to
+    // look at. Read only: there is no Recycle Bin at its root, so what Windows
+    // deleted there would be gone at once.
+    for (int i = 1; i < argc; ++i)
+        if (const char *home = strcmp(argv[i], "--desktop-session") ? nullptr : getenv("HOME"); home && home[0] == '/' && home[1])
+        {
+            static std::string name;
+            name = home;
+            while (name.size() > 1 && name.back() == '/') name.pop_back();
+            name = name.substr(name.rfind('/') + 1);
+            const Options::Extra folders[] = {{'H', home, false, false, nullptr, name.c_str()}, {'Z', "/", false, true, nullptr, "/"}};
+            for (const auto &folder : folders)
+            {
+                bool free = options.count < 8;
+                for (unsigned n = 0; n < options.count; ++n) free &= options.extra[n].letter != folder.letter;
+                if (free) options.extra[options.count++] = folder;
+            }
+            break;
+        }
     for (int i = 1; i + 1 < argc; ++i)
         if (!strcmp(argv[i], "--drive-below"))
         {
@@ -2603,6 +2743,18 @@ inline const char *DefaultDriveC()
     const char *root = getenv("NEO98_WIN98_ROOT");
     return root && *root ? root : "build/win98-c";
 }
+// The folder of the user in `variable` (UserFolders) as Windows names it on H:
+// or Z:, or nothing.
+inline std::string GuestFolder(const char *variable)
+{
+    const char *path = getenv(variable), *home = getenv("HOME");
+    if (!path || !home) return "";
+    const size_t length = strlen(home);
+    const bool own = !strncmp(path, home, length) && path[length] == '/';
+    std::string out = std::string(own ? "H:" : "Z:") + ToGuest(own ? path + length : path);
+    std::replace(out.begin(), out.end(), '/', '\\');
+    return out;
+}
 // Whether two paths name the same directory.
 inline bool SameDirectory(const char *a, const char *b)
 {
@@ -2622,6 +2774,12 @@ inline Drive *&TreeDrive()
 {
     static Drive *drive = nullptr;
     return drive;
+}
+inline bool LinuxFolder(const Options &options, char letter)
+{
+    for (unsigned i = 0; i < options.count; ++i)
+        if (options.extra[i].letter == letter && options.extra[i].shared) return true;
+    return false;
 }
 // The selected name decides how Windows opens a disc. A resolved link
 // target need not have the same suffix.
@@ -2720,7 +2878,8 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
             Volume::Mount(extra.letter, &layers[layered++], Volume::Fixed, true);
             continue;
         }
-        if (!drives[next].Open(extra.directory, writable, LeafLabel(extra.directory).c_str()))
+        if (extra.shared) drives[next].Shared();
+        if (!drives[next].Open(extra.directory, writable, extra.shared ? extra.shared : LeafLabel(extra.directory).c_str()))
             return false;
         Volume::Mount(extra.letter, &drives[next++], extra.cdrom ? Volume::Cdrom : Volume::Fixed,
                       writable);

@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Shared Linux launch, drive, registry, network, serial and printing providers.
 #pragma once
+#include <tuple>
 #include "../src/x86_app.h"
 #include "crash_report_files.h"
 #include "host_volume.h"
@@ -248,11 +249,13 @@ class Session
         if (roots)
         {
             for (const auto &entry : *roots)
-                if (entry.first != 'C' && Volume::Mounted(entry.first) && Volume::Type(entry.first) != Volume::Cdrom)
+                // shortcut: DOS programs do not see the folders of Linux; the DOS
+                // machine opens a folder by itself, without Drive::Shared.
+                if (entry.first != 'C' && !HostVolume::LinuxFolder(mounted, entry.first) && Volume::Mounted(entry.first) && Volume::Type(entry.first) != Volume::Cdrom)
                     add(entry.first, entry.second.c_str(), !Volume::Writable(entry.first));
         }
         else for (unsigned i = 0; i < mounted.count; ++i)
-            if (!mounted.extra[i].cdrom)
+            if (!mounted.extra[i].cdrom && !mounted.extra[i].shared)
                 add(mounted.extra[i].letter, mounted.extra[i].directory, mounted.extra[i].readonly);
         for (const auto &disc : discs)
             if (Volume::Mounted(disc.first) && Volume::Type(disc.first) == Volume::Cdrom && HostVolume::DosCdrom(disc.second))
@@ -370,6 +373,10 @@ class Session
             gethostname(host, sizeof host - 1);
             HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
         }
+        for (const auto &[name, variable, before] : {std::tuple{"Personal", "MEMPHIX_DOCUMENTS", "C:\\My Documents"},
+                 {"My Pictures", "MEMPHIX_PICTURES", "C:\\My Documents\\My Pictures"}, {"My Music", "MEMPHIX_MUSIC", "C:\\My Documents\\My Music"},
+                 {"My Video", "MEMPHIX_VIDEOS", "C:\\My Documents\\My Videos"}})
+            HostRegistry::UserFolder(Registry::System(), name, options.desktop_session ? HostVolume::GuestFolder(variable) : "", before);
         Win98Wininit::Run(Files::System(), Log);
         if (HostRegistry::SyncDirectXVersion())
             fprintf(status_stream, "NEO98 HOST DirectX version repaired from installed 9.0c runtime files\n");

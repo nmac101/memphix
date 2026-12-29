@@ -188,6 +188,26 @@ inline void StartDesktopSession(Registry::Store &store, const char *user, const 
         store.Set(mark, "Welcome", 4, &done, sizeof done);
 }
 
+// My Documents and its like: the folders of the Linux user, or with an empty
+// path those of Windows again, for Neo98 without the session on the same drive.
+// What the user set to another place stays.
+inline void UserFolder(Registry::Store &store, const char *name, const std::string &path, const char *before)
+{
+    for (const char *where : {"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+                              "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders"})
+    {
+        unsigned key = 0; bool created = false;
+        const Registry::Value *value = nullptr;
+        if (store.Open(store.roots[1], where, true, key, created)) continue;
+        const bool there = !store.Query(key, name, value) && value->data && value->size > 1;
+        const std::string now = there ? std::string(reinterpret_cast<const char *>(value->data), strnlen(reinterpret_cast<const char *>(value->data), value->size)) : "";
+        const bool ours = now.size() > 2 && (now[0] == 'H' || now[0] == 'Z') && now[1] == ':';
+        const std::string &wanted = path.empty() ? std::string(before) : path;
+        if (now == wanted || (path.empty() ? !ours : !(ours || now.empty() || !strcasecmp(now.c_str(), before)))) continue;
+        store.Set(key, name, 1, wanted.c_str(), unsigned(wanted.size()) + 1);
+    }
+}
+
 // A folder populated with the redistributable's files can still have the
 // registry version of setup's 6.1 installation. Read the installed runtime,
 // after WININIT has replaced pending files, before dxdiag or an application

@@ -66,6 +66,9 @@ def run(home, machines):
                MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy', PATH=f"{home / 'bin'}:{os.environ['PATH']}", LIBGL_ALWAYS_SOFTWARE='1')
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
     log = open(home / 'log', 'wb')
+    for name in ('Papers', 'Downloads', 'config'):
+        (home / name).mkdir(exist_ok=True)
+    (home / 'config/user-dirs.dirs').write_text('XDG_DOCUMENTS_DIR="$HOME/Papers"\n')
     session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'],
                                env=env, stdout=log, stderr=log, start_new_session=True)
 
@@ -190,6 +193,17 @@ def run(home, machines):
         until('the theme follows the scheme', lambda: theme() not in ([before], []) and len(theme()) == 1)
         assert b'BackgroundNormal=192,192,192' not in read(home / 'config/memphix/kdeglobals')
         assert b'<dir>' in read(home / 'config/memphix/fonts.conf')
+        # The user's folders: links to them, a drive for each, and no index files.
+        for name in ('Papers', 'Downloads'):
+            assert name.encode() in read(home / 'm/Windows98/WINDOWS/Favorites' / f'{name}.lnk'), name
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', r'notepad H:\Papers\new.txt')
+        key('Return')
+        time.sleep(3)
+        key('Return')
+        until('Notepad makes a file in the home folder', lambda: (home / 'Papers/new.txt').exists())
+        assert not list((home / 'Papers').glob('.neo98*')) and not list(home.glob('.neo98*'))
         assert not list((home / 'm').rglob('OEMINFO.INI')), 'the page of Neo98 in System Properties'
         # The volume control of Windows is the volume of Linux.
         key('super+r')

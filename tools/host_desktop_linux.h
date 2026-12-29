@@ -114,6 +114,7 @@ inline std::string IconFile(const std::vector<Pixbuf> &images)
 // A shell link to a program on C:, with arguments and an icon. Explorer's
 // Start menu opens the target by its item list: My Computer, C:, and an item
 // for each part of the path. The sizes and dates in them may be zero.
+// Without an icon it is a link to a folder.
 inline std::string Shortcut(const std::string &target, const std::string &arguments, const std::string &icon, const std::string &comment)
 {
     std::string out;
@@ -121,8 +122,9 @@ inline std::string Shortcut(const std::string &target, const std::string &argume
     auto text = [&](const std::string &value) { put(value.size(), 2); out += value; };
     static const unsigned char shell_link[16] = {1, 0x14, 2, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46};
     put(0x4c, 4); out.append(reinterpret_cast<const char *>(shell_link), 16);
-    put(0x01 | 0x02 | 0x04 | 0x20 | 0x40, 4); // item list, link info, comment, arguments, icon
-    put(0x20, 4);
+    const bool folder = icon.empty();
+    put(0x01 | 0x02 | (folder ? 0 : 0x04 | 0x20 | 0x40), 4); // item list, link info, comment, arguments, icon
+    put(folder ? 0x10 : 0x20, 4);
     for (int i = 0; i < 8; ++i) put(0, 4); // times, size, icon index
     put(1, 4); put(0, 4); put(0, 4); put(0, 4);
     std::string list("\x14\0\x1f\x50\xe0\x4f\xd0\x20\xea\x3a\x69\x10\xa2\xd8\x08\0\x2b\x30\x30\x9d", 20);
@@ -132,8 +134,9 @@ inline std::string Shortcut(const std::string &target, const std::string &argume
         const size_t next = std::min(target.find('\\', at), target.size());
         const std::string part = target.substr(at, next - at);
         // Kind, size, date and time, attributes, the name and no other short name.
-        std::string item(1, next < target.size() ? '\x31' : '\x32');
-        item += std::string(9, '\0') + (next < target.size() ? '\x10' : '\x20') + '\0' + part + std::string(2, '\0');
+        const bool inner = folder || next < target.size();
+        std::string item(1, inner ? '\x31' : '\x32');
+        item += std::string(9, '\0') + (inner ? '\x10' : '\x20') + '\0' + part + std::string(2, '\0');
         if (item.size() & 1) item += '\0';
         list += char(item.size() + 2); list += '\0'; list += item;
         at = next + 1;
@@ -143,7 +146,7 @@ inline std::string Shortcut(const std::string &target, const std::string &argume
     put(end + 1, 4); put(28, 4); put(1, 4); put(28, 4); put(path, 4); put(0, 4); put(end, 4);
     put(17, 4); put(3, 4); put(0, 4); put(16, 4); put(0, 1);
     out += target; put(0, 1); put(0, 1);
-    text(comment); text(arguments); text(icon);
+    if (!folder) { text(comment); text(arguments); text(icon); }
     put(0, 4);
     return out;
 }
@@ -1166,6 +1169,25 @@ private:
         for (const auto &[category, folder] : known) if (all.find(";" + std::string(category) + ";") != std::string::npos) return folder;
         return "Other";
     }
+    // The user's folders in the Favorites menu of Explorer and of Start.
+    void Places()
+    {
+        auto &registry = Registry::System();
+        unsigned key = 0; bool created = false; const Registry::Value *value = nullptr;
+        std::string favorites = "C:\\WINDOWS\\Favorites";
+        if (!registry.Open(registry.roots[1], "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", false, key, created) &&
+            !registry.Query(key, "Favorites", value) && value->data && value->size > 3)
+            favorites.assign(reinterpret_cast<const char *>(value->data), strnlen(reinterpret_cast<const char *>(value->data), value->size));
+        auto &files = Files::System();
+        for (const char *variable : {"MEMPHIX_DOCUMENTS", "MEMPHIX_PICTURES", "MEMPHIX_MUSIC", "MEMPHIX_VIDEOS", "MEMPHIX_DOWNLOAD"})
+        {
+            const std::string folder = HostVolume::GuestFolder(variable);
+            if (folder.size() < 4 || folder.size() > 200) continue;
+            files.MakeDirectory(favorites.c_str());
+            const std::string data = Shortcut(folder, "", "", "");
+            files.Seed((favorites + folder.substr(folder.rfind('\\')) + ".lnk").c_str(), data.data(), data.size());
+        }
+    }
     void Rescan()
     {
         if (programs.empty()) return;
@@ -1385,7 +1407,7 @@ private:
             for (const bool owned : {false, true})
                 for (auto &[id, c] : clients) if (!c.parent == !owned) { c.proxy = 0; SendWindow(id, c, true); }
             for (const auto &[id, shown] : tray) Send(shown);
-            if (!strncmp(asked.text, "C:\\", 3)) { programs = asked.text; Rescan(); }
+            if (!strncmp(asked.text, "C:\\", 3)) { programs = asked.text; Rescan(); Places(); }
             return 0;
         }
         if (asked.op == AH_DESK_TRAY_CLICK) { Click(asked.id, asked.flags, asked.x, asked.y); return 0; }

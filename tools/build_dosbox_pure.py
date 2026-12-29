@@ -982,7 +982,7 @@ void DOS_Drive_Cache::CreateEntry(CFileInfo* dir, const char* name, bool is_dire
 # src/cpu/core_dynrec/decoder.h: the calls around CreateCacheBlock),
 # GPL-2.0-or-later like DOSBox Pure.
 JIT_HELPERS = '''
-// NEO98: executable memory on Apple silicon, after dosbox-staging's
+// NEO98: executable memory, on Apple silicon after dosbox-staging's
 // dyn_mem_write, dyn_mem_execute and dyn_cache_invalidate
 // (src/cpu/dyn_cache.h, GPL-2.0-or-later). tools/build_dosbox_pure.py.
 #if defined(__APPLE__) && defined(__aarch64__)
@@ -994,6 +994,15 @@ static inline void dyn_mem_write(void) { pthread_jit_write_protect_np(0); }
 static inline void dyn_mem_execute(void) { pthread_jit_write_protect_np(1); }
 static inline void dyn_cache_invalidate(const void *start, size_t size) { sys_icache_invalidate(const_cast<void *>(start), size); }
 #else
+#if defined(__linux__)
+// Pages from mmap: 4 KiB inside a block of malloc cannot be made executable
+// alone where a page has 16 KiB (Raspberry Pi 5).
+#define DBP_NEO98_MAP_JIT 1
+#include <sys/mman.h>
+#ifndef MAP_JIT
+#define MAP_JIT 0
+#endif
+#endif
 static inline void dyn_mem_write(void) {}
 static inline void dyn_mem_execute(void) {}
 static inline void dyn_cache_invalidate(const void *start, size_t size) { __builtin___clear_cache((char *)start, (char *)start + size); }
@@ -1002,7 +1011,7 @@ static inline void dyn_cache_invalidate(const void *start, size_t size) { __buil
 
 
 def patch_dyn_cache(text):
-    """The code cache in MAP_JIT memory, and the switches around the code that
+    """The code cache in memory of mmap (MAP_JIT on macOS), and the switches around the code that
     cache_init and the cache reset write (see JIT_HELPERS)."""
     text = replace_once(text, 'class CodePageHandlerDynRec;\t// forward\n', JIT_HELPERS + '\nclass CodePageHandlerDynRec;\t// forward\n')
     text = replace_once(text, '''#else

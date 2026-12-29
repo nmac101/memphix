@@ -9,8 +9,9 @@ uninstalled; the Run box starts it through MEMPHIX.EXE with an environment
 without NEO98_*; its window has a frame of Windows, which moves, maximizes and
 minimizes it (Win+M), and Alt+Tab leads to it and away from it; Windows comes
 back after a crash and the program lives on, but not into MS-DOS mode; a file
-dragged from a Linux program is copied to the desktop; and Log Off ends the
-session with 0.
+dragged from a Linux program is copied to the desktop; Restart closes the Linux
+programs, and restarts the computer in a session of the login screen; and Log
+Off ends the session with 0.
 
     python3 tools/test_desktop_session_host.py [MACHINES_FOLDER]
 
@@ -56,8 +57,27 @@ def main():
         print('desktop session: skipped, missing ' + ', '.join(missing))
         return
     with tempfile.TemporaryDirectory(prefix='memphix-test-') as folder:
+        ends(Path(folder) / 'ends')
+    with tempfile.TemporaryDirectory(prefix='memphix-test-') as folder:
         run(Path(folder), machines)
     print('desktop session: ok')
+
+
+def ends(home):
+    """What memphix-session does with the computer, with a stand-in for Windows."""
+    home.mkdir()
+    for name, text in (('host', f'echo x >> {home}/starts; [ $(wc -l < {home}/starts) -gt 1 ] && exit 0; exit $CODE'),
+                       ('systemctl', f'echo "$@" >> {home}/asked'), ('xsetroot', ':'), ('xembedsniproxy', ':'),
+                       ('dbus-update-activation-environment', ':')):
+        (home / name).write_text(f'#!/bin/sh\n{text}\n')
+        (home / name).chmod(0o755)
+    for login, code, asked, starts in ((True, 11, b'reboot\n', 1), (True, 10, b'poweroff\n', 1), (True, 0, b'', 1), (False, 11, b'', 2), (False, 10, b'', 1)):
+        for name in ('asked', 'starts'):
+            (home / name).unlink(missing_ok=True)
+        subprocess.run([ROOT / 'tools/memphix/memphix-session'] + ['--login'] * login, timeout=20,
+                       env=dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / 'config'), DISPLAY=':none', DBUS_SESSION_BUS_ADDRESS='none',
+                                MEMPHIX_HOST=str(home / 'host'), CODE=str(code), PATH=f"{home}:{os.environ['PATH']}"))
+        assert (read(home / 'asked'), len(read(home / 'starts').splitlines())) == (asked, starts), (login, code)
 
 
 def run(home, machines):
@@ -338,8 +358,19 @@ def run(home, machines):
         output('xdotool', 'type', 'exit')
         key('Return')
         until('Windows after MS-DOS mode', lambda: b'MS-DOS mode ends' in read(home / 'log'))
+        # Restart closes the Linux programs too. Without the login screen it is
+        # one of Windows only.
+        until('Welcome after MS-DOS mode', lambda: welcomes() == 3)
+        time.sleep(4)
+        another = subprocess.Popen(['xterm', '-T', TITLE], env=env, stderr=log)
+        until('another Linux window', lambda: window(TITLE) and '= 4, 4, 23, 4' in prop('_NET_FRAME_EXTENTS'))
+        for name in ('super', 'u', 'r', 'Return'):
+            key(name)
+            time.sleep(2)
+        key('alt+y')
+        another.wait(20)
         # The registry is saved when Windows ends, so Welcome is back.
-        until('Welcome again', lambda: welcomes() == 3)
+        until('Welcome again', lambda: welcomes() == 4)
         time.sleep(4)
         key('alt+w')
         time.sleep(1)

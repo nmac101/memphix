@@ -40,7 +40,7 @@
 namespace LinuxHost
 {
 // What the desktop session ends with after Shut Down (memphix-session).
-constexpr int ExitPowerOff = 10;
+constexpr int ExitPowerOff = 10, ExitRestart = 11;
 struct Options
 {
     std::string exe = "C:\\WINDOWS\\EXPLORER.EXE", command, font, screenshot, game_machine, load_state;

@@ -343,7 +343,7 @@ static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
     {for(U i=0;i<64;++i)if(icons[i].used)Shell_NotifyIconA(0,&icons[i].data);return 0;}
     if(msg==0x11) /* WM_QUERYENDSESSION: Linux programs get no question of their own */
         for(U i=0;i<256;++i)if(proxies[i].id)
-            return MessageBoxA(hwnd,"Linux programs are still open. If you shut down or log off now, you lose any unsaved work in them.\n\nDo you want to continue?",
+            return MessageBoxA(hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
                                "Memphix",0x4|0x30|0x100|0x10000)==6;
     return DefWindowProcA(hwnd,msg,wp,lp);
 }

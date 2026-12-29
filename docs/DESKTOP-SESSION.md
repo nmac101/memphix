@@ -60,9 +60,11 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   Windows. Other keys go to the Linux program in front.
 - **User name.** The user of Windows has the name of your Linux account.
 - **Welcome to Windows 98** opens at every start until you clear its box.
-- **Log Off** ends the session. **Shut Down** turns the computer off when the
-  session was started from the login screen. **Restart** restarts Windows only;
-  Linux programs stay open. If Windows crashes it starts again by itself.
+- **Log Off** ends the session. **Shut Down** turns the computer off and
+  **Restart** restarts it, also when a program of Windows asks for it, if the
+  session was started from the login screen; else Restart is one of Windows only.
+  All of them close the Linux programs. If Windows crashes it starts again by
+  itself, and they stay open.
 - **MS-DOS mode** has the computer to itself: Linux programs are closed, after
   the question of Windows about unsaved work, and one that does not go within
   five seconds is ended. The monitor is in the mode of the program, 720x400 for

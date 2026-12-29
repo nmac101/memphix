@@ -3,6 +3,7 @@
 # The Memphix desktop session (docs/DESKTOP-SESSION.md): Windows 98 is the
 # desktop and the window manager.
 #   --login   started by the display manager: Shut Down turns the computer off
+#             and Restart restarts it, not only Windows
 set -u
 here=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
 login=
@@ -73,10 +74,14 @@ while :; do
     wait "$host"
     code=$?
     host=
-    case $code in 0|10|130|143) break ;; esac
+    case $code in
+        0|10|130|143) break ;;
+        11) [ -z "$login" ] || break; failures=0; continue ;;
+    esac
     [ $(($(date +%s) - begin)) -gt 60 ] && failures=0
     failures=$((failures + 1))
     [ "$failures" -ge 3 ] && break
 done
 [ -n "$login" ] && [ "$code" = 10 ] && systemctl poweroff
+[ -n "$login" ] && [ "$code" = 11 ] && systemctl reboot
 exit "$code"

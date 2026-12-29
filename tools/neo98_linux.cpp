@@ -904,7 +904,7 @@ int main(int argc, char **argv)
             session.Stop();
         }
     } stop_session{session};
-    bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, power_off = false, dos_mode_next = false, dos_mode_end = false;
+    bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, power_off = false, restart_pc = false, windows_ended = false, dos_mode_next = false, dos_mode_end = false;
     std::string state_restart;
     unsigned buttons = 0;
     int texture_width = 0, texture_height = 0;
@@ -2319,11 +2319,14 @@ int main(int argc, char **argv)
                      ((session_end.requested ? session_end.flags : end_flags) & 2);
             dos_mode_next = (session_end.requested ? session_end.code : end_code) == X86::Application::SessionExitToDos;
             // Log Off ends the session as on every Linux desktop; Shut Down
-            // is for memphix-session to carry out.
+            // and Restart are for memphix-session to carry out.
             const unsigned end = session_end.requested ? session_end.flags : end_flags;
             if (options.desktop_session && !(end & 0xb) && !dos_mode_next) reboot = false;
             power_off = options.desktop_session && !reboot && (end & 9);
             exitwindows_reboot = reboot;
+            windows_ended = true;
+            restart_pc = options.desktop_session && reboot && !dos_mode_next;
+            if (restart_pc) reboot = false;
             running = false;
         }
         clipboard.Pump();
@@ -2661,6 +2664,9 @@ int main(int argc, char **argv)
     // The report of a stop was written when it happened (the crash hook).
     if (session.app->Status() == X86::Application::Failed)
         fprintf(stderr, "%s\n", session.app->Error());
+    dos_monitor.Restore();
+    if (options.desktop_session && windows_ended) desktop.CloseAll();
+    if (restart_pc) X86::Application::SystemExitHives();
     if (reboot)
     {
         std::vector<std::string> arguments;
@@ -2732,8 +2738,6 @@ int main(int argc, char **argv)
         // session, where VMM swaps a replaced hive; the menu's is the reset
         // button and does not.
         if (exitwindows_reboot) X86::Application::SystemExitHives();
-        dos_monitor.Restore();
-        if (options.desktop_session && dos_mode_next) desktop.CloseAll();
         // Windows ended for MS-DOS mode: the next start is that of the
         // program alone.
         if (exitwindows_reboot && dos_mode_next && *X86::Application::DosModeProgram())
@@ -2756,6 +2760,8 @@ int main(int argc, char **argv)
         return 124;
     if (power_off)
         return LinuxHost::ExitPowerOff;
+    if (restart_pc)
+        return LinuxHost::ExitRestart;
     // As on macOS: a host that ended in order ends with 0, whatever its
     // program returned or where it stopped (a fault box ends a program with
     // the code of the fault). The exit line above says which.

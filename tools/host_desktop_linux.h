@@ -1615,7 +1615,7 @@ private:
             if (i % 256 == 255 || i + 1 == files.size()) Send(end);
         }
     }
-    // MS-DOS mode has the computer to itself. Windows asked about unsaved work
+    // Windows ended, for MS-DOS mode too. It asked about unsaved work
     // before, so what is still there after five seconds is ended.
     void CloseAll()
     {

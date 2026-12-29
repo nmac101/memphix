@@ -222,6 +222,24 @@ int main()
     // All gone: the top comes down to zero.
     for (unsigned i = 0; i < count; ++i) if (User::IsWindow(live[i])) User::DestroyWindow(live[i]);
     check(User::window_top == 0 && User::OwnersMatchRecords(), "all destroyed: no slot in use");
+    // A menu bar of Explorer lets go of the mouse when it hides; any other
+    // window keeps its capture, as in Windows.
+    User::BindTask(1, 0);
+    unsigned bar_class[12] = {48, 0, 1, 0, 0, 1};
+    require(User::RegisterNativeClass(bar_class, "BaseBar"));
+    const char *const names[] = {"BaseBar", "Owners"};
+    for (const char *name : names) {
+        const unsigned h = create(tasks[0], 0, name, 0x90000000u);
+        require(h != 0);
+        User::BindTask(tasks[0].process, tasks[0].thread);
+        User::CaptureOperation(1, h);
+        require(User::ThreadCapture(tasks[0].thread) == h);
+        User::ShowWindow(h, 0);
+        check((User::ThreadCapture(tasks[0].thread) == h) == (name[0] == 'O'), "capture of a hidden window");
+        User::CaptureOperation(2);
+        User::DestroyWindow(h);
+        User::BindTask(0, 0);
+    }
     User::Shutdown();
     Gdi::ShutdownBitmaps();
     std::printf("pending control paints: %u yes, %u no; paint bits: %u yes, %u no; highest top %u\n", paints_seen[1],

@@ -3843,6 +3843,12 @@ bool ShowWindow(HWND h, int command, bool defer_geometry)
     if (w->visible && !old)
         RedrawWindow(h, nullptr, 0, 0x85);
     dirty = true;
+    // Explorer hides its Start menu first and then lets go of the mouse. A
+    // click on a folder window empties the menu stack they share in between,
+    // from that window's thread, where GetCapture is not the menu: nobody
+    // released it and the taskbar got no click any more.
+    if (old && !w->visible && !strcmp(w->class_name, "BaseBar") && QueueCapture(WindowThread(h)) == h)
+        CaptureOperation(9, h);
     return old;
 }
 // The state half of a minimize, maximize or restore, before the window is

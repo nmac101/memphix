@@ -585,6 +585,7 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     memcpy(child->owned_font,font_bytes,font_size);memcpy(child->initial_environment,s->environment,s->environment_size);child->initial_environment_size=s->environment_size;
     memcpy(child->startup_info,s->startup,68);child->startup_info[2]=0;child->startup_info[3]=0;child->initial_title=s->startup[3]?s->title:nullptr;
     strcpy(child->files.current,child_files.current);
+    memcpy(child->files.directories,child_files.directories,sizeof child->files.directories);
     // Keyboard configuration is process-owned and copied
     // without borrowing any pointer to the creator's Unicorn or native state.
     child->keyboard_layout_state=keyboard_layout_state;

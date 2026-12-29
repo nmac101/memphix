@@ -82,8 +82,15 @@ def serve(address, directory, ready, report):
                                'org.freedesktop.UDisks2.Filesystem': {'MountPoints': prop('aay', [])}},
                         stem+'Drive': {'org.freedesktop.UDisks2.Drive': {'Removable': prop('b', True), 'MediaAvailable': prop('b', there), 'MediaCompatibility': prop('as', kinds),
                                                                          'Optical': prop('b', there), 'OpticalNumAudioTracks': prop('u', tracks), 'TimeMediaDetected': prop('t', 5)}}}
+            # The SD card a Raspberry Pi runs from: removable, and no medium of Windows.
+            card = drive+'System'
+            system = {card: {'org.freedesktop.UDisks2.Drive': {'ConnectionBus': prop('s', 'sdio'), 'Removable': prop('b', True), 'MediaRemovable': prop('b', True)}}}
+            for number, mounts in enumerate((['/boot/firmware'], ['/'], [])):
+                system[f'{block}System{number}'] = {
+                    'org.freedesktop.UDisks2.Block': {'Drive': prop('o', card), 'IdLabel': prop('s', f'system {number}')},
+                    'org.freedesktop.UDisks2.Filesystem': {'MountPoints': prop('aay', [os.fsencode(m)+b'\0' for m in mounts])}}
             return '(a{oa{sa{sv}}})', ({**objects('usb',block), **objects('ata',block+'Internal'), **reader(block+'Empty', ['optical_cd'], False),
-                                        **reader(block+'Floppy', ['floppy'], True), **reader(block+'Audio', ['optical_cd'], True, 3), **reader(block+'Blank', ['optical_cd'], True)},)
+                                        **reader(block+'Floppy', ['floppy'], True), **reader(block+'Audio', ['optical_cd'], True, 3), **reader(block+'Blank', ['optical_cd'], True), **system},)
         if method == 'Mount':
             state['mounted']=True;record('mount');return '(s)', (directory,)
         if method == 'Unmount':

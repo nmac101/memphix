@@ -110,6 +110,12 @@ Settings are in `~/.config/memphix/settings.ini`.
   Display Properties shows in open GTK programs at once and in Qt programs when
   they next start. Programs made with libadwaita take no themes, and a
   `~/.config/kdeglobals` of Plasma comes before the one of Memphix.
+- **Icons.** Folders, files, drives, toolbars and messages of GTK and Qt
+  programs, and plain tools such as a calculator or a terminal, have the icons
+  in the user's own Windows (`~/.local/share/icons/Memphix-Icons`, written at
+  every start). A logo Windows has none for is redrawn in its manner: hard
+  edges, a dither of few colours, dark outline. What neither covers comes from
+  the user's own icon theme.
 - **Names.** Devices have names Windows 98 knows ("Creative Sound Blaster 16"),
   drive C: has no label, and System Properties has no page of the maker. The
   first session on an older drive renames what its registry kept. Files and
@@ -165,6 +171,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
+| `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
 | `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |

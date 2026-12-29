@@ -755,7 +755,14 @@ int main(int argc, char **argv)
     std::string added_drive_d;
     std::map<char, std::string> changed_cdroms;
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
-    if (const char *config = options.desktop_session ? getenv("MEMPHIX_CONFIG") : nullptr) LinuxLook::Fonts(config, LinuxLook::FontFolder(roots['C']));
+    if (const char *config = options.desktop_session ? getenv("MEMPHIX_CONFIG") : nullptr) 
+    {
+        LinuxLook::Fonts(config, LinuxLook::FontFolder(roots['C']));
+        gchar *icons = nullptr;
+        if (GtkSettings *settings = gtk_settings_get_default()) g_object_get(settings, "gtk-icon-theme-name", &icons, nullptr);
+        if (!LinuxIcons::Write(roots['C'], icons && strcmp(icons, LinuxIcons::Theme) ? icons : "Adwaita")) fprintf(stderr, "NEO98 desktop: the icons of Windows were not written\n");
+        g_free(icons);
+    }
     for (unsigned i = 0; i < mounted.count; ++i)
         if (mounted.extra[i].directory)
         {

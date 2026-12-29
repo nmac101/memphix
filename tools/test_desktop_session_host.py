@@ -192,6 +192,11 @@ def run(home, machines):
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
             assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name
+        # Its icons too, and the logos of Linux programs beside them.
+        icons = home / 'data/icons/Memphix-Icons'
+        for name in ('32/folder', '16/edit-copy-symbolic', '22/view-refresh', '32/utilities-terminal'):
+            assert read(icons / f'{name}.png')[:4] == b'\x89PNG', name
+        assert b'Directories=16,' in read(icons / 'index.theme')
         # And its colours and fonts, also after another scheme is chosen.
         def theme():
             return [entry.name for entry in (home / '.themes').glob('Memphix-*')]

@@ -6,6 +6,7 @@
 #pragma once
 #include "host_gtk_linux.h"
 #include "host_cursors_linux.h"
+#include "host_icons_linux.h"
 #include "host_look_linux.h"
 #include "../src/user_settings.h"
 #include "host_volume.h"
@@ -80,11 +81,27 @@ inline void Icon(AH_Desktop &to, Pixbuf image)
             }
     to.flags |= AH_DESK_ICON;
 }
+// The user's own icon theme, for what Windows has no icon for: the one of
+// this program is the theme made of Windows.
+inline GtkIconTheme *Logos()
+{
+    static GtkIconTheme *theme = [] {
+        GtkIconTheme *made = gtk_icon_theme_new();
+        gchar *name = nullptr;
+        g_object_get(gtk_settings_get_default(), "gtk-icon-theme-name", &name, nullptr);
+        gtk_icon_theme_set_custom_theme(made, name && strcmp(name, LinuxIcons::Theme) ? name : "Adwaita");
+        g_free(name);
+        return made;
+    }();
+    return theme;
+}
 inline Pixbuf Themed(const std::string &name, int size)
 {
     if (name.empty()) return {};
-    if (name[0] == '/') return Own(gdk_pixbuf_new_from_file_at_size(name.c_str(), size, size, nullptr));
-    return Own(gtk_icon_theme_load_icon(gtk_icon_theme_get_default(), name.c_str(), size, GTK_ICON_LOOKUP_FORCE_SIZE, nullptr));
+    if (auto real = LinuxIcons::Real(name, size)) return real;
+    // From a large one: a logo made for 16 pixels has lost its edges already.
+    if (name[0] == '/') return LinuxIcons::Drawn(Own(gdk_pixbuf_new_from_file_at_size(name.c_str(), 64, 64, nullptr)), size);
+    return LinuxIcons::Drawn(Own(gtk_icon_theme_load_icon(Logos(), name.c_str(), size < 48 ? 48 : 64, GTK_ICON_LOOKUP_FORCE_SIZE, nullptr)), size);
 }
 inline Pixbuf Fallback(int size) { return Themed("application-x-executable", size); }
 // An .ico of 24-bit images, which every icon reader of Windows 98 takes.
@@ -306,7 +323,7 @@ class Desktop final : public HostDevices::Desktop
                 guchar *p = to + i / best_size * stride + i % best_size * 4;
                 p[0] = argb >> 16; p[1] = argb >> 8; p[2] = argb; p[3] = argb >> 24;
             }
-            return image;
+            return LinuxIcons::Drawn(image, 16);
         }
         XClassHint hint{}; Pixbuf image;
         if (XGetClassHint(display, window, &hint))
@@ -994,13 +1011,13 @@ private:
         const std::string status = String(properties, "Status");
         if (status == "Passive") { DropTray(id); return; }
         if (const auto theme = String(properties, "IconThemePath"); !theme.empty())
-            gtk_icon_theme_append_search_path(gtk_icon_theme_get_default(), theme.c_str());
+            gtk_icon_theme_append_search_path(Logos(), theme.c_str());
         Pixbuf image;
         for (const std::string kind : {"Attention", ""})
         {
             if (image || (!kind.empty() && status != "NeedsAttention")) continue;
             image = Themed(String(properties, (kind + "IconName").c_str()), 16);
-            if (!image) image = Picture(properties, (kind + "IconPixmap").c_str());
+            if (!image) image = LinuxIcons::Drawn(Picture(properties, (kind + "IconPixmap").c_str()), 16);
         }
         AH_Desktop record{}; record.op = AH_DESK_TRAY; record.id = id;
         Icon(record, image ? image : Fallback(16));
@@ -1319,7 +1336,7 @@ private:
         const bool installed = source && !stat(source, &status);
         const std::string stamp = std::to_string(installed ? (long long)status.st_ctime : 0);
         const std::string comment = Ansi(g_app_info_get_description(app) ? g_app_info_get_description(app) : "").substr(0, 200);
-        const std::string data = Shortcut(Agent, Ansi(id), icon, comment) + stamp;
+        const std::string data = Shortcut(Agent, Ansi(id), icon, comment) + stamp + " 9x";
         // shortcut: a new icon theme alone changes no icon, delete C:\WINDOWS\MEMPHIX for that.
         if (!files.Lookup(link.c_str(), node) && !files.Materialize(node) && files.Get(node)->size == data.size() &&
             !memcmp(files.Bytes(node), data.data(), data.size()) && !files.Lookup(icon.c_str(), node))
@@ -1328,9 +1345,17 @@ private:
         for (const int size : {16, 32, 48})
         {
             Pixbuf image;
-            if (GIcon *named = g_app_info_get_icon(app))
-                if (GtkIconInfo *info = gtk_icon_theme_lookup_by_gicon(gtk_icon_theme_get_default(), named, size, GTK_ICON_LOOKUP_FORCE_SIZE))
-                { image = Own(gtk_icon_info_load_icon(info, nullptr)); g_object_unref(info); }
+            GIcon *named = g_app_info_get_icon(app);
+            const char *const *names = named && G_IS_THEMED_ICON(named) ? g_themed_icon_get_names(G_THEMED_ICON(named)) : nullptr;
+            for (; names && *names && !image; ++names) image = LinuxIcons::Real(*names, size);
+            if (named && !image)
+                if (GtkIconInfo *info = gtk_icon_theme_lookup_by_gicon(Logos(), named, size < 48 ? 48 : 64, GTK_ICON_LOOKUP_FORCE_SIZE))
+                {
+                    image = LinuxIcons::Drawn(Own(gtk_icon_info_load_icon(info, nullptr)), size); g_object_unref(info);
+                    // Linux programs show the others so too, in "Open with" for one.
+                    if (const char *name = G_IS_THEMED_ICON(named) ? g_themed_icon_get_names(G_THEMED_ICON(named))[0] : nullptr; image && name && !strchr(name, '/'))
+                        LinuxIcons::Save(LinuxIcons::Picture::From(image.get()), name, true);
+                }
             if (!image) image = Fallback(size);
             if (image) images.push_back(Scaled(image, size));
         }

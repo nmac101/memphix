@@ -7,10 +7,10 @@
 #include "guest_win32.h"
 #include "../../src/host_devices_abi.h"
 enum { WAKE=0x401, TRAY_EVENT=0x402, DRAG=0x403 };
-typedef struct { U id; H hwnd,icon; U drag; I limits[4]; } PROXY;
+typedef struct { U id; H hwnd,icon; U drag,plain; I limits[4]; } PROXY;
 typedef struct { U used; TRAY data; } ICON;
 static H instance,agent,bridge;
-static PROXY proxies[256];
+static PROXY proxies[256],*making;
 static ICON icons[64];
 /* The menu being received: the ids of its items by command, and its submenus. */
 static U commands[256],command_count,tracking,taskbar_created;
@@ -42,15 +42,18 @@ static U style_of(void)
     return 0x00ca0000|size|(size?0x00010000:0);                               /* minimize and maximize boxes */
 }
 static U extended_of(void){return in.flags&AH_DESK_BARE?0x80:in.flags&AH_DESK_DIALOG?1:0x40000;}
+/* The window around a client of this size; a plain one is all client. */
+static void around(RECT *frame,U style,U extended,U plain){if(!plain)AdjustWindowRectEx(frame,style,0,extended);}
 static I __stdcall proxy_proc(H hwnd,U msg,U wp,I lp)
 {
+    if(making){making->hwnd=hwnd;making=0;}                                    /* the first messages come before CreateWindowEx returns */
     PROXY *p=proxy_of(hwnd);
     if(msg==0x10){if(p)tell(AH_DESK_CLOSE,p->id,0);return 0;}                  /* WM_CLOSE: the program decides */
     if(msg==0x02&&p){if(p->icon)DestroyIcon(p->icon);memset(p,0,sizeof *p);}   /* WM_DESTROY, also with its owner */
     if(msg==0x24&&p)                                                           /* WM_GETMINMAXINFO */
     {
         I *info=(I*)lp;RECT frame={0,0,0,0};
-        AdjustWindowRectEx(&frame,(U)GetWindowLongA(hwnd,-16),0,(U)GetWindowLongA(hwnd,-20));
+        around(&frame,(U)GetWindowLongA(hwnd,-16),(U)GetWindowLongA(hwnd,-20),p->plain);
         const I wide=frame.right-frame.left,high=frame.bottom-frame.top;
         if(p->limits[0]>1)info[6]=p->limits[0]+wide;
         if(p->limits[1]>1)info[7]=p->limits[1]+high;
@@ -58,6 +61,26 @@ static I __stdcall proxy_proc(H hwnd,U msg,U wp,I lp)
         if(p->limits[3]){info[9]=p->limits[3]+high;if(info[3]>info[9])info[3]=info[9];}
         return 0;
     }
+    /* A plain window has every style of a framed one, so Windows treats it as
+       such; only the frame has no room and is not drawn. */
+    if(msg==0x83&&p&&p->plain)                                                 /* WM_NCCALCSIZE */
+    {
+        RECT *client=(RECT*)lp;const U style=(U)GetWindowLongA(hwnd,-16);
+        if(style&0x20000000){client->right=client->left;client->bottom=client->top;} /* minimized: as with a frame, no client */
+        else if(style&0x01000000)                                              /* maximized: its edge lies outside the screen */
+        {const I x=GetSystemMetrics(32),y=GetSystemMetrics(33);client->left+=x;client->top+=y;client->right-=x;client->bottom-=y;}
+        return 0;
+    }
+    /* A move alone lays the client out as if there were a frame (MoveWindow of
+       src/user.cpp; Windows leaves it as it is), so the answer is asked again. */
+    if(msg==0x47&&p&&p->plain&&!((U)GetWindowLongA(hwnd,-16)&0x21000000))      /* WM_WINDOWPOSCHANGED */
+    {
+        RECT all,client;GetWindowRect(hwnd,&all);GetClientRect(hwnd,&client);
+        if(client.right!=all.right-all.left||client.bottom!=all.bottom-all.top)
+            SetWindowPos(hwnd,0,0,0,0,0,0x37);                                 /* SWP_FRAMECHANGED alone */
+    }
+    if(msg==0x85&&p&&p->plain)return 0;                                        /* WM_NCPAINT */
+    if(msg==0x86&&p&&p->plain)return 1;                                        /* WM_NCACTIVATE */
     if(msg==DRAG&&p){p->drag=wp;return 0;}
     if(msg==0x201&&p&&p->drag)
     {
@@ -76,7 +99,7 @@ static void show_window(void)
         /* shortcut: 256 Linux windows at once, the rest stay unseen; a list when somebody has them. */
         p=proxy_for(0);if(!p)return;
         const U style=style_of(),extended=extended_of();
-        AdjustWindowRectEx(&frame,style,0,extended);
+        around(&frame,style,extended,in.flags&AH_DESK_PLAIN);
         const I wide=frame.right-frame.left,high=frame.bottom-frame.top;
         PROXY *over=in.parent?proxy_for(in.parent):0;
         I x=(I)0x80000000u,y=0;                                                /* CW_USEDEFAULT */
@@ -86,9 +109,11 @@ static void show_window(void)
             RECT on={0,0,GetSystemMetrics(0),GetSystemMetrics(1)};if(over&&!IsIconic(over->hwnd))GetWindowRect(over->hwnd,&on);
             x=(on.left+on.right-wide)/2;y=(on.top+on.bottom-high)/2;if(x<0)x=0;if(y<0)y=0;
         }
-        p->id=in.id;for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
+        p->id=in.id;p->plain=in.flags&AH_DESK_PLAIN;for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
         /* A dialog without a window to belong to belongs to the agent, which keeps it out of the taskbar. */
+        making=p;
         H hwnd=CreateWindowExA(extended,"MemphixProxy",in.text,style,x,y,wide,high,over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
+        making=0;
         if(!hwnd){memset(p,0,sizeof *p);return;}
         p->hwnd=hwnd;
     }
@@ -97,9 +122,16 @@ static void show_window(void)
         for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
         char title[260];GetWindowTextA(p->hwnd,title,sizeof title);
         if(!same(title,in.text))SetWindowTextA(p->hwnd,in.text);
-        if(in.flags&(AH_DESK_SIZED|AH_DESK_MOVED))
+        const U style=(U)GetWindowLongA(p->hwnd,-16),plain=in.flags&AH_DESK_PLAIN;
+        if(plain!=p->plain)
         {
-            AdjustWindowRectEx(&frame,(U)GetWindowLongA(p->hwnd,-16),0,(U)GetWindowLongA(p->hwnd,-20));
+            /* The title bar comes or goes: the client keeps its size, but not of a minimized or maximized window. */
+            p->plain=plain;around(&frame,style,(U)GetWindowLongA(p->hwnd,-20),plain);
+            SetWindowPos(p->hwnd,0,0,0,frame.right-frame.left,frame.bottom-frame.top,0x36|(style&0x21000000?1:0)); /* SWP_FRAMECHANGED */
+        }
+        else if(in.flags&(AH_DESK_SIZED|AH_DESK_MOVED))
+        {
+            around(&frame,style,(U)GetWindowLongA(p->hwnd,-20),plain);
             SetWindowPos(p->hwnd,0,in.x,in.y,frame.right-frame.left,frame.bottom-frame.top,
                          0x14|(in.flags&AH_DESK_SIZED?0:1)|(in.flags&AH_DESK_MOVED?0:2)); /* order and activation stay */
         }

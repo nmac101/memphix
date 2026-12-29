@@ -65,6 +65,12 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   Linux programs stay open. If Windows crashes it starts again by itself.
 
 Settings are in `~/.config/memphix/settings.ini`.
+- **Title bars.** A program that draws its own (GNOME's, Firefox with its title
+  bar hidden) or wants none says so in `_MOTIF_WM_HINTS`, and its window has no
+  frame of Windows then. The taskbar, Alt+Tab and the system menu (Alt+Space)
+  treat it as any other; its own title bar and edges move and size it. Firefox
+  is told that it may (`MOZ_GTK_TITLEBAR_DECORATION`); "Title Bar" in its
+  Customize Toolbar page brings the one of Windows back.
 - **Volume.** The volume control of Windows, also the one in the tray, sets the
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
@@ -80,8 +86,6 @@ Settings are in `~/.config/memphix/settings.ini`.
 
 ## Limits
 
-- Programs that draw their own title bar (GNOME's, some browsers) show it below
-  the one of Windows.
 - Windows uses the first screen only, and nothing is scaled for HiDPI.
 - There is no screen lock, notification service or display settings; programs
   such as `xscreensaver`, `dunst` and `arandr` do that. Log-in autostart entries

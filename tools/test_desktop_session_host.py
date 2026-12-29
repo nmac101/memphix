@@ -145,6 +145,32 @@ def run(home, machines):
         for there in (True, False):
             output('xdotool', 'keydown', 'alt', 'key', 'Tab', 'sleep', '0.5', 'keyup', 'alt')
             until(f'Alt+Tab {there}', lambda: ('FOCUSED' in prop('_NET_WM_STATE')) == there)
+        # A program that wants no title bar gets none, keeps its size when it
+        # was minimized, and may change its mind.
+        def size():
+            text = output('xwininfo', '-id', window(TITLE))
+            return [line.split()[-1] for line in text.splitlines() if 'Width:' in line or 'Height:' in line]
+        def title_bar(on):
+            output('xprop', '-id', window(TITLE), '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', f'2, 0, {int(on)}, 0, 0')
+        output('wmctrl', '-r', TITLE, '-b', 'remove,maximized_vert,maximized_horz')
+        until('it is restored', lambda: 'MAXIMIZED' not in prop('_NET_WM_STATE'))
+        title_bar(False)
+        until('its title bar goes', lambda: prop('_NET_FRAME_EXTENTS').endswith('= 0, 0, 0, 0\n'))
+        before = size()
+        x, y = place()
+        output('xdotool', 'windowmove', window(TITLE), str(x + 40), str(y + 30))
+        until('it moves', lambda: place() == (x + 40, y + 30))
+        assert size() == before, (size(), before)
+        key('super+m')
+        until('it is minimized without a title bar', minimized)
+        output('wmctrl', '-a', TITLE)
+        until('it is back', lambda: not minimized())
+        time.sleep(1)
+        assert size() == before, (size(), before)
+        output('wmctrl', '-r', TITLE, '-b', 'add,maximized_vert,maximized_horz')
+        until('it fills the screen above the taskbar', lambda: size()[0] == '1024' and place()[:2] == (0, 0) and int(size()[1]) < 768)
+        title_bar(True)
+        until('its title bar is back', lambda: not prop('_NET_FRAME_EXTENTS').endswith('= 0, 0, 0, 0\n'))
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
             assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name

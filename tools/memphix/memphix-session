@@ -15,6 +15,8 @@ export XDG_CURRENT_DESKTOP=Memphix XDG_SESSION_DESKTOP=memphix XDG_SESSION_TYPE=
 export GDK_BACKEND=x11 SDL_VIDEODRIVER=x11
 # The pointers of Windows (tools/host_cursors_linux.h writes them).
 export XCURSOR_THEME=Memphix XCURSOR_SIZE=32
+# Firefox hides its title bar only on desktops it knows, or when told so.
+export MOZ_GTK_TITLEBAR_DECORATION="${MOZ_GTK_TITLEBAR_DECORATION:-client}"
 unset WAYLAND_DISPLAY
 # Linux programs get this PATH back; the launcher of the Windows host changes its own.
 export MEMPHIX_PATH="$PATH"
@@ -23,7 +25,7 @@ config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix
 mkdir -p "$config"
 export NEO98_SETTINGS_FILE="${NEO98_SETTINGS_FILE:-$config/settings.ini}"
 command -v dbus-update-activation-environment >/dev/null &&
-    dbus-update-activation-environment ${login:+--systemd} DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GDK_BACKEND XCURSOR_THEME XCURSOR_SIZE
+    dbus-update-activation-environment ${login:+--systemd} DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GDK_BACKEND XCURSOR_THEME XCURSOR_SIZE MOZ_GTK_TITLEBAR_DECORATION
 
 command -v xsetroot >/dev/null && xsetroot -solid '#008080' -cursor_name left_ptr
 started=

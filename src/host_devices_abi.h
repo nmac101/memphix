@@ -72,7 +72,8 @@ enum AH_DesktopOp {
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
 enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,
-    AH_DESK_DIALOG=64, AH_DESK_BARE=128, AH_DESK_PLACED=256, AH_DESK_SIZED=512, AH_DESK_MOVED=1024 };
+    AH_DESK_DIALOG=64, AH_DESK_BARE=128, AH_DESK_PLACED=256, AH_DESK_SIZED=512, AH_DESK_MOVED=1024,
+    AH_DESK_PLAIN=2048 };
 typedef struct AH_Desktop {
     unsigned version, op, id, parent, flags, hwnd; int x, y;
     int w, h, min_w, min_h, max_w, max_h; /* of the client area; a limit of 0 is none */

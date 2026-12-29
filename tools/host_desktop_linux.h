@@ -317,6 +317,9 @@ class Desktop final : public HostDevices::Desktop
             Holds(id, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_WINDOW_TYPE_UTILITY"}))
             c.flags |= AH_DESK_DIALOG;
         if (Holds(id, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_SPLASH", "_NET_WM_WINDOW_TYPE_NOTIFICATION"})) c.flags |= AH_DESK_BARE;
+        // A program that draws its own title bar, or wants none (Firefox, GNOME's):
+        // MWM_HINTS_DECORATIONS without the title; MWM_DECOR_ALL turns the list around.
+        if (const auto wish = Property(id, "_MOTIF_WM_HINTS"); wish.size() > 2 && wish[0] & 2 && !(wish[2] & 1) == !(wish[2] & 8)) c.flags |= AH_DESK_PLAIN;
     }
     void SendWindow(unsigned id, Client &c, bool icon, unsigned flags = 0)
     {
@@ -1317,7 +1320,7 @@ private:
             Read(id, c);
             c.flags = (c.flags & ~unsigned(AH_DESK_PLACED)) | (before.flags & AH_DESK_PLACED);
             const bool icon = memcmp(&c.icon, &before.icon, sizeof c.icon);
-            if (icon || c.title != before.title || memcmp(c.limits, before.limits, sizeof c.limits)) SendWindow(id, c, icon);
+            if (icon || (c.flags ^ before.flags) & AH_DESK_PLAIN || c.title != before.title || memcmp(c.limits, before.limits, sizeof c.limits)) SendWindow(id, c, icon);
         }
         Area(Screen());
         Layout();

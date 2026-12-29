@@ -6,6 +6,8 @@
 #pragma once
 #include "host_gtk_linux.h"
 #include "host_cursors_linux.h"
+#include "host_look_linux.h"
+#include "../src/user_settings.h"
 #include "host_volume.h"
 #include "host_volume_linux.h"
 #include "../src/files.h"
@@ -151,7 +153,41 @@ class Desktop final : public HostDevices::Desktop
     std::deque<AH_Desktop> queue;
     unsigned agent = 0;
     LinuxVolume::Master volume;
-    bool pointers = false;
+    // What Linux programs show of the user's scheme, as last seen and as written.
+    std::string look, looked_like, chosen, pointed;
+    LinuxLook::Settings settings;
+    unsigned dressed = 0;
+    // Once a second, and when it stays: the Control Panel changes a scheme in steps.
+    void Dress(X86::Application &app)
+    {
+        if (dressed && SDL_GetTicks() - dressed < 1000) return;
+        const bool first = !dressed;
+        dressed = std::max(1u, unsigned(SDL_GetTicks()));
+        const std::string pointers = LinuxCursors::Chosen();
+        if ((first || pointers == chosen) && (first || pointers != pointed))
+        {
+            pointed = pointers;
+            if (LinuxCursors::Write(app)) LinuxCursors::Root(display);
+        }
+        chosen = pointers;
+        LinuxLook::Scheme scheme;
+        std::copy_n(Win98Frame::SystemColorAnswers(), std::size(scheme.colors), scheme.colors);
+        unsigned char log[50];
+        if (User::SystemSettings().Font(0x506, log)) scheme.message = LinuxLook::Font::From(log);
+        if (User::SystemSettings().Font(0x501, log)) scheme.menu = LinuxLook::Font::From(log);
+        const std::string name = LinuxLook::Name(scheme);
+        const char *sheet = getenv("MEMPHIX_LOOK"), *config = getenv("MEMPHIX_CONFIG");
+        if (sheet && config && (first || name == look) && name != looked_like)
+        {
+            looked_like = name;
+            gchar *text = nullptr;
+            if (g_file_get_contents(sheet, &text, nullptr, nullptr) &&
+                LinuxLook::Write(scheme, std::filesystem::path(g_get_home_dir()) / ".themes", text, config)) LinuxLook::Tell(settings, display, scheme);
+            else fprintf(stderr, "NEO98 desktop: the theme of Linux programs was not written\n");
+            g_free(text);
+        }
+        look = name;
+    }
     void Send(AH_Desktop record)
     {
         if (!agent) return;
@@ -1327,7 +1363,7 @@ private:
         Look(app);
         if (!agent) return;
         volume.Pump();
-        if (!std::exchange(pointers, true) && LinuxCursors::Write(app)) LinuxCursors::Root(display);
+        Dress(app);
         Programs();
         if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
     }

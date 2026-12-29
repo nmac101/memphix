@@ -75,10 +75,17 @@ Settings are in `~/.config/memphix/settings.ini`.
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
   Linux when it starts; a change made in Linux later shows at the next start.
-- **Pointers.** At each start the pointers of Windows, those of the chosen
-  scheme, are written to `~/.icons/Memphix` as an X cursor theme, and Linux
-  programs get it through `XCURSOR_THEME`. A scheme chosen later shows in Linux
-  programs after the next login; an animated pointer stands still there.
+- **Pointers.** The pointers of Windows, those of the chosen scheme, are written
+  to `~/.icons/Memphix` as an X cursor theme, and Linux programs get it through
+  `XCURSOR_THEME`. A scheme chosen in the Control Panel shows in open programs
+  too, when the pointer next enters a window; an animated one stands still there.
+- **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
+  scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
+  "Windows" style with its colours (`kdeglobals`), and both the fonts of drive C:
+  (`fonts.conf`). None of it applies outside of the session. A scheme chosen in
+  Display Properties shows in open GTK programs at once and in Qt programs when
+  they next start. Programs made with libadwaita take no themes, and a
+  `~/.config/kdeglobals` of Plasma comes before the one of Memphix.
 - **Names.** Devices have names Windows 98 knows ("Creative Sound Blaster 16"),
   drive C: has no label, and System Properties has no page of the maker. The
   first session on an older drive renames what its registry kept. Files and
@@ -99,6 +106,7 @@ Settings are in `~/.config/memphix/settings.ini`.
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
+| `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `MEMPHIX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |

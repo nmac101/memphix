@@ -2,11 +2,12 @@
 // The pointers of Windows, its scheme's included, as the Xcursor theme
 // "Memphix" for Linux programs (docs/DESKTOP-SESSION.md); memphix-session
 // names it in XCURSOR_THEME. Written from the user's own Windows.
-// shortcut: written when Windows starts, one picture of an animated pointer;
-// a scheme chosen later shows in Linux programs after the next login.
+// shortcut: one picture of an animated pointer.
 #pragma once
 #include "../src/win98_cursor.h"
+#include "../src/registry.h"
 #include "../src/x86_app.h"
+#include <X11/Xcursor/Xcursor.h>
 #include <X11/Xlib.h>
 #include <X11/cursorfont.h>
 #include <cstdio>
@@ -15,25 +16,43 @@
 #include <sstream>
 #include <string>
 #include <vector>
+// Its header needs the Status of Xlib, which others here undefine.
+extern "C" void XFixesChangeCursorByName(Display *, Cursor, const char *);
 namespace LinuxCursors
 {
+// The files of the chosen scheme, as text to compare: the picture of an
+// animated pointer changes by itself.
+inline std::string Chosen()
+{
+    std::string out;
+    auto &registry = Registry::System();
+    unsigned key = 0; bool created = false;
+    if (registry.Open(registry.roots[1], "Control Panel\\Cursors", false, key, created)) return out;
+    for (const char *name : {"Arrow", "IBeam", "Wait", "Crosshair", "UpArrow", "SizeNWSE", "SizeNESW", "SizeWE", "SizeNS", "SizeAll", "No", "Hand", "AppStarting", "Help"})
+    {
+        const Registry::Value *value = nullptr;
+        if (!registry.Query(key, name, value) && value && value->data) out.append(reinterpret_cast<const char *>(value->data), value->size);
+        out += '|';
+    }
+    return out;
+}
+inline const struct Shape { unsigned id; const char *names; } shapes[] = {
+    {Win98Cursor::Arrow, "left_ptr default arrow top_left_arrow right_ptr context-menu copy alias dnd-copy dnd-link dnd-ask X_cursor"},
+    {Win98Cursor::IBeam, "xterm text ibeam vertical-text"},
+    {Win98Cursor::Wait, "watch wait"},
+    {Win98Cursor::Cross, "crosshair cross tcross cross_reverse diamond_cross plus cell zoom-in zoom-out"},
+    {Win98Cursor::UpArrow, "center_ptr up_arrow sb_up_arrow"},
+    {Win98Cursor::SizeNWSE, "nwse-resize nw-resize se-resize top_left_corner bottom_right_corner ul_angle lr_angle size_fdiag bd_double_arrow"},
+    {Win98Cursor::SizeNESW, "nesw-resize ne-resize sw-resize top_right_corner bottom_left_corner ur_angle ll_angle size_bdiag fd_double_arrow"},
+    {Win98Cursor::SizeWE, "ew-resize e-resize w-resize col-resize left_side right_side sb_h_double_arrow h_double_arrow size_hor split_h"},
+    {Win98Cursor::SizeNS, "ns-resize n-resize s-resize row-resize top_side bottom_side sb_v_double_arrow v_double_arrow double_arrow size_ver split_v"},
+    {Win98Cursor::SizeAll, "fleur move all-scroll size_all dnd-move grabbing closedhand"},
+    {Win98Cursor::No, "not-allowed no-drop crossed_circle forbidden circle dnd-none dnd-no-drop"},
+    {Win98Cursor::Hand, "pointer hand hand1 hand2 pointing_hand grab openhand"},
+    {Win98Cursor::AppStarting, "left_ptr_watch progress half-busy"},
+    {Win98Cursor::Help, "question_arrow help whats_this left_ptr_help"}};
 inline bool Write(X86::Application &app)
 {
-    static const struct { unsigned id; const char *names; } shapes[] = {
-        {Win98Cursor::Arrow, "left_ptr default arrow top_left_arrow right_ptr context-menu copy alias dnd-copy dnd-link dnd-ask X_cursor"},
-        {Win98Cursor::IBeam, "xterm text ibeam vertical-text"},
-        {Win98Cursor::Wait, "watch wait"},
-        {Win98Cursor::Cross, "crosshair cross tcross cross_reverse diamond_cross plus cell zoom-in zoom-out"},
-        {Win98Cursor::UpArrow, "center_ptr up_arrow sb_up_arrow"},
-        {Win98Cursor::SizeNWSE, "nwse-resize nw-resize se-resize top_left_corner bottom_right_corner ul_angle lr_angle size_fdiag bd_double_arrow"},
-        {Win98Cursor::SizeNESW, "nesw-resize ne-resize sw-resize top_right_corner bottom_left_corner ur_angle ll_angle size_bdiag fd_double_arrow"},
-        {Win98Cursor::SizeWE, "ew-resize e-resize w-resize col-resize left_side right_side sb_h_double_arrow h_double_arrow size_hor split_h"},
-        {Win98Cursor::SizeNS, "ns-resize n-resize s-resize row-resize top_side bottom_side sb_v_double_arrow v_double_arrow double_arrow size_ver split_v"},
-        {Win98Cursor::SizeAll, "fleur move all-scroll size_all dnd-move grabbing closedhand"},
-        {Win98Cursor::No, "not-allowed no-drop crossed_circle forbidden circle dnd-none dnd-no-drop"},
-        {Win98Cursor::Hand, "pointer hand hand1 hand2 pointing_hand grab openhand"},
-        {Win98Cursor::AppStarting, "left_ptr_watch progress half-busy"},
-        {Win98Cursor::Help, "question_arrow help whats_this left_ptr_help"}};
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path theme = fs::path(g_get_home_dir()) / ".icons/Memphix", folder = theme / "cursors";
@@ -76,5 +95,17 @@ inline void Root(Display *display)
     const Cursor arrow = XCreateFontCursor(display, XC_left_ptr);
     XDefineCursor(display, DefaultRootWindow(display), arrow);
     XFreeCursor(display, arrow);
+    // Programs that are open have the old pictures; the server knows each by
+    // the name it was loaded under.
+    for (const auto &shape : shapes)
+    {
+        std::istringstream names(shape.names);
+        for (std::string name; names >> name;)
+            if (const Cursor fresh = XcursorLibraryLoadCursor(display, name.c_str()))
+            {
+                XFixesChangeCursorByName(display, fresh, name.c_str());
+                XFreeCursor(display, fresh);
+            }
+    }
 }
 }

@@ -755,6 +755,7 @@ int main(int argc, char **argv)
     std::string added_drive_d;
     std::map<char, std::string> changed_cdroms;
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
+    if (const char *config = options.desktop_session ? getenv("MEMPHIX_CONFIG") : nullptr) LinuxLook::Fonts(config, LinuxLook::FontFolder(roots['C']));
     for (unsigned i = 0; i < mounted.count; ++i)
         if (mounted.extra[i].directory)
         {

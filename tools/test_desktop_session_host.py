@@ -174,6 +174,22 @@ def run(home, machines):
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
             assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name
+        # And its colours and fonts, also after another scheme is chosen.
+        def theme():
+            return [entry.name for entry in (home / '.themes').glob('Memphix-*')]
+        before, = theme()
+        assert b'@define-color face #c0c0c0;' in read(home / '.themes' / before / 'gtk-3.0/gtk.css')
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', 'control desk.cpl,,2')
+        key('Return')
+        time.sleep(3)
+        key('alt+s')
+        output('xdotool', 'type', 'Rose')
+        key('Return')
+        until('the theme follows the scheme', lambda: theme() not in ([before], []) and len(theme()) == 1)
+        assert b'BackgroundNormal=192,192,192' not in read(home / 'config/memphix/kdeglobals')
+        assert b'<dir>' in read(home / 'config/memphix/fonts.conf')
         assert not list((home / 'm').rglob('OEMINFO.INI')), 'the page of Neo98 in System Properties'
         # The volume control of Windows is the volume of Linux.
         key('super+r')

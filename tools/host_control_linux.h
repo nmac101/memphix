@@ -9,6 +9,8 @@
 //                    gets the one of Linux back
 #pragma once
 #include "host_clock_linux.h"
+#include "host_keymap_machine.h"
+#include "host_layout_linux.h"
 #include "host_registry.h"
 #include "host_types_linux.h"
 #include "linux_proxy.h"
@@ -16,6 +18,7 @@
 #include "../src/user_settings.h"
 #include "../src/x86_app.h"
 #include <SDL.h>
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 // Taken away after Xlib.h by an earlier header; those of the extensions need it.
 #define Status int
@@ -56,7 +59,7 @@ inline int Number(Root root, const std::string &path, const char *name, int with
     return text.empty() ? without : atoi(text.c_str());
 }
 // XKB names of the layouts Windows 98 has.
-inline std::string Layout(const std::string &id)
+inline const std::map<std::string, const char *> &Layouts()
 {
     static const std::map<std::string, const char *> known{
         {"00000409", "us"}, {"00010409", "us dvorak"}, {"00020409", "us intl"}, {"00030409", "us dvorak-l"}, {"00040409", "us dvorak-r"}, {"00000809", "gb"},
@@ -65,8 +68,21 @@ inline std::string Layout(const std::string &id)
         {"00000413", "nl"}, {"00000414", "no"}, {"0000041d", "se"}, {"00000406", "dk"}, {"0000040b", "fi"}, {"0000040f", "is"}, {"00000415", "pl"},
         {"00000405", "cz"}, {"0000041b", "sk"}, {"0000040e", "hu"}, {"00000418", "ro"}, {"0000041a", "hr"}, {"00000424", "si"}, {"00000402", "bg"},
         {"00000419", "ru"}, {"00000422", "ua"}, {"00000423", "by"}, {"00000408", "gr"}, {"0000041f", "tr"}, {"00000425", "ee"}, {"00000426", "lv"}, {"00000427", "lt"}};
-    const auto at = known.find(id);
-    return at == known.end() ? "" : at->second;
+    return known;
+}
+inline std::string Layout(const std::string &id)
+{
+    const auto at = Layouts().find(id);
+    return at == Layouts().end() ? "" : at->second;
+}
+// And back: the layout Windows has for one of XKB, `now` when it is that one.
+inline std::string WindowsLayout(const std::string &layout, const std::string &variant, const std::string &now)
+{
+    const std::string full = variant.empty() ? layout : layout + " " + variant;
+    if (Layout(now) == full) return now;
+    for (const std::string &name : {full, layout})
+        for (const auto &[id, known] : Layouts()) if (known == name) return id;
+    return HostKeymap::Lower(HostKeymap::WindowsId(HostKeymap::FromXkb(layout)));
 }
 // A language and country of Windows for LC_TIME and the like.
 inline std::string Locale(unsigned id)
@@ -239,22 +255,77 @@ class Panel
             if (!found) XChangePointerControl(display, True, True, int(std::lround(16 * std::pow(2., amount * 2))), 16, 0);
         }
     }
+    // The layout of Linux is that of Windows, whoever changed it: at the start,
+    // after setxkbmap and after a key that switches between two.
+    std::string Preload()
+    {
+        std::string id = Text(User, "Keyboard Layout\\Preload", "");
+        if (id.empty()) id = Text(User, "Keyboard Layout\\Preload\\1", "");
+        if (const std::string other = Text(User, "Keyboard Layout\\Substitutes", id.c_str()); !other.empty()) id = other;
+        return HostKeymap::Lower(id);
+    }
+    void FromLinux()
+    {
+        if (getenv("NEO98_KEYMAP")) return; // somebody wants another
+        // The names of XKB: rules, model, layouts, variants, options.
+        Atom type = 0; int format = 0; unsigned long length = 0, more = 0; unsigned char *data = nullptr;
+        std::vector<std::string> names;
+        if (XGetWindowProperty(display, DefaultRootWindow(display), XInternAtom(display, "_XKB_RULES_NAMES", False), 0, 256, False, XA_STRING,
+                               &type, &format, &length, &more, &data) == Success && data && format == 8)
+            for (unsigned long at = 0; at < length; at += names.back().size() + 1) names.emplace_back(reinterpret_cast<char *>(data) + at);
+        if (data) XFree(data);
+        XkbStateRec state{};
+        XkbDescPtr keys = XkbGetMap(display, XkbAllClientInfoMask, XkbUseCoreKbd);
+        if (names.size() < 4 || !keys || XkbGetState(display, XkbUseCoreKbd, &state) != Success) { if (keys) XkbFreeKeyboard(keys, 0, True); return; }
+        const auto part = [&](std::string list) { for (int i = 0; i < state.group; ++i) { const size_t comma = list.find(','); list = comma == std::string::npos ? "" : list.substr(comma + 1); } return list.substr(0, list.find(',')); };
+        const std::string layout = part(names[2]), variant = part(names[3]), now = Preload();
+        const std::string id = WindowsLayout(layout, variant, now);
+        const unsigned language = unsigned(strtoul(id.c_str(), nullptr, 16)) & 65535;
+        const auto symbol = [&](unsigned scan, unsigned level) -> unsigned long {
+            const int key = int(scan) + 8, groups = key <= keys->max_key_code ? XkbKeyNumGroups(keys, key) : 0; // evdev numbers them so
+            if (!groups) return 0;
+            const int group = state.group % groups;
+            return int(level) < XkbKeyGroupWidth(keys, key, group) ? XkbKeySymEntry(keys, key, int(level), group) : 0;
+        };
+        // The five tables of Neo98 are those of Windows itself.
+        const char *own = variant.empty() && layout != "at" ? HostKeymap::FromXkb(layout) : nullptr;
+        unsigned known = language;
+        if (own) LinuxLayout::Clear(known);
+        else if (!LinuxLayout::Make(language, symbol)) LinuxLayout::Clear(known = 0x409);
+        XkbFreeKeyboard(keys, 0, True);
+        HostKeymap::Live() = known; X86::Application::host_keyboard_layouts = true;
+        X86::Application::SetHostKeyboardLayout(known);
+        printf("NEO98 HOST keyboard layout %s%s%s is %s of Windows\n", layout.c_str(), variant.empty() ? "" : " ", variant.c_str(), id.c_str()); fflush(stdout);
+        if (id != now)
+        {
+            auto &store = Registry::System();
+            unsigned key = 0; bool created = false;
+            // A layout that is not the first of its language is the substitute of it.
+            const std::string first = "0000" + id.substr(4);
+            if (!store.Open(store.roots[User], "Keyboard Layout\\Preload\\1", true, key, created)) store.Set(key, "", 1, first.c_str(), unsigned(first.size()) + 1);
+            if (!store.Open(store.roots[User], "Keyboard Layout\\Substitutes", true, key, created))
+            {
+                if (first == id) store.DeleteValue(key, first.c_str());
+                else store.Set(key, first.c_str(), 1, id.c_str(), unsigned(id.size()) + 1);
+            }
+        }
+        // Kept for the next login, unless it is only the one of the system.
+        const std::string chosen = names[2] + " " + names[3];
+        if (New("chosen", chosen, false)) g_file_set_contents((config / "keyboard").c_str(), (chosen + "\n").c_str(), -1, nullptr);
+        New("layout", Preload()); // no news from Windows
+    }
     void Keyboard()
     {
+        if (relayout) { relayout = false; FromLinux(); }
         const auto &settings = User::SystemSettings();
         // 2 to 30 characters a second after a quarter to a whole second.
         if (settings.typematic && New("repeat", std::to_string(settings.keyboard)))
             XkbSetAutoRepeatRate(display, XkbUseCoreKbd, ((settings.keyboard >> 5 & 3) + 1) * 250, unsigned(1000 / (2 + 28 * (settings.keyboard & 31) / 31.)));
-        std::string id = Text(User, "Keyboard Layout\\Preload", "");
-        if (id.empty()) id = Text(User, "Keyboard Layout\\Preload\\1", "");
-        if (const std::string other = Text(User, "Keyboard Layout\\Substitutes", id.c_str()); !other.empty()) id = other;
-        for (char &c : id) c = g_ascii_tolower(c);
-        // The first is the one of Setup, which need not be that of the keyboard.
+        const std::string id = Preload();
         if (const std::string layout = Layout(id); New("layout", id, false) && !layout.empty())
         {
             const size_t space = layout.find(' ');
-            if (Command({"setxkbmap", "-layout", layout.substr(0, space), "-variant", space == std::string::npos ? "" : layout.substr(space + 1)}))
-                g_file_set_contents((config / "keyboard").c_str(), (layout + "\n").c_str(), -1, nullptr);
+            Command({"setxkbmap", "-layout", layout.substr(0, space), "-variant", space == std::string::npos ? "" : layout.substr(space + 1)});
         }
     }
     // Accessibility Options, for Linux windows: Windows does it for its own, and
@@ -445,6 +516,7 @@ public:
     std::map<std::string, int> numbers;
     std::map<std::string, std::string> strings;
     std::string kde;
+    bool relayout = true; // the keyboard of Linux has another layout
     void Start(Display *to)
     {
         display = to;

@@ -147,6 +147,9 @@ class Application final : private Pe32::AddressSpace
     static ClockStorage *guest_clock_storage;
     static bool guest_clock_frozen;
     bool ConfigureKeyboardLayout(const char *map); // Installed physical provider: DE, US, ES or LA, before Start.
+    // The keyboard of the host has another layout from now on, for every program.
+    static void SetHostKeyboardLayout(unsigned language);
+    static bool host_keyboard_layouts; // the host can change to any that Windows knows
     // VkKeyScan of the installed layout: shift state (1 SHIFT, 2 CTRL, 4 ALT)
     // over the virtual key, FFFFh when the layout has no key for it.
     unsigned KeyScan(unsigned character);

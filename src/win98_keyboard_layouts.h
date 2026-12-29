@@ -389,9 +389,12 @@ inline const Layout Layouts[] = {
 };
 } // namespace Tables
 
+// A layout the host made itself (tools/host_layout_linux.h); language 0 without one.
+inline Layout &HostLayout() { static Layout layout{}; return layout; }
 // KEYBOARD.DRV : the record of an installed language, or null.
 inline const Layout *FindLayout(unsigned language)
 {
+    if (HostLayout().language && HostLayout().language == (language & 65535)) return &HostLayout();
     for (const auto &layout : Tables::Layouts)
         if (layout.language == (language & 65535)) return &layout;
     return nullptr;

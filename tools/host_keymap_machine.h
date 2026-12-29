@@ -118,8 +118,11 @@ inline const Choice &Machine(FILE *log = stdout)
     return Chosen();
 }
 
+// The language of a layout that changed while the machine runs, or 0.
+inline unsigned &Live() { static unsigned language = 0; return language; }
 inline unsigned Language()
 {
+    if (Live()) return Live();
     if (!Decided()) { Chosen() = Ask(false); Decided() = 1; }
     return Chosen().Language();
 }

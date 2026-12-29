@@ -10,7 +10,7 @@ struct Key
     unsigned vk = 0, scan = 0;
     bool extended = false;
 };
-inline Key Map(unsigned usage, unsigned language, bool numlock)
+inline Key BuiltIn(unsigned usage, unsigned language, bool numlock)
 {
     if (usage >= 4 && usage <= 0x1d)
     {
@@ -115,5 +115,14 @@ inline Key Map(unsigned usage, unsigned language, bool numlock)
     default:
         return {};
     }
+}
+// The virtual keys of a layout the host made itself (tools/host_layout_linux.h),
+// 0 where the keys above count.
+inline unsigned char *Host() { static unsigned char keys[128]{}; return keys; }
+inline Key Map(unsigned usage, unsigned language, bool numlock)
+{
+    Key key = BuiltIn(usage, language, numlock);
+    if (usage < 128 && Host()[usage]) key.vk = Host()[usage];
+    return key;
 }
 } // namespace UsbKeys

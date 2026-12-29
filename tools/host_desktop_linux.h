@@ -772,10 +772,12 @@ private:
     }
     void Event(XEvent &event)
     {
+        if (event.type == PropertyNotify && event.xproperty.atom == Name("_XKB_RULES_NAMES")) panel.relayout = true;
         switch (event.type)
         {
         case MapRequest: Manage(event.xmaprequest.window, false); break;
         default:
+            if (bells && event.type == bells && reinterpret_cast<XkbEvent &>(event).any.xkb_type == XkbStateNotify) panel.relayout = true;
             // The beep of a terminal or of Qt is the default sound of Windows;
             // a program that beeps all the time gets ten a second.
             if (bells && event.type == bells && reinterpret_cast<XkbEvent &>(event).any.xkb_type == XkbBellNotify && SDL_GetTicks() - rung >= 100)
@@ -922,6 +924,18 @@ private:
         event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code); event.key.keysym.mod = Uint16(mod);
         SDL_PushEvent(&event);
     }
+    // A key that outlasts the Windows key or Alt goes up with it: its own release
+    // comes after the grab, when SDL does not know the key as pressed.
+    std::set<SDL_Scancode> chord;
+    void Chord(SDL_Scancode code, unsigned mod, bool down)
+    {
+        if (down) chord.insert(code); else chord.erase(code);
+        Press(code, mod, down);
+    }
+    void Unchord()
+    {
+        for (const SDL_Scancode code : std::exchange(chord, {})) Press(code, 0, false);
+    }
     // The Windows key belongs to Explorer whatever program is in front. The
     // grab lasts until it is released, so Win+E, Win+R and the rest come too.
     void Key(XKeyEvent &event)
@@ -931,6 +945,7 @@ private:
         if (symbol == XK_Super_L || symbol == XK_Super_R)
         {
             super = down;
+            if (!down) Unchord();
             Press(symbol == XK_Super_L ? SDL_SCANCODE_LGUI : SDL_SCANCODE_RGUI, down ? KMOD_LGUI : 0, down);
         }
         else if (super)
@@ -938,12 +953,13 @@ private:
             // shortcut: letters, digits and F-keys only, extend for Win+Pause.
             SDL_Scancode code = symbol >= XK_F1 && symbol <= XK_F12 ? SDL_Scancode(SDL_SCANCODE_F1 + (symbol - XK_F1))
                                                                     : SDL_GetScancodeFromKey(SDL_Keycode(symbol & 0xff));
-            if (code != SDL_SCANCODE_UNKNOWN) Press(code, KMOD_LGUI, down);
+            if (code != SDL_SCANCODE_UNKNOWN) Chord(code, KMOD_LGUI, down);
         }
         else if (symbol == XK_Alt_L || symbol == XK_Alt_R)
         {
             if (!alt || down) return;
             alt = false;
+            Unchord();
             Press(SDL_SCANCODE_LALT, 0, false);
             // SDL saw Alt go down when its window had the keyboard, but not up.
             SDL_SetModState(SDL_Keymod(SDL_GetModState() & ~KMOD_ALT));
@@ -965,7 +981,7 @@ private:
                                                                           : SDL_GetScancodeFromKey(SDL_Keycode(symbol & 0xff));
             if (down && (symbol == XK_Tab || symbol == XK_ISO_Left_Tab)) Switch(event.state & ShiftMask ? -1 : 1);
             else if (down && symbol == XK_Escape) Switch(0, false);
-            if (code != SDL_SCANCODE_UNKNOWN) Press(code, KMOD_LALT | (event.state & ShiftMask ? KMOD_LSHIFT : 0), down);
+            if (code != SDL_SCANCODE_UNKNOWN) Chord(code, KMOD_LALT | (event.state & ShiftMask ? KMOD_LSHIFT : 0), down);
         }
         else if (symbol == XK_Escape && down)
         {
@@ -1549,6 +1565,7 @@ private:
         if (XkbQueryExtension(display, &code, &bells, &error, &major, &minor))
         {
             XkbSelectEvents(display, XkbUseCoreKbd, XkbBellNotifyMask, XkbBellNotifyMask);
+            XkbSelectEventDetails(display, XkbUseCoreKbd, XkbStateNotify, XkbGroupStateMask, XkbGroupStateMask);
             XkbChangeEnabledControls(display, XkbUseCoreKbd, XkbAudibleBellMask, 0);
         }
         else bells = 0;

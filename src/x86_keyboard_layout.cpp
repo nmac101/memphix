@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "x86_app.h"
 #include "win98_keyboard_layout.h"
+#include <stdlib.h>
+#include <string>
 #include <string.h>
 #include <strings.h>
 namespace X86 {
@@ -17,6 +19,17 @@ bool Application::ConfigureKeyboardLayout(const char *map)
     keyboard_layout_state={};keyboard_layout_state.enabled=1;keyboard_layout_state.count=1;
     keyboard_layout_state.entries[0]={language|(language<<16),1,0};
     return true;
+}
+bool Application::host_keyboard_layouts=false;
+void Application::SetHostKeyboardLayout(unsigned language)
+{
+    language&=65535;const unsigned layout=language|(language<<16);
+    for(Application *app:session_processes)if(app){
+        app->keyboard_layout_state.entries[0].layout=layout;
+        for(auto&t:app->threads)t.keyboard_layout=layout;
+    }
+    User::SetKeyboardLanguage(layout);
+    if(const unsigned window=User::GetForegroundWindow())User::PostMessage(window,0x51,0,layout); // WM_INPUTLANGCHANGE
 }
 struct Application::KeyboardLayoutEnvironment {
     Application &app;
@@ -99,7 +112,19 @@ unsigned Application::KeyboardLayoutApi(ApiName name,const unsigned *a)
     API_CASE("LoadKeyboardLayoutA"){
         // The original public USER entry validates the input string before
         // entering the keyboard-driver bookkeeping body.
-        ReadString(a[0]);if(state==Failed)return 0;
+        const char *wanted=ReadString(a[0]);if(state==Failed)return 0;
+        // The Keyboard page loads a layout before it makes it the default one,
+        // which the host then follows. Not for a program that would switch at
+        // once: the keyboard is that of the whole computer.
+        if(host_keyboard_layouts&&!(a[1]&1)&&strlen(wanted)==8){
+            const std::string path=std::string("System\\CurrentControlSet\\Control\\Keyboard Layouts\\")+wanted;
+            unsigned key=0;bool created=false;
+            if(!registry.Open(0x80000002,path.c_str(),false,key,created)){
+                registry.Close(key);
+                const unsigned id=strtoul(wanted,nullptr,16),language=id&65535;
+                if(language!=(keyboard_layout_state.entries[0].layout&65535))return language|(language<<16);
+            }
+        }
         return Win98KeyboardLayout::Load(e,keyboard_layout_state,a[0],a[1]);
     }
     API_CASE("UnloadKeyboardLayout")return Win98KeyboardLayout::Unload(e,keyboard_layout_state,a[0]);

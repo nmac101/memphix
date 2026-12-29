@@ -103,6 +103,8 @@ def run(home, machines):
     # What would change this computer only writes down what it was asked.
     for name in ('timedatectl', 'hostnamectl', 'setxkbmap', 'xrandr'):
         (home / 'bin' / name).write_text(f'#!/bin/sh\necho {name} "$@" >> {home}/asked\n')
+    with (home / 'bin/setxkbmap').open('a') as file:
+        file.write(f'exec {shutil.which("setxkbmap")} "$@"\n')  # that of the test's own X server
     for name in ('sudo', 'su'):
         (home / 'bin' / name).write_text(f'#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
     for file in (home / 'bin').iterdir():
@@ -296,6 +298,22 @@ def run(home, machines):
             key('Return')
             until(asked.decode(), lambda: asked in read(home / 'asked'))
             time.sleep(2)
+        # The layout is one for both, whoever changes it, also one Neo98 has no table of.
+        until('the keys of Windows are German', lambda: b'keyboard layout de is 00000407' in read(home / 'log'))
+        for layout, number in (('pt', b'00000816'), ('us', b'00000409')):
+            before = read(home / 'log').count(b'keyboard layout ' + layout.encode() + b' is ' + number)
+            output('setxkbmap', layout)
+            until(f'Windows follows {layout}', lambda: read(home / 'log').count(b'keyboard layout ' + layout.encode() + b' is ' + number) == before + 1)
+        assert read(home / 'asked').count(b'setxkbmap') == 3, 'the layout went back and forth'
+        # The Windows key first, R after it: R is not held then.
+        output('xdotool', 'keydown', 'super', 'keydown', 'r', 'keyup', 'super', 'keyup', 'r')
+        time.sleep(2)
+        output('xdotool', 'type', r'regedit /s H:\Papers\a.reg')
+        asks = read(home / 'asked').count(b'setxkbmap')
+        key('Return')
+        until('the Run box got the command alone', lambda: read(home / 'asked').count(b'setxkbmap') == asks + 1)
+        output('setxkbmap', 'us')
+        time.sleep(1.5)
         # The volume control of Windows is the volume of Linux.
         key('super+r')
         time.sleep(2)

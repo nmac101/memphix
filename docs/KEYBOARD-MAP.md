@@ -56,6 +56,11 @@ usually US English, from Windows' own setting: the keys then type what the
 same keys of a US keyboard would, as a real PC does with the US layout on a
 French keyboard.
 
+In the desktop session (`docs/DESKTOP-SESSION.md`) the layout of X11 counts,
+also when it changes later. `tools/host_layout_linux.h` makes the table of a
+layout Neo98 has none of from the keysyms of X11; `Preload\1` names it, and a
+layout chosen in the Keyboard page of Windows goes to X11 with `setxkbmap`.
+
 The host writes what it decided into its log:
 
     NEO98 HOST keyboard map DE from session: x11 keys 7a df f6 b4

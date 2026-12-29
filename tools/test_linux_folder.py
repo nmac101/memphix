@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build and run tools/test_linux_folder.cpp, test_linux_types.cpp, test_linux_control.cpp and test_linux_icons.cpp."""
+"""Build and run tools/test_linux_folder.cpp, test_linux_types.cpp, test_linux_control.cpp, test_linux_layout.cpp and test_linux_icons.cpp."""
 import subprocess
 import sys
 import tempfile
@@ -13,7 +13,7 @@ import neo98  # noqa: E402
 with tempfile.TemporaryDirectory() as folder:
     pixbuf = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gdk-pixbuf-2.0'], text=True).split()
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gio-unix-2.0'], text=True).split()
-    for name, extra in (('test_linux_folder', []), ('test_linux_types', flags), ('test_linux_control', []), ('test_linux_icons', pixbuf)):
+    for name, extra in (('test_linux_folder', []), ('test_linux_types', flags), ('test_linux_control', []), ('test_linux_layout', []), ('test_linux_icons', pixbuf)):
         binary = Path(folder) / name
         subprocess.run(['clang++', '-std=c++17', '-g', '-fsanitize=address,undefined', str(ROOT / f'tools/{name}.cpp'), *extra, '-o', str(binary)],
                        check=True, env=neo98.tool_environment())

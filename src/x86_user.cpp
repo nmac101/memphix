@@ -435,6 +435,15 @@ unsigned Application::SystemParametersService(const unsigned *a)
         if (a[3] & 2) BroadcastMessage(Win98Broadcast::Send, 0x1a, a[0], 0);
         return 1;
     }
+    // The default keyboard layout, by a pointer to its handle. The Keyboard page
+    // writes it into Preload itself, where the host finds it.
+    if(a[0]==0x59||a[0]==0x5a){
+        unsigned layout=keyboard_layout_state.entries[0].layout;
+        if(!a[2]||!virtual_memory.Access(a[2],4,a[0]==0x59)){last_error=87;return 0;}
+        if(a[0]==0x59)return Store(a[2],&layout,4);
+        unsigned wanted=0;if(!Read(a[2],&wanted,4))return 0;
+        return host_keyboard_layouts||(wanted&65535)==(layout&65535);
+    }
     if(a[0]==0x70||a[0]==0x71){
         auto&settings=User::SystemSettings();
         if(a[0]==0x70){

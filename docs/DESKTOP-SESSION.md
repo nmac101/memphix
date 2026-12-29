@@ -138,7 +138,7 @@ What a page changes also holds for Linux programs (`tools/host_control_linux.h`)
 | Page | In Linux |
 | --- | --- |
 | Mouse | buttons for the left hand, double-click, speed (once it was set in Windows), pointers, trails |
-| Keyboard | repeat and its delay, blinking of the cursor, layout (`setxkbmap`) |
+| Keyboard | repeat and its delay, blinking of the cursor, layout (`setxkbmap`); the layout follows Linux too, at once, and every one with Latin letters has its keys in Windows as far as Windows-1252 has the characters |
 | Accessibility | StickyKeys, FilterKeys and MouseKeys in Linux windows too |
 | Display | resolution (`xrandr`), colours, fonts, screen saver; input in Linux windows and films hold the saver back |
 | Power Management | turns the monitor off (DPMS) |

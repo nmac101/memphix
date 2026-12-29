@@ -47,7 +47,8 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 
 ## What works how
 
-- **Start menu.** Linux programs are in **Programs > Linux**, by category. The
+- **Start menu.** Linux programs are in **Programs > Linux**, by category, and
+  `linux firefox` in the Run box starts one by the name of its entry. The
   list follows what is installed while the session runs.
 - **Windows.** A Linux window sits in a real window of Windows, with its title
   bar, system menu, borders and taskbar button. Cascade, Tile and Minimize All
@@ -145,7 +146,7 @@ What a page changes also holds for Linux programs (`tools/host_control_linux.h`)
 | Network | name of the computer (`hostnamectl`); addresses stay with Linux |
 | Internet | proxy, for GNOME's setting and in the environment of programs started afterwards |
 | Regional Settings | formats of programs started afterwards, when Linux has that locale |
-| Sounds | a sound theme with the sounds of Windows |
+| Sounds | the sounds of Windows in Linux programs: messages of GTK 3 programs and Firefox (a sound theme, played by `libcanberra-gtk3-module`), every beep of X11, "Open program" and "Close program". An event without a sound is silent |
 | Add/Remove Programs | lists Linux programs and removes their package (apt, dnf, pacman, Flatpak, Snap) |
 | Printers | a PostScript printer at LPT1 prints on the default printer of Linux (`lp`) |
 
@@ -186,7 +187,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
-| `tools/host_devices/desktop.c` | `MEMPHIX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
+| `tools/host_devices/desktop.c` | `LINUX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |
 | `AH_IOCTL_DESKTOP` in `src/host_devices_abi.h` | the records the halves exchange |
 

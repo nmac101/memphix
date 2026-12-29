@@ -72,6 +72,8 @@ API(USER32,I,KillTimer,(H,U));
 API(USER32,I,DestroyWindow,(H));
 API(USER32,void,PostQuitMessage,(I));
 API(USER32,I,MessageBoxA,(H,S,S,U));
+API(USER32,I,MessageBeep,(U));
+API(WINMM,I,PlaySoundA,(S,H,U));
 API(USER32,H,LoadCursorA,(H,S));
 API(USER32,H,CreateIcon,(H,I,I,unsigned char,unsigned char,const unsigned char*,const unsigned char*));
 API(USER32,I,DestroyIcon,(H));

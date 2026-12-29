@@ -154,7 +154,7 @@ class ReleaseBundleTest(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('')
-            for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'MEMPHIX.EXE'):
+            for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE'):
                 path = root / 'build/host-devices' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'device')

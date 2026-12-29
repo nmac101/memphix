@@ -5,7 +5,7 @@
 "Welcome to Windows 98" opens and, once its box is cleared, stays away; the
 user of Windows has the name of this one.
 A Linux program appears in the Start menu and leaves it when it is
-uninstalled; the Run box starts it through MEMPHIX.EXE with an environment
+uninstalled; the Run box starts it through LINUX.EXE with an environment
 without NEO98_*; its window has a frame of Windows, which moves, maximizes and
 minimizes it (Win+M), and Alt+Tab leads to it and away from it; Windows comes
 back after a crash and the program lives on, but not into MS-DOS mode; a file
@@ -166,6 +166,9 @@ def run(home, machines):
     try:
         until('the Start menu entry', link)
         until('Welcome', lambda: welcomes() == 1)
+        until('all entries', lambda: b'HOST desktop programs=' in read(home / 'log'))
+        links = [read(file) for file in (home / 'm/Windows98').rglob('*.lnk')]
+        assert any(b'\\LINUX.EXE' in link for link in links) and not any(b'\\MEMPHIX.EXE' in link for link in links)
         time.sleep(3)
         key('Return')
         user = pwd.getpwuid(os.getuid()).pw_name.upper()
@@ -173,7 +176,7 @@ def run(home, machines):
         time.sleep(1)
         key('super+r')
         time.sleep(3)
-        output('xdotool', 'type', '--delay', '60', 'memphix memphix-test.desktop')
+        output('xdotool', 'type', '--delay', '60', 'linux memphix-test')
         key('Return')
         until('the Linux window', lambda: window(TITLE))
         assert 'NEO98_' not in (home / 'environment').read_text()
@@ -228,6 +231,10 @@ def run(home, machines):
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
             assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name
         assert 'Xcursor.theme:\\tMemphix' in output('xprop', '-root', 'RESOURCE_MANAGER')
+        # And its sounds: those of an event, or silence.
+        sounds = home / 'data/sounds/Memphix/stereo'
+        assert read(sounds / 'dialog-error.wav')[:4] == read(sounds / 'trash-empty.wav')[:4] == b'RIFF'
+        assert (sounds / 'window-new.disabled').exists() and (sounds / 'menu-popup.disabled').exists()
         # Its icons too, and the logos of Linux programs beside them.
         icons = home / 'data/icons/Memphix-Icons'
         for name in ('32/folder', '16/edit-copy-symbolic', '22/view-refresh', '32/utilities-terminal'):
@@ -312,6 +319,10 @@ def run(home, machines):
         # "Shut Down Windows" dims it like the windows of Windows: every other dot.
         output('wmctrl', '-a', TITLE)
         until('it is in front', lambda: 'FOCUSED' in prop('_NET_WM_STATE'))
+        beeps = read(home / 'log').count(b'SOUND event name=.Default')
+        output('xdotool', 'type', "printf '\\a'")
+        key('Return')
+        until('a beep is the default sound of Windows', lambda: read(home / 'log').count(b'SOUND event name=.Default') == beeps + 1)
         def dots():
             return subprocess.run(['import', '-window', 'root', '-crop', '2x1+900+600', '+repage', '-depth', '8', 'rgb:-'],
                                   env=env, capture_output=True).stdout

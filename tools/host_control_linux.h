@@ -29,9 +29,11 @@
 #include <cmath>
 #include <filesystem>
 #include <gio/gio.h>
+#include <glob.h>
 #include <locale.h>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <sys/wait.h>
 #include <thread>
@@ -390,21 +392,25 @@ class Panel
         g_object_unref(settings);
         g_settings_sync();
     }
-    // The sounds of Windows as a sound theme.
+    // The sounds of Windows as a sound theme. An event without one is silent, as
+    // in Windows, not the one of another theme.
     bool noise = false;
     bool Sounds()
     {
-        static const std::pair<const char *, const char *> events[] = {
-            {".Default", "bell"}, {"SystemAsterisk", "dialog-information"}, {"SystemExclamation", "dialog-warning"}, {"SystemHand", "dialog-error"},
-            {"SystemQuestion", "dialog-question"}, {"MailBeep", "message-new-email"}, {"EmptyRecycleBin", "trash-empty"}, {"MenuPopup", "menu-popup"},
-            {"MenuCommand", "menu-click"}, {"Minimize", "window-minimized"}, {"Maximize", "window-maximized"}, {"Open", "window-new"}, {"Close", "window-close"}};
+        static const struct { const char *app, *event, *names; } events[] = {
+            {".Default", ".Default", "bell"}, {".Default", "SystemAsterisk", "dialog-information complete message"},
+            {".Default", "SystemExclamation", "dialog-warning window-attention"}, {".Default", "SystemHand", "dialog-error suspend-error"},
+            {".Default", "SystemQuestion", "dialog-question window-question"}, {".Default", "MailBeep", "message-new-email message-new-instant"},
+            {"Explorer", "EmptyRecycleBin", "trash-empty"}, {".Default", "MenuPopup", "menu-popup"}, {".Default", "MenuCommand", "menu-click"},
+            // Windows itself plays these for the frames of Linux windows.
+            {nullptr, nullptr, "window-new window-close window-minimized window-maximized window-unminimized window-unmaximized"}};
         std::string all;
-        std::map<std::string, std::string> files;
-        for (const auto &[event, name] : events)
+        std::vector<std::string> files;
+        for (const auto &event : events)
         {
-            std::string file = Text(User, std::string("AppEvents\\Schemes\\Apps\\.Default\\") + event + "\\.Current", "");
+            std::string file = event.app ? Text(User, std::string("AppEvents\\Schemes\\Apps\\") + event.app + "\\" + event.event + "\\.Current", "") : "";
             if (!file.empty() && file.find('\\') == std::string::npos) file = "C:\\WINDOWS\\MEDIA\\" + file;
-            files[name] = file; all += file + "|";
+            files.push_back(file); all += file + "|";
         }
         if (!New("sounds", all)) return false;
         namespace fs = std::filesystem;
@@ -412,11 +418,26 @@ class Panel
         const fs::path theme = fs::path(g_get_user_data_dir()) / "sounds/Memphix";
         fs::remove_all(theme, error); fs::create_directories(theme / "stereo", error);
         noise = false;
-        for (const auto &[name, file] : files)
-            if (const std::string path = file.empty() ? "" : LinuxTypes::HostPath(file); !path.empty())
-            { fs::create_symlink(fs::absolute(path, error), theme / "stereo" / (name + ".wav"), error); noise = true; }
+        for (size_t i = 0; i < files.size(); ++i)
+        {
+            const std::string path = files[i].empty() ? "" : LinuxTypes::HostPath(files[i]);
+            std::istringstream names(events[i].names);
+            for (std::string name; names >> name;)
+                if (path.empty()) g_file_set_contents((theme / "stereo" / (name + ".disabled")).c_str(), "", 0, nullptr);
+                else { fs::create_symlink(fs::absolute(path, error), theme / "stereo" / (name + ".wav"), error); noise = true; }
+        }
         g_file_set_contents((theme / "index.theme").c_str(), "[Sound Theme]\nName=Memphix\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n", -1, nullptr);
         return true;
+    }
+    // GTK 3 plays them with a module, and complains in every program when told
+    // of one that is not installed.
+    static bool Module()
+    {
+        glob_t found{};
+        const bool there = !glob("/usr/lib*/gtk-3.0/modules/libcanberra-gtk-module.so", 0, nullptr, &found) ||
+                           !glob("/usr/lib/*/gtk-3.0/modules/libcanberra-gtk-module.so", 0, nullptr, &found);
+        globfree(&found);
+        return there;
     }
 
 public:
@@ -450,6 +471,8 @@ public:
         numbers = {{"Net/DoubleClickTime", int(User::GetDoubleClickTime())}, {"Net/CursorBlink", blink > 0}, {"Net/CursorBlinkTime", 2 * std::max(100, blink)},
                    {"Net/DndDragThreshold", 4}, {"Net/EnableEventSounds", noise}};
         strings = {{"Net/SoundThemeName", "Memphix"}};
+        static const bool module = Module();
+        if (module) strings["Gtk/Modules"] = "canberra-gtk-module";
         kde = "DoubleClickInterval=" + std::to_string(User::GetDoubleClickTime()) + "\nCursorBlinkRate=" + std::to_string(blink > 0 ? 2 * blink : 0) +
               "\nWheelScrollLines=" + std::to_string(std::max(1, std::min(20, int(User::SystemSettings().wheel_lines)))) + "\n";
         return New("toolkits", kde) || changed;

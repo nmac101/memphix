@@ -9,7 +9,7 @@ import struct
 import neo98
 ROOT = Path(__file__).resolve().parents[1]
 # What the build makes and the host seeds into C: (tools/host_devices/service.h).
-FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'MEMPHIX.EXE')
+FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE')
 ICONS = ROOT/'tools/host_devices/icons'
 
 
@@ -249,9 +249,9 @@ def camera_program(out, env):
 
 
 def desktop_agent(out, env):
-    """MEMPHIX.EXE, the Windows half of the desktop session (tools/host_devices/desktop.c)."""
+    """LINUX.EXE, the Windows half of the desktop session (tools/host_devices/desktop.c)."""
     libraries = import_libraries(out/'desktop-imports', env, [ROOT/'tools/host_devices/guest_win32.h'])
-    obj, exe = out/'desktop.obj', out/'MEMPHIX.EXE'
+    obj, exe = out/'desktop.obj', out/'LINUX.EXE'
     subprocess.run(['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter',
                     '-c',str(ROOT/'tools/host_devices/desktop.c'),'-o',str(obj)],env=env,check=True)
     subprocess.run(['lld-link','/entry:mainCRTStartup','/subsystem:windows,4.0','/osversion:4.0','/nodefaultlib','/machine:x86','/timestamp:0',

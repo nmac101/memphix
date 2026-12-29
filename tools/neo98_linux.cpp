@@ -1446,7 +1446,7 @@ int main(int argc, char **argv)
             if (taskbar && User::IsVisible(taskbar) && HostDeviceService::Service::SeedFiles())
             {
                 agent_asked = true;
-                X86::Application::RequestOpen("C:\\WINDOWS\\MEMPHIX.EXE");
+                X86::Application::RequestOpen("C:\\WINDOWS\\LINUX.EXE");
             }
             desktop.Pump(*session.app);
         }

@@ -55,7 +55,7 @@ typedef struct AH_Status {
 } AH_Status;
 typedef struct AH_Request { unsigned version, action, id, flags; char password[128], ssid[33]; unsigned short low, high; } AH_Request;
 typedef struct AH_Frame { unsigned width, height, stride, sequence, bytes; unsigned char pixels[AH_FRAME_BYTES]; } AH_Frame;
-/* The desktop session (docs/DESKTOP-SESSION.md): MEMPHIX.EXE shows the windows
+/* The desktop session (docs/DESKTOP-SESSION.md): LINUX.EXE shows the windows
    and tray icons of Linux programs in Explorer's taskbar. One AH_Desktop goes in
    with what the agent has to say, one comes out for AH_DESK_NEXT. */
 enum AH_DesktopOp {
@@ -65,7 +65,7 @@ enum AH_DesktopOp {
        DROP_FILE: text is a file, 256 at most; DROP ends the list and lets them
        go where the mouse is. */
     AH_DESK_NONE=0, AH_DESK_WINDOW, AH_DESK_WINDOW_GONE, AH_DESK_TRAY, AH_DESK_TRAY_GONE, AH_DESK_MENU_ITEM, AH_DESK_MENU_SHOW,
-    AH_DESK_SWITCH, AH_DESK_SWITCH_END, AH_DESK_DROP_FILE, AH_DESK_DROP,
+    AH_DESK_SWITCH, AH_DESK_SWITCH_END, AH_DESK_DROP_FILE, AH_DESK_DROP, AH_DESK_BEEP,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.

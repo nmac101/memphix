@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The Linux half of the desktop session (docs/DESKTOP-SESSION.md): the X11
 // window manager that leaves everything to Windows, the tray icons and the
-// Start menu of Linux programs. MEMPHIX.EXE (tools/host_devices/desktop.c) is
+// Start menu of Linux programs. LINUX.EXE (tools/host_devices/desktop.c) is
 // the other half.
 #pragma once
 #include "host_gtk_linux.h"
@@ -226,7 +226,7 @@ class Desktop final : public HostDevices::Desktop
     // --- The window manager --------------------------------------------------
     // Windows is the window manager of the session: it shows its whole desktop
     // in one X11 window at the bottom, and every Linux window has a window of
-    // MEMPHIX.EXE there, its proxy, with the frame and the behaviour Windows
+    // LINUX.EXE there, its proxy, with the frame and the behaviour Windows
     // gives it. The Linux window lies over the client area of its proxy, cut to
     // what USER says is visible of that, so menus and other windows of Windows
     // cover it. Size, place, order and focus are read from USER, never kept here.
@@ -254,7 +254,8 @@ class Desktop final : public HostDevices::Desktop
     std::set<unsigned> stale;                // clients whose properties changed
     unsigned focused = ~0u, loose = 0;
     bool super = false, alt = false, switching = false, dragging = false;
-    unsigned looked = 0;
+    unsigned looked = 0, rung = 0;
+    int bells = 0;                           // the events of XKB, or none
     int pointer_x = -1, pointer_y = -1;
     char keys[32] = {};
     // The windows of others go away at any time: an error of this connection
@@ -774,6 +775,12 @@ private:
         switch (event.type)
         {
         case MapRequest: Manage(event.xmaprequest.window, false); break;
+        default:
+            // The beep of a terminal or of Qt is the default sound of Windows;
+            // a program that beeps all the time gets ten a second.
+            if (bells && event.type == bells && reinterpret_cast<XkbEvent &>(event).any.xkb_type == XkbBellNotify && SDL_GetTicks() - rung >= 100)
+            { rung = SDL_GetTicks(); AH_Desktop beep{}; beep.op = AH_DESK_BEEP; Send(beep); }
+            break;
         case UnmapNotify:
             // Reparenting reports to the root, the program's own wish to the frame.
             if (const auto at = clients.find(unsigned(event.xunmap.window)); at != clients.end() && event.xunmap.event == at->second.frame)
@@ -966,7 +973,7 @@ private:
             Press(SDL_SCANCODE_ESCAPE, KMOD_LCTRL, false); Press(SDL_SCANCODE_LCTRL, 0, false);
         }
     }
-    // Neo98 has no Alt+Tab of its own; MEMPHIX.EXE shows it.
+    // Neo98 has no Alt+Tab of its own; LINUX.EXE shows it.
     void Switch(int step, bool go = false)
     {
         if (!step && !switching) return;
@@ -1234,7 +1241,7 @@ private:
     std::deque<GAppInfo *> pending;
     std::set<std::string> links; // written or kept in this pass, in capitals
     GAppInfoMonitor *monitor = nullptr;
-    static constexpr const char *Agent = "C:\\WINDOWS\\MEMPHIX.EXE", *Icons = "C:\\WINDOWS\\MEMPHIX", *Opener = "C:\\WINDOWS\\MEMPHIX\\Default Linux program.exe";
+    static constexpr const char *Agent = "C:\\WINDOWS\\LINUX.EXE", *Icons = "C:\\WINDOWS\\MEMPHIX", *Opener = "C:\\WINDOWS\\MEMPHIX\\Default Linux program.exe";
     LinuxTypes::Types types;
     bool typing = false;
     static std::string Upper(std::string text) { for (char &c : text) if (c >= 'a' && c <= 'z') c -= 32; return text; }
@@ -1345,7 +1352,8 @@ private:
         unsigned key = 0; bool created = false;
         if (store.Open(store.roots[2], (std::string(Removable) + "\\" + name).c_str(), true, key, created)) return;
         const std::string shown = title + " (Linux)", command = std::string("\"") + Agent + "\" -" + Ansi(id);
-        if (LinuxControl::Text(LinuxControl::Machine, std::string(Removable) + "\\" + name, "DisplayName") == shown) return;
+        const auto has = [&](const char *value) { return LinuxControl::Text(LinuxControl::Machine, std::string(Removable) + "\\" + name, value); };
+        if (has("DisplayName") == shown && has("UninstallString") == command) return;
         store.Set(key, "DisplayName", 1, shown.c_str(), unsigned(shown.size()) + 1);
         store.Set(key, "UninstallString", 1, command.c_str(), unsigned(command.size()) + 1);
     }
@@ -1433,7 +1441,7 @@ private:
             if (files.Get(node)->attributes & 16) { folders.push_back(name); continue; }
             if (links.count(Upper(name)) || files.Materialize(node)) continue;
             const std::string data(reinterpret_cast<const char *>(files.Bytes(node)), files.Get(node)->size);
-            if (data.find(Agent) != std::string::npos || data.find("MemphixDesktop") != std::string::npos) gone.push_back(name);
+            if (data.find(Agent) != std::string::npos || data.find("C:\\WINDOWS\\MEMPHIX.EXE") != std::string::npos /* its name before */ || data.find("MemphixDesktop") != std::string::npos) gone.push_back(name);
         }
         for (const auto &name : gone) files.Remove(name.c_str(), false);
         for (const auto &name : folders) { Sweep(name); files.Remove(name.c_str(), true); } // stays unless empty
@@ -1537,6 +1545,13 @@ private:
         display = XOpenDisplay(nullptr);
         if (!display || !SDL_GetWindowWMInfo(shows, &info) || info.subsystem != SDL_SYSWM_X11) return false;
         panel.Start(display);
+        int code = 0, error = 0, major = XkbMajorVersion, minor = XkbMinorVersion;
+        if (XkbQueryExtension(display, &code, &bells, &error, &major, &minor))
+        {
+            XkbSelectEvents(display, XkbUseCoreKbd, XkbBellNotifyMask, XkbBellNotifyMask);
+            XkbChangeEnabledControls(display, XkbUseCoreKbd, XkbAudibleBellMask, 0);
+        }
+        else bells = 0;
         canvas = shows; canvas_id = info.info.x11.window; sdl_display = info.info.x11.display;
         root = DefaultRootWindow(display); shell = gdk_x11_window_get_xid(gtk_widget_get_window(window));
         Quiet quiet(display);
@@ -1600,7 +1615,7 @@ private:
         Programs();
         if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
     }
-    // Files that a Linux program let go over Windows; MEMPHIX.EXE drops them there.
+    // Files that a Linux program let go over Windows; LINUX.EXE drops them there.
     void Drop(X86::Application &app, const std::vector<std::string> &files)
     {
         Window at = 0, child = 0; int x = 0, y = 0, ignored = 0; unsigned buttons = 0;
@@ -1650,7 +1665,12 @@ private:
             g_object_unref(app);
             return 0;
         }
-        if (asked.op == AH_DESK_RUN) return Run(g_desktop_app_info_new(asked.text));
+        if (asked.op == AH_DESK_RUN)
+        {
+            // "linux firefox" in the Run box is enough.
+            GDesktopAppInfo *app = g_desktop_app_info_new(asked.text);
+            return Run(app ? app : g_desktop_app_info_new((std::string(asked.text) + ".desktop").c_str()));
+        }
         Quiet quiet(display);
         if (asked.op == AH_DESK_READY)
         {

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* MEMPHIX.EXE, the Windows half of the desktop session (docs/DESKTOP-SESSION.md).
+/* LINUX.EXE, the Windows half of the desktop session (docs/DESKTOP-SESSION.md).
    Every window of a Linux program has a window here, its proxy, with the frame,
    the taskbar button and the behaviour Windows gives a window; the host lays
    the Linux window over its client area. It shows the tray icons and menus of
-   Linux programs too, and "MEMPHIX.EXE name.desktop" starts one. A copy under
+   Linux programs too, and "LINUX.EXE name" starts one. A copy under
    another name (C:\\WINDOWS\\MEMPHIX) opens a file in the program of that name. */
 #include "guest_win32.h"
 #include "../../src/host_devices_abi.h"
@@ -34,6 +34,8 @@ static I tell(U op,U id,U flags)
     if(op==AH_DESK_TRAY_CLICK){I at[2];GetCursorPos(at);out.x=at[0];out.y=at[1];}
     return exchange(&out);
 }
+/* "Open program" and "Close program", if the scheme has a sound for them: an alias, at once, else nothing. */
+static void sound_of(H hwnd,S event){if(!GetWindow(hwnd,4))PlaySoundA(event,0,0x10000|1|2);}
 static PROXY *proxy_of(H hwnd){for(U i=0;i<256;++i)if(proxies[i].id&&proxies[i].hwnd==hwnd)return &proxies[i];return 0;}
 static PROXY *proxy_for(U id){for(U i=0;i<256;++i)if(proxies[i].id==id)return &proxies[i];return 0;}
 static U style_of(void)
@@ -51,7 +53,7 @@ static I __stdcall proxy_proc(H hwnd,U msg,U wp,I lp)
     if(making){making->hwnd=hwnd;making=0;}                                    /* the first messages come before CreateWindowEx returns */
     PROXY *p=proxy_of(hwnd);
     if(msg==0x10){if(p)tell(AH_DESK_CLOSE,p->id,0);return 0;}                  /* WM_CLOSE: the program decides */
-    if(msg==0x02&&p){if(p->icon)DestroyIcon(p->icon);memset(p,0,sizeof *p);}   /* WM_DESTROY, also with its owner */
+    if(msg==0x02&&p){sound_of(hwnd,"Close");if(p->icon)DestroyIcon(p->icon);memset(p,0,sizeof *p);}   /* WM_DESTROY, also with its owner */
     if(msg==0x24&&p)                                                           /* WM_GETMINMAXINFO */
     {
         I *info=(I*)lp;RECT frame={0,0,0,0};
@@ -117,7 +119,7 @@ static void show_window(void)
         H hwnd=CreateWindowExA(extended,"MemphixProxy",in.text,style,x,y,wide,high,over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
         making=0;
         if(!hwnd){memset(p,0,sizeof *p);return;}
-        p->hwnd=hwnd;
+        p->hwnd=hwnd;sound_of(hwnd,"Open");
     }
     else
     {
@@ -327,6 +329,7 @@ static void receive(void)
         else if(in.op==AH_DESK_SWITCH_END)switch_end(in.id);
         else if(in.op==AH_DESK_DROP_FILE){if(drop_count<256)copy(dropped[drop_count++],in.text,260);}
         else if(in.op==AH_DESK_DROP)drop_files();
+        else if(in.op==AH_DESK_BEEP)MessageBeep(0);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
 }
@@ -361,7 +364,7 @@ void mainCRTStartup(void)
     S name=argument(),leaf=own;
     GetModuleFileNameA(0,own,sizeof own);
     for(S at=own;*at;++at)if(*at==92)leaf=at+1; /* a backslash */
-    const I copied=!same(leaf,"MEMPHIX.EXE");
+    const I copied=!same(leaf,"LINUX.EXE");
     if(*name||copied)
     {
         memset(&out,0,sizeof out);out.op=copied?AH_DESK_OPEN:AH_DESK_RUN;copy(out.text,name,sizeof out.text);

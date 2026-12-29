@@ -736,10 +736,83 @@ void Neo98DosParameters(PhysPt at, Bit8u drive, bool fat32)
 }
 }
 
+// Whether nobody has taken a vector: it still leads to a callback of DOSBox,
+// or INT 23h to the INT 20h at the start of the shell's PSP.
+bool DBP_Neo98Unhandled(Bit8u vector)
+{
+	const PhysPt at = Real2Phys(RealGetVec(vector));
+	const Bit16u code = mem_readw(at);
+	return code == 0x38fe || code == 0x20cd;
+}
+// Ctrl+C at a DOS call, typed or left by Break (BIOS_Neo98Break). DOS writes
+// "^C" and calls INT 23h with the registers of the call. IRET begins the call
+// again; RETF leaves the flags on the stack and ends the program when its
+// carry is set. Without a handler the program ends.
+static struct { Bit16u ss, sp, frame[3]; bool open; } neo98_ctrl_c;
+static bool Neo98CtrlCFrame()
+{
+	for (unsigned i = 0; i < 3; ++i)
+		if (real_readw(neo98_ctrl_c.ss, neo98_ctrl_c.sp + i * 2) != neo98_ctrl_c.frame[i]) return false;
+	return SegValue(ss) == neo98_ctrl_c.ss;
+}
+static void Neo98CtrlCEnd()
+{
+	DOS_Terminate(dos.psp(), false, 0);
+	dos.return_mode = (Bit8u)RETURN_CTRLC;
+}
+bool DBP_Neo98CtrlC()
+{
+	if (!DBP_Neo98Active()) return false;
+	Bit8u text[] = {'^', 'C', 13, 10};
+	Bit16u size = sizeof text;
+	DOS_WriteFile(STDOUT, text, &size);
+	if (DBP_Neo98Unhandled(0x23)) { Neo98CtrlCEnd(); return true; }
+	neo98_ctrl_c.ss = SegValue(ss);
+	neo98_ctrl_c.sp = reg_sp;
+	for (unsigned i = 0; i < 3; ++i) neo98_ctrl_c.frame[i] = real_readw(SegValue(ss), reg_sp + i * 2);
+	neo98_ctrl_c.open = true;
+	SETFLAGBIT(CF, false);
+	CPU_SW_Interrupt(0x23, reg_eip - 4); // back to the callback of INT 21h
+	return true;
+}
+// A handle of the console that reads and writes lines (not raw).
+bool DBP_Neo98ConsoleHandle(Bit16u handle)
+{
+	const Bit8u at = RealHandle(handle);
+	if (at >= DOS_FILES || !Files[at]) return false;
+	const Bit16u info = Files[at]->GetInformation();
+	return (info & 0x80) && (info & 3) && !(info & 0x20);
+}
+// The calls that look for Ctrl+C before they do anything: input and output of
+// characters, but not the raw ones 06h and 07h, and lines of the console; all
+// calls with BREAK on.
+static bool Neo98CtrlCWaits()
+{
+	switch (reg_ah)
+	{
+	case 0x00: case 0x06: case 0x07: case 0x4c: case 0x50: case 0x51: case 0x62: return false;
+	case 0x01: case 0x02: case 0x08: case 0x09: case 0x0a: case 0x0b: break;
+	case 0x3f: case 0x40: if (DBP_Neo98ConsoleHandle(reg_bx)) break; // fallthrough
+	default: if (!dos.breakcheck) return false;
+	}
+	const Bit16u head = mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
+	if (head == mem_readw(BIOS_KEYBOARD_BUFFER_TAIL) || real_readb(0x40, head) != 3) return false;
+	const Bit16u next = head + 2;
+	mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, next >= mem_readw(BIOS_KEYBOARD_BUFFER_END) ? mem_readw(BIOS_KEYBOARD_BUFFER_START) : next);
+	return true;
+}
 bool DBP_Neo98Dos21()
 {
 	neo98_after_ax = 0;
 	if (!DBP_Neo98Active()) return false;
+	if (neo98_ctrl_c.open && Neo98CtrlCFrame() && (reg_sp == neo98_ctrl_c.sp || (Bit16u)(reg_sp + 2) == neo98_ctrl_c.sp))
+	{
+		// INT 23h came back.
+		neo98_ctrl_c.open = false;
+		reg_sp = neo98_ctrl_c.sp;
+		if (reg_flags & FLAG_CF) { Neo98CtrlCEnd(); return true; }
+	}
+	if (Neo98CtrlCWaits() && DBP_Neo98CtrlC()) return true;
 	switch (reg_ah)
 	{
 	case 0x65:
@@ -844,6 +917,8 @@ bool DBP_Neo98Dos21()
 }
 void DBP_Neo98Dos21After()
 {
+	// The character that was read is Ctrl+C.
+	if ((reg_ah == 0x01 || reg_ah == 0x08) && reg_al == 3 && DBP_Neo98Active() && DBP_Neo98CtrlC()) return;
 	const Bit16u call = neo98_after_ax;
 	neo98_after_ax = 0;
 	// The carry of the call is in the flags of its frame (CALLBACK_SCF).

@@ -288,6 +288,16 @@ static bool DBP_Neo98CloseAware()
 	}
 	return false;
 }
+// NEO98: INT 2Fh AX=1213h, the character on the stack in capitals, in AL.
+// COMMAND.COM has its answer to "Terminate batch job (Y/N)?" from it and asked
+// again for ever.
+static bool DBP_Neo98Capital()
+{
+	if (reg_ax != 0x1213) return false;
+	const Bit8u c = real_readb(SegValue(ss), reg_sp + 6);
+	reg_al = c < 0x80 ? (Bit8u)toupper(c) : mem_readb(Real2Phys(dos.tables.upcase) + 2 + (c - 0x80));
+	return true;
+}
 // NEO98: Windows itself, for a program that asks whether it runs under it
 // (WIN.COM: "You are already running Windows."). A DOS box of Windows 98 SE
 // answered INT 2Fh AX=1600h with AX=0A04h (enhanced mode, 4.10) and AX=160Ah
@@ -412,6 +422,8 @@ static void DBP_Neo98Mount()
 	DOS_AddMultiplexHandler(DBP_Neo98CloseAware);
 	DOS_DelMultiplexHandler(DBP_Neo98Clipboard);
 	DOS_AddMultiplexHandler(DBP_Neo98Clipboard);
+	DOS_DelMultiplexHandler(DBP_Neo98Capital);
+	DOS_AddMultiplexHandler(DBP_Neo98Capital);
 	DOS_DelMultiplexHandler(DBP_Neo98WindowsThere);
 	DOS_AddMultiplexHandler(DBP_Neo98WindowsThere);
 	DBP_Neo98MountDrives();
@@ -2043,6 +2055,17 @@ def patch_dynrec_shutdown(text):
 
 def patch_console_resume(text):
     text = replace_once(text, '#include "dos_inc.h"\n', '#include "dos_inc.h"\n#include "neo98_resume.h"\n')
+    # Ctrl+C ends a line that is read (DBP_Neo98CtrlC).
+    text = replace_once(text, '''		default:
+			data[count++]=reg_al;
+			break;
+		}
+		if(dos.echo)''', '''		default:
+			data[count++]=reg_al;
+			if (reg_al == 3 && *size > 1) { *size=count; reg_ax=oldax; return true; } // NEO98
+			break;
+		}
+		if(dos.echo)''')
     return replace_once(text, '\tBit16u count=0;\n\tINT10_SetCurMode();\n', '''\tBit16u count=0;
     INT10_SetCurMode();
     const Bit16u neo98_capacity = *size;
@@ -2105,14 +2128,20 @@ def patch_dos_resume(text):
 			for(;!DBP_IsShuttingDown();) { // DBP: Added exit check to support shutdown/restart
 				DOS_ReadFile(STDIN,&c,&n);
 				if (c == 13 && DBP_Neo98CloseLine()) read = 0; // NEO98: the line of a Close, empty
+				if (c == 3 && DBP_Neo98CtrlC()) { DBP_Neo98LineInput(false); return CBRET_NONE; } // NEO98
 ''')
     text = replace_once(text, '''			mem_writeb(data+1,read);
 ''', '''			DBP_Neo98LineInput(false); // NEO98
 			mem_writeb(data+1,read);
 ''')
+    text = replace_once(text, '''			if (DOS_ReadFile(reg_bx,dos_copybuf,&toread)) {
+''', '''			if (DOS_ReadFile(reg_bx,dos_copybuf,&toread)) {
+				if (toread && dos_copybuf[toread-1] == 3 && DBP_Neo98ConsoleHandle(reg_bx) && DBP_Neo98CtrlC()) { dos.echo=false; return CBRET_NONE; } // NEO98
+''')
     text = replace_once(text, 'bool DBP_Neo98Dos21(); void DBP_Neo98Dos21After(); // NEO98: neo98_files.inc\n',
                         'bool DBP_Neo98Dos21(); void DBP_Neo98Dos21After(); // NEO98: neo98_files.inc\n'
-                        'void DBP_Neo98LineInput(bool); bool DBP_Neo98CloseLine(); // NEO98: neo98_paste.inc\n')
+                        'void DBP_Neo98LineInput(bool); bool DBP_Neo98CloseLine(); // NEO98: neo98_paste.inc\n'
+                        'bool DBP_Neo98CtrlC(); bool DBP_Neo98ConsoleHandle(Bit16u); // NEO98: neo98_files.inc\n')
     return replace_once(text, '\t\t\tBit16u toread=DOS_GetAmount();\n', '''\t\t\tBit16u toread=DOS_GetAmount();
             Neo98ResumeFrame neo98_frame(0x600, [&](DBPArchive& ar, bool apply) {
                 auto amount = toread; ar << amount; if (apply && !ar.had_error) toread = amount;
@@ -2152,35 +2181,14 @@ def patch_resume_busy(text):
     return replace_once(text, 'PAGING_NEO98_InFault() ? 1 : 0;', '(PAGING_NEO98_InFault() || !Neo98ResumeSafe()) ? 1 : 0;')
 
 
-def patch_ctrl_break_keyboard(text):
-    # Ctrl+Pause sends the entire Break sequence on make. Leave Pause up
-    # in the controller, so its later release does not send the E1 suffix.
-    return replace_once(text, 'void KEYBOARD_AddKey(KBD_KEYS keytype,bool pressed) {', '''void KEYBOARD_AddKey(KBD_KEYS keytype,bool pressed) {
-	if (keytype == KBD_pause && pressed &&
-	    ((keyb.down[KBD_leftctrl >> 3] & (1 << (KBD_leftctrl & 7))) ||
-	     (keyb.down[KBD_rightctrl >> 3] & (1 << (KBD_rightctrl & 7))))) {
-		KEYBOARD_AddBuffer(0xe0); KEYBOARD_AddBuffer(0x46);
-		KEYBOARD_AddBuffer(0xe0); KEYBOARD_AddBuffer(0xc6);
-		return;
-	}''')
-
-
-def patch_ctrl_break_bios(text):
-    # INT 09h: an extended 46h is Break. Empty the BIOS key queue, set
-    # 0040:0071, call the program's INT 1Bh and leave a zero keystroke.
-    # Neither half of this sequence toggles Scroll Lock.
-    text = replace_once(text, 'case 0x46:flags2 |=0x10;break;', '''case 0x46:
-		if (flags3 & 2) {
-			mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, mem_readw(BIOS_KEYBOARD_BUFFER_TAIL));
-			mem_writeb(BIOS_KEYBOARD_FLAGS, mem_readb(BIOS_KEYBOARD_FLAGS) | 0x80);
-			CALLBACK_RunRealInt(0x1b);
-			BIOS_AddKeyToBuffer(0);
-		} else flags2 |= 0x10;
-		break;''')
-    return replace_once(text, 'case 0xc6:flags1 ^=0x10;', 'case 0xc6:if (flags3 & 2) break; flags1 ^=0x10;')
-
-
 def patch_paste_keyboard(text):
+    # Pause with Ctrl held is another key, Break: E0 46, and its release at once.
+    text = replace_once(text, '\tcase KBD_pause:\n', '''\tcase KBD_pause:
+		if ((keyb.down[KBD_leftctrl>>3] & (1<<(KBD_leftctrl&7))) || (keyb.down[KBD_rightctrl>>3] & (1<<(KBD_rightctrl&7)))) { // NEO98
+			if (pressed) { KEYBOARD_AddBuffer(0xe0); KEYBOARD_AddBuffer(0x46); KEYBOARD_AddBuffer(0xe0); KEYBOARD_AddBuffer(0xc6); }
+			return;
+		}
+''')
     return text + '\nunsigned KEYBOARD_Neo98Free() { return KEYBUFSIZE - keyb.used; }\nbool KEYBOARD_Neo98Empty() { return keyb.used == 0; }\n'
 
 
@@ -2222,13 +2230,35 @@ def patch_paste_int16(text):
     # a key, so the text comes at the pace the program reads it, the way
     # Windows' keyboard driver answers INT 16h while it pastes.
     text = patch_paste_bios(text)
+    # Break: INT 9 empties the keyboard's buffer, notes the key at 0040:0071
+    # and calls INT 1Bh. Where no program has taken that vector, DOS has it,
+    # and the next character DOS reads is Ctrl+C (DBP_Neo98Dos21).
+    text = replace_once(text, '\tcase 0x46:flags2 |=0x10;break;', '''\tcase 0x46: // NEO98
+		if (flags3 &0x02) { if (flags1 &0x04) BIOS_Neo98Break(); break; }
+		flags2 |=0x10;break;''')
+    text = replace_once(text, '\tcase 0xc6:flags1 ^=0x10;', '\tcase 0xc6:if (flags3 &0x02) break; /* NEO98 */ flags1 ^=0x10;')
+    text = replace_once(text, 'static void add_key(Bit16u code) {\n', '''#include "cpu.h"
+bool DBP_Neo98Unhandled(Bit8u vector); // NEO98: neo98_files.inc
+static void BIOS_Neo98Break(void) {
+	mem_writeb(BIOS_KEYBOARD_FLAGS, 0x80);
+	mem_writeb(BIOS_KEYBOARD_FLAGS2, mem_readb(BIOS_KEYBOARD_FLAGS2) & 0xf7); // it ends a pause
+	const Bit16u start = machine == MCH_PCJR ? 0x1e : mem_readw(BIOS_KEYBOARD_BUFFER_START);
+	mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, start);
+	mem_writew(BIOS_KEYBOARD_BUFFER_TAIL, start);
+	if (DBP_Neo98Unhandled(0x1b)) { BIOS_AddKeyToBuffer(0x2e03); return; }
+	BIOS_AddKeyToBuffer(0);
+	CPU_SW_Interrupt(0x1b, reg_eip); // it returns behind the callback of INT 9
+}
+
+static void add_key(Bit16u code) {
+''')
     return replace_once(text, 'static Bitu INT16_Handler(void) {\n\tBit16u temp=0;\n',
                         'void DBP_Neo98PasteAsked();\nstatic Bitu INT16_Handler(void) {\n\tBit16u temp=0;\n'
                         '\tif (reg_ah == 0x00 || reg_ah == 0x01 || reg_ah == 0x10 || reg_ah == 0x11) DBP_Neo98PasteAsked();\n')
 
 
-PATCHES['src/hardware/keyboard.cpp'] = chain(patch_paste_keyboard, patch_ctrl_break_keyboard)
-PATCHES['src/ints/bios_keyboard.cpp'] = chain(patch_paste_int16, patch_ctrl_break_bios)
+PATCHES['src/hardware/keyboard.cpp'] = patch_paste_keyboard
+PATCHES['src/ints/bios_keyboard.cpp'] = patch_paste_int16
 PATCHES['src/cpu/callback.cpp'] = chain(PATCHES['src/cpu/callback.cpp'], patch_callback_resume)
 PATCHES['src/dos/dev_con.h'] = patch_console_resume
 PATCHES['src/dos/dos.cpp'] = patch_dos_resume
@@ -2403,7 +2433,6 @@ RESUME_COMPAT_EXTRA = {
 #   extender and the PSP calls of the DPMI host are code only.
 # - The CD of a CUE sheet or an NRG image: another way to read a drive. The
 #   player of the CD music is in every state as before.
-# - Ctrl+Break uses the existing BIOS data area; no archive fields change.
 # - The text-mode pointer calculation changes no serialized fields.
 # - Wildcard deletion keeps an unlink error in a local variable and reports
 #   it through LfnFail; no serialized fields or callbacks change.

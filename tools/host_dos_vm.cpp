@@ -285,7 +285,6 @@ unsigned RetroKeyFromScancode(unsigned scan, bool extended)
         case 0x1d: return RETROK_RCTRL;
         case 0x35: return RETROK_KP_DIVIDE;
         case 0x38: return RETROK_RALT;
-        case 0x46: return RETROK_PAUSE; // Ctrl+Break, not Scroll Lock
         case 0x47: return RETROK_HOME;
         case 0x48: return RETROK_UP;
         case 0x49: return RETROK_PAGEUP;
@@ -734,9 +733,11 @@ class Machine
     }
     void Key(unsigned vk, unsigned scan, bool extended, bool down)
     {
-        // Pause shares scan 45h with Num Lock. The keyboard controller
-        // turns it into Break when either Control key is held.
-        unsigned key = scan && vk != 0x13 ? RetroKeyFromScancode(scan, extended) : RETROK_UNKNOWN;
+        // Pause has the scan code of Num Lock, and Break (Ctrl and Pause) the
+        // one of Scroll Lock; the core makes Break of Pause while Ctrl is down.
+        unsigned key = vk == 0x13 || vk == 0x03 ? RETROK_PAUSE
+                       : scan                   ? RetroKeyFromScancode(scan, extended)
+                                                : RETROK_UNKNOWN;
         if (key == RETROK_UNKNOWN) key = RetroKey(vk, scan, extended);
         if (key == RETROK_UNKNOWN || state_loading) return;
         std::lock_guard<std::mutex> guard(lock);

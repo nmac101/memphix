@@ -28,7 +28,7 @@ def main():
         with machine(out) as drive:
             assert win98_c.path(r'C:\ZBREAK.BIN', drive) is None
             (drive / 'ZBREAK.COM').write_bytes((out / 'fixture.bin').read_bytes()[0x100:])
-            host(out, drive, r'C:\ZBREAK.COM', '0:wait=tty;3:menu=ctrl-break;5:key=0d',
+            host(out, drive, r'C:\ZBREAK.COM', '0:wait=tty;3:menu=send-ctrl-break;5:key=0d',
                  seconds=8, extra=('--offline',))
             result = win98_c.path(r'C:\ZBREAK.BIN', drive)
             assert result and result.is_file(), 'No result from DOS Ctrl+Break probe'

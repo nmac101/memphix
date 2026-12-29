@@ -6,6 +6,7 @@
 #include <tuple>
 #include "host_menu.h"
 #include "host_refresh.h"
+#include "host_send_key.h"
 #include "host_soundfont.h"
 #include "../src/neo98_oem_logo.h"
 #include <SDL.h>
@@ -332,7 +333,9 @@ inline GtkWidget *MenuBar()
     Item(menu, "_Restart", "reboot");
     Item(menu, "Restart in safe _mode", "reboot-safe");
     Item(menu, "Send Ctrl+Alt+Delete", "ctrl-alt-delete");
-    Item(menu, "Send Ctrl+Break", "ctrl-break");
+    GtkWidget *send = Submenu(menu, "Send _key");
+    for (const auto &key : HostSendKey::keys)
+        Item(send, key.title, key.action);
     Item(menu, "_Release mouse", "mouse-release");
     Item(menu, "Mouse wheel follows _focus", "wheel-focus", true);
     Item(menu, "_Microphone in Windows", "microphone", true);
@@ -393,7 +396,7 @@ inline bool Fit(GtkWidget *menu)
     static const std::set<std::string> never = {"pause-unfocused",
         "seamless", "seamless-taskbar", "seamless-windows", "seamless-icons", "seamless-dock", "fullscreen", "scale1", "scale2",
         "drive-d", "cdrom-folder", "eject", "minimize", "start-menu"},
-        in_window = {"quit", "cut", "copy", "paste", "pause", "ctrl-break", "mouse-release"};
+        in_window = {"quit", "cut", "copy", "paste", "pause", "mouse-release"};
     GtkWidget *line = nullptr; // a separator, shown when something follows it
     bool some = false;
     GList *children = gtk_container_get_children(GTK_CONTAINER(menu));
@@ -404,7 +407,7 @@ inline bool Fit(GtkWidget *menu)
         const char *action = static_cast<const char *>(g_object_get_data(G_OBJECT(item), "neo98-action"));
         const bool separator = GTK_IS_SEPARATOR_MENU_ITEM(item);
         const bool shown = separator ? false : below ? Fit(below)
-                                                     : !action || (!never.count(action) && (bar_height || !in_window.count(action)));
+                                                     : !action || (!never.count(action) && (bar_height || (!in_window.count(action) && HostSendKey::Find(action) < 0)));
         if (!shown) { gtk_widget_set_no_show_all(item, TRUE); gtk_widget_hide(item); }
         if (separator) { if (some) line = item; continue; }
         if (!shown) continue;

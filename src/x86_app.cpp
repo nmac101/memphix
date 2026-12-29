@@ -5868,6 +5868,10 @@ void Application::RawKey(unsigned key, unsigned character, bool down, unsigned s
     // A paused machine has no keyboard and no mouse; the
     // host settles the keys that changed meanwhile when it goes on.
     if (MachinePaused()) return;
+    // Pause with Ctrl held is another key of the keyboard, Break: E0 46, the
+    // virtual key VK_CANCEL. It comes up as the key it went down as.
+    if (!injected_input && key == 0x13 && (down ? User::PhysicalKeyDown(0x11) : User::PhysicalKeyDown(3)))
+        key = 3, scan = 0x46, extended = true;
     NoteHardwareInput(); // the screen saver's idle time
     // BlockInput keeps hardware input away; keybd_event, mouse_event and
     // SendInput pass (src/x86_user32_gates.cpp).
@@ -5922,16 +5926,6 @@ void Application::RawKey(unsigned key, unsigned character, bool down, unsigned s
         return;
     }
     EnqueueInput(packet);
-}
-// Machine > Send Ctrl+Break. Route VK_CANCEL through normal keyboard
-// focus, and release only a Control key the menu pressed itself.
-void Application::SendCtrlBreak()
-{
-    const bool press = !User::PhysicalKeyDown(0xa2) && !User::PhysicalKeyDown(0xa3);
-    if (press) RawKey(0xa2, 0, true, 0x1d, false);
-    RawKey(0x03, 0, true, 0x46, true);
-    RawKey(0x03, 0, false, 0x46, true);
-    if (press) RawKey(0xa2, 0, false, 0x1d, false);
 }
 void Application::KeyboardModifiers(unsigned mask)
 {

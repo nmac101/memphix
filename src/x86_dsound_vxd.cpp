@@ -31,7 +31,7 @@ constexpr unsigned DescriptionFlags = 4 | 8 | 0x10 | 0x20;
 constexpr unsigned DescriptionBytes = 0x22c;
 constexpr unsigned DescName = 4, DescModule = 0x104, DescDevNode = 0x204, DescChecksum = 0x20a;
 // The card as the Device Manager names it (src/neo98_hardware.h).
-constexpr auto &DeviceName = Neo98Hardware::SoundName;
+const char *const &DeviceName = Neo98Hardware::names.sound;
 // The file the page Driver of the card names (Neo98Hardware::SoundLoader):
 // the DirectX diagnosis shows its version and date.
 constexpr auto &DriverModule = Neo98Hardware::SoundLoader;
@@ -511,7 +511,7 @@ unsigned Application::DsoundVxdControl(const unsigned *a)
         if (!writable(guid, 16) || !writable(description, DescriptionBytes)) { result = InvalidParameter; break; }
         unsigned char block[DescriptionBytes] = {};
         block[0] = DescriptionFlags;
-        memcpy(block + DescName, DeviceName, sizeof DeviceName);
+        snprintf((char *)block + DescName, 256, "%s", DeviceName);
         memcpy(block + DescModule, DriverModule, sizeof DriverModule);
         const unsigned devnode = DsoundDevNode();
         memcpy(block + DescDevNode, &devnode, 4);

@@ -136,6 +136,9 @@ inline void Resource(Display *display)
     for (std::string line; std::getline(lines, line);)
         if (line.rfind("Xcursor.theme:", 0)) text += line + '\n';
     text += "Xcursor.theme:\tMemphix\n";
+    // xterm alone pastes the selection with a key; Windows' key means the clipboard.
+    if (text.find("VT100.translations") == std::string::npos)
+        text += "*VT100.translations:\t#override Shift <Key>Insert: insert-selection(CLIPBOARD)\\n Ctrl <Key>Insert: copy-selection(CLIPBOARD)\n";
     XChangeProperty(display, RootWindow(display, 0), XA_RESOURCE_MANAGER, XA_STRING, 8, PropModeReplace, reinterpret_cast<const unsigned char *>(text.data()), int(text.size()));
 }
 // The pointer over what sets none of its own: what a program does not name it

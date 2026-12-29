@@ -119,6 +119,15 @@ constexpr char CameraNode[] = "Enum\\Root\\*NEO9840\\0000";
 constexpr char CameraDriver[] = "MEDIA\\0001";
 constexpr char CameraDriverFile[] = "neo98cap.drv";
 constexpr char CameraResource[] = "neo98cap.drv<0001>";
+// The names programs are told while Windows runs. The desktop session puts
+// those of the real devices here (tools/host_names_linux.h).
+struct Names
+{
+    const char *display = DisplayName, *monitor = MonitorName, *sound = SoundName, *wave_out = WaveOutName,
+               *wave_in = WaveInName, *mixer = MixerName, *net = NetName,
+               *processor = nullptr; // nullptr: as Windows describes the processor it runs on
+};
+inline Names names;
 // A day of the port for the drivers that are part of it, in the form the
 // class installers write DriverDate.
 constexpr char DriverDate[] = "10-13-2026";

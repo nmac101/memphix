@@ -781,6 +781,7 @@ private:
         case MapRequest: Manage(event.xmaprequest.window, false); break;
         default:
             if (bells && event.type == bells && reinterpret_cast<XkbEvent &>(event).any.xkb_type == XkbStateNotify) panel.relayout = true;
+            if (panel.screens && (event.type == panel.screens + RRScreenChangeNotify || event.type == panel.screens + RRNotify)) panel.relook = true;
             // The beep of a terminal or of Qt is the default sound of Windows;
             // a program that beeps all the time gets ten a second.
             if (bells && event.type == bells && reinterpret_cast<XkbEvent &>(event).any.xkb_type == XkbBellNotify && SDL_GetTicks() - rung >= 100)
@@ -1330,6 +1331,8 @@ private:
     std::deque<GAppInfo *> pending;
     std::set<std::string> links; // written or kept in this pass, in capitals
     GAppInfoMonitor *monitor = nullptr;
+    unsigned types_due = 0;
+    std::string opening;
     static constexpr const char *Agent = "C:\\WINDOWS\\LINUX.EXE", *Icons = "C:\\WINDOWS\\MEMPHIX", *Opener = "C:\\WINDOWS\\MEMPHIX\\Default Linux program.exe";
     LinuxTypes::Types types;
     bool typing = false;
@@ -1399,23 +1402,27 @@ private:
     }
     static unsigned Open(const char *title, const char *guest)
     {
-        const std::string path = *guest ? LinuxTypes::HostPath(guest) : "";
+        const std::string path = LinuxTypes::Link(guest) ? guest : *guest ? LinuxTypes::HostPath(guest) : "";
         if (*guest && path.empty()) return 2;
         GAppInfo *app = Named(title);
         if (!app && !path.empty())
         {
             // By its contents too: many names of Linux have no extension.
-            GFile *file = g_file_new_for_path(path.c_str());
+            GFile *file = g_file_new_for_commandline_arg(path.c_str());
             app = g_file_query_default_handler(file, nullptr, nullptr);
+            // Linux would hand it back to Windows, and that here again.
+            if (const char *id = app ? g_app_info_get_id(app) : nullptr; id && (!strcmp(id, LinuxTypes::Guest) || !strcmp(id, LinuxTypes::Own))) g_clear_object(&app);
             g_object_unref(file);
         }
         if (app && !G_IS_DESKTOP_APP_INFO(app)) { g_object_unref(app); app = nullptr; }
+        if (const char *id = app ? g_app_info_get_id(app) : nullptr; id && !strcmp(id, LinuxTypes::Disc) && !path.empty())
+        { g_object_unref(app); HostMenu::Perform("open", path.c_str()); return 0; }
         return Run(app ? G_DESKTOP_APP_INFO(app) : nullptr, path);
     }
     void Rescan()
     {
         if (programs.empty()) return;
-        types.Begin(); typing = true;
+        types.Forget(); types.Begin(); typing = true;
         while (!pending.empty()) { g_object_unref(pending.front()); pending.pop_front(); }
         links.clear();
         Files::System().MakeDirectory(Icons);
@@ -1552,6 +1559,9 @@ private:
                 printf("NEO98 HOST desktop programs=%zu\n", links.size()); fflush(stdout);
             }
         }
+        // A program was chosen or installed in Windows; a moment, for all of its changes.
+        if (LinuxTypes::Types::News()) types_due = SDL_GetTicks() + 1000;
+        if (types_due && pending.empty() && !typing && int(SDL_GetTicks() - types_due) >= 0) { types_due = 0; types.Begin(); typing = true; }
         // After the programs, whose icons the types show.
         while (pending.empty() && typing && SDL_GetTicks() - begin < 8)
             if (!types.Step(Icons, Opener)) { types.End(); typing = false; }
@@ -1572,7 +1582,7 @@ private:
         // A thread of its own: this one runs the guest and traps on RDTSC, which a
         // program started from it would inherit, and crash (tools/host_native_cpu.cpp).
         bool okay = false;
-        GList *files = path.empty() ? nullptr : g_list_append(nullptr, g_file_new_for_path(path.c_str()));
+        GList *files = path.empty() ? nullptr : g_list_append(nullptr, g_file_new_for_commandline_arg(path.c_str()));
         std::thread([&] { okay = g_app_info_launch(G_APP_INFO(app), files, context, &error); }).join();
         g_list_free_full(files, g_object_unref);
         if (error) { fprintf(stderr, "NEO98 desktop: %s: %s\n", g_app_info_get_name(G_APP_INFO(app)), error->message); g_error_free(error); }
@@ -1664,6 +1674,7 @@ private:
         dialogs.owner = [this](unsigned id) { const auto at = clients.find(id); return at == clients.end() ? 0 : at->second.proxy; };
         dialogs.ansi = Ansi;
         dialogs.Serve();
+        LinuxTypes::Types::Watch();
         monitor = g_app_info_monitor_get();
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;
@@ -1769,11 +1780,15 @@ private:
             return 0;
         }
         if (asked.op >= AH_DESK_DIALOG_ASK && asked.op <= AH_DESK_DIALOG_END) return dialogs.Exchange(asked, record);
+        if (asked.op == AH_DESK_LEAVING) return X86::Application::SessionRestartsWindows() ? 2 : 0;
         if (asked.op == AH_DESK_OPEN)
         {
             char title[sizeof asked.pixels + 1] = {};
             memcpy(title, asked.pixels, sizeof asked.pixels);
-            return Open(title, std::string(asked.text, strnlen(asked.text, sizeof asked.text)).c_str());
+            // An address can be longer than one record.
+            opening.append(asked.text, strnlen(asked.text, sizeof asked.text));
+            if (asked.flags) return 0;
+            return Open(title, std::exchange(opening, "").c_str());
         }
         if (asked.op == AH_DESK_RUN && asked.text[0] == '-')
         {

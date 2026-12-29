@@ -3025,7 +3025,8 @@ inline bool LinuxFolder(const Options &options, char letter)
 enum class CdFormat { Detect, Folder, Iso, Cue, Nrg };
 inline CdFormat DiscFormat(const std::string &path)
 {
-    if (!HostCdImage::IsImage(path)) return CdFormat::Folder;
+    struct stat status;
+    if (!HostCdImage::IsImage(path)) return !stat(path.c_str(), &status) && S_ISREG(status.st_mode) ? CdFormat::Iso : CdFormat::Folder;
     const char *suffix = HostCdImage::Extension(path);
     return !strcasecmp(suffix, ".cue") ? CdFormat::Cue : !strcasecmp(suffix, ".nrg") ? CdFormat::Nrg : CdFormat::Iso;
 }

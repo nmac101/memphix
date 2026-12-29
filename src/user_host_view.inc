@@ -32,7 +32,20 @@ unsigned WindowVisibleRects(HWND h, Gdi::RECT *out, unsigned capacity)
     auto &window = const_cast<Window &>(*w);
     const unsigned style = window.style;
     window.style &= ~0x02000000u;
+    // A menu that slides in covers no more than what is there of it: the host has
+    // a Linux window to show in the rest, where the screen is grey.
+    struct Slid { Window *window; int x, y, width, height; } slid[16];
+    unsigned count = 0;
+    for (const auto &view : popup_views)
+        if (auto *menu = view.used && (view.slide || !view.pixels) ? Find(view.popup.window) : nullptr)
+        {
+            slid[count++] = {menu, menu->x, menu->y, menu->width, menu->height};
+            const auto &part = view.slid;
+            menu->x += part.left - view.geometry.outer.left; menu->y += part.top - view.geometry.outer.top;
+            menu->width = part.right - part.left; menu->height = part.bottom - part.top;
+        }
     WindowVisible(h, WindowScreenRect(window), false, list);
+    while (count--) { const auto &was = slid[count]; was.window->x = was.x; was.window->y = was.y; was.window->width = was.width; was.window->height = was.height; }
     window.style = style;
     for (unsigned i = 0; i < list.n && i < capacity; ++i) out[i] = list.r[i];
     return list.n;

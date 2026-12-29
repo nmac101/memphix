@@ -25,7 +25,7 @@ void Service::Invalidate(const char*filename,U now,const Files::Session&caller){
 // the file itself when the machine starts, for a program that reads the file
 // as text (Notepad, SYSEDIT).
 static U DisplayDescription(unsigned char*bytes,U count,U capacity){
- static const char section[]="[boot.description]",key[]="display.drv=";const char*name=Neo98Hardware::DisplayName;
+ static const char section[]="[boot.description]",key[]="display.drv=";const char*name=Neo98Hardware::names.display;
  const U name_length=(U)strlen(name);bool inside=false;
  for(U line=0;line<count;){U end=line;while(end<count&&bytes[end]!='\r'&&bytes[end]!='\n')++end;
   const auto starts=[&](const char*text){U n=(U)strlen(text);if(end-line<n)return false;for(U i=0;i<n;++i)if(Lower(bytes[line+i])!=Lower((unsigned char)text[i]))return false;return true;};

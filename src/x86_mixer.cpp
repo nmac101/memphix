@@ -433,7 +433,7 @@ void Application::MixerWriteLine(unsigned at, const void *record)
     // The wave input device names itself, as the szPname a program compares
     // with waveInGetDevCaps.
     MixerName(at + M::Line::TargetPname,
-              line.target_type == M::TargetWaveIn ? Neo98Hardware::WaveInName : M::DeviceName, M::PnameChars);
+              line.target_type == M::TargetWaveIn ? Neo98Hardware::names.wave_in : M::DeviceName, M::PnameChars);
 }
 
 // One MIXERCONTROLA out of a control of the catalogue.

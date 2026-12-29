@@ -241,7 +241,7 @@ Adapter Adapters(NetHost::Sockets &net)
 }
 U Net(U address) { return address >> 24 | (address >> 8 & 0xff00) | (address << 8 & 0xff0000) | address << 24; }
 // The network card the registry names (src/neo98_hardware.h).
-constexpr auto &AdapterDescription = Neo98Hardware::NetName;
+const char *const &AdapterDescription = Neo98Hardware::names.net;
 bool released = false;   // VDHCP code 3 gave the lease back
 // The route table of the stack (WsControl's IPRouteEntry, VIP code 69h): the
 // loopback net and the adapter's net (direct, type 3), and a default route

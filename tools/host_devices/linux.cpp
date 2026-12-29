@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "platform.h"
 #include <gio/gio.h>
+#include <gio/gunixfdlist.h>
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -414,6 +415,43 @@ bool Floppy(bool mount,std::string &path)
     if(!reply)fprintf(stderr,"NEO98 desktop: floppy: %s\n",error->message);
     else if(mount){const char *at=nullptr;g_variant_get(reply.p,"(&s)",&at);path=at;}
     g_clear_error(&error);g_object_unref(bus);return bool(reply);
+}
+bool LoopDisk(bool in,const std::string &file,std::string &device,std::string &path)
+{
+    GDBusConnection *bus=g_bus_get_sync(G_BUS_TYPE_SYSTEM,nullptr,nullptr);if(!bus)return false;
+    GError *error=nullptr;
+    const auto call=[&](const std::string &object,const char *part,const char *method,GVariant *arguments,GUnixFDList *files=nullptr){
+        g_clear_error(&error);
+        return g_dbus_connection_call_with_unix_fd_list_sync(bus,"org.freedesktop.UDisks2",object.c_str(),(std::string("org.freedesktop.UDisks2.")+part).c_str(),method,arguments,nullptr,G_DBUS_CALL_FLAGS_NONE,30000,files,nullptr,nullptr,&error);
+    };
+    const auto options=[](const char *name=nullptr,GVariant *value=nullptr){
+        GVariantBuilder all;g_variant_builder_init(&all,G_VARIANT_TYPE("a{sv}"));if(name)g_variant_builder_add(&all,"{sv}",name,value);return g_variant_builder_end(&all);
+    };
+    if(in)
+    {
+        int fd=open(file.c_str(),O_RDWR|O_CLOEXEC);const bool readonly=fd<0;if(readonly)fd=open(file.c_str(),O_RDONLY|O_CLOEXEC);
+        if(fd>=0)
+        {
+            GUnixFDList *files=g_unix_fd_list_new_from_array(&fd,1); // closes it
+            Variant made(call("/org/freedesktop/UDisks2/Manager","Manager","LoopSetup",g_variant_new("(h@a{sv})",0,options("read-only",g_variant_new_boolean(readonly))),files));
+            g_object_unref(files);
+            if(made){const char *at=nullptr;g_variant_get(made.p,"(&o)",&at);device=at;}
+        }
+        // The device is there a moment before what is on it.
+        for(int i=0;!device.empty()&&path.empty()&&i<20;++i)
+        {
+            Variant at(call(device,"Filesystem","Mount",g_variant_new("(@a{sv})",options("fstype",g_variant_new_string("vfat")))));
+            if(at){const char *text=nullptr;g_variant_get(at.p,"(&s)",&text);path=text;}
+            else g_usleep(100000);
+        }
+    }
+    if(!device.empty()&&path.empty()==in)
+    {
+        if(!in)Variant(call(device,"Filesystem","Unmount",g_variant_new("(@a{sv})",options())));
+        Variant(call(device,"Loop","Delete",g_variant_new("(@a{sv})",options())));
+    }
+    if(error&&(in?path.empty():true))fprintf(stderr,"NEO98 desktop: disk image: %s\n",error->message);
+    g_clear_error(&error);g_object_unref(bus);return !path.empty()||!in;
 }
 std::unique_ptr<Platform> MakePlatform(){return std::make_unique<Linux>();}
 void RequestPermission(unsigned){}

@@ -514,8 +514,11 @@ unsigned Application::ContinueSentWait(SendWait*wait,bool resumed,bool*completed
   r=SendState::Resolve(wait->record);
   if(!r||!r->sender_alive){lost=true;break;}
   if(r->flags&1)break;
-  if(r->timed&&Now()>=r->deadline){last_error=0;break;}
   auto*receiver=SendState::Owner(wait->record);
+  // A window asked to end that waits for messages since is asking the user
+  // whether to save; only one that hangs is passed over (BSF_NOHANG).
+  if(r->timed&&r->message==0x11&&r->phase==2&&receiver&&receiver->threads[r->receiver_index].block==1)r->timed=false;
+  if(r->timed&&Now()>=r->deadline){last_error=0;break;}
   if(r->phase==1&&!User::IsWindow(r->hwnd)){
    r->result=Win98SendCancel::VanishedResult(r->message);r->flags|=1;r->phase=3;break;}
   if(!receiver||receiver->state==Failed||receiver->state==Exited||receiver->threads[r->receiver_index].done||receiver->threads[r->receiver_index].id!=r->receiver_id){

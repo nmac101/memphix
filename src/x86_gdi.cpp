@@ -437,7 +437,15 @@ unsigned Application::GdiApi(ApiName name, const unsigned *a)
                 // GDI loads any other driver and makes a printer DC
                 // over its DDI (src/x86_print_driver.cpp).
                 if(!display)return app.PrinterCreateDC(driver,device,output,mode,information);
-                if(mode){app.last_error=50;return 0;}
+                // A mode is taken when it is the one on the screen: the page
+                // Adapter asks so for the mode whose refresh rates it lists.
+                if(mode){
+                    unsigned wanted[3]={};app.Read(mode+104,wanted,sizeof wanted);
+                    const auto screen=User::GetDC(0);const bool same=screen&&wanted[0]==unsigned(Gdi::DeviceCaps(screen,12)*Gdi::DeviceCaps(screen,14))&&
+                        wanted[1]==unsigned(Gdi::DeviceCaps(screen,8))&&wanted[2]==unsigned(Gdi::DeviceCaps(screen,10));
+                    User::ReleaseDC(0,screen);
+                    if(!same){app.last_error=50;return 0;}
+                }
                 (void)device;(void)output;
                 const auto screen=User::GetDC(0);if(!screen){app.last_error=8;return 0;}
                 const auto dc=Gdi::CreateDisplayDC(screen,information);User::ReleaseDC(0,screen);

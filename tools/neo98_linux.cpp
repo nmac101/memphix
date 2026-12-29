@@ -701,7 +701,8 @@ int main(int argc, char **argv)
         HostMenu::Perform(options.program_action.empty() ? "open" : "open-normal", options.open_host.c_str());
     menu.scale = options.scale;
     menu.fullscreen = options.fullscreen;
-    menu.refresh = options.refresh;
+    menu.refresh = options.desktop_session ? HostRefresh::Monitor : options.refresh;
+    X86::Application::refresh_from_registry = options.desktop_session;
     // The refresh rate of Windows and of the window (tools/host_refresh.h).
     // The monitor is asked once a second: the window can move to another one.
     std::chrono::microseconds present_interval{};
@@ -711,6 +712,7 @@ int main(int argc, char **argv)
         SDL_DisplayMode mode{};
         const int display = SDL_GetWindowDisplayIndex(window.get());
         if (SDL_GetCurrentDisplayMode(display < 0 ? 0 : display, &mode)) mode.refresh_rate = 0;
+        if (options.desktop_session && LinuxControl::hertz) mode.refresh_rate = LinuxControl::hertz;
         menu.monitor_refresh = HostRefresh::MonitorOr(mode.refresh_rate);
         const unsigned guest = HostRefresh::Guest(menu.refresh, menu.monitor_refresh), before = X86::Application::RefreshHertz();
         X86::Application::SetRefreshRate(guest);
@@ -798,12 +800,19 @@ int main(int argc, char **argv)
         }
     HostMenu::Update(menu);
     hardware.media_changed=[&](char letter,const std::string &path) {
-        if(path.empty())roots.erase(letter);else roots[letter]=path;
+        if(path.empty()||!HostSettings::IsDirectory(path))roots.erase(letter);else roots[letter]=path;
         if(!path.empty()&&Volume::Type(letter)==Volume::Cdrom)session.discs[letter]=path;else session.discs.erase(letter);
         session.RefreshDos(&roots);
     };
     hardware.floppy_changed=[&] { session.RefreshDos(&roots); };
     hardware.in_use=HostDosVm::InUse;
+    // What was in the drives when an installer had Windows start again.
+    if (const char *images = getenv("MEMPHIX_IMAGES"))
+    {
+        std::istringstream files(images); char letter = 0;
+        for (std::string file; std::getline(files, file);) hardware.Insert(file, *session.app, letter);
+        unsetenv("MEMPHIX_IMAGES");
+    }
     session.RefreshDos(&roots);
     auto map_host_file = [&](const std::string &path, std::string &guest, bool writable) {
         guest = GuestPath(path, roots);
@@ -936,7 +945,7 @@ int main(int argc, char **argv)
             session.Stop();
         }
     } stop_session{session};
-    bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, power_off = false, restart_pc = false, windows_ended = false, dos_mode_next = false, dos_mode_end = false;
+    bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, power_off = false, restart_pc = false, relaunch = false, windows_ended = false, dos_mode_next = false, dos_mode_end = false;
     std::string state_restart;
     unsigned buttons = 0;
     int texture_width = 0, texture_height = 0;
@@ -2128,6 +2137,17 @@ int main(int argc, char **argv)
             {
                 if (request.path.find_first_of("\r\n") != std::string::npos)
                 { LinuxGtk::Notice("Open program", "The filename contains a line break."); continue; }
+                if (LinuxTypes::Link(request.path)) { X86::Application::RequestOpen(request.path.c_str()); continue; }
+                if (options.desktop_session && hardware.IsImage(request.path))
+                {
+                    char letter = 0; unsigned found = 0;
+                    const std::string error = hardware.Insert(request.path, *session.app, letter);
+                    if (!error.empty()) { LinuxGtk::Notice("Disc image", error.c_str()); continue; }
+                    // Explorer starts a CD that has something to start.
+                    const std::string root = std::string(1, letter) + ":\\";
+                    if (letter == 'A' || Files::System().Lookup((root + "AUTORUN.INF").c_str(), found)) X86::Application::RequestOpen(root.c_str());
+                    continue;
+                }
                 if (HostCdImage::IsImage(request.path))
                 { HostMenu::Perform("cdrom", request.path.c_str()); continue; }
                 if (!request.value && preferences.Game().empty() && !options.desktop_session &&
@@ -2375,10 +2395,12 @@ int main(int argc, char **argv)
             // and Restart are for memphix-session to carry out.
             const unsigned end = session_end.requested ? session_end.flags : end_flags;
             if (options.desktop_session && !(end & 0xb) && !dos_mode_next) reboot = false;
+            relaunch = options.desktop_session && !dos_mode_next && X86::Application::SessionRestartsWindows();
+            if (relaunch) reboot = true;
             power_off = options.desktop_session && !reboot && (end & 9);
             exitwindows_reboot = reboot;
             windows_ended = true;
-            restart_pc = options.desktop_session && reboot && !dos_mode_next;
+            restart_pc = options.desktop_session && reboot && !dos_mode_next && !relaunch;
             if (restart_pc) reboot = false;
             running = false;
         }
@@ -2749,7 +2771,12 @@ int main(int argc, char **argv)
     if (session.app->Status() == X86::Application::Failed)
         fprintf(stderr, "%s\n", session.app->Error());
     dos_monitor.Restore();
-    if (options.desktop_session && windows_ended) desktop.CloseAll();
+    if (options.desktop_session && windows_ended && !relaunch) desktop.CloseAll();
+    if (options.desktop_session)
+    {
+        Files::System().Flush();
+        if (const std::string images = hardware.TakeImages(); reboot && !images.empty()) setenv("MEMPHIX_IMAGES", images.c_str(), 1);
+    }
     if (restart_pc) X86::Application::SystemExitHives();
     if (reboot)
     {

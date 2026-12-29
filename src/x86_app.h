@@ -583,6 +583,7 @@ private:
     unsigned cpu_signature = 0;
     unsigned ProcessMemoryApi(ApiName, const unsigned *);
     unsigned MemoryStatusApi(const unsigned *);
+    static unsigned InstalledMemory();
     // The guest's _GetDemandPageInfo report (14 doublewords) and DPMI 0500h,
     // Get Free Memory Information, the 30h bytes of the answer as twelve
     // doublewords, both built from it (src/x86_memory_status.inc,
@@ -621,6 +622,8 @@ private:
     static constexpr unsigned UsualRefresh = 60, HighestRefresh = 240;
     static inline std::atomic<unsigned> refresh_hertz{UsualRefresh};
     static unsigned RefreshHertz() { return refresh_hertz; }
+    // The host sets the monitor to the rate that Display Properties stores.
+    static inline bool refresh_from_registry = false;
     static void SetRefreshRate(unsigned hertz)
     {
         refresh_hertz = hertz < UsualRefresh ? UsualRefresh : hertz > HighestRefresh ? HighestRefresh : hertz;
@@ -2646,6 +2649,7 @@ private:
     void ConfigDeviceId(const ConfigTree &tree, unsigned index, char (&out)[200]);
     bool Win16ConfigManagerCall(unsigned &result, unsigned &words,unsigned function32=~0u,unsigned arguments32=0);
     bool Win16ShellVxdCall(unsigned &result, unsigned &words);
+    bool Win16DisplayVxdCall(unsigned &result, unsigned &words);
     unsigned ConfigManagerControl(const unsigned *args);
     unsigned BatteryControl(const unsigned *args);
     unsigned win16_added_pages[32] = {}, win16_added_templates[32] = {}, win16_added_count = 0;
@@ -4600,6 +4604,10 @@ public:
     // True once an ExitWindowsEx has its WM_QUERYENDSESSION answered yes and
     // is sending WM_ENDSESSION; flags and code are the ones the hook gets.
     static bool SessionCommitted(unsigned &flags, unsigned &code);
+    // Whether that end is only a new start of Windows, as installers ask for,
+    // and not the Restart of Shut Down. Known before WM_QUERYENDSESSION.
+    static bool SessionRestartsWindows();
+    bool ShellEndsSession();
     // Restart in MS-DOS mode (a PIF set to MS-DOS mode, flPrgInit 8): Windows
     // ends its session the way ExitWindowsExec does, with USER's code
     // EW_EXITANDEXECAPP, and the program runs in DOS without Windows. The

@@ -28,6 +28,7 @@
 #include <X11/extensions/dpms.h>
 #include <X11/extensions/scrnsaver.h>
 #undef Status
+#include "../src/neo98_hardware.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -37,6 +38,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <utility>
 #include <string>
 #include <sys/wait.h>
 #include <thread>
@@ -99,6 +101,8 @@ inline std::string Locale(unsigned id)
     const auto at = known.find(id);
     return at == known.end() ? "" : at->second;
 }
+// The refresh rate of the monitor, 0 when nobody can say.
+inline int hertz = 0;
 class Panel
 {
     Display *display = nullptr;
@@ -357,26 +361,107 @@ class Panel
     }
 
     // --- Display and Power Management ----------------------------------------
+    static constexpr const char *Adapter = "System\\CurrentControlSet\\Services\\Class\\Display\\0000";
+    std::string output;
+    bool Set(const std::string &size, int rate)
+    {
+        std::vector<std::string> words{"xrandr", "--output", output, "--mode", size};
+        if (rate > 0) { words.push_back("--rate"); words.push_back(std::to_string(rate)); }
+        if (!Command(words)) return false;
+        g_file_set_contents((config / "monitor").c_str(), (output + " " + size + (rate > 0 ? " " + std::to_string(rate) : "") + "\n").c_str(), -1, nullptr);
+        return true;
+    }
+    static void Write(const std::string &path, const char *name, const std::string &text)
+    {
+        auto &store = Registry::System(); unsigned key = 0; bool created = false;
+        if (Text(Machine, path, name) != text && !store.Open(store.roots[Machine], path.c_str(), true, key, created))
+            store.Set(key, name, 1, text.c_str(), unsigned(text.size()) + 1);
+    }
+    // Display > Advanced > Adapter has a list of refresh rates when the driver
+    // names them: MODES\<bits>\<size>. A number it chose is with the mode; without
+    // one DEFAULT has -1 for "Optimal" and 0 for the choice of the adapter.
+    void Rates(int width, int height)
+    {
+        const std::string chosen = std::string(Adapter) + "\\DEFAULT", size = std::to_string(width) + "x" + std::to_string(height);
+        // The depth of the settings can be that of a trial of the page, so all are read.
+        int rate = hertz;
+        const auto choice = [&] {
+            const std::string standard = Text(Machine, chosen, "RefreshRate");
+            std::string all;
+            for (const char *bits : {"8", "16", "24", "32"})
+            {
+                const std::string mode = std::string(Adapter) + "\\MODES\\" + bits + "\\" + std::to_string(width) + "," + std::to_string(height), text = Text(Machine, mode, "RefreshRate");
+                if (!Text(Machine, mode, "").empty() && text != std::to_string(hertz)) rate = atoi((text.empty() ? standard : text).c_str());
+                all += text + "/";
+            }
+            return all + standard;
+        };
+        if (New("rate", choice(), false))
+        {
+            if (rate < 0) for (const int one : rates[{width, height}]) rate = std::max(rate, one); // Optimal
+            if (rate != hertz && !output.empty()) Set(size, rate);
+            relook = true;
+        }
+        if (!std::exchange(relook, false)) return;
+        rates.clear(); output.clear(); hertz = 0;
+        std::pair<int, int> shown;
+        XRRScreenResources *all = XRRGetScreenResourcesCurrent(display, DefaultRootWindow(display));
+        if (!all) return;
+        const RROutput primary = XRRGetOutputPrimary(display, DefaultRootWindow(display));
+        for (int i = 0; i < all->noutput; ++i)
+        {
+            XRROutputInfo *info = XRRGetOutputInfo(display, all, all->outputs[i]);
+            XRRCrtcInfo *now = info && info->crtc && (output.empty() || all->outputs[i] == primary) ? XRRGetCrtcInfo(display, all, info->crtc) : nullptr;
+            if (now)
+            {
+                output = info->name; rates.clear(); hertz = 0;
+                for (int k = 0; k < all->nmode; ++k)
+                {
+                    const XRRModeInfo &mode = all->modes[k];
+                    if (!mode.hTotal || !mode.vTotal || std::find(info->modes, info->modes + info->nmode, mode.id) == info->modes + info->nmode) continue;
+                    const double lines = mode.vTotal * (mode.modeFlags & RR_DoubleScan ? 2.0 : 1.0) / (mode.modeFlags & RR_Interlace ? 2.0 : 1.0);
+                    const int rate = int(double(mode.dotClock) / mode.hTotal / lines + 0.5);
+                    if (!(mode.modeFlags & RR_Interlace)) rates[{int(mode.width), int(mode.height)}].insert(rate);
+                    if (mode.id == now->mode) { hertz = rate; shown = {int(mode.width), int(mode.height)}; }
+                }
+                XRRFreeCrtcInfo(now);
+            }
+            if (info) XRRFreeOutputInfo(info);
+        }
+        XRRFreeScreenResources(all);
+        if (!hertz) return;
+        for (const auto &[at, list] : rates)
+            for (const int bits : {8, 16, 24, 32})
+            {
+                const std::string mode = std::string(Adapter) + "\\MODES\\" + std::to_string(bits) + "\\" + std::to_string(at.first) + "," + std::to_string(at.second);
+                unsigned key = 0; bool created = false; auto &store = Registry::System();
+                if (store.Open(store.roots[Machine], mode.c_str(), false, key, created)) continue; // not a mode of Windows
+                std::string text;
+                for (const int rate : list) text += (text.empty() ? "" : ",") + std::to_string(rate);
+                Write(mode, "", text);
+                if (at == shown) Write(mode, "RefreshRate", std::to_string(hertz)); // it reads this one first
+            }
+        // It asks for the size of the monitor first, in ten bytes: 16384,16384 of the
+        // class key does not fit, and without a size there is no list.
+        Write(Neo98Hardware::MonitorNode, "MaxResolution", "9999,9999");
+        Write(chosen, "RefreshRate", std::to_string(hertz));
+        last["rate"] = choice();
+    }
+    std::map<std::pair<int, int>, std::set<int>> rates;
+    std::string wish;
     void Monitor(int width, int height)
     {
         const std::string mode = Text(Config, "Display\\Settings", "Resolution");
         int w = 0, h = 0;
+        // The Advanced pages try 640x480 and put the size of the host back, which
+        // leaves the text of the trial there: Windows wants what HostDisplay says.
+        X86::Application::HostDisplay(w, h);
+        if (w) { last["mode"].clear(); wish.clear(); return; }
+        if (std::exchange(wish, mode) != mode) return; // it is in the middle of that
         if (!New("mode", mode, false) || sscanf(mode.c_str(), "%d , %d", &w, &h) != 2 || (w == width && h == height)) return;
-        std::string output;
-        if (XRRScreenResources *all = XRRGetScreenResourcesCurrent(display, DefaultRootWindow(display)))
-        {
-            const RROutput primary = XRRGetOutputPrimary(display, DefaultRootWindow(display));
-            for (int i = 0; i < all->noutput; ++i)
-            {
-                XRROutputInfo *info = XRRGetOutputInfo(display, all, all->outputs[i]);
-                if (info && info->crtc && (output.empty() || all->outputs[i] == primary)) output = info->name;
-                if (info) XRRFreeOutputInfo(info);
-            }
-            XRRFreeScreenResources(all);
-        }
         const std::string size = std::to_string(w) + "x" + std::to_string(h);
-        if (!output.empty() && Command({"xrandr", "--output", output, "--mode", size}))
-            g_file_set_contents((config / "monitor").c_str(), (output + " " + size + "\n").c_str(), -1, nullptr);
+        if (!output.empty() && Set(size, hertz))
+            relook = true;
         else
         {
             fprintf(stderr, "NEO98 desktop: the monitor has no mode %s\n", size.c_str());
@@ -516,7 +601,9 @@ public:
     std::map<std::string, int> numbers;
     std::map<std::string, std::string> strings;
     std::string kde;
+    bool relook = true; // the monitor is in another mode
     bool relayout = true; // the keyboard of Linux has another layout
+    int screens = 0; // the first event of XRandR
     void Start(Display *to)
     {
         display = to;
@@ -527,6 +614,8 @@ public:
         SDL_EnableScreenSaver();
         XSetScreenSaver(display, 0, 0, DefaultBlanking, DefaultExposures);
         int events = 0, errors = 0;
+        if (XRRQueryExtension(display, &screens, &errors)) XRRSelectInput(display, DefaultRootWindow(display), RRScreenChangeNotifyMask | RRCrtcChangeNotifyMask);
+        else screens = 0;
         if (DPMSQueryExtension(display, &events, &errors)) DPMSSetTimeouts(display, 0, 0, 0);
         g_bus_own_name(G_BUS_TYPE_SESSION, "org.freedesktop.ScreenSaver", G_BUS_NAME_OWNER_FLAGS_NONE, Serve, nullptr, nullptr, this, nullptr);
     }
@@ -537,7 +626,7 @@ public:
         Access(linux_window);
         if (ticked && g_get_monotonic_time() / 1000 - ticked < 500) return false;
         ticked = std::max(1u, unsigned(g_get_monotonic_time() / 1000));
-        Idle(app); Clock(); Name(); Mouse(); Keyboard(); Monitor(width, height); Internet();
+        Idle(app); Clock(); Name(); Mouse(); Keyboard(); Monitor(width, height); Rates(width, height); Internet();
         bool changed = Sounds();
         const int blink = Number(User, "Control Panel\\Desktop", "CursorBlinkRate", 500);
         numbers = {{"Net/DoubleClickTime", int(User::GetDoubleClickTime())}, {"Net/CursorBlink", blink > 0}, {"Net/CursorBlinkTime", 2 * std::max(100, blink)},

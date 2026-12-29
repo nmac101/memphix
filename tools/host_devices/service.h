@@ -120,6 +120,7 @@ class Service final: public HostDevices::Provider
     bool WakeFloppy()
     {
         if(floppy){floppy_used=SDL_GetTicks();return true;}
+        if(attached.count(FloppyImage))return true; // an image is in A:
         // Explorer asks several times in a row, and an empty drive takes seconds.
         if(floppy_failed&&SDL_GetTicks()-floppy_failed<1500)return false;
         if(floppy_out.joinable())floppy_out.join();
@@ -279,14 +280,34 @@ class Service final: public HostDevices::Provider
         auto &a=found->second;
         // The host menu may have replaced this medium in the shared CD slot.
         // Forget our provider without ejecting the replacement.
-        if(Volume::Mounted(a.letter)!=a.volume.get()){attached.erase(found);return 0;}
+        if(Volume::Mounted(a.letter)!=a.volume.get()){attached.erase(found);Gone(id);return 0;}
         if(asked&&in_use&&in_use(a.letter,0))return 170;
         Volume::Mount(a.letter,nullptr,a.optical?Volume::Cdrom:2,false);
         if(!app.ChangeMedium(a.letter))
         {Volume::Mount(a.letter,a.volume.get(),a.optical?Volume::Cdrom:2,a.writable);return 170;}
         if(a.disc){CdAudio::Stop(a.letter);CdAudio::Insert(a.letter,nullptr);}
         if(media_changed)media_changed(a.letter,"");
-        attached.erase(found);return 0;
+        attached.erase(found);Gone(id);return 0;
+    }
+    // The image files that are in a drive, as media of their own.
+    static constexpr unsigned CdImage=0xf1000001,FloppyImage=0xf1000002;
+    struct Image { std::string file,device; };
+    std::map<unsigned,Image> images;
+    void Gone(unsigned id)
+    {
+        const auto found=images.find(id);if(found==images.end())return;
+#ifdef __linux__
+        std::string path=" ";if(!found->second.device.empty())LoopDisk(false,"",found->second.device,path);
+#endif
+        std::lock_guard<std::mutex> guard(lock);images.erase(found);++status.generation;
+    }
+    static char Letter(unsigned flags)
+    {
+        // D: is for the menus of the host, unless it is the CD drive.
+        const bool cd_at_d=Volume::Exists('D')&&Volume::Type('D')==Volume::Cdrom;
+        for(char c=flags&AH_MEDIA_FLOPPY?'A':flags&AH_MEDIA_OPTICAL?(cd_at_d?'D':'E'):cd_at_d?'E':'F';c<='Z';++c)
+            if(c!='C'&&(c!='D'||cd_at_d)&&(!Volume::Exists(c)||((flags&AH_MEDIA_OPTICAL)&&Volume::Type(c)==Volume::Cdrom&&!Volume::Mounted(c))))return c;
+        return 0;
     }
 public:
     std::function<void(char,const std::string&)> media_changed;
@@ -314,6 +335,63 @@ public:
         floppy_of=this;Volume::Wake=[](char letter){return letter=='A'&&floppy_of->WakeFloppy();};
 #endif
     }
+#ifdef __linux__
+    static bool IsImage(const std::string &path)
+    {
+        const char *name=HostCdImage::Extension(path);
+        return HostCdImage::IsImage(path)||!strcasecmp(name,".img")||!strcasecmp(name,".ima")||!strcasecmp(name,".flp")||!strcasecmp(name,".vfd");
+    }
+    // Puts an image in the drive of its kind, for the one that was there. What
+    // is wrong with it, else "".
+    std::string Insert(const std::string &file,X86::Application &app,char &letter)
+    {
+        // By what is in it: an .img is either.
+        char mark[5]={};std::error_code none;const auto size=std::filesystem::file_size(file,none);
+        if(std::ifstream input(file,std::ios::binary);input.seekg(32769))input.read(mark,5);
+        const bool cd=!memcmp(mark,"CD001",5)||HostCdImage::IsImage(file);
+        if(!cd&&(none||size<163840||size>2949120||size%512))return "This is not the image of a CD or a floppy.";
+        const unsigned id=cd?CdImage:FloppyImage;
+        if(attached.count(id)&&Detach(id,app))return "A program is still using the disk in the drive.";
+        Image image{file,""};std::shared_ptr<Volume::Backend> volume;std::shared_ptr<CdAudio::Disc> disc;std::string at=file;
+        if(cd)
+        {
+            auto made=std::make_shared<HostCdImage::Image>();std::string error;
+            if(!made->Open(file.c_str(),error))return error;
+            volume=made;disc=made;letter=Letter(AH_MEDIA_OPTICAL);
+        }
+        else
+        {
+            if(floppy){floppy_used=SDL_GetTicks()-3001;RestFloppy();}
+            if(floppy||Volume::Mounted('A'))return "A program is still using the disk in drive A:.";
+            auto made=std::make_shared<HostVolume::Drive>();made->Shared(false);at.clear();letter='A';
+            if(!LoopDisk(true,file,image.device,at))return "Linux cannot read this disk.";
+            if(!made->Open(at.c_str(),!access(at.c_str(),W_OK),"")){LoopDisk(false,"",image.device,at);return "Linux cannot read this disk.";}
+            volume=made;
+        }
+        if(!letter)return "No drive letter is available.";
+        const bool writable=!cd&&!access(at.c_str(),W_OK);
+        {std::lock_guard<std::mutex> guard(lock);images[id]=image;}
+        Volume::Mount(letter,volume.get(),cd?Volume::Cdrom:Volume::Removable,writable);
+        if(!app.ChangeMedium(letter)){Volume::Mount(letter,nullptr,cd?Volume::Cdrom:Volume::Removable,false);volume.reset();disc.reset();Gone(id);return "The drive letter is in use.";}
+        if(disc)CdAudio::Insert(letter,disc.get());
+        {std::lock_guard<std::mutex> guard(lock);attached.emplace(id,Attached{letter,std::move(volume),cd,writable,std::move(disc)});++status.generation;}
+        if(media_changed)media_changed(letter,at);
+        return "";
+    }
+    // At the end of the session, with the files, for the next start of Windows.
+    std::string TakeImages()
+    {
+        std::string files;
+        for(const unsigned id:{CdImage,FloppyImage})if(const auto found=attached.find(id);found!=attached.end())
+        {
+            files+=images[id].file+"\n";const char letter=found->second.letter;
+            if(found->second.disc){CdAudio::Stop(letter);CdAudio::Insert(letter,nullptr);}
+            Volume::Mount(letter,nullptr,found->second.optical?Volume::Cdrom:Volume::Removable,false);
+            attached.erase(found);Gone(id);
+        }
+        return files;
+    }
+#endif
     unsigned Eject(char letter)override
     {
         AH_Request request{};request.version=AH_VERSION;request.action=AH_EJECT;
@@ -337,6 +415,12 @@ public:
         std::lock_guard<std::mutex> guard(lock);out=status;
         if(out.camera_state==AH_CAMERA_OPENING&&platform&&platform->asking_camera)out.camera_state=AH_CAMERA_ASKING;
         for(unsigned i=0;i<out.media;++i)if(auto p=attached.find(out.medium[i].id);p!=attached.end())out.medium[i].letter=p->second.letter;
+        for(const auto &[id,image]:images)if(const auto p=attached.find(id);p!=attached.end()&&out.media<AH_MAX_MEDIA)
+        {
+            auto &medium=out.medium[out.media++];medium={};out.features|=AH_MEDIA;medium.id=id;medium.letter=p->second.letter;
+            medium.flags=AH_MEDIA_MOUNTED|(id==CdImage?AH_MEDIA_OPTICAL|AH_MEDIA_READONLY:AH_MEDIA_FLOPPY);
+            snprintf(medium.name,sizeof medium.name,"%s",std::filesystem::path(image.file).filename().c_str());
+        }
         return 0;
     }
     unsigned Action(const AH_Request &request)override
@@ -474,7 +558,7 @@ public:
             {
                 observed_generation=status.generation;
                 for(const auto &item:attached)
-                {bool present=false;for(unsigned i=0;i<status.media;++i)if(status.medium[i].id==item.first)present=true;if(!present)gone.push_back(item.first);}
+                {bool present=images.count(item.first);for(unsigned i=0;i<status.media;++i)if(status.medium[i].id==item.first)present=true;if(!present)gone.push_back(item.first);}
             }
         }
         for(unsigned id:gone)Detach(id,app,false);
@@ -483,18 +567,14 @@ public:
         for(auto &action:actions)
         {
             unsigned error=attached.count(action.id)?Detach(action.id,app):action.action==AH_EJECT?0:1167;
-            if(!error&&action.action==AH_EJECT){std::lock_guard<std::mutex> guard(lock);requests.push_back(action);wake.notify_all();}
+            if(!error&&action.action==AH_EJECT&&action.id!=CdImage&&action.id!=FloppyImage){std::lock_guard<std::mutex> guard(lock);requests.push_back(action);wake.notify_all();}
             else Result(action.action,error,error?"Windows could not stop the drive because a program is still using it.":"The drive has been stopped.");
         }
         for(auto &p:ready)
         {
             if(p.error){Result(p.request.action,p.error,p.message);continue;}
             if(attached.count(p.request.id)){Result(p.request.action,0,"The drive is already in use.");continue;}
-            char letter=0;
-            // D: is for the menus of the host, unless it is the CD drive.
-            const bool cd_at_d=Volume::Exists('D')&&Volume::Type('D')==Volume::Cdrom;
-            for(char c=p.medium.flags&AH_MEDIA_FLOPPY?'A':p.medium.flags&AH_MEDIA_OPTICAL?(cd_at_d?'D':'E'):cd_at_d?'E':'F';c<='Z';++c)
-                if(c!='C'&&(c!='D'||cd_at_d)&&(!Volume::Exists(c)||((p.medium.flags&AH_MEDIA_OPTICAL)&&Volume::Type(c)==Volume::Cdrom&&!Volume::Mounted(c)))){letter=c;break;}
+            const char letter=Letter(p.medium.flags);
             if(!letter){Result(p.request.action,4,"No drive letter is available.");continue;}
             const bool writable=(p.request.flags&1)&&!(p.medium.flags&AH_MEDIA_READONLY);
             const bool optical=p.medium.flags&AH_MEDIA_OPTICAL,audio=!p.medium.disc.empty()&&p.medium.path==p.medium.disc;

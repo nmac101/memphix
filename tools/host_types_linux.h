@@ -16,11 +16,12 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 namespace LinuxTypes
 {
-// Of the package itself: it hands programs of Windows to Windows.
-constexpr const char *Own = "memphix-open.desktop";
+// Of the package: programs of Windows, and whatever Windows has for a type.
+constexpr const char *Own = "memphix-open.desktop", *Guest = "memphix-windows.desktop", *Disc = "memphix-disc.desktop";
 inline unsigned Classes() { return Registry::System().roots[0]; }
 inline std::string Value(const std::string &path, const char *name = "")
 {
@@ -43,54 +44,150 @@ inline void Put(const std::string &path, const std::string &text, const char *na
     if (!store.Open(Classes(), path.c_str(), true, key, created)) store.Set(key, name, 1, text.c_str(), unsigned(text.size()) + 1);
 }
 inline bool Starts(const std::string &text, const char *with) { return !text.compare(0, strlen(with), with); }
-// Which class an extension gets, from what Windows has and Linux wants; "" is
-// no change. `before` is the class to go back to.
-inline std::string Choose(const std::string &now, const std::string &before, bool handled, const std::string &wanted, bool explicitly)
+// An address, not a file.
+inline bool Link(const std::string &text)
 {
-    const bool ours = Starts(now, "Memphix.");
-    const std::string &base = ours ? before : now;
-    if (!ours && now.size() > 10 && !strcasecmp(now.c_str() + now.size() - 10, "_auto_file")) return ""; // chosen in Windows
-    const bool take = !wanted.empty() && (explicitly || !handled);
-    if (take) return wanted == now ? "" : wanted;
-    return ours ? base.empty() ? "-" : base : "";
+    for (const char *scheme : {"http:", "https:", "ftp:", "mailto:"}) if (!strncasecmp(text.c_str(), scheme, strlen(scheme))) return true;
+    return false;
+}
+// Who chose the program of a type last. `seen` is what Remember() kept of the
+// last time: the choice of the user in Linux, whether Windows had the last word,
+// and the command in Windows. The two sides are never mixed: one of them holds.
+enum class Last { Nobody, Linux, Windows };
+inline std::string Remember(const std::string &linux_choice, bool windows, const std::string &command)
+{
+    return linux_choice + (windows ? "|w|" : "||") + command;
+}
+// `ours`: the command is the one that asks Linux. `picked`: it is no program that
+// came with Windows, so somebody chose it.
+inline Last Latest(const std::string &seen, const std::string &linux_choice, const std::string &command, bool ours, bool picked)
+{
+    const size_t a = seen.find('|'), b = a == std::string::npos ? a : seen.find('|', a + 1);
+    if (b == std::string::npos) return !ours && picked ? Last::Windows : linux_choice.empty() ? Last::Nobody : Last::Linux;
+    if (seen.compare(0, a, linux_choice)) return linux_choice.empty() ? Last::Nobody : Last::Linux;
+    if (!ours && !command.empty() && seen.compare(b + 1, std::string::npos, command)) return Last::Windows;
+    if (b - a > 1 && !command.empty()) return Last::Windows;
+    return linux_choice.empty() ? Last::Nobody : Last::Linux;
+}
+// A program that came with Windows, or a command without a folder.
+inline bool Stock(std::string command)
+{
+    for (char &c : command) c = g_ascii_tolower(c);
+    if (command.find(":\\") == std::string::npos) return true;
+    for (const char *place : {"c:\\windows\\", "\\internet explorer\\", "\\intern~1\\", "\\outlook express\\", "\\outloo~1\\", "\\accessories\\", "\\access~1\\",
+                              "\\windows media player\\", "\\window~1\\", "\\netmeeting\\", "\\netmee~1\\", "\\common files\\", "\\common~1\\"})
+        if (command.find(place) != std::string::npos) return true;
+    return false;
 }
 class Types
 {
-    std::vector<std::pair<std::string, std::string>> pending; // extension, MIME type
-    std::map<std::string, std::string> classes;               // MIME type to class; "" has no program
-    std::set<std::string> chosen, programs, extensions;
+    std::vector<std::pair<std::string, std::string>> pending; // extension or scheme, MIME type
+    std::map<std::string, std::string> classes, programs;     // MIME type to class; .exe of a Linux program to its id
+    std::set<std::string> extensions, handed;                 // handed: MIME types that Linux leaves to Windows
+    GKeyFile *choices = nullptr, *session = nullptr;          // of the user; of this session only
+    std::string session_path;
     // Windows runs these itself, whatever Linux has for them.
     static bool Reserved(const std::string &extension)
     {
         static const std::set<std::string> own{".exe", ".com", ".bat", ".pif", ".lnk", ".scr", ".cpl", ".reg", ".inf", ".dll", ".sys", ".vxd", ".drv",
-                                               ".386", ".ocx", ".msi", ".hlp", ".cnt", ".grp", ".url", ".theme", ".scf", ".fon", ".ttf", ".job"};
+                                               ".386", ".ocx", ".msi", ".hlp", ".cnt", ".grp", ".url", ".theme", ".scf", ".fon", ".ttf", ".job",
+                                               ".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh", ".hta", ".htt", ".cab", ".cda"};
         return own.count(extension);
     }
-    const std::string &Class(const std::string &type, const std::string &icons, const std::string &opener)
+    const std::string &Class(const std::string &type, GAppInfo *app, const std::string &icons, const std::string &opener)
     {
         const auto known = classes.find(type);
         if (known != classes.end()) return known->second;
         std::string &name = classes[type];
-        GAppInfo *app = g_app_info_get_default_for_type(type.c_str(), FALSE);
-        if (!app) return name;
-        const char *id = g_app_info_get_id(app);
-        if (id && strcmp(id, Own))
-        {
-            name = "Memphix." + type;
-            for (char &c : name) if (c == '/') c = '.';
-            char *text = g_content_type_get_description(type.c_str());
-            char *ansi = text ? g_convert_with_fallback(text, -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr) : nullptr;
-            Put(name, ansi ? ansi : type);
-            g_free(ansi); g_free(text);
-            const std::string leaf = Icon(app);
-            unsigned node = 0;
-            if (!Files::System().Lookup((icons + leaf).c_str(), node)) Put(name + "\\DefaultIcon", icons + leaf + ",0");
-            // "Open with" may have put another program here; that stays.
-            if (Value(name + "\\shell\\open\\command").empty()) Put(name + "\\shell\\open\\command", "\"" + opener + "\" \"%1\"");
-        }
-        g_object_unref(app);
+        name = "Memphix." + type;
+        for (char &c : name) if (c == '/') c = '.';
+        char *text = g_content_type_get_description(type.c_str());
+        char *ansi = text ? g_convert_with_fallback(text, -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr) : nullptr;
+        Put(name, ansi ? ansi : type);
+        g_free(ansi); g_free(text);
+        const std::string leaf = Icon(app);
+        unsigned node = 0;
+        if (!Files::System().Lookup((icons + leaf).c_str(), node)) Put(name + "\\DefaultIcon", icons + leaf + ",0");
+        Put(name + "\\shell\\open\\command", "\"" + opener + "\" \"%1\"");
         return name;
     }
+    static std::string Upper(std::string text) { for (char &c : text) c = g_ascii_toupper(c); return text; }
+    static std::string First(GKeyFile *file, const std::string &type)
+    {
+        char **ids = g_key_file_get_string_list(file, "Default Applications", type.c_str(), nullptr, nullptr);
+        const std::string id = ids && ids[0] ? ids[0] : "";
+        g_strfreev(ids);
+        return id;
+    }
+    static std::string Command(const std::string &key)
+    {
+        const std::string owner = key[0] == '.' ? Value(key) : key;
+        if (owner.empty()) return "";
+        const std::string verb = Value(owner + "\\shell"), command = Value(owner + "\\shell\\" + (verb.empty() ? "open" : verb) + "\\command");
+        return command.empty() ? Value(owner + "\\shell\\open\\command") : command;
+    }
+    // The Linux program that a command of Windows starts: what "Open with" wrote.
+    std::string Id(const std::string &command) const
+    {
+        const std::string text = Upper(command);
+        const size_t from = text[0] == '"', to = text.find(".EXE");
+        const auto at = to == std::string::npos ? programs.end() : programs.find(text.substr(from, to + 4 - from));
+        return at == programs.end() ? "" : at->second;
+    }
+    // What Linux has for a type when nobody chose.
+    static GAppInfo *Usual(const std::string &type)
+    {
+        GAppInfo *app = g_app_info_get_default_for_type(type.c_str(), FALSE);
+        const auto windows = [](GAppInfo *one) { const char *id = g_app_info_get_id(one); return id && (!strcmp(id, Own) || !strcmp(id, Guest)); };
+        if (!app || !windows(app)) return app;
+        g_object_unref(app); app = nullptr;
+        GList *all = g_app_info_get_all_for_type(type.c_str());
+        for (GList *at = all; at && !app; at = at->next) if (!windows(G_APP_INFO(at->data))) app = G_APP_INFO(g_object_ref(at->data));
+        g_list_free_full(all, g_object_unref);
+        return app;
+    }
+    // A scheme has no class to change: what Windows has goes aside, with the DDE
+    // conversation that ShellExecute would try before the command.
+    static constexpr const char *Parts[] = {"command", "ddeexec", "ddeexec\\Application", "ddeexec\\Topic"};
+    static void Take(const std::string &scheme, const std::string &opener, bool ours)
+    {
+        const std::string open = scheme + "\\shell\\open\\";
+        if (!ours)
+        {
+            for (const char *part : Parts) Put(scheme + "\\Memphix", Value(open + part), part);
+            // Internet Explorer would ask at every start to be the default again,
+            // with Yes under the Enter key. Internet Options can turn it on.
+            auto &store = Registry::System();
+            unsigned key = 0; bool created = false;
+            if (!store.Open(store.roots[1], "Software\\Microsoft\\Internet Explorer\\Main", true, key, created)) store.Set(key, "Check_Associations", 1, "no", 3);
+        }
+        Registry::System().DeleteKey(Classes(), (open + "ddeexec").c_str());
+        Put(open + "command", "\"" + opener + "\" \"%1\"");
+        // LINUX.EXE takes it without a new program, and at any length: a command ends at 520.
+        Put(open + "ddeexec", "%1"); Put(open + "ddeexec\\Application", "Memphix"); Put(open + "ddeexec\\Topic", "WWW_OpenURL");
+    }
+    static void Restore(const std::string &scheme)
+    {
+        Registry::System().DeleteKey(Classes(), (scheme + "\\shell\\open\\ddeexec").c_str());
+        for (const char *part : Parts)
+            if (const std::string before = Value(scheme + "\\Memphix", part); !before.empty()) Put(scheme + "\\shell\\open\\" + part, before);
+    }
+    static bool Handled(const std::string &key)
+    {
+        if (key[0] != '.') return !Value(key + "\\Memphix", "command").empty() || !Command(key).empty();
+        const std::string now = Value(key), base = Starts(now, "Memphix.") ? Value(key, "Memphix") : now;
+        return !base.empty() && Key(base + "\\shell");
+    }
+    static void Load(GKeyFile *&file, const std::string &path)
+    {
+        if (file) g_key_file_free(file);
+        file = g_key_file_new();
+        g_key_file_load_from_file(file, path.c_str(), G_KEY_FILE_KEEP_COMMENTS, nullptr);
+    }
+    // Set by every change of the classes that is not made here.
+    static bool &Changed() { static bool changed = false; return changed; }
+    static bool &Writing() { static bool writing = false; return writing; }
+    struct Quiet { Quiet() { Writing() = true; } ~Quiet() { Writing() = false; } };
 
   public:
     // When the entry of a program arrived on this computer; packages keep the
@@ -108,9 +205,17 @@ class Types
         char leaf[32]; snprintf(leaf, sizeof leaf, "\\%08X.ICO", g_str_hash((g_app_info_get_id(app) + Stamp(app)).c_str()));
         return leaf;
     }
+    static void Watch()
+    {
+        Registry::Observe([](unsigned, const char *path, const char *) {
+            if (!Writing() && (!strncasecmp(path, "HKEY_CLASSES_ROOT", 17) || !strncasecmp(path, "HKEY_LOCAL_MACHINE\\Software\\Classes", 35))) Changed() = true;
+        });
+    }
+    static bool News() { return std::exchange(Changed(), false); }
+    void Forget() { programs.clear(); }
     void Begin()
     {
-        pending.clear(); classes.clear(); chosen.clear(); programs.clear(); extensions.clear();
+        pending.clear(); classes.clear(); extensions.clear(); handed.clear();
         std::vector<std::string> folders{g_get_user_data_dir()};
         for (const char *const *at = g_get_system_data_dirs(); *at; ++at) folders.push_back(*at);
         std::set<std::string> seen;
@@ -128,35 +233,56 @@ class Types
                 if (!Reserved(extension) && seen.insert(extension).second) pending.emplace_back(extension, line.substr(a + 1, b - a - 1));
             }
         }
-        for (const char *name : {"/mimeapps.list", "/memphix-mimeapps.list"})
-        {
-            GKeyFile *file = g_key_file_new();
-            if (g_key_file_load_from_file(file, (g_get_user_config_dir() + std::string(name)).c_str(), G_KEY_FILE_NONE, nullptr))
-                if (char **keys = g_key_file_get_keys(file, "Default Applications", nullptr, nullptr))
-                {
-                    for (char **at = keys; *at; ++at) chosen.insert(*at);
-                    g_strfreev(keys);
-                }
-            g_key_file_free(file);
-        }
+        for (const char *scheme : {"http", "https", "ftp", "mailto"}) if (Key(scheme)) pending.emplace_back(scheme, std::string("x-scheme-handler/") + scheme);
+        const std::string config = g_get_user_config_dir();
+        Load(choices, config + "/mimeapps.list");
+        Load(session, session_path = config + "/memphix-mimeapps.list");
     }
     // A program that opens files. `path` is its .exe.
     void Program(const std::string &path, const char *id)
     {
+        const Quiet quiet;
         char hash[16]; snprintf(hash, sizeof hash, "%08X", g_str_hash(id));
-        programs.insert(std::string("Memphix.App.") + hash);
+        programs[Upper(path)] = id; programs[std::string("Memphix.App.") + hash] = id;
         Put(std::string("Memphix.App.") + hash + "\\shell\\open\\command", "\"" + path + "\" \"%1\"");
     }
-    // One extension; false when all are done.
+    // One extension or scheme; false when all are done.
     bool Step(const std::string &icons, const std::string &opener)
     {
         if (pending.empty()) return false;
-        const auto [extension, type] = pending.back(); pending.pop_back();
-        extensions.insert(extension);
-        const std::string &wanted = Class(type, icons, opener);
-        const std::string now = Value(extension), before = Value(extension, "Memphix");
-        const std::string &base = Starts(now, "Memphix.") ? before : now;
-        Apply(extension, now, Choose(now, before, !base.empty() && Key(base + "\\shell"), wanted, chosen.count(type)));
+        const Quiet quiet;
+        const auto [key, type] = pending.back(); pending.pop_back();
+        const bool scheme = key[0] != '.';
+        if (!scheme) extensions.insert(key);
+        const auto asks = [&](const std::string &command) { return Upper(command).find(Upper(opener)) != std::string::npos; };
+        const std::string command = Command(key), now = Value(key), seen = Value(key, "Memphix.Seen"), picked = Id(command);
+        std::string choice = First(choices, type);
+        const bool automatic = now.size() > 10 && !strcasecmp(now.c_str() + now.size() - 10, "_auto_file"); // of "Open with"
+        Last last = Latest(seen, choice, command, asks(command), automatic || !picked.empty() || (choice.empty() && !Stock(command)));
+        GAppInfo *app = nullptr;
+        if (last == Last::Windows && !picked.empty())
+        {
+            // A Linux program chosen in Windows is a choice for Linux as well.
+            if ((app = G_APP_INFO(g_desktop_app_info_new(picked.c_str()))) && (choice == picked || g_app_info_set_as_default_for_type(app, type.c_str(), nullptr))) choice = picked;
+            last = Last::Linux;
+        }
+        else if (last == Last::Linux) app = G_APP_INFO(g_desktop_app_info_new(choice.c_str()));
+        if (!app && last != Last::Windows) app = Usual(type);
+        const char *id = app ? g_app_info_get_id(app) : nullptr;
+        const bool handled = Handled(key), windows = last == Last::Windows || !id || !strcmp(id, Own) || !strcmp(id, Guest) || (handled && Starts(id, "memphix-") && strcmp(id, "memphix-terminal.desktop"));
+        if (windows)
+        {
+            if (asks(command)) { if (scheme) Restore(key); else if (Starts(now, "Memphix.")) { const std::string before = Value(key, "Memphix"); Apply(key, now, before.empty() ? "-" : before); } }
+            if (handled && (last == Last::Windows || !id || !strcmp(id, Guest))) handed.insert(type);
+        }
+        else if (picked != id)
+        {
+            if (scheme) Take(key, opener, asks(command));
+            else if (const std::string &wanted = Class(type, app, icons, opener); wanted != now) Apply(key, now, wanted);
+        }
+        if (app) g_object_unref(app);
+        const std::string after = Command(key);
+        if (!seen.empty() || !after.empty() || !choice.empty()) Put(key, Remember(choice, last == Last::Windows, after), "Memphix.Seen");
         return true;
     }
     static void Apply(const std::string &extension, const std::string &now, const std::string &to)
@@ -168,6 +294,18 @@ class Types
     // What belongs to programs and types that are gone.
     void End()
     {
+        const Quiet quiet;
+        // Linux opens in Windows what Windows was chosen for, or has alone. A file
+        // of this session: other desktops cannot reach Windows.
+        bool changed = false;
+        char **types = g_key_file_get_keys(session, "Default Applications", nullptr, nullptr);
+        for (char **at = types; types && *at; ++at)
+            if (!handed.count(*at) && First(session, *at) == Guest) changed |= g_key_file_remove_key(session, "Default Applications", *at, nullptr);
+        g_strfreev(types);
+        for (const auto &type : handed)
+            if (First(session, type) != Guest) { g_key_file_set_string(session, "Default Applications", type.c_str(), (std::string(Guest) + ";").c_str()); changed = true; }
+        if (GError *error = nullptr; changed && !g_key_file_save_to_file(session, session_path.c_str(), &error))
+        { fprintf(stderr, "NEO98 desktop: %s\n", error->message); g_error_free(error); }
         auto &store = Registry::System();
         std::vector<std::string> gone, lost;
         unsigned key = 0;

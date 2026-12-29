@@ -26,6 +26,7 @@
 #include "win98_shell_about.h"
 #include "win98_win16_user.h"
 #include "win98_win16_controls.h"
+#include "neo98_hardware.h"
 #include "x86_app.h"
 #include "x86_comm_state.h"
 #include <stdio.h>
@@ -3566,7 +3567,11 @@ bool Application::Win16Printf(const Win16Frame &frame, unsigned &result, unsigne
     result = 0;
     if (!out || !format || (list && !arguments))
         return true;
-    result = Win16FormatWords(out, format, list ? arguments : 0, &frame);
+    // System Properties, which knows no processor by name after the Pentium III.
+    if (const char *name = Neo98Hardware::names.processor; name && !strcmp(ReadString(format), "x86 Family %u Model %u Stepping %u"))
+        Store(out, name, result = unsigned(strlen(name))), Store(out + result, "", 1);
+    else
+        result = Win16FormatWords(out, format, list ? arguments : 0, &frame);
     if (log && trace_calls)
     {
         // What a 16-bit program formats, often its own diagnostics.

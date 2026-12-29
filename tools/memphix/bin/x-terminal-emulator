@@ -33,4 +33,4 @@ done
 exec xterm -u8 -fa 'Memphix DOS:pixelsize=16:antialias=false' -geometry 80x25 -b 0 -bw 0 +sb -sl 2000 -bg '#000000' -fg '#aaaaaa' -cr '#aaaaaa' -uc -bc -T "$title" \
     -xrm '*VT100*allowBoldFonts: false' -xrm '*VT100*boldMode: false' -xrm '*VT100*colorBDMode: true' -xrm '*VT100*colorBD: #ffffff' \
     -xrm '*VT100*boldColors: true' \
-    -xrm '*VT100*translations: #override Ctrl Shift <Key>C: copy-selection(CLIPBOARD)\n Ctrl Shift <Key>V: insert-selection(CLIPBOARD)' "$@"
+    -xrm '*VT100*translations: #override Ctrl Shift <Key>C: copy-selection(CLIPBOARD)\n Ctrl Shift <Key>V: insert-selection(CLIPBOARD)\n Shift <Key>Insert: insert-selection(CLIPBOARD)\n Ctrl <Key>Insert: copy-selection(CLIPBOARD)' "$@"

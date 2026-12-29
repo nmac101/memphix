@@ -412,12 +412,49 @@ static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
     if(msg==taskbar_created&&msg)
     {for(U i=0;i<64;++i)if(icons[i].used)Shell_NotifyIconA(0,&icons[i].data);return 0;}
     if(msg==0x11) /* WM_QUERYENDSESSION: Linux programs get no question of their own */
-        for(U i=0;i<256;++i)if(proxies[i].id)
-            return MessageBoxA(hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
-                               "Memphix",0x4|0x30|0x100|0x10000)==6;
+        for(U i=0;i<256;++i)if(proxies[i].id&&tell(AH_DESK_LEAVING,0,0))
+        {
+            /* It gets the keys, whatever was typed into last: no foreground lock meanwhile. */
+            U lock=0;SystemParametersInfoA(0x2000,0,&lock,0);SystemParametersInfoA(0x2001,0,0,0);
+            const I answer=MessageBoxA(hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
+                                       "Memphix",0x4|0x30|0x100|0x10000);
+            SystemParametersInfoA(0x2001,0,(void*)lock,0);
+            return answer==6;
+        }
     return DefWindowProcA(hwnd,msg,wp,lp);
 }
 /* What follows the program's name on the command line. */
+/* A file or an address, with the Linux program of that name (.exe or not), "" the default one. */
+static I open_in_linux(S name,S leaf)
+{
+    AH_Desktop ask;I sent;
+    do /* an address longer than the record goes in parts */
+    {
+        char *program=(char*)ask.pixels,*end=program;
+        memset(&ask,0,sizeof ask);ask.op=AH_DESK_OPEN;
+        copy(ask.text,name,sizeof ask.text);copy(program,leaf,sizeof ask.pixels);
+        while(*end)++end;
+        while(end>program&&*end!='.')--end;
+        *end=0;
+        for(U n=0;*name&&n<sizeof ask.text-1;++n)++name;
+        ask.flags=*name!=0;
+        sent=bridge!=(H)~0u&&exchange(&ask);
+    }while(sent&&*name);
+    return sent;
+}
+/* The addresses that programs of Windows open, as browsers of the time took them (ddeexec of http). */
+static H __stdcall linked(U type,U format,H conversation,H topic,H service,H data,U a,U b)
+{
+    static char address[4096];
+    if(type==0x1062)return (H)1; /* XTYP_CONNECT */
+    if(type!=0x4050)return 0;    /* XTYP_EXECUTE */
+    memset(address,0,sizeof address);DdeGetData(data,address,sizeof address-1,0);
+    S at=address;char *end=address;
+    if(*at=='"'){++at;++end;}
+    while(*end&&*end!='"')++end;
+    *end=0;
+    return open_in_linux(at,"")?(H)0x8000:0;
+}
 static S argument(void)
 {
     S p=GetCommandLineA();
@@ -442,17 +479,11 @@ void mainCRTStartup(void)
     }
     if(*name||copied)
     {
-        memset(&out,0,sizeof out);out.op=copied?AH_DESK_OPEN:AH_DESK_RUN;copy(out.text,name,sizeof out.text);
-        if(copied)
-        {
-            char *program=(char*)out.pixels,*end=out.text;
-            copy(program,leaf,sizeof out.pixels);
-            if(*name=='"'){copy(out.text,name+1,sizeof out.text);while(*end&&*end!='"')++end;*end=0;}
-            for(end=program;*end;++end){}
-            while(end>program&&*end!='.')--end;
-            *end=0;
-        }
-        if(bridge==(H)~0u||!exchange(&out))MessageBoxA(0,"The Linux program could not be started.",name,0x10);
+        if(copied&&*name=='"'){char *end=(char*)++name;while(*end&&*end!='"')++end;*end=0;}
+        I sent=1;
+        if(copied)sent=open_in_linux(name,leaf);
+        else{memset(&out,0,sizeof out);out.op=AH_DESK_RUN;copy(out.text,name,sizeof out.text);sent=bridge!=(H)~0u&&exchange(&out);}
+        if(!sent)MessageBoxA(0,"The Linux program could not be started.",own,0x10);
         ExitProcess(0);
     }
     CreateMutexA(0,0,"MemphixDesktop");
@@ -462,6 +493,7 @@ void mainCRTStartup(void)
     c.proc=proxy_proc;c.name="MemphixProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
     c.proc=switch_proc;c.name="MemphixSwitch";RegisterClassA(&c);
     agent=CreateWindowExA(0x80,"MemphixDesktop","Memphix",0x80000000u,0,0,0,0,0,0,instance,0);
+    U dde=0;if(!DdeInitializeA(&dde,linked,0,0))DdeNameService(dde,DdeCreateStringHandleA(dde,"Memphix",1004),0,1);
     void *folder=0;memset(&out,0,sizeof out);out.op=AH_DESK_READY;out.hwnd=(U)agent;
     if(!SHGetSpecialFolderLocation(0,2,&folder))SHGetPathFromIDListA(folder,out.text); /* CSIDL_PROGRAMS */
     if(!exchange(&out))ExitProcess(0);

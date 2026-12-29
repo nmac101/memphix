@@ -94,7 +94,7 @@ unsigned Application::MonitorsApi(ApiName name,const unsigned*a){
    for(U i=0;wanted&&i<=e.Count()&&!known;++i){char name[32];e.Name(i,name);known=!strcasecmp(wanted,name);}
    if(!known||a[1])return 0;
    snprintf((char*)record+NameAt,32,"%s\\Monitor0",wanted);
-   memcpy(record+StringAt,Neo98Hardware::MonitorName,sizeof Neo98Hardware::MonitorName);
+   snprintf((char*)record+StringAt,128,"%s",Neo98Hardware::names.monitor);
    snprintf((char*)record+IdAt,128,"%s",Neo98Hardware::MonitorNode+5);
    snprintf((char*)record+KeyAt,128,"%s%s",class_key,Neo98Hardware::MonitorDriver);
    const U flags=1u;
@@ -111,7 +111,7 @@ unsigned Application::MonitorsApi(ApiName name,const unsigned*a){
   // buffer. Its description is the DriverDesc the registry carries for it
   // (src/neo98_hardware.h, src/registry_hives.h), so the display properties
   // and the Device Manager name the same adapter.
-  memcpy(record+StringAt,Neo98Hardware::DisplayName,sizeof Neo98Hardware::DisplayName);
+  snprintf((char*)record+StringAt,128,"%s",Neo98Hardware::names.display);
   const U flags=1u|(a[1]?0u:4u);    // ATTACHED_TO_DESKTOP, PRIMARY_DEVICE
   memcpy(record+FlagsAt,&flags,4);
   if(!virtual_memory.Access(a[2],size,true)){last_error=87;return 0;}

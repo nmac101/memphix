@@ -89,10 +89,10 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 - **User name.** The user of Windows has the name of your Linux account.
 - **Welcome to Windows 98** opens at every start until you clear its box.
 - **Log Off** ends the session. **Shut Down** turns the computer off and
-  **Restart** restarts it, also when a program of Windows asks for it, if the
-  session was started from the login screen; else Restart is one of Windows only.
-  All of them close the Linux programs. If Windows crashes it starts again by
-  itself, and they stay open.
+  **Restart** restarts it, if the session was started from the login screen; else
+  Restart is one of Windows only. All of them close the Linux programs. When a
+  program of Windows asks for a restart, as installers do, or Windows crashes,
+  only Windows starts again, and the Linux programs stay open.
 - **MS-DOS mode** has the computer to itself: Linux programs are closed, after
   the question of Windows about unsaved work, and one that does not go within
   five seconds is ended. The monitor is in the mode of the program, 720x400 for
@@ -129,14 +129,24 @@ Settings are in `~/.config/memphix/settings.ini`.
   is not ejected while one has a file open there. A CD that is changed for another
   shows in an MS-DOS Prompt opened afterwards. An empty A: reads as an empty disk
   in DOS, without "Not ready reading drive A".
+- **Disc images.** A double click on an `.iso` or `.img`, in Explorer or a Linux
+  program, puts it into the drive it belongs to: a CD image into D:, one of the
+  size of a floppy into A:. The next one takes its place, and Eject takes it out.
+  udisks2 mounts them.
 - **Recycle Bin.** For H: it is the trash of Linux (`~/.local/share/Trash`):
   what one side deletes the other shows, restores and empties. Windows does not
   empty it by itself when it is full. Drive C: has its own bin.
   (`tools/host_trash_linux.h`)
-- **File types.** A type Windows has no program for opens in the default program
-  of Linux; where Windows has one, a default the user set in Linux
-  (`~/.config/mimeapps.list`) comes first. "Open with" lists the Linux programs,
-  and what is chosen there stays. (`tools/host_types_linux.h`)
+- **Default programs** (`tools/host_types_linux.h`). File types and the links of
+  the web, FTP and mail open in the same program on both sides. The side where a
+  program was chosen last has it: "Open with" or an installer in Windows, or a
+  default in Linux (`~/.config/mimeapps.list`). A Linux program chosen in "Open
+  with" becomes the default of Linux for every desktop; that Linux opens a type in
+  Windows is of this session only (`~/.config/memphix-mimeapps.list`,
+  `memphix-windows.desktop`). Where nobody chose, Windows has text, bitmaps,
+  sounds and help (below) and what Linux has no program for, and Linux the rest.
+  Scripts, themes and the like always stay with Windows. The program that comes by
+  name does not change: the Internet Explorer icon opens Internet Explorer.
 - **Windows programs in Linux.** Linux programs open an `.exe` in the running
   Windows, folders in Explorer, text in Notepad, and RTF, bitmaps, WAV, MIDI and
   MP3, fonts and help files in the programs of Windows. Web pages and mail stay
@@ -146,9 +156,9 @@ Settings are in `~/.config/memphix/settings.ini`.
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
   Linux when it starts; a change made in Linux later shows at the next start.
-- **Middle button.** It does not paste the selected text in Linux programs, as in
-  Windows; links, tabs and scrolling with it work. Ctrl+C and Ctrl+V are not
-  affected.
+- **Selected text.** As in Windows, selecting copies nothing: the middle button
+  does not paste it in Linux programs (links, tabs and scrolling with it work), and
+  Shift+Insert in xterm pastes the clipboard. Ctrl+C and Ctrl+V are not affected.
 - **Dropped files.** What is dragged from a Linux program to Explorer, the
   desktop or a Windows program is dropped there by OLE, always as a copy.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written
@@ -170,10 +180,14 @@ Settings are in `~/.config/memphix/settings.ini`.
   every start). A logo Windows has none for is redrawn in its manner: hard
   edges, a dither of few colours, dark outline. What neither covers comes from
   the user's own icon theme.
-- **Names.** Devices have names Windows 98 knows ("Creative Sound Blaster 16"),
-  drive C: has no label, and System Properties has no page of the maker. The
-  first session on an older drive renames what its registry kept. Files and
-  registry keys that programs look up still say `NEO98`.
+- **Names** (`tools/host_names_linux.h`). The display adapter, monitor, sound,
+  network and disk devices and the processor have the names Linux knows them by;
+  what Linux cannot name keeps one Windows 98 knows. With several sound cards it is
+  the first. Drive C: has no label, and System Properties has no page of the maker.
+  Files and registry keys that programs look up still say `NEO98`.
+- **Memory.** System Properties shows what the computer has, up to 4095 MB: the
+  number has 32 bits. Programs are told of 1 GB at most, since many of that time
+  fail with more.
 
 ### Control Panel
 
@@ -184,7 +198,7 @@ What a page changes also holds for Linux programs (`tools/host_control_linux.h`)
 | Mouse | buttons for the left hand, double-click, speed (once it was set in Windows), pointers, trails |
 | Keyboard | repeat and its delay, blinking of the cursor, layout (`setxkbmap`); the layout follows Linux too, at once, and every one with Latin letters has its keys in Windows as far as Windows-1252 has the characters |
 | Accessibility | StickyKeys, FilterKeys and MouseKeys in Linux windows too |
-| Display | resolution (`xrandr`), colours, fonts, screen saver; input in Linux windows and films hold the saver back |
+| Display | resolution and refresh rate (`xrandr`; the rate under Advanced > Adapter, and Windows always runs at that of the monitor), colours, fonts, screen saver; input in Linux windows and films hold the saver back |
 | Power Management | turns the monitor off (DPMS) |
 | Date/Time | clock and time zone (`timedatectl`); a clock set by hand is no longer set over the network |
 | Network | name of the computer (`hostnamectl`); addresses stay with Linux |

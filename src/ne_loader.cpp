@@ -2580,6 +2580,8 @@ bool Application::Win16Call(Import &item, const Win16Frame &frame, unsigned &res
         return Win16ConfigManagerCall(result, words);
     if (Same(item.dll, "VSHELL"))
         return Win16ShellVxdCall(result, words);
+    if (Same(item.dll, "VDD"))
+        return Win16DisplayVxdCall(result, words);
     if (Same(item.dll, "VER"))
         return Win16VersionCall(ordinal, frame, result, words);
     if (Same(item.dll, "TOOLHELP"))
@@ -4413,19 +4415,9 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
         words = ordinal == 25 ? 2u : 1u;
         // GetFreeSpace(1794h), GFS_PHYSICALRAMSIZE: the installed memory in
         // bytes. System Properties ("253.8MB RAM" was the free heap) and
-        // MSINFO32 show it; it is the figure GlobalMemoryStatus and DPMI
-        // 0500h give (src/x86_memory_status.inc).
-        if (ordinal == 169 && frame.Word(0) == 0x1794)
-        {
-            unsigned demand[14] = {};
-            if (GuestDemandInfo(demand))
-            {
-                // In whole megabytes: the pages are held one below 1 GB
-                // (3FFFFh), and the page General would print "1023.10MB".
-                result = ((demand[1] + 255) & ~255u) << 12;
-                return true;
-            }
-        }
+        // MSINFO32 show it, in whole megabytes.
+        if (ordinal == 169 && frame.Word(0) == 0x1794 && (result = InstalledMemory()))
+            return true;
         unsigned total = 0, largest = 0;
         HeapFree(total, largest);
         result = ordinal == 25 ? (largest > Win98NeTask::SizeLimit ? Win98NeTask::SizeLimit : largest) : total;
@@ -6788,6 +6780,10 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                     entry = app.Win16GatePointer(gate);
             if ((app.Register(Reg::Ebx) & 0xffff) == 0x17)
                 if (const unsigned gate = app.Win16Gate("VSHELL", "PM_API", 1))
+                    entry = app.Win16GatePointer(gate);
+            // The VDD, for the refresh rates of the Adapter page.
+            if ((app.Register(Reg::Ebx) & 0xffff) == 0x0a && app.refresh_from_registry)
+                if (const unsigned gate = app.Win16Gate("VDD", "PM_API", 1))
                     entry = app.Win16GatePointer(gate);
             app.Register(Reg::Es, entry >> 16);
             app.Register(Reg::Edi, (app.Register(Reg::Edi) & 0xffff0000u) | (entry & 0xffff));

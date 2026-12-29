@@ -78,7 +78,9 @@ enum AH_DesktopOp {
        on for a filter, its patterns in the bytes of pixels. FILE: text is one
        chosen. END: flags 1 chosen, 0 cancelled; parent the filter. */
     AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN,
-    AH_DESK_DIALOG_ASK, AH_DESK_DIALOG_FILE, AH_DESK_DIALOG_END };
+    AH_DESK_DIALOG_ASK, AH_DESK_DIALOG_FILE, AH_DESK_DIALOG_END,
+    /* Windows ends: succeeds when that closes the Linux programs. */
+    AH_DESK_LEAVING };
 enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4 };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */

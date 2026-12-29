@@ -5,7 +5,9 @@ namespace MT=Win98MenuTracking;namespace MG=Win98MenuGeometry;
 struct PopupView {bool used=false;MT::Session*session=nullptr;MT::Popup popup;MG::Window geometry;unsigned parent=0,bar_menu=0,bar_index=0;int width=0,height=0;unsigned char*pixels=nullptr;int pixel_width=0,pixel_height=0;unsigned painted_generation=0;bool painting=false;
  // The slide of a popup that opens (PaintPopupMenus): its directions and
  // the time it began; asked once, when its first picture is there.
- bool slide_checked=false;unsigned short slide=0;unsigned slide_start=0;};
+ bool slide_checked=false;unsigned short slide=0;unsigned slide_start=0;
+ // The part of its window that is on the screen by now, while it slides.
+ Gdi::RECT slid{};};
 PopupView popup_views[16];MT::Session popup_sessions[8];unsigned popup_depth=0;
 struct PopupInputNode {InputPacket packet;PopupInputNode*next=nullptr;};
 struct PopupInputQueue {PopupInputNode*head=nullptr,*tail=nullptr;};
@@ -852,12 +854,14 @@ void PaintPopupMenus(){
   Gdi::IntersectClipRect(screen,r.left,r.top,r.right,r.bottom);
   const int width=v.pixel_width,height=v.pixel_height;
   const unsigned elapsed=v.slide?MessageClock()-v.slide_start:PopupSlideTime;
+  v.slid={int(r.left),int(r.top),int(r.right),int(r.bottom)};
   if(elapsed>=PopupSlideTime){v.slide=0;Gdi::CopySurface(screen,r.left,r.top,{v.pixels,width,height,width*4,32});}
   else{
    const int shown_x=(v.slide&0xc00)?int((long long)width*elapsed/PopupSlideTime):width;
    const int shown_y=(v.slide&0x3000)?int((long long)height*elapsed/PopupSlideTime):height;
    const int source_x=(v.slide&0x800)?0:width-shown_x,target_x=(v.slide&0x800)?width-shown_x:0;
    const int source_y=(v.slide&0x2000)?0:height-shown_y,target_y=(v.slide&0x2000)?height-shown_y:0;
+   v.slid={r.left+target_x,r.top+target_y,r.left+target_x+shown_x,r.top+target_y+shown_y};
    if(shown_x>0&&shown_y>0)
     Gdi::CopySurface(screen,r.left+target_x,r.top+target_y,
                      {v.pixels+(size_t(source_y)*width+source_x)*4,shown_x,shown_y,width*4,32});

@@ -145,6 +145,8 @@ void Application::ServeOpenRequests(bool recorded)
         const auto slash = folder.rfind('\\');
         if (slash != std::string::npos)
             folder.resize(slash < 3 ? 3 : slash);
+        else
+            folder = "C:\\"; // an address
         const std::string line = std::string(ReadString(windows)) + "\\COMMAND\\START.EXE " + (program.empty() ? "" : program + " ") + "\"" + path + "\"";
         Free(windows);
         const unsigned command = String(line.c_str()), directory = String(folder.c_str()), startup = Allocate(0x44),

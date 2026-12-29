@@ -116,7 +116,7 @@ def run(home, machines):
     viewer = home / 'bin/viewer'
     viewer.write_text(f'#!/bin/sh\necho "$1" > {home}/viewed\n')
     viewer.chmod(0o755)
-    (applications / 'viewer.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=Test Viewer\nMimeType=application/pdf;\nExec={viewer} %f\n')
+    (applications / 'viewer.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=Test Viewer\nMimeType=application/pdf;x-scheme-handler/http;\nExec={viewer} %u\n')
     # A sound card at 40%.
     amixer = home / 'bin/amixer'
     amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\n[ "$3" = sset ] && echo "$5] [$6" | sed "s/unmute/on/;s/mute/off/" > {home}/level\n'
@@ -141,7 +141,7 @@ def run(home, machines):
     log = open(home / 'log', 'wb')
     for name in ('Papers', 'Downloads', 'config'):
         (home / name).mkdir(exist_ok=True)
-    (home / 'config/mimeapps.list').write_text('[Default Applications]\napplication/pdf=viewer.desktop\n')
+    (home / 'config/mimeapps.list').write_text('[Default Applications]\napplication/pdf=viewer.desktop\nx-scheme-handler/http=viewer.desktop\n')
     (home / 'config/user-dirs.dirs').write_text('XDG_DOCUMENTS_DIR="$HOME/Papers"\n')
     # A shortcut from before, whose icon is drawn again under a new name.
     windows = home / 'm/Windows98/WINDOWS'
@@ -313,6 +313,19 @@ def run(home, machines):
         key('Return')
         until('a PDF opens in the Linux program', lambda: read(home / 'viewed').decode().strip() == str(home / 'Papers/a paper.pdf'))
         assert (home / 'm/Windows98/WINDOWS/MEMPHIX/Test Viewer.exe').exists(), 'nothing for "Open with"'
+        # So do links, and a program chosen in Windows is the one of Linux too.
+        address = 'http://example.invalid/a?b=c'
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', address)
+        key('Return')
+        until('a link opens in the Linux browser', lambda: read(home / 'viewed').decode().strip() == address)
+        (home / 'm/Windows98/link.reg').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_CLASSES_ROOT\\http\\shell\\open\\command]\r\n@="C:\\\\Browser\\\\b.exe %1"\r\n\r\n')
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', r'regedit /s C:\link.reg')
+        key('Return')
+        until('Linux hands links to Windows', lambda: b'x-scheme-handler/http=memphix-windows.desktop' in read(home / 'config/memphix-mimeapps.list'))
         # And a folder and a Windows program from Linux open in Windows.
         env['XDG_CURRENT_DESKTOP'] = 'Memphix'
         shutil.copy(next((home / 'm/Windows98/WINDOWS').glob('[Cc][Aa][Ll][Cc].[Ee][Xx][Ee]')), home / 'Papers/calc.exe')
@@ -450,17 +463,30 @@ def run(home, machines):
         source.wait()
         entry.unlink()
         until('the entry goes', lambda: not link())
+        # An installer that restarts the computer gets a new start of Windows, and Linux programs stay.
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', 'rundll32 shell32.dll,SHExitWindowsEx 2')
+        terminal, before = window(TITLE), hosts()
+        key('Return')
+        until('Windows starts again', lambda: b'restart reason=exitwindows' in read(home / 'log'), 30)
+        until('Welcome after the installer', lambda: welcomes() == 2, 40)
+        assert hosts() == before and window(TITLE) == terminal, 'the computer or a Linux program was restarted'
+        time.sleep(4)
         first = hosts()
         assert len(first) == 1, first
         os.kill(first[0], signal.SIGKILL)
         until('Windows comes back', lambda: hosts() and hosts() != first)
         assert window(TITLE), 'the Linux program died with Windows'
         # MS-DOS mode closes it, and `exit` leads back to Windows.
-        until('Welcome after the crash', lambda: welcomes() == 2)
+        until('Welcome after the crash', lambda: welcomes() == 3)
         time.sleep(4)
         for name in ('super', 'u', 'm', 'Return'):
             key(name)
             time.sleep(2)
+        # The question about open Linux programs waits for its answer.
+        time.sleep(6)
+        assert window(TITLE) and b'HOST MS-DOS mode: ' not in read(home / 'log'), 'no answer was taken for yes'
         key('alt+y')
         until('MS-DOS mode', lambda: b'HOST MS-DOS mode: ' in read(home / 'log'))
         assert not window(TITLE), 'the Linux program is still there in MS-DOS mode'
@@ -470,18 +496,22 @@ def run(home, machines):
         until('Windows after MS-DOS mode', lambda: b'MS-DOS mode ends' in read(home / 'log'))
         # Restart closes the Linux programs too. Without the login screen it is
         # one of Windows only.
-        until('Welcome after MS-DOS mode', lambda: welcomes() == 3)
+        until('Welcome after MS-DOS mode', lambda: welcomes() == 4)
         time.sleep(4)
         another = subprocess.Popen(['xterm', '-T', TITLE], env=env, stderr=log)
-        until('another Linux window', lambda: window(TITLE) and '= 4, 4, 23, 4' in prop('_NET_FRAME_EXTENTS'))
+        # The scheme chosen above was kept, and its title bars are of another height.
+        until('another Linux window', lambda: window(TITLE) and '= 4, 4, ' in prop('_NET_FRAME_EXTENTS'))
         for name in ('super', 'u', 'r', 'Return'):
             key(name)
             time.sleep(2)
         key('alt+y')
         another.wait(20)
         # The registry is saved when Windows ends, so Welcome is back.
-        until('Welcome again', lambda: welcomes() == 4)
+        until('Welcome again', lambda: welcomes() == 5)
         time.sleep(4)
+        # So is the Explorer window, before it.
+        key('alt+F4')
+        time.sleep(2)
         key('alt+w')
         time.sleep(1)
         key('Return')

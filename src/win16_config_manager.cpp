@@ -32,6 +32,7 @@
 #include "host_devices.h"
 #include "win16_machine.h"
 #include "x86_app.h"
+#include <vector>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -231,6 +232,43 @@ static const Neo98Hardware::Resources *ResourcesOf(const char *id)
         if (SameText(entry.device, id))
             return &entry;
     return nullptr;
+}
+
+// The far entry `int 2Fh` 1684h/0Ah hands out, the VDD's: 8Dh names a display,
+// 85h (8085h for that display) fills a DISPLAYINFO of the DDK for ES:DI, ECX
+// bytes. DESKCP16 lists only the refresh rates between its two limits. EAX
+// comes back unchanged from a function the VDD does not have.
+bool Application::Win16DisplayVxdCall(unsigned &result, unsigned &words)
+{
+    words = 0;
+    const unsigned asked = Register(Reg::Eax), function = asked & 0xffff;
+    unsigned answer = asked;
+    if (function == 0x8d) answer = 1;
+    else if (function == 0x85 || function == 0x8085)
+    {
+        unsigned char info[0x4a] = {};
+        const auto put = [&](unsigned at, unsigned value, unsigned bytes) { for (unsigned i = 0; i < bytes; ++i) info[at + i] = (value >> (8 * i)) & 255; };
+        int width = 0, height = 0, depth = 0;
+        User::ScreenMode(width, height, depth);
+        put(0, sizeof info, 2);
+        put(0x18, unsigned(width), 2); put(0x1a, unsigned(height), 2); put(0x1c, unsigned(Gdi::Dpi().logical_y), 2);
+        put(0x1e, 1, 1); put(0x1f, unsigned(depth), 1);
+        put(0x20, HighestRefresh, 2); put(0x22, 1, 2);
+        ConfigTree tree;
+        if (ConfigTreeBuild(tree))
+            for (unsigned i = 0; i < tree.count; ++i)
+            {
+                char id[200]; ConfigDeviceId(tree, i, id);
+                if (SameText(id, Neo98Hardware::DisplayNode + 5)) put(4, tree.Handle(i), 4);
+                if (SameText(id, Neo98Hardware::MonitorNode + 5)) put(0x2c, tree.Handle(i), 4);
+            }
+        const unsigned buffer = Win16Linear(Register(Reg::Es) & 0xffff, Register(Reg::Edi)), size = Register(Reg::Ecx);
+        if (buffer && Store(buffer, info, size < sizeof info ? size : unsigned(sizeof info))) answer = 1;
+    }
+    result = (Register(Reg::Edx) & 0xffff) << 16 | (answer & 0xffff);
+    win16_eax_high = true;
+    win16_eax_high_word = answer >> 16;
+    return true;
 }
 
 // The far entry `int 2Fh` 1684h/33h hands out.
@@ -835,7 +873,10 @@ bool Application::Win16ConfigManagerCall(unsigned &result, unsigned &words,unsig
     }
     case 0x3e: // CM_Read_Registry_Value(dn, pszSubKey, pszValueName, ulExpectedType,
                // buffer, pulLength, flags)
+    case 0x3f: // CM_Write_Registry_Value(dn, pszSubKey, pszValueName, ulType, buffer,
+               // ulLength, flags): the page Adapter stores the refresh rate with it
     {
+        const bool write = function == 0x3f;
         const unsigned index = tree.Index(arg(0));
         if (index == tree.count || index == ~0u)
         {
@@ -866,13 +907,22 @@ bool Application::Win16ConfigManagerCall(unsigned &result, unsigned &words,unsig
         }
         const unsigned sub = flat(arg(1)), name = flat(arg(2));
         const char *tail = sub ? ReadString(sub) : nullptr;
-        if (tail && *tail && store.Open(key, tail, false, key, created))
+        if (tail && *tail && store.Open(key, tail, write, key, created))
         {
             result = CrRegistryError;
             break;
         }
         const Registry::Value *value = nullptr;
         const char *value_name = name ? ReadString(name) : "";
+        if (write)
+        {
+            std::vector<unsigned char> data(arg(5) <= 0x10000 ? arg(5) : 0);
+            if (data.size() != arg(5) || (arg(5) && !Read(flat(arg(4)), data.data(), arg(5))))
+                result = CrInvalidPointer;
+            else
+                result = store.Set(key, value_name ? value_name : "", arg(3), data.data(), arg(5)) ? CrRegistryError : CrSuccess;
+            break;
+        }
         if (store.Query(key, value_name ? value_name : "", value) || !value)
         {
             result = CrNoSuchValue;

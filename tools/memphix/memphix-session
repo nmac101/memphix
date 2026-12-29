@@ -55,7 +55,7 @@ command -v dbus-update-activation-environment >/dev/null &&
 
 # The monitor and keyboard as last chosen in the Control Panel of Windows
 # (tools/host_control_linux.h).
-if [ -r "$config/monitor" ] && read -r output mode < "$config/monitor"; then xrandr --output "$output" --mode "$mode" 2>/dev/null || :; fi
+if [ -r "$config/monitor" ] && read -r output mode rate < "$config/monitor"; then xrandr --output "$output" --mode "$mode" ${rate:+--rate "$rate"} 2>/dev/null || :; fi
 # One the computer was given later (localectl) counts more.
 for file in /etc/default/keyboard /etc/X11/xorg.conf.d/00-keyboard.conf /etc/vconsole.conf; do
     [ ! "$file" -nt "$config/keyboard" ] || rm -f "$config/keyboard"

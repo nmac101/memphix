@@ -80,7 +80,7 @@ constexpr unsigned WaveMapper = 0xffffffff;
 // The name waveOutGetDevCapsA hands out in szPname. It is the name of this
 // driver, and it is the string the preferred device of the wave mapper is
 // named by; see PreferredWaveOutDevice.
-constexpr auto &WaveOutDeviceName = Neo98Hardware::WaveOutName;
+const char *const &WaveOutDeviceName = Neo98Hardware::names.wave_out;
 // DRVM_MAPPER_PREFERRED_GET, the one message of the wave mapper this port
 // answers, and the status bit it hands back.
 constexpr unsigned MapperPreferredGet = 0x2015;
@@ -357,7 +357,7 @@ unsigned Application::WaveOutCapabilities(unsigned buffer, unsigned bytes)
     word(0, 1);        // wMid, MM_MICROSOFT
     word(2, 0);        // wPid, unnamed product of that manufacturer
     dword(4, 0x0400);  // vDriverVersion 4.00, the version Windows 98 drivers carry
-    memcpy(caps + 8, WaveOutDeviceName, sizeof WaveOutDeviceName - 1);
+    snprintf((char *)caps + 8, 32, "%s", WaveOutDeviceName);
     dword(0x28, 0xfff);
     word(0x2c, 2);
     word(0x2e, 0);
@@ -403,7 +403,7 @@ void Application::LoadSoundMapperSettings()
     };
     name("Playback", WaveOutDeviceName);
     if (Sound::Microphone::Present())
-        name("Record", Neo98Hardware::WaveInName);
+        name("Record", Neo98Hardware::names.wave_in);
     // And the driver sets the levels of its mixer again.
     LoadMixerLevels();
 }

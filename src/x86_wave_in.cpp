@@ -252,7 +252,7 @@ unsigned Application::WaveInCapabilities(unsigned buffer, unsigned bytes)
     word(0, 1);          // wMid, MM_MICROSOFT
     word(2, 0);          // wPid
     word(4, 0x0400);     // vDriverVersion 4.00
-    memcpy(caps + 8, Neo98Hardware::WaveInName, sizeof Neo98Hardware::WaveInName - 1);
+    snprintf((char *)caps + 8, 32, "%s", Neo98Hardware::names.wave_in);
     word(0x28, 0xfff);   // dwFormats: WAVE_FORMAT_1M08 through 4S16
     word(0x2c, 2);       // wChannels
     const unsigned copy = bytes < sizeof caps ? bytes : (unsigned)sizeof caps;
@@ -284,7 +284,7 @@ unsigned Application::PreferredWaveInDevice(unsigned &flags)
     char named[64] = {};
     const unsigned length = record->size < sizeof named ? record->size : (unsigned)sizeof named - 1;
     memcpy(named, record->data, length);
-    if (strcmp(named, Neo98Hardware::WaveInName) != 0) flags &= ~MapperPreferredOnly;
+    if (strcmp(named, Neo98Hardware::names.wave_in) != 0) flags &= ~MapperPreferredOnly;
     return 0;
 }
 

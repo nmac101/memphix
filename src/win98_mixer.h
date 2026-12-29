@@ -241,7 +241,7 @@ inline const ControlRecord *ControlOfLineAndType(U line_id, U type)
 // The name of the device, in the style of the wave and MIDI devices of this
 // port. MM_MICROSOFT is 1; the product number is the one Windows uses for a
 // driver that names no hardware of its own.
-static constexpr auto &DeviceName = Neo98Hardware::MixerName;
+static const char *const &DeviceName = Neo98Hardware::names.mixer;
 enum : U { ManufacturerId = 1, ProductId = 105, DriverVersion = 0x0400 };
 
 // A volume pair as waveOutSetVolume passes it: left in the low word, right in

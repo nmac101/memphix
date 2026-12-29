@@ -10,6 +10,7 @@
 #include "../src/x86_app.h"
 #include "crash_report_files.h"
 #include "host_volume.h"
+#include "host_names_linux.h"
 #include "host_registry.h"
 #include "host_keymap_machine.h"
 #include "../src/win98_wininit.h"
@@ -398,6 +399,7 @@ class Session
             gethostname(host, sizeof host - 1);
             LinuxClock::Store(Registry::System(), time(nullptr));
             HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
+            LinuxNames::Apply(Registry::System(), LinuxNames::Look());
         }
         for (const auto &[name, variable, before] : {std::tuple{"Personal", "MEMPHIX_DOCUMENTS", "C:\\My Documents"},
                  {"My Pictures", "MEMPHIX_PICTURES", "C:\\My Documents\\My Pictures"}, {"My Music", "MEMPHIX_MUSIC", "C:\\My Documents\\My Music"},

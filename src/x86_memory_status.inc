@@ -44,6 +44,13 @@ unsigned Application::MemoryStatusApi(const unsigned*a){
  if(!GuestDemandInfo(info)||!Win98MemoryStatus::Status(info,out)){last_error=8;return 0;}
  Store(a[0],out,sizeof out);return 0; // Original API is void.
 }
+// The memory of the computer in bytes, for the pages that only show it: not
+// held below 1 GB like what programs reckon with, but it has to fit 32 bits.
+unsigned Application::InstalledMemory()
+{
+ unsigned physical=0,free=0;if(!PlatformMemoryPages(physical,free))return 0;
+ return physical>0xfff00?0xfff00000u:((physical+255)&~255u)<<12;
+}
 // DPMI 0500h, Get Free Memory Information, as VMM Windows 98 answers it for
 // the System VM from _PageGetAllocInfo and _GetDemandPageInfo:
 // +00h the largest free block in bytes and +04h in pages, the commit room

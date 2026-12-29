@@ -488,6 +488,18 @@ void Application::SetSessionEndHook(void *context, SessionEndHook hook)
 bool Application::HasSessionEndHook() { return session_end_hook != nullptr; }
 bool Application::session_committed = false;
 unsigned Application::session_committed_flags = 0, Application::session_committed_code = 0;
+static bool session_restarts_windows = false;
+bool Application::SessionRestartsWindows() { return session_restarts_windows; }
+// The restart of Shut Down: Explorer has RUNDLL32 do it, with the flags in hex
+// (SHExitWindowsEx 0x2), which has cut the name out of its command line by now.
+bool Application::ShellEndsSession()
+{
+    const unsigned desktop = User::RegisteredShellWindow(), line = Api("GetCommandLineA", nullptr);
+    if (desktop && User::WindowProcess(desktop) == process_id) return true;
+    char text[260] = {};
+    for (unsigned i = 0; line && i + 1 < sizeof text && Read(line + i, text + i, 1) && text[i]; ++i) {}
+    return strstr(text, "undll32.exe\" 0x") != nullptr;
+}
 bool Application::SessionCommitted(unsigned &flags, unsigned &code)
 {
     flags = session_committed_flags;
@@ -583,6 +595,9 @@ unsigned Application::EndSession(unsigned flags, unsigned code)
         return 0;
     }
     session_ending = true;
+    // An installer that wants a restart needs a new start of Windows, not of
+    // the computer; so does "restart Windows" of the 16-bit programs (0x42).
+    session_restarts_windows = code == 0x42 || (((flags & 2) || code == 0x43) && !ShellEndsSession());
     // WM_QUERYENDSESSION, wParam zero, lParam the flags.
     const unsigned agreed = SessionBroadcast(0x11, 0, flags, true);
     if (state == Failed)

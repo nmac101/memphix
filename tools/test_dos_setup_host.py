@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The setup of the desktop session (tools/host_setup_dos_linux.h), by keyboard.
+
+With a stand-in for tools/linux_setup.py: the CD image is found in the list, a
+short key is not accepted, a refused one is asked for again, the installer gets
+the image, the folder and the key, and F3 stops it and ends the session with 0.
+
+    python3 tools/test_dos_setup_host.py
+
+Needs Xvfb, xdotool, dbus-run-session and a built neo98-host.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+HOST = ROOT / 'build/native-app/neo98-host'
+INSTALLER = '''import json, os, sys, time
+key = sys.stdin.readline().strip()
+with open(os.environ['HOME'] + '/calls', 'a') as calls:
+    calls.write(json.dumps([sys.argv[1], sys.argv[2], sys.argv[4], key]) + chr(10))
+if key.startswith('WRONG'):
+    print('setup: ERROR: refused', flush=True)
+    sys.exit(3)
+print('setup: checking the ISO', flush=True)
+time.sleep(60)
+'''
+
+
+def main():
+    missing = [name for name in ('Xvfb', 'xdotool', 'dbus-run-session') if not shutil.which(name)]
+    missing += [str(HOST)] * (not HOST.exists())
+    if missing:
+        print('DOS setup: skipped, missing ' + ', '.join(missing))
+        return
+    with tempfile.TemporaryDirectory(prefix='memphix-test-') as folder:
+        run(Path(folder))
+    print('DOS setup: ok')
+
+
+def run(home):
+    (home / 'installer.py').write_text(INSTALLER)
+    (home / 'Folder').mkdir()
+    image = home / 'Folder/Win98.ISO'
+    image.write_bytes(b'')
+    (home / 'run').mkdir(mode=0o700)
+    reader, writer = os.pipe()
+    server = subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1280x800x24'],
+                              pass_fds=[writer], stderr=subprocess.DEVNULL)
+    env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
+               XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), NEO98_APP_MODE='1',
+               NEO98_SETUP_SCRIPT=str(home / 'installer.py'), MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy')
+    for name in ('DBUS_SESSION_BUS_ADDRESS', 'NEO98_WIN98_ROOT', 'NEO98_SETTINGS_DIR'):
+        env.pop(name, None)
+    session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def keys(*names):
+        for name in names:
+            subprocess.run(['xdotool', 'key', name], env=env, check=True)
+            time.sleep(.2)
+
+    def calls(count):
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            lines = (home / 'calls').read_text().splitlines() if (home / 'calls').exists() else []
+            if len(lines) >= count:
+                break
+            time.sleep(.1)
+        assert len(lines) == count, lines
+        return json.loads(lines[-1])
+
+    try:
+        time.sleep(3)
+        keys('Return', 'F2', 'f', 'Return', 'w', 'Return')
+        for key in ('WRONG', 'RIGHT'):
+            subprocess.run(['xdotool', 'type', key], env=env, check=True)
+            keys('Return')  # five letters: stays on the page
+            subprocess.run(['xdotool', 'type', '--', '-'.join([''] + ['ab1cd'] * 4)], env=env, check=True)
+            keys('Return', 'Return')
+            assert calls(1 if key == 'WRONG' else 2) == ['auto', str(image), str(home / 'data/neo98/Machines/Windows98'), key + 'AB1CD' * 4]
+            if key == 'WRONG':
+                time.sleep(1)
+                keys('Return', *['BackSpace'] * 25)
+        keys('F3', 'Return')
+        assert session.poll() is None
+        keys('F3', 'F3')
+        assert session.wait(15) == 0
+    finally:
+        if session.poll() is None:
+            session.terminate()
+            session.wait(20)
+        server.terminate()
+        server.wait()
+
+
+if __name__ == '__main__':
+    main()

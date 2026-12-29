@@ -15,8 +15,15 @@ sudo build/Neo98.AppDir/usr/share/memphix/install.sh --remove   # and away again
 ```
 
 Choose **Memphix** as the session on the login screen. Drive C: is the one
-Neo98 already uses (`~/.local/share/neo98/Machines/Windows98`); without one the
-setup assistant opens first (closing it three times ends the session). Do not use it in Neo98 and Memphix at once.
+Neo98 already uses (`~/.local/share/neo98/Machines/Windows98`); without one
+Setup opens first. Do not use it in Neo98 and Memphix at once.
+
+Setup fills the screen in the text mode of DOS and is used by keyboard. Choose
+the ISO of Windows 98 SE (also inside a ZIP or 7z), or a folder or ZIP with an
+installed Windows 98, then type the product key and the folder for drive C:.
+An ISO needs QEMU, mtools, cabextract and tesseract (docs/BUILDING.md); the real
+Windows Setup is shown while it runs by itself. Sticks and disks have to be
+mounted already. F3 leaves Setup and ends the session.
 
 To try it without installing, in a window of another desktop:
 
@@ -63,6 +70,7 @@ Settings are in `~/.config/memphix/settings.ini`.
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
 | `tools/host_devices/desktop.c` | `MEMPHIX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
+| `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |
 | `AH_IOCTL_DESKTOP` in `src/host_devices_abi.h` | the records the halves exchange |
 
 Windows draws its desktop in one X11 window at the bottom. Each Linux window lies
@@ -71,4 +79,4 @@ says is visible, so menus and other windows cover it. Place, size, order and
 focus are read from USER every frame and stored nowhere else.
 
 `python3 tools/test_desktop_session_host.py` tests all of it on a copy of an
-installed drive C:.
+installed drive C:, `python3 tools/test_dos_setup_host.py` tests Setup.

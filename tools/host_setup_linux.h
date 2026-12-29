@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <chrono>
 #include <csignal>
+#include <functional>
+#include <sstream>
 namespace LinuxSetup
 {
 inline std::string DataDirectory()
@@ -84,27 +86,75 @@ inline std::string Script()
     if (std::filesystem::is_regular_file(packaged)) return packaged.string();
     return (exe.parent_path() / "../../tools/linux_setup.py").string();
 }
-inline bool FirstRun(int argc, char **argv)
+// The drive C: has been through a setup of Neo98 already.
+inline bool Installed(const std::string &root)
 {
-    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false;
-    for (int i = 1; i < argc; ++i)
+    return Valid(root) && std::filesystem::is_regular_file(LegacyData::ReadPath(root + "/.neo98-setup.json"));
+}
+// What a form shows while the installer runs.
+struct Progress
+{
+    virtual ~Progress() = default;
+    virtual void Output(const std::string &text) = 0;
+    // The screen of the machine that installs Windows, twice a second. No file: none.
+    virtual void Picture(const std::string &path) = 0;
+    // The person wants to stop.
+    virtual bool Stopped() = 0;
+};
+constexpr int Cancelled = -1;
+// Runs tools/linux_setup.py to its end: its exit code, 3 for a refused key.
+inline int Install(const std::string &from, const std::string &to, std::string &secret, Progress &progress)
+{
+    const std::string mode = std::filesystem::is_directory(from) ? "import" : "auto";
+    gchar *preview_directory = g_dir_make_tmp("neo98-preview-XXXXXX", nullptr);
+    if (!preview_directory) { progress.Output("setup: ERROR: Could not create the temporary preview folder.\n"); return 1; }
+    const std::string preview_path = std::string(preview_directory) + "/live.png";
+    std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup", "--preview", preview_path};
+    std::vector<char *> command; for (auto &argument : args) command.push_back(argument.data()); command.push_back(nullptr);
+    GPid pid = 0; int input = -1, output = -1, errors = -1; GError *error = nullptr;
+    if (!g_spawn_async_with_pipes(nullptr, command.data(), nullptr, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr,
+        &pid, &input, &output, &errors, &error))
+    { progress.Output(std::string("setup: ERROR: Could not start setup: ") + error->message + "\n"); g_error_free(error); rmdir(preview_directory); g_free(preview_directory); return 1; }
+    secret += '\n';
+    if (mode == "auto")
     {
-        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return true;
-        if (!strcmp(argv[i], "--setup-linux")) force = app_mode = true;
-        if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--game-machine")) explicit_root = true;
+        struct sigaction ignore = {}, previous = {};
+        ignore.sa_handler = SIG_IGN; sigemptyset(&ignore.sa_mask);
+        sigaction(SIGPIPE, &ignore, &previous);
+        const ssize_t sent = write(input, secret.data(), secret.size()); (void)sent;
+        sigaction(SIGPIPE, &previous, nullptr);
     }
-    if (!app_mode || (!force && (explicit_root || (getenv("NEO98_WIN98_ROOT") && Valid(getenv("NEO98_WIN98_ROOT")))))) return true;
-    const std::string config = HostSettings::Directory() + "/machine-path";
-    if (!force)
+    std::fill(secret.begin(), secret.end(), '\0'); secret.clear(); close(input);
+    fcntl(output, F_SETFL, O_NONBLOCK); fcntl(errors, F_SETFL, O_NONBLOCK);
+    bool cancelled = false, child_done = false; int result = 0;
+    auto killed = std::chrono::steady_clock::time_point{};
+    auto next_frame = std::chrono::steady_clock::now();
+    const auto drain = [&] {
+        for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) progress.Output(std::string(bytes, size_t(count))); }
+    };
+    while (!child_done)
     {
-        std::ifstream file(config); std::string root; std::getline(file, root);
-        if (Valid(root)) { setenv("NEO98_WIN98_ROOT", root.c_str(), 1); return true; }
+        if (std::chrono::steady_clock::now() >= next_frame)
+        {
+            progress.Picture(preview_path);
+            next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+        }
+        LinuxGtk::Pump();
+        if (progress.Stopped() && !cancelled) { cancelled = true; kill(pid, SIGTERM); killed = std::chrono::steady_clock::now(); }
+        if (cancelled && std::chrono::steady_clock::now() - killed > std::chrono::seconds(5)) kill(pid, SIGKILL);
+        drain();
+        const pid_t waited = waitpid(pid, &result, WNOHANG);
+        child_done = waited == pid || (waited < 0 && errno != EINTR);
+        if (!child_done) g_usleep(20000);
     }
-    if (getenv("DISPLAY") && (!getenv("SDL_VIDEODRIVER") || !strcmp(getenv("SDL_VIDEODRIVER"), "x11")))
-    { setenv("GDK_BACKEND", "x11", 1); gdk_set_allowed_backends("x11"); }
-    // GTK reads this once, so before Init. A value of the user's stays.
-    if (!getenv("GTK_USE_PORTAL") && HasFileChooserPortal()) setenv("GTK_USE_PORTAL", "1", 1);
-    if (!LinuxGtk::Init()) { fprintf(stderr, "Setup requires a graphical desktop.\n"); return false; }
+    drain(); close(output); close(errors);
+    g_spawn_close_pid(pid);
+    unlink(preview_path.c_str()); unlink((preview_path + ".tmp").c_str());
+    rmdir(preview_directory); g_free(preview_directory);
+    return cancelled ? Cancelled : WIFEXITED(result) ? WEXITSTATUS(result) : 1;
+}
+inline bool Form(std::string &chosen)
+{
     GtkWidget *window = gtk_dialog_new_with_buttons("Set up Neo98", nullptr, GTK_DIALOG_MODAL,
         "Cancel", GTK_RESPONSE_CANCEL, "Start", GTK_RESPONSE_OK, nullptr);
     gtk_window_set_default_size(GTK_WINDOW(window), 650, 510);
@@ -148,65 +198,35 @@ inline bool FirstRun(int argc, char **argv)
         { GtkTextIter start, until; gtk_text_buffer_get_start_iter(buffer, &start); gtk_text_buffer_get_iter_at_offset(buffer, &until, 20000); gtk_text_buffer_delete(buffer, &start, &until); }
         printf("%s", message.c_str()); fflush(stdout);
     };
-    bool success = false; std::string chosen;
+    struct Shown final : Progress
+    {
+        std::function<void(const std::string &)> append; GtkWidget *preview, *progress; int *response;
+        void Output(const std::string &text) override { append(text); }
+        void Picture(const std::string &path) override
+        {
+            GdkPixbuf *frame = gdk_pixbuf_new_from_file_at_scale(path.c_str(), 560, 320, TRUE, nullptr);
+            if (frame) { gtk_image_set_from_pixbuf(GTK_IMAGE(preview), frame); g_object_unref(frame); }
+        }
+        bool Stopped() override { gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress)); return *response; }
+    } shown;
+    shown.append = append; shown.preview = preview; shown.progress = progress; shown.response = &response;
+    bool success = false;
     while (true)
     {
         while (!response) g_main_context_iteration(nullptr, TRUE);
         if (response != GTK_RESPONSE_OK) break;
         response = 0;
         const std::string from = gtk_entry_get_text(GTK_ENTRY(source)), to = gtk_entry_get_text(GTK_ENTRY(target));
-        if (Valid(from) && std::filesystem::is_regular_file(LegacyData::ReadPath(from + "/.neo98-setup.json")))
+        if (Installed(from))
         { chosen = from; success = true; break; }
-        const std::string mode = std::filesystem::is_directory(from) ? "import" : "auto";
-        gchar *preview_directory = g_dir_make_tmp("neo98-preview-XXXXXX", nullptr);
-        if (!preview_directory) { append("Could not create the temporary preview folder.\n"); continue; }
-        const std::string preview_path = std::string(preview_directory) + "/live.png";
-        std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup", "--preview", preview_path};
-        std::vector<char *> command; for (auto &argument : args) command.push_back(argument.data()); command.push_back(nullptr);
-        GPid pid = 0; int input = -1, output = -1, errors = -1; GError *error = nullptr;
-        if (!g_spawn_async_with_pipes(nullptr, command.data(), nullptr, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr,
-            &pid, &input, &output, &errors, &error))
-        { append(std::string("Could not start setup: ") + error->message + "\n"); g_error_free(error); rmdir(preview_directory); g_free(preview_directory); continue; }
-        std::string secret = gtk_entry_get_text(GTK_ENTRY(key)); secret += '\n';
-        if (mode == "iso" || mode == "auto")
-        {
-            struct sigaction ignore = {}, previous = {};
-            ignore.sa_handler = SIG_IGN; sigemptyset(&ignore.sa_mask);
-            sigaction(SIGPIPE, &ignore, &previous);
-            const ssize_t sent = write(input, secret.data(), secret.size()); (void)sent;
-            sigaction(SIGPIPE, &previous, nullptr);
-        }
-        std::fill(secret.begin(), secret.end(), '\0'); gtk_entry_set_text(GTK_ENTRY(key), ""); close(input);
-        fcntl(output, F_SETFL, O_NONBLOCK); fcntl(errors, F_SETFL, O_NONBLOCK);
         gtk_widget_set_sensitive(folder, FALSE); gtk_widget_set_sensitive(image, FALSE); gtk_widget_set_sensitive(source, FALSE);
         gtk_widget_set_sensitive(target, FALSE); gtk_dialog_set_response_sensitive(GTK_DIALOG(window), GTK_RESPONSE_OK, FALSE);
-        bool cancelled = false, child_done = false; int result = 0;
-        auto killed = std::chrono::steady_clock::time_point{};
-        auto next_frame = std::chrono::steady_clock::now();
-        while (!child_done)
-        {
-            if (std::chrono::steady_clock::now() >= next_frame)
-            {
-                GdkPixbuf *frame = gdk_pixbuf_new_from_file_at_scale(preview_path.c_str(), 560, 320, TRUE, nullptr);
-                if (frame) { gtk_image_set_from_pixbuf(GTK_IMAGE(preview), frame); g_object_unref(frame); }
-                next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-            }
-            LinuxGtk::Pump(); gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress));
-            if (response && !cancelled) { cancelled = true; kill(pid, SIGTERM); killed = std::chrono::steady_clock::now(); }
-            if (cancelled && std::chrono::steady_clock::now() - killed > std::chrono::seconds(5)) kill(pid, SIGKILL);
-            for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) append(std::string(bytes, count)); }
-            const pid_t waited = waitpid(pid, &result, WNOHANG);
-            child_done = waited == pid || (waited < 0 && errno != EINTR);
-            if (!child_done) g_usleep(20000);
-        }
-        for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) append(std::string(bytes, count)); close(fd); }
-        g_spawn_close_pid(pid);
+        std::string secret = gtk_entry_get_text(GTK_ENTRY(key)); gtk_entry_set_text(GTK_ENTRY(key), "");
+        const int result = Install(from, to, secret, shown);
         gtk_image_clear(GTK_IMAGE(preview));
-        unlink(preview_path.c_str()); unlink((preview_path + ".tmp").c_str());
-        rmdir(preview_directory); g_free(preview_directory);
-        if (cancelled) break;
-        if (WIFEXITED(result) && WEXITSTATUS(result) == 0 && Valid(to)) { chosen = to; success = true; break; }
-        if (WIFEXITED(result) && WEXITSTATUS(result) == 3)
+        if (result == Cancelled) break;
+        if (result == 0 && Valid(to)) { chosen = to; success = true; break; }
+        if (result == 3)
         {
             // The key: refused by Windows Setup, or malformed. Setup removed
             // what it made; the next Install starts from the beginning.
@@ -221,6 +241,35 @@ inline bool FirstRun(int argc, char **argv)
     }
     pick_folder.Close(); pick_image.Close();
     gtk_widget_destroy(window); LinuxGtk::Pump();
+    return success;
+}
+bool DosForm(std::string &chosen); // host_setup_dos_linux.h
+inline bool FirstRun(int argc, char **argv)
+{
+    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false, session = false;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return true;
+        if (!strcmp(argv[i], "--setup-linux")) force = app_mode = true;
+        if (!strcmp(argv[i], "--desktop-session")) session = true;
+        if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--game-machine")) explicit_root = true;
+    }
+    if (!app_mode || (!force && (explicit_root || (getenv("NEO98_WIN98_ROOT") && Valid(getenv("NEO98_WIN98_ROOT")))))) return true;
+    const std::string config = HostSettings::Directory() + "/machine-path";
+    if (!force)
+    {
+        std::ifstream file(config); std::string root; std::getline(file, root);
+        if (Valid(root)) { setenv("NEO98_WIN98_ROOT", root.c_str(), 1); return true; }
+    }
+    if (getenv("DISPLAY") && (!getenv("SDL_VIDEODRIVER") || !strcmp(getenv("SDL_VIDEODRIVER"), "x11")))
+    { setenv("GDK_BACKEND", "x11", 1); gdk_set_allowed_backends("x11"); }
+    // GTK reads this once, so before Init. A value of the user's stays.
+    if (!getenv("GTK_USE_PORTAL") && HasFileChooserPortal()) setenv("GTK_USE_PORTAL", "1", 1);
+    if (!LinuxGtk::Init()) { fprintf(stderr, "Setup requires a graphical desktop.\n"); return false; }
+    std::string chosen;
+    const bool success = session ? DosForm(chosen) : Form(chosen);
+    LinuxGtk::Pump();
+    if (!success && session) exit(0); // F3: the session ends, anything else would open it again
     if (!success) return false;
     chosen = std::filesystem::canonical(chosen).string();
     if (!HostSettings::MakeDirectories(HostSettings::Directory())) return false;
@@ -230,3 +279,4 @@ inline bool FirstRun(int argc, char **argv)
     setenv("NEO98_WIN98_ROOT", chosen.c_str(), 1); return true;
 }
 }
+#include "host_setup_dos_linux.h"

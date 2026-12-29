@@ -22,7 +22,8 @@ export MOZ_GTK_TITLEBAR_DECORATION="${MOZ_GTK_TITLEBAR_DECORATION:-client}"
 # files and tells GTK, whose own variable would keep it from listening.
 unset WAYLAND_DISPLAY GTK_THEME
 # Linux programs get this PATH back; the launcher of the Windows host changes its own.
-export MEMPHIX_PATH="$PATH"
+# The terminal of the session is the first that Linux programs find.
+export MEMPHIX_PATH="$here/bin:$PATH" MEMPHIX_TERMINAL="$here/bin/x-terminal-emulator"
 # Its settings are apart from those of Neo98 in a window; drive C: is the same.
 config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix
 mkdir -p "$config"

@@ -6,6 +6,7 @@
 // of new ones from the settings portal alone.
 //   Qt 5, 6  its own "Windows" style, coloured by the kdeglobals of $XDG_CONFIG_DIRS
 #pragma once
+#include "host_dos_font_linux.h"
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <algorithm>
@@ -179,10 +180,10 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     }
     return true;
 }
-// C:\\WINDOWS\\FONTS on the disk of Linux, whose names have a case.
-inline std::string FontFolder(fs::path at)
+// A path of drive C: on the disk of Linux, whose names have a case.
+inline std::string DrivePath(fs::path at, std::initializer_list<const char *> parts)
 {
-    for (const char *part : {"WINDOWS", "FONTS"})
+    for (const char *part : parts)
     {
         std::error_code error; fs::path next;
         for (const auto &entry : fs::directory_iterator(at, error))
@@ -193,17 +194,28 @@ inline std::string FontFolder(fs::path at)
     return fs::absolute(at).string();
 }
 // The fonts of drive C:, for programs of this session alone.
-inline bool Fonts(const fs::path &config, const std::string &folder)
+inline bool Fonts(const fs::path &config, const fs::path &drive)
 {
+    const std::string folder = DrivePath(drive, {"WINDOWS", "FONTS"}), pages = DrivePath(drive, {"WINDOWS", "COMMAND", "EGA.CPI"});
+    std::error_code error;
+    fs::create_directories(config / "fonts", error);
+    if (gchar *cpi = nullptr; !fs::exists(config / "fonts/dos.bdf", error))
+    {
+        gsize size = 0;
+        if (!pages.empty()) g_file_get_contents(pages.c_str(), &cpi, &size, nullptr);
+        Put(config / "fonts/dos.bdf", LinuxDosFont::Make(std::string(cpi ? cpi : "", size)));
+        g_free(cpi);
+    }
+    gchar *own = g_markup_escape_text((config / "fonts").c_str(), -1);
     const fs::path file = config / "fonts.conf";
     gchar *name = g_markup_escape_text(folder.c_str(), -1);
     const std::string text = std::string("<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n<fontconfig>\n"
-        "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include>\n") + (folder.empty() ? "" : std::string("<dir>") + name + "</dir>\n") +
-        "<!-- Pango shows no bitmap fonts. -->\n<selectfont><rejectfont><glob>*.FON</glob></rejectfont><rejectfont><glob>*.fon</glob></rejectfont></selectfont>\n"
+        "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include>\n") + (folder.empty() ? "" : std::string("<dir>") + name + "</dir>\n") + "<dir>" + own + "</dir>\n"
+        "<!-- Pango shows no bitmap fonts. -->\n<selectfont><acceptfont><pattern><patelt name=\"family\"><string>" + LinuxDosFont::Family + "</string></patelt></pattern></acceptfont><rejectfont><glob>*.FON</glob></rejectfont><rejectfont><glob>*.fon</glob></rejectfont></selectfont>\n"
         "<match target=\"font\"><test name=\"family\"><string>Tahoma</string></test>"
         "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
         "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit></match>\n</fontconfig>\n";
-    g_free(name);
+    g_free(name); g_free(own);
     gchar *now = nullptr;
     const bool same = g_file_get_contents(file.c_str(), &now, nullptr, nullptr) && text == now;
     g_free(now);

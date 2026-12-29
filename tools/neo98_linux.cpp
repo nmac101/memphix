@@ -766,7 +766,7 @@ int main(int argc, char **argv)
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
     if (const char *config = options.desktop_session ? getenv("MEMPHIX_CONFIG") : nullptr) 
     {
-        LinuxLook::Fonts(config, LinuxLook::FontFolder(roots['C']));
+        LinuxLook::Fonts(config, roots['C']);
         gchar *icons = nullptr;
         if (GtkSettings *settings = gtk_settings_get_default()) g_object_get(settings, "gtk-icon-theme-name", &icons, nullptr);
         if (!LinuxIcons::Write(roots['C'], icons && strcmp(icons, LinuxIcons::Theme) ? icons : "Adwaita")) fprintf(stderr, "NEO98 desktop: the icons of Windows were not written\n");
@@ -1665,6 +1665,14 @@ int main(int argc, char **argv)
             else if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL) &&
                      (event.key.keysym.mod & KMOD_SHIFT) && event.key.keysym.sym == SDLK_p)
                 HostMenu::Perform("pause", nullptr);
+            else if (const auto keys = MediaKeys::Shortcut(event.key.keysym.scancode); options.desktop_session &&
+                     (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && keys.key != SDL_SCANCODE_UNKNOWN)
+            {
+                const bool down = event.type == SDL_KEYDOWN;
+                if (keys.mod && down) LinuxDesktop::Desktop::Press(keys.modifier, keys.mod, true);
+                LinuxDesktop::Desktop::Press(keys.key, keys.mod, down);
+                if (keys.mod && !down) LinuxDesktop::Desktop::Press(keys.modifier, 0, false);
+            }
             else if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP)
             {
                 const auto mods = event.key.keysym.mod;

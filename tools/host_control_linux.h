@@ -133,8 +133,8 @@ class Panel
     bool Ask(const std::string &title, const std::string &script, const std::vector<std::string> &arguments)
     {
         if (asking) return false;
-        gchar *terminal = g_find_program_in_path("xterm");
-        if (!terminal) terminal = g_find_program_in_path("x-terminal-emulator");
+        const char *own = getenv("MEMPHIX_TERMINAL");
+        gchar *terminal = g_find_program_in_path(own ? own : "xterm");
         if (!terminal) { fprintf(stderr, "NEO98 desktop: no terminal to ask for the password in\n"); return false; }
         const std::string whole = "root() { if [ \"$(id -u)\" = 0 ]; then \"$@\"; elif command -v sudo >/dev/null 2>&1 && id -nG | grep -qwE 'sudo|wheel|admin'; then sudo -- \"$@\";\n"
             "else echo 'The password of root is needed.'; su root -c 'exec \"$0\" \"$@\"' -- \"$@\"; fi; }\n"

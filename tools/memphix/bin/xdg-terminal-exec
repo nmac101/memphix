@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The other name programs look for a terminal by.
+exec "$(dirname -- "$0")/x-terminal-emulator" "$@"

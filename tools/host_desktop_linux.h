@@ -23,6 +23,7 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <X11/keysym.h>
+#include "host_media_keys_linux.h"
 #include <algorithm>
 #include <deque>
 #include <gio/gdesktopappinfo.h>
@@ -916,6 +917,7 @@ private:
                                                static_cast<unsigned long>(free.right - free.left), static_cast<unsigned long>(free.bottom - free.top)};
         if (place != work) SetProperty(root, "_NET_WORKAREA", XA_CARDINAL, work = place);
     }
+public:
     static void Press(SDL_Scancode code, unsigned mod, bool down)
     {
         SDL_Event event{};
@@ -924,6 +926,7 @@ private:
         event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code); event.key.keysym.mod = Uint16(mod);
         SDL_PushEvent(&event);
     }
+private:
     // A key that outlasts the Windows key or Alt goes up with it: its own release
     // comes after the grab, when SDL does not know the key as pressed.
     std::set<SDL_Scancode> chord;
@@ -942,6 +945,7 @@ private:
     {
         const bool down = event.type == KeyPress;
         const KeySym symbol = XLookupKeysym(&event, 0);
+        if (Media(event, symbol)) return;
         if (symbol == XK_Super_L || symbol == XK_Super_R)
         {
             super = down;
@@ -989,6 +993,42 @@ private:
             Press(SDL_SCANCODE_ESCAPE, KMOD_LCTRL, false); Press(SDL_SCANCODE_LCTRL, 0, false);
         }
     }
+    // X11 repeats a held key as up and down at the same moment.
+    unsigned media_key = 0; Time media_up = 0;
+    bool Media(const XKeyEvent &event, KeySym symbol)
+    {
+        static constexpr MediaKeys::Action prompt{XK_t, MediaKeys::Terminal};
+        constexpr unsigned chord_keys = ControlMask | Mod1Mask;
+        const auto *action = symbol == XK_t && (event.state & (chord_keys | ShiftMask)) == chord_keys ? &prompt : MediaKeys::Find(symbol);
+        if (!action) return false;
+        if (event.type == KeyRelease) { media_key = event.keycode; media_up = event.time; return true; }
+        const bool held = media_key == event.keycode && event.time - media_up <= 1;
+        if (held && !MediaKeys::Repeats(action->kind)) return true;
+        switch (action->kind)
+        {
+        case MediaKeys::Louder: volume.Key(5); break;
+        case MediaKeys::Quieter: volume.Key(-5); break;
+        case MediaKeys::Mute: volume.Key(0); break;
+        case MediaKeys::Microphone: g_spawn_command_line_async("amixer -q sset Capture toggle", nullptr); break;
+        case MediaKeys::Brighter: MediaKeys::Brightness(5); break;
+        case MediaKeys::Darker: MediaKeys::Brightness(-5); break;
+        case MediaKeys::Web: Default("http", "C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE"); break;
+        case MediaKeys::Mail: Default("mailto", "C:\\Program Files\\Outlook Express\\MSIMN.EXE"); break;
+        case MediaKeys::Program: X86::Application::RequestOpen(action->program); break;
+        case MediaKeys::Terminal:
+            if (const char *terminal = getenv("MEMPHIX_TERMINAL"))
+                Run(G_DESKTOP_APP_INFO(g_app_info_create_from_commandline(terminal, "Linux Prompt", G_APP_INFO_CREATE_NONE, nullptr)));
+            break;
+        default: MediaKeys::Player(bus, action->kind);
+        }
+        return true;
+    }
+    // The program of Linux for it, or that of Windows without one.
+    static void Default(const char *scheme, const char *program)
+    {
+        GAppInfo *app = g_app_info_get_default_for_uri_scheme(scheme);
+        if (app) Run(G_DESKTOP_APP_INFO(app)); else X86::Application::RequestOpen(program);
+    }
     // Neo98 has no Alt+Tab of its own; LINUX.EXE shows it.
     void Switch(int step, bool go = false)
     {
@@ -998,12 +1038,18 @@ private:
     }
     void Grab()
     {
+        // By key: several of a keyboard may have the same symbol.
+        int first = 0, last = 0;
+        XDisplayKeycodes(display, &first, &last);
+        for (int code = first; code <= last; ++code)
+            if (MediaKeys::Find(XkbKeycodeToKeysym(display, KeyCode(code), 0, 0))) XGrabKey(display, code, AnyModifier, root, False, GrabModeAsync, GrabModeAsync);
         for (const unsigned locks : {0u, unsigned(LockMask), unsigned(Mod2Mask), unsigned(LockMask | Mod2Mask)})
         {
             XGrabKey(display, XKeysymToKeycode(display, XK_Super_L), locks, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_Super_R), locks, root, False, GrabModeAsync, GrabModeAsync);
             for (const unsigned shift : {0u, unsigned(ShiftMask)})
                 XGrabKey(display, XKeysymToKeycode(display, XK_Tab), locks | shift | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
+            XGrabKey(display, XKeysymToKeycode(display, XK_t), locks | ControlMask | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_Escape), locks | ControlMask, root, False, GrabModeAsync, GrabModeAsync);
         }
     }
@@ -1394,7 +1440,8 @@ private:
         const std::string id = g_app_info_get_id(app);
         const std::string title = Title(app);
         if (title.empty() || Ansi(id).size() > 200) return;
-        const std::string folder = programs + "\\Linux\\" + Folder(g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(app)));
+        // The terminal is beside the MS-DOS Prompt.
+        const std::string folder = id == "memphix-terminal.desktop" ? programs : programs + "\\Linux\\" + Folder(g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(app)));
         std::string link = folder + "\\" + title + ".lnk";
         for (int n = 2; links.count(Upper(link)); ++n) link = folder + "\\" + title + " (" + std::to_string(n) + ").lnk";
         if (link.size() >= 259) return;

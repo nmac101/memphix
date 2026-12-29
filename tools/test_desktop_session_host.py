@@ -90,7 +90,7 @@ def run(home, machines):
                      f'Exec=sh -c "env > {home}/environment; exec xterm -T {TITLE}"\n')
     # The programs of Windows as defaults of Linux, as the package installs them.
     for file in (ROOT / 'tools/memphix/applications').iterdir():
-        (applications / file.name).write_text(file.read_text().replace('/opt/memphix/AppRun', f'{HOST} --drive-c {home}/m/Windows98'))
+        (applications / file.name).write_text(file.read_text().replace('/opt/memphix/AppRun', f'{HOST} --drive-c {home}/m/Windows98').replace('/opt/memphix/usr/share', str(ROOT / 'tools')))
     (home / 'bin').mkdir()
     viewer = home / 'bin/viewer'
     viewer.write_text(f'#!/bin/sh\necho "$1" > {home}/viewed\n')
@@ -98,7 +98,8 @@ def run(home, machines):
     (applications / 'viewer.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=Test Viewer\nMimeType=application/pdf;\nExec={viewer} %f\n')
     # A sound card at 40%.
     amixer = home / 'bin/amixer'
-    amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\necho "  Front Left: Playback 26214 [40%] [on]"\n')
+    amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\n[ "$3" = sset ] && echo "$5] [$6" | sed "s/unmute/on/;s/mute/off/" > {home}/level\n'
+                      f'echo "  Front Left: Playback 1 [$(cat {home}/level 2>/dev/null || echo "40%] [on")]"\n')
     amixer.chmod(0o755)
     # What would change this computer only writes down what it was asked.
     for name in ('timedatectl', 'hostnamectl', 'setxkbmap', 'xrandr'):
@@ -332,6 +333,22 @@ def run(home, machines):
         # shortcut: one click in five is lost here, never outside this test
         # (216 of 216 arrived), so it clicks again; find out why if users see it.
         until('Mute all mutes Linux', muted)
+        # The keys for the volume, from what Linux has by now.
+        (home / 'level').write_text('70%] [on\n')
+        for name, asked in (('XF86AudioRaiseVolume', b'Master 75% unmute'), ('XF86AudioLowerVolume', b'Master 70% unmute'), ('XF86AudioMute', b'Master 70% mute')):
+            key(name)
+            until(name, lambda: read(home / 'amixer').rstrip().endswith(asked))
+        key('XF86AudioMute')
+        until('the sound is back', lambda: read(home / 'amixer').rstrip().endswith(b'Master 70% unmute'))
+        # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
+        key('ctrl+alt+t')
+        until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))
+        assert 'Memphix DOS' in output('env', f'FONTCONFIG_FILE={home}/config/memphix/fonts.conf', 'fc-match', 'Memphix DOS')
+        assert b'ENCODING 227\n' in read(home / 'config/memphix/fonts/dos.bdf'), 'code page 437 alone'
+        output('xdotool', 'type', 'exit')
+        key('Return')
+        until('the terminal closed', lambda: 'Linux Prompt' not in output('wmctrl', '-l'))
+        assert next((home / 'm/Windows98/WINDOWS').glob('Start Menu/Programs/Linux Prompt.lnk'), None), 'no terminal in the Start menu'
         key('alt+F4')
         time.sleep(1)
         # "Shut Down Windows" dims it like the windows of Windows: every other dot.

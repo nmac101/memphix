@@ -137,6 +137,24 @@ void Application::LoadMixerLevels()
 // A control changed, so every mixer this process has open hears about it. A
 // driver sends MM_MIXM_CONTROL_CHANGE to the window or the callback the open
 // named, with the handle in wParam and the control in lParam.
+void Application::HostMasterVolume()
+{
+    bool saved = false;
+    for (Application *app : session_processes)
+    {
+        if (!app) continue;
+        if (!saved) app->SaveMixerLevels();
+        saved = true;
+        for (unsigned i = 0; i < app->mixer_record_count; ++i)
+        {
+            const unsigned record = app->mixer_records[i];
+            // Windows only: a callback function would have to run in that process.
+            if (!record || (app->Read32(record + 0x38) & CallbackMask) != CallbackWindow) continue;
+            const unsigned window = app->Read32(record + 0x30);
+            for (const unsigned control : {1u, 2u}) User::PostMessage(window, M::ControlChange, record, control);
+        }
+    }
+}
 void Application::MixerControlChanged(unsigned control_id)
 {
     for (unsigned i = 0; i < mixer_record_count; ++i)

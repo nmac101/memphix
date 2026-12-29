@@ -56,6 +56,20 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Older XEmbed icons
   appear when `xembedsniproxy` (part of KDE Plasma) is installed.
+- **Terminal.** Ctrl+Alt+T and "Linux Prompt" beside the MS-DOS Prompt in the
+  Start menu open `tools/memphix/bin/x-terminal-emulator`: xterm with the text
+  font of MS-DOS (from `EGA.CPI` of drive C:, `tools/host_dos_font_linux.h`), 80 by
+  25 and the colours of a VGA, with the shell of the user. Linux programs of this
+  session find it before any other terminal; other desktops keep theirs.
+- **Special keys** (XF86 keysyms, `tools/host_media_keys_linux.h`). Volume and
+  mute set the volume of Windows and Linux; mute of the microphone and the
+  brightness of a laptop's screen (logind) are those of Linux. Play, stop,
+  previous and next go to the Linux player that plays (MPRIS), then to an open
+  Windows Media Player or CD Player, then to any Linux player. Web and mail
+  start the default program of Linux; calculator, explorer and media player
+  those of Windows. Back, forward, refresh, cut, copy and paste reach Windows
+  programs as Alt+Left, Alt+Right, F5, Ctrl+X, Ctrl+C and Ctrl+V. Sleep and power
+  stay with logind.
 - **Keys.** The Windows key, Ctrl+Esc and Win+letter reach Windows from any
   window. Alt+Tab goes through all windows, Alt+F4 and Alt+Space are those of
   Windows. Other keys go to the Linux program in front.

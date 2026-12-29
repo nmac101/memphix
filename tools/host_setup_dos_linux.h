@@ -2,11 +2,19 @@
 // The setup of the desktop session (docs/DESKTOP-SESSION.md): the questions of
 // host_setup_linux.h on a full screen in the text mode of DOS, 80 columns by 25
 // lines, as the first half of Windows 98's own Setup looks. While Windows
-// installs itself, its real screen takes the place of the text.
+// installs itself, its real screen takes the place of the text: to look at
+// only, so the pointer over it is the "unavailable" one and a click beeps.
+// The monitor is in the mode of that time, where it has it: 720x400 for the
+// text and the size of the picture, mostly 640x480, for Windows.
 #pragma once
 #include "host_setup_linux.h"
 #include "memphix/vga_font.h"
+#define Status int // Xlib's macro, which another header takes away again
+#include <X11/extensions/Xrandr.h>
+#undef Status
+#include <linux/input.h>
 #include <gdk/gdkkeysyms.h>
+#include <gdk/gdkx.h>
 #include <cmath>
 #include <deque>
 namespace LinuxSetup
@@ -22,7 +30,12 @@ class DosScreen final : public Progress
     std::deque<GdkEventKey> keys;
     std::vector<std::string> steps;
     std::string partial, elapsed;
-    bool asking = false, stop = false;
+    bool asking = false, stop = false, refusing = false;
+    double magnified = 1; // the picture, on the screen
+    SDL_AudioDeviceID speaker = 0;
+    int pc_speaker = -1; guint silence = 0; // its input device, and the timer that ends the tone
+    RRCrtc screen = 0; RROutput output = 0; RRMode usual = 0, current = 0; // of the monitor
+    int asked_w = 0, asked_h = 0;
 
 public:
     std::string error; // the last one of the installer
@@ -34,6 +47,9 @@ public:
         gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
         area = gtk_drawing_area_new();
         gtk_container_add(GTK_CONTAINER(window), area);
+        gtk_widget_add_events(area, GDK_BUTTON_PRESS_MASK);
+        g_signal_connect(area, "button-press-event", G_CALLBACK(+[](GtkWidget *, GdkEventButton *event, gpointer self) -> gboolean
+            { if (event->type == GDK_BUTTON_PRESS && static_cast<DosScreen *>(self)->refusing) static_cast<DosScreen *>(self)->Beep(); return TRUE; }), this);
         g_signal_connect(area, "draw", G_CALLBACK(+[](GtkWidget *, cairo_t *to, gpointer self) -> gboolean
             { static_cast<DosScreen *>(self)->Draw(to); return TRUE; }), this);
         g_signal_connect(window, "key-press-event", G_CALLBACK(+[](GtkWidget *, GdkEventKey *event, gpointer self) -> gboolean
@@ -51,59 +67,203 @@ public:
         gdk_window_set_cursor(gtk_widget_get_window(window), none);
         g_object_unref(none);
         gdk_window_focus(gtk_widget_get_window(window), GDK_CURRENT_TIME);
+        Mode(720, 400);
     }
     ~DosScreen()
     {
         gtk_widget_destroy(window);
+        if (current != usual) Switch(usual);
+        if (silence) { g_source_remove(silence); Tone(0); }
+        if (pc_speaker >= 0) close(pc_speaker);
+        if (speaker) SDL_CloseAudioDevice(speaker);
+        if (SDL_WasInit(SDL_INIT_AUDIO)) SDL_QuitSubSystem(SDL_INIT_AUDIO);
         if (picture) g_object_unref(picture);
         cairo_surface_destroy(surface);
     }
     DosScreen(const DosScreen &) = delete;
 
 private:
+    // Windows gets the usual mode back with the destructor.
+    // shortcut: a crash in Setup leaves the monitor in this mode until the X
+    // server ends, a watching process if that ever happens.
+    bool Switch(RRMode mode)
+    {
+        Display *display = gdk_x11_get_default_xdisplay();
+        gdk_x11_display_error_trap_push(gdk_display_get_default());
+        XRRScreenResources *all = XRRGetScreenResourcesCurrent(display, DefaultRootWindow(display));
+        XRRCrtcInfo *now = all ? XRRGetCrtcInfo(display, all, screen) : nullptr;
+        const bool done = now && XRRSetCrtcConfig(display, all, screen, CurrentTime, now->x, now->y, mode, now->rotation, now->outputs, now->noutput) == RRSetConfigSuccess;
+        if (now) XRRFreeCrtcInfo(now);
+        if (all) XRRFreeScreenResources(all);
+        XSync(display, False);
+        if (gdk_x11_display_error_trap_pop(gdk_display_get_default()) || !done) return false;
+        current = mode;
+        return true;
+    }
+    void Mode(int w, int h)
+    {
+        if (w == asked_w && h == asked_h) return;
+        asked_w = w; asked_h = h;
+        Display *display = gdk_x11_get_default_xdisplay();
+        gdk_x11_display_error_trap_push(gdk_display_get_default());
+        XRRScreenResources *all = XRRGetScreenResourcesCurrent(display, DefaultRootWindow(display));
+        for (int i = 0; all && !screen && i < all->noutput; ++i)
+        {
+            // The first monitor, or the primary one: that is where Windows will be.
+            const RROutput primary = XRRGetOutputPrimary(display, DefaultRootWindow(display)), candidate = primary ? primary : all->outputs[i];
+            XRROutputInfo *info = XRRGetOutputInfo(display, all, candidate);
+            if (info && info->crtc) { screen = info->crtc; output = candidate; }
+            if (info) XRRFreeOutputInfo(info);
+        }
+        XRRCrtcInfo *now = screen ? XRRGetCrtcInfo(display, all, screen) : nullptr;
+        XRROutputInfo *info = screen ? XRRGetOutputInfo(display, all, output) : nullptr;
+        // The one nearest to 60 Hz of the size, else of 640x480.
+        RRMode found = 0; int found_w = 0, found_h = 0; double off = 1e9;
+        for (const auto &[wide, high] : {std::pair{w, h}, {640, 480}})
+            for (int i = 0; !(found && found_w != wide) && now && info && now->noutput == 1 && i < info->nmode; ++i)
+                for (int k = 0; k < all->nmode; ++k)
+                {
+                    const XRRModeInfo &mode = all->modes[k];
+                    if (mode.id != info->modes[i] || int(mode.width) != wide || int(mode.height) != high) continue;
+                    const double hertz = mode.hTotal && mode.vTotal ? double(mode.dotClock) / mode.hTotal / mode.vTotal : 60;
+                    if (std::abs(hertz - 60) < off) { found = mode.id; found_w = wide; found_h = high; off = std::abs(hertz - 60); }
+                }
+        const int x = now ? now->x : 0, y = now ? now->y : 0;
+        if (now && !usual) usual = current = now->mode;
+        if (now) XRRFreeCrtcInfo(now);
+        if (info) XRRFreeOutputInfo(info);
+        if (all) XRRFreeScreenResources(all);
+        gdk_x11_display_error_trap_pop_ignored(gdk_display_get_default());
+        if (found && (found == current || Switch(found)))
+        {
+            printf("NEO98 WIZARD mode %dx%d\n", found_w, found_h); fflush(stdout);
+            gdk_window_move_resize(gtk_widget_get_window(window), x, y, found_w, found_h);
+        }
+    }
+    // The "unavailable" pointer of Windows 98: a black ring with a stroke from
+    // the upper left, 20 dots wide, with a white edge.
+    static GdkCursor *Unavailable(GdkDisplay *display, int scale)
+    {
+        constexpr int Size = 20;
+        const auto black = [](int x, int y) {
+            const double dx = x - 9.5, dy = y - 9.5, r = std::sqrt(dx * dx + dy * dy);
+            return r < 9 && (r > 6.4 || std::abs(x - y) <= 1);
+        };
+        GdkPixbuf *small = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, Size, Size);
+        gdk_pixbuf_fill(small, 0);
+        for (int y = 0; y < Size; ++y)
+            for (int x = 0; x < Size; ++x)
+            {
+                const bool ink = black(x, y);
+                if (!ink && !black(x - 1, y) && !black(x + 1, y) && !black(x, y - 1) && !black(x, y + 1)) continue;
+                guchar *dot = gdk_pixbuf_get_pixels(small) + y * gdk_pixbuf_get_rowstride(small) + x * 4;
+                dot[0] = dot[1] = dot[2] = ink ? 0 : 255; dot[3] = 255;
+            }
+        GdkPixbuf *large = gdk_pixbuf_scale_simple(small, Size * scale, Size * scale, GDK_INTERP_NEAREST);
+        GdkCursor *cursor = gdk_cursor_new_from_pixbuf(display, large, Size * scale / 2, Size * scale / 2);
+        g_object_unref(small); g_object_unref(large);
+        return cursor;
+    }
+    void Pointer()
+    {
+        const bool now = picture && !asking;
+        if (now) Mode(gdk_pixbuf_get_width(picture), gdk_pixbuf_get_height(picture));
+        else Mode(720, 400);
+        if (now == refusing) return;
+        refusing = now;
+        GdkDisplay *display = gdk_display_get_default();
+        GdkCursor *cursor = now ? Unavailable(display, std::max(1, int(std::lround(magnified)))) : gdk_cursor_new_for_display(display, GDK_BLANK_CURSOR);
+        gdk_window_set_cursor(gtk_widget_get_window(window), cursor);
+        g_object_unref(cursor);
+    }
+    bool Tone(int hertz)
+    {
+        input_event event{};
+        event.type = EV_SND; event.code = SND_TONE; event.value = hertz;
+        return write(pc_speaker, &event, sizeof event) == ssize_t(sizeof event);
+    }
+    // From the PC speaker, if there is one and this user may sound it
+    // (memphix/70-memphix-speaker.rules), else the same from the sound card.
+    void Beep()
+    {
+        constexpr int Rate = 22050, Hertz = 800;
+        if (pc_speaker < 0)
+        {
+            std::error_code none;
+            for (const auto &device : std::filesystem::directory_iterator("/sys/class/input", none))
+            {
+                std::ifstream file(device.path() / "device/name"); std::string name;
+                if (device.path().filename().string().rfind("event", 0) == 0 && std::getline(file, name) && name == "PC Speaker")
+                    pc_speaker = open(("/dev/input/" + device.path().filename().string()).c_str(), O_WRONLY | O_CLOEXEC);
+            }
+        }
+        if (pc_speaker >= 0 && Tone(Hertz))
+        {
+            if (silence) g_source_remove(silence);
+            silence = g_timeout_add(125, +[](gpointer self) -> gboolean
+                { static_cast<DosScreen *>(self)->silence = 0; static_cast<DosScreen *>(self)->Tone(0); return G_SOURCE_REMOVE; }, this);
+            return;
+        }
+        if (!speaker && !SDL_InitSubSystem(SDL_INIT_AUDIO))
+        {
+            SDL_AudioSpec want{};
+            want.freq = Rate; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512;
+            if ((speaker = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0))) SDL_PauseAudioDevice(speaker, 0);
+        }
+        if (!speaker) { gdk_display_beep(gdk_display_get_default()); return; }
+        std::vector<Sint16> wave(Rate / 8);
+        for (size_t i = 0; i < wave.size(); ++i) wave[i] = i * Hertz * 2 / Rate % 2 ? 5000 : -5000;
+        SDL_ClearQueuedAudio(speaker);
+        SDL_QueueAudio(speaker, wave.data(), Uint32(wave.size() * sizeof wave[0]));
+    }
     void Draw(cairo_t *to)
     {
         static constexpr unsigned colors[16] = {0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
                                                 0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
+        const double w = gtk_widget_get_allocated_width(area), h = gtk_widget_get_allocated_height(area);
+        // In a mode of that time all of it, as its monitors did; 640 dots have letters of eight.
+        const bool exact = (w == 720 && h == 400) || (w == 640 && h == 480);
+        const int dots = exact && w == 640 ? 8 : 9;
         cairo_surface_flush(surface);
         unsigned char *bytes = cairo_image_surface_get_data(surface);
         const int stride = cairo_image_surface_get_stride(surface);
         for (int y = 0; y < High; ++y)
         {
             auto *row = reinterpret_cast<unsigned *>(bytes + y * stride);
-            for (int x = 0; x < Wide; ++x)
+            for (int x = 0; x < dots * Columns; ++x)
             {
-                const Cell &cell = cells[y / 16][x / 9];
+                const Cell &cell = cells[y / 16][x / dots];
                 // A VGA shows nine dots of the eight: the last one again in line graphics.
-                const int dot = x % 9 < 8 ? x % 9 : cell.letter >= 0xc0 && cell.letter <= 0xdf ? 7 : 8;
+                const int dot = x % dots < 8 ? x % dots : cell.letter >= 0xc0 && cell.letter <= 0xdf ? 7 : 8;
                 const bool on = dot < 8 && VgaFont[cell.letter * 16 + y % 16] & (0x80 >> dot);
                 row[x] = colors[on ? cell.color & 15 : cell.color >> 4];
             }
         }
         cairo_surface_mark_dirty(surface);
-        const double w = gtk_widget_get_allocated_width(area), h = gtk_widget_get_allocated_height(area);
         // The letters have the shape of a 4 by 3 monitor; the colors go on to the edges of a wider one.
-        const double wide = std::min(w, h * 4 / 3), high = wide * 3 / 4;
+        const double wide = exact ? w : std::min(w, h * 4 / 3), high = exact ? h : wide * 3 / 4;
         for (int line = 0; line < Lines; ++line)
         {
             const unsigned color = colors[cells[line][0].color >> 4];
             cairo_set_source_rgb(to, (color >> 16) / 255.0, (color >> 8 & 255) / 255.0, (color & 255) / 255.0);
-            const double top = line ? (h - high) / 2 + high * line / Lines : 0;
+            const double top = line ? (h - high) + high * line / Lines : 0;
             cairo_rectangle(to, 0, std::floor(top), w, h - std::floor(top)); cairo_fill(to);
         }
-        cairo_translate(to, (w - wide) / 2, (h - high) / 2);
+        cairo_translate(to, (w - wide) / 2, (h - high));
         cairo_save(to);
-        cairo_scale(to, wide / Wide, high / High);
+        cairo_scale(to, wide / (dots * Columns), high / High);
         cairo_set_source_surface(to, surface, 0, 0);
         cairo_paint(to);
         cairo_restore(to);
         if (!picture || asking) return;
-        // Above the last line, which stays that of Setup.
-        const double room = high * (Lines - 1) / Lines;
-        const double scale = std::min(wide / gdk_pixbuf_get_width(picture), room / gdk_pixbuf_get_height(picture));
-        cairo_rectangle(to, -(w - wide) / 2, -(h - high) / 2, w, (h - high) / 2 + room); cairo_set_source_rgb(to, 0, 0, 0); cairo_fill(to);
-        cairo_translate(to, (wide - gdk_pixbuf_get_width(picture) * scale) / 2, 0);
-        cairo_scale(to, scale, scale);
+        // All of the monitor in its mode, else above the last line, which stays
+        // that of Setup. 4 by 3 as well, whatever the dots.
+        const bool all = current != usual;
+        const double tall = all ? h : high * (Lines - 1) / Lines, broad = all ? w : tall * 4 / 3;
+        cairo_identity_matrix(to);
+        cairo_rectangle(to, 0, 0, w, all ? h : (h - high) + tall); cairo_set_source_rgb(to, 0, 0, 0); cairo_fill(to);
+        cairo_translate(to, (w - broad) / 2, all ? 0 : (h - high));
+        cairo_scale(to, broad / gdk_pixbuf_get_width(picture), tall / gdk_pixbuf_get_height(picture));
         gdk_cairo_set_source_pixbuf(to, picture, 0, 0);
         cairo_paint(to);
     }
@@ -355,6 +515,7 @@ public:
             for (size_t i = from; i < steps.size(); ++i, ++line)
                 Put(line, 7, (i + 1 < steps.size() ? "√ " : "► ") + Fit(steps[i], 64), i + 1 < steps.size() ? Text : Bright);
         }
+        Pointer();
         gtk_widget_queue_draw(area);
     }
     void Output(const std::string &text) override
@@ -375,6 +536,8 @@ public:
     {
         if (picture) g_object_unref(picture);
         picture = gdk_pixbuf_new_from_file(path.c_str(), nullptr);
+        if (picture) magnified = current != usual ? 1 : gtk_widget_get_allocated_height(area) / 480.0;
+        Pointer();
         gtk_widget_queue_draw(area);
     }
     bool Stopped() override

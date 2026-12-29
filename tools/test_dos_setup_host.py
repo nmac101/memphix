@@ -4,7 +4,8 @@
 
 With a stand-in for tools/linux_setup.py: the CD image is found in the list, a
 short key is not accepted, a refused one is asked for again, the installer gets
-the image, the folder and the key, and F3 stops it and ends the session with 0.
+the image, the folder and the key, a click on the picture of Windows Setup only
+beeps, and F3 stops it and ends the session with 0.
 
     python3 tools/test_dos_setup_host.py
 
@@ -21,7 +22,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'build/native-app/neo98-host'
-INSTALLER = '''import json, os, sys, time
+INSTALLER = '''import base64, json, os, sys, time
 key = sys.stdin.readline().strip()
 with open(os.environ['HOME'] + '/calls', 'a') as calls:
     calls.write(json.dumps([sys.argv[1], sys.argv[2], sys.argv[4], key]) + chr(10))
@@ -29,6 +30,9 @@ if key.startswith('WRONG'):
     print('setup: ERROR: refused', flush=True)
     sys.exit(3)
 print('setup: checking the ISO', flush=True)
+time.sleep(2)
+with open(sys.argv[sys.argv.index('--preview') + 1], 'wb') as picture:  # one dot
+    picture.write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='))
 time.sleep(60)
 '''
 
@@ -55,7 +59,7 @@ def run(home):
                               pass_fds=[writer], stderr=subprocess.DEVNULL)
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
                XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), NEO98_APP_MODE='1',
-               NEO98_SETUP_SCRIPT=str(home / 'installer.py'), MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy')
+               NEO98_SETUP_SCRIPT=str(home / 'installer.py'), MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='disk', SDL_DISKAUDIOFILE=str(home / 'sound'))
     for name in ('DBUS_SESSION_BUS_ADDRESS', 'NEO98_WIN98_ROOT', 'NEO98_SETTINGS_DIR'):
         env.pop(name, None)
     session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -87,6 +91,17 @@ def run(home):
             if key == 'WRONG':
                 time.sleep(1)
                 keys('Return', *['BackSpace'] * 25)
+        click = ['xdotool', 'mousemove', '600', '400', 'click', '1']
+        subprocess.run(click, env=env, check=True)
+        time.sleep(.5)
+        assert not (home / 'sound').exists(), 'the text beeps'
+        time.sleep(3)
+        subprocess.run(click, env=env, check=True)
+        time.sleep(1)
+        # A PC speaker this user may sound gets the beep instead.
+        speaker = [name for name in Path('/sys/class/input').glob('event*')
+                   if (name / 'device/name').read_text().strip() == 'PC Speaker' and os.access(Path('/dev/input', name.name), os.W_OK)]
+        assert speaker or any((home / 'sound').read_bytes()), 'the picture does not beep'
         keys('F3', 'Return')
         assert session.poll() is None
         keys('F3', 'F3')

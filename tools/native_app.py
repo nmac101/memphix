@@ -902,7 +902,7 @@ def linux_gtk_flags():
     """GTK is part of the GUI host; the CLI never links these libraries."""
     if subprocess.run(['pkg-config', '--exists', 'gtk+-3.0']).returncode == 0:
         return (subprocess.check_output(['pkg-config', '--cflags', 'gtk+-3.0'], text=True).split(),
-                subprocess.check_output(['pkg-config', '--libs', 'gtk+-3.0'], text=True).split() + ['-lX11', '-lXext'])
+                subprocess.check_output(['pkg-config', '--libs', 'gtk+-3.0'], text=True).split() + ['-lX11', '-lXext', '-lXrandr'])
     local = ROOT / 'build/toolchain/usr/include'
     if not (local / 'gtk-3.0/gtk/gtk.h').is_file():
         raise RuntimeError('GTK headers are missing. Install libgtk-3-dev to build the Linux GUI.')
@@ -910,7 +910,7 @@ def linux_gtk_flags():
              'gdk-pixbuf-2.0', 'harfbuzz', 'fribidi', 'freetype2', 'pixman-1')]
     flags += subprocess.check_output(['pkg-config', '--cflags', 'glib-2.0', 'gobject-2.0', 'gio-2.0'], text=True).split()
     return flags, ['-l:libgtk-3.so.0', '-l:libgdk-3.so.0', '-l:libgdk_pixbuf-2.0.so.0',
-                   '-l:libcairo.so.2', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-lX11', '-lXext']
+                   '-l:libcairo.so.2', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-lX11', '-lXext', '-lXrandr']
 
 
 def vulkan_objects():

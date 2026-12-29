@@ -5,7 +5,9 @@
 set -eu
 [ "$(id -u)" = 0 ] || { echo "Run this as root: sudo $0 $*" >&2; exit 1; }
 session=/usr/share/xsessions/memphix.desktop
-if [ "${1-}" = --remove ]; then rm -rf /opt/memphix "$session"; exit 0; fi
+speaker=/etc/udev/rules.d/70-memphix-speaker.rules
+apply_speaker() { command -v udevadm >/dev/null && udevadm control --reload && udevadm trigger --sysname-match='event*' || true; }
+if [ "${1-}" = --remove ]; then rm -rf /opt/memphix "$session" "$speaker"; apply_speaker; exit 0; fi
 bundle=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 [ -x "$bundle/AppRun" ] || { echo "Run the install.sh inside the built package (build/Neo98.AppDir/usr/share/memphix)." >&2; exit 1; }
 [ "$bundle" != /opt/memphix ] || { echo "Memphix is already installed from this folder." >&2; exit 1; }
@@ -16,4 +18,8 @@ rm -rf /opt/memphix
 mv /opt/memphix.new /opt/memphix
 install -Dm644 "$bundle/usr/share/memphix/memphix.desktop" "$session"
 command -v restorecon >/dev/null && restorecon -R /opt/memphix "$session" || true
+if [ -d /etc/udev ]; then
+    install -Dm644 "$bundle/usr/share/memphix/70-memphix-speaker.rules" "$speaker"
+    apply_speaker
+fi
 echo 'Installed. Choose "Memphix" as the session on the login screen.'

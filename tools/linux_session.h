@@ -27,6 +27,7 @@
 #include <chrono>
 #include <csignal>
 #include <memory>
+#include <pwd.h>
 #include <map>
 #include <functional>
 #include <string>
@@ -361,6 +362,11 @@ class Session
         FILE *status_stream = allow_forward ? stdout : stderr;
         if (HostRegistry::FinishImportedSetup(Registry::System(), drives.ram ? nullptr : drives.drive_c ? drives.drive_c : root))
             fprintf(status_stream, "NEO98 HOST imported Windows setup completed\n");
+        if (options.desktop_session)
+        {
+            const passwd *user = getpwuid(getuid());
+            HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr);
+        }
         Win98Wininit::Run(Files::System(), Log);
         if (HostRegistry::SyncDirectXVersion())
             fprintf(status_stream, "NEO98 HOST DirectX version repaired from installed 9.0c runtime files\n");

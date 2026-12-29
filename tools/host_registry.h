@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace HostRegistry
@@ -111,6 +112,32 @@ inline bool FinishImportedSetup(Registry::Store &store, const char *root)
     if (store.Open(store.roots[2], key, true, migration, created)) return false;
     const unsigned finished = 1;
     return !store.Set(migration, "Finished", 4, &finished, sizeof finished);
+}
+
+// The desktop session (docs/DESKTOP-SESSION.md). The user of Windows has the
+// name of the one who logged in to Linux. And "Welcome to Windows 98" is back
+// in the Run key, where Windows Setup had put it and Neo98's took it out: once
+// for a drive, since clearing the box in it takes the entry out again.
+inline void StartDesktopSession(Registry::Store &store, const char *user)
+{
+    unsigned key = 0;
+    bool created = false;
+    const Registry::Value *value = nullptr;
+    const unsigned size = user ? unsigned(strlen(user)) + 1 : 0;
+    bool plain = size > 1 && size <= 64; // what Application::StartPasswordList takes
+    for (unsigned i = 0; plain && i + 1 < size; ++i) plain = user[i] > ' ' && user[i] < 127;
+    if (plain)
+        for (const auto &[path, name] : {std::pair{"Network\\Logon", "username"}, {"System\\CurrentControlSet\\Control", "Current User"}})
+            if (!store.Open(store.roots[2], path, true, key, created) &&
+                (store.Query(key, name, value) || value->size != size || memcmp(value->data, user, size)))
+                store.Set(key, name, 1, user, size);
+    static const char program[] = "C:\\WINDOWS\\welcome.exe";
+    const unsigned done = 1;
+    unsigned mark = 0;
+    if (!store.Open(store.roots[2], "Software\\Memphix", true, mark, created) && store.Query(mark, "Welcome", value) &&
+        !store.Open(store.roots[2], "Software\\Microsoft\\Windows\\CurrentVersion\\Run", true, key, created) &&
+        !store.Set(key, "Welcome", 1, program, sizeof program))
+        store.Set(mark, "Welcome", 4, &done, sizeof done);
 }
 
 // A folder populated with the redistributable's files can still have the

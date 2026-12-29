@@ -164,6 +164,8 @@ void Application::StartPasswordList()
     memcpy(user, value->data, value->size);
     user[sizeof user - 1] = 0;
     if (!user[0]) return;
+    // The logon looks for the list, and opens it, by the name in capitals.
+    for (char &c : user) if (c >= 'a' && c <= 'z') c -= 32;
     const unsigned index = StartLogonModule("MSPWL32.DLL");
     if (index >= ModuleCapacity) return;
     const unsigned name = ModuleProcedure(index, "GetCacheFileName", 0),

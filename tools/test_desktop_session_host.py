@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The desktop session (docs/DESKTOP-SESSION.md) on a copy of an installed Windows 98.
 
+"Welcome to Windows 98" opens and, once its box is cleared, stays away; the
+user of Windows has the name of this one.
 A Linux program appears in the Start menu and leaves it when it is
 uninstalled; the Run box starts it through MEMPHIX.EXE with an environment
 without NEO98_*; its window has a frame of Windows, which moves, maximizes and
@@ -16,12 +18,15 @@ xprop, xwininfo and a built neo98-host.
 """
 import os
 from pathlib import Path
+import pwd
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+
+from win98_folder import JOURNAL_SIGNATURE, journal_walk
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'build/native-app/neo98-host'
@@ -84,6 +89,9 @@ def run(home, machines):
         return [int(p.name) for p in Path('/proc').iterdir() if p.name.isdigit()
                 and (command := read(p / 'cmdline')).startswith(str(HOST).encode()) and str(home).encode() in command]
 
+    def welcomes():
+        return (home / 'log').read_bytes().lower().count(b'welcome.exe')
+
     def link():
         return any((home / 'm').rglob('Memphix Test.lnk'))
 
@@ -99,7 +107,12 @@ def run(home, machines):
 
     try:
         until('the Start menu entry', link)
+        until('Welcome', lambda: welcomes() == 1)
         time.sleep(3)
+        key('Return')
+        user = pwd.getpwuid(os.getuid()).pw_name.upper()
+        assert (home / f'm/Windows98/WINDOWS/{user[:8]}.PWL').exists()
+        time.sleep(1)
         key('super+r')
         time.sleep(3)
         output('xdotool', 'type', '--delay', '60', 'memphix memphix-test.desktop')
@@ -137,13 +150,21 @@ def run(home, machines):
         until('Windows comes back', lambda: hosts() and hosts() != first)
         assert window(TITLE), 'the Linux program died with Windows'
         output('wmctrl', '-c', TITLE)
-        time.sleep(8)
+        # The registry is saved when Windows ends, so Welcome is back.
+        until('Welcome again', lambda: welcomes() == 2)
+        time.sleep(4)
+        key('alt+w')
+        time.sleep(1)
+        key('Return')
+        time.sleep(2)
         key('super')
         time.sleep(2)
         key('l')
         time.sleep(2)
         key('Return')
         assert session.wait(30) == 0
+        body = (home / 'm/Windows98.registry').read_bytes()[len(JOURNAL_SIGNATURE):]
+        assert [kind for kind, path, name in journal_walk(body) if name == 'Welcome' and path.endswith('Run')][-1] == 4
     finally:
         if session.poll() is None:
             session.terminate()

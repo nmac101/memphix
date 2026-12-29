@@ -38,6 +38,8 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 - **Keys.** The Windows key, Ctrl+Esc and Win+letter reach Windows from any
   window. Alt+Tab goes through all windows, Alt+F4 and Alt+Space are those of
   Windows. Other keys go to the Linux program in front.
+- **User name.** The user of Windows has the name of your Linux account.
+- **Welcome to Windows 98** opens at every start until you clear its box.
 - **Log Off** ends the session. **Shut Down** turns the computer off when the
   session was started from the login screen. **Restart** restarts Windows only;
   Linux programs stay open. If Windows crashes it starts again by itself.

@@ -7,7 +7,14 @@ other window manager: Windows places, stacks, moves and sizes every window.
 
 ## Installing
 
-Build the package (README.md), then:
+Build the package (README.md). On Debian 13, Ubuntu 24.04 or later, as a .deb:
+
+```sh
+python3 tools/memphix_deb.py
+sudo apt install ./build/memphix_*_amd64.deb
+```
+
+On other systems:
 
 ```sh
 sudo build/Neo98.AppDir/usr/share/memphix/install.sh            # to /opt/memphix

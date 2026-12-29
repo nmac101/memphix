@@ -54,6 +54,7 @@ extern "C" void neo98_direct_finish();
 extern "C" const unsigned char neo98_direct_gate_start[], neo98_direct_gate_end[], neo98_direct_gate16_entry[];
 extern "C" Neo98DirectFrame *neo98_direct_active_frame;
 extern "C" uint64_t neo98_direct_active_tid;
+extern "C" unsigned char neo98_direct_fsgsbase; // whether the processor has these instructions
 extern "C" void neo98_direct_signal(int, siginfo_t *, void *);
 extern "C" int neo98_direct_handle_signal(int, siginfo_t *, void *, Neo98DirectFrame *);
 #endif

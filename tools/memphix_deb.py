@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Pack build/Neo98.AppDir (python3 neo98.py app --target linux-x64) as
+build/memphix_VERSION_amd64.deb, with the login session. For Debian 13 and
+Ubuntu 24.04 or later."""
+from pathlib import Path
+import shutil, subprocess, tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6', 'libxext6', 'libxrandr2', 'libxss1',
+           'libxcursor1', 'libxi6', 'libxfixes3', 'libpulse0', 'libasound2t64', 'libgles2', 'libegl1', 'libgl1', 'libgbm1',
+           'libdrm2', 'libinput10', 'libudev1', 'libxkbcommon0', 'libwayland-client0', 'libwayland-cursor0', 'libwayland-egl1',
+           'libwayland-server0', 'libvulkan1', 'zlib1g',
+           'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'python3')
+# What Setup needs to install Windows from an ISO, and a login screen.
+RECOMMENDS = ('qemu-system-x86', 'mtools', 'cabextract', 'tesseract-ocr', 'tesseract-ocr-eng', '7zip', 'xserver-xorg',
+              'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
+UDEV = '''#!/bin/sh
+set -e
+if command -v udevadm >/dev/null && [ -d /run/udev ]; then
+    udevadm control --reload || true
+    udevadm trigger --sysname-match='event*' || true
+fi
+'''
+
+
+def main():
+    bundle = ROOT / 'build/Neo98.AppDir'
+    if not (bundle / 'usr/share/memphix/memphix-session').is_file():
+        raise SystemExit('Build the package first: python3 neo98.py app --target linux-x64')
+    tag, commits, commit = subprocess.check_output(
+        ['git', '-c', 'safe.directory=*', 'describe', '--tags', '--long', '--match', 'v*'], cwd=ROOT, text=True).strip().rsplit('-', 2)
+    version = f'{tag[1:]}+memphix{commits}.{commit}'
+    out = ROOT / f'build/memphix_{version}_amd64.deb'
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
+        root = Path(name) / 'root'
+        shutil.copytree(bundle, root / 'opt/memphix', symlinks=True)
+        for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
+                               ('usr/share/memphix/70-memphix-speaker.rules', 'usr/lib/udev/rules.d/70-memphix-speaker.rules'),
+                               ('THIRD_PARTY.md', 'usr/share/doc/memphix/copyright')):
+            (root / target).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(bundle / source, root / target)
+        subprocess.run(['chmod', '-R', 'u=rwX,go=rX', str(root)], check=True)
+        size = sum(file.lstat().st_size for file in root.rglob('*') if not file.is_dir()) // 1024
+        control = root / 'DEBIAN'
+        control.mkdir(mode=0o755)
+        (control / 'control').write_text(
+            f'Package: memphix\nVersion: {version}\nArchitecture: amd64\nSection: x11\nPriority: optional\n'
+            f'Maintainer: nmac101 <34165961+nmac101@users.noreply.github.com>\nInstalled-Size: {size}\n'
+            f'Depends: {", ".join(DEPENDS)}\nRecommends: {", ".join(RECOMMENDS)}\n'
+            'Homepage: https://github.com/nmac101/memphix\n'
+            'Description: Windows 98 as the X11 desktop, for Windows and Linux programs\n'
+            ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
+            ' the window manager. Contains no Windows files: Setup asks for your own CD image.\n')
+        for script in ('postinst', 'postrm'):
+            (control / script).write_text(UDEV)
+            (control / script).chmod(0o755)
+        subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(root), str(out)], check=True)
+    print(f'Package: {out}')
+
+
+if __name__ == '__main__':
+    main()

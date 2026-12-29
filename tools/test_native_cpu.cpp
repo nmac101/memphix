@@ -64,10 +64,14 @@ static void TickWithoutStorage()
     info.si_signo = SIGRTMIN + 6; info.si_code = SI_TIMER; info.si_value.sival_ptr = const_cast<sig_atomic_t *>(&late);
     const long pid = getpid(), tid = syscall(SYS_gettid), signal = info.si_signo;
     unsigned long storage; long result = SYS_rt_tgsigqueueinfo;
-    asm volatile("rdfsbase %0" : "=r"(storage));
+    assert(syscall(SYS_arch_prctl, 0x1003 /* ARCH_GET_FS */, &storage) == 0);
     register siginfo_t *value asm("r10") = &info;
-    asm volatile("wrfsbase %2\n\tsyscall\n\twrfsbase %1"
-                 : "+a"(result) : "r"(storage), "r"(0ul), "D"(pid), "S"(tid), "d"(signal), "r"(value) : "rcx", "r11", "memory");
+    // By system call: processors before 2012 have no WRFSBASE.
+    asm volatile("mov $158, %%eax\n\tmov $0x1002, %%edi\n\txor %%esi, %%esi\n\tsyscall\n\t"
+                 "mov %[call], %%rax\n\tmov %[pid], %%rdi\n\tmov %[tid], %%rsi\n\tsyscall\n\tmov %%rax, %[call]\n\t"
+                 "mov $158, %%eax\n\tmov $0x1002, %%edi\n\tmov %[storage], %%rsi\n\tsyscall"
+                 : [call] "+&r"(result) : [storage] "r"(storage), [pid] "r"(pid), [tid] "r"(tid), "d"(signal), "r"(value)
+                 : "rax", "rdi", "rsi", "rcx", "r11", "memory");
     assert(result == 0 && late == 1);
 }
 static unsigned PortIn(Cpu &, unsigned port, unsigned size, void *context)

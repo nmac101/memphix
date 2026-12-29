@@ -123,8 +123,8 @@ struct DirectArena
     {
         if (initialized)
             return true;
-        if (!(getauxval(AT_HWCAP2) & HWCAP2_FSGSBASE))
-            return false;
+        // NEO98_DIRECT_NO_FSGSBASE=1: as on a processor without them.
+        neo98_direct_fsgsbase = (getauxval(AT_HWCAP2) & HWCAP2_FSGSBASE) && !getenv("NEO98_DIRECT_NO_FSGSBASE");
         void *base = mmap(reinterpret_cast<void *>(DirectMinimum), AddressBytes - DirectMinimum, PROT_NONE,
                           MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
         if (base == MAP_FAILED)

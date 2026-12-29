@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "direct_bridge.h"
+// Processors before Ivy Bridge (2012) lack the FSGSBASE instructions, and only
+// the kernel sets the FS base there (arch_prctl). It clears the FS selector,
+// so a selector of the guest is loaded alone: that brings its base. The host
+// has no GS base. Clobbers RAX, RCX, R9, R10 and R11.
+.macro ARCH_PRCTL code
+    movq %rdi,%r9
+    movq %rsi,%r10
+    movq %rax,%rsi
+    movl $\code,%edi
+    movl $158,%eax
+    syscall
+    movq %r9,%rdi
+    movq %r10,%rsi
+.endm
 .text
 .p2align 4
 .global neo98_direct_enter
@@ -12,10 +26,18 @@ neo98_direct_enter:
     movq %r13,DIRECT_HOST_R13(%rdi)
     movq %r14,DIRECT_HOST_R14(%rdi)
     movq %r15,DIRECT_HOST_R15(%rdi)
+    cmpb $0,neo98_direct_fsgsbase(%rip)
+    je 1f
     rdfsbase %rax
     movq %rax,DIRECT_HOST_FS(%rdi)
     rdgsbase %rax
     movq %rax,DIRECT_HOST_GS(%rdi)
+    jmp 2f
+1:
+    movq %fs:0,%rax // the thread block starts with its own address
+    movq %rax,DIRECT_HOST_FS(%rdi)
+    movq $0,DIRECT_HOST_GS(%rdi)
+2:
     movw %ds,DIRECT_HOST_DS(%rdi)
     movw %es,DIRECT_HOST_ES(%rdi)
     movw %fs,DIRECT_HOST_FSS(%rdi)
@@ -107,9 +129,15 @@ neo98_direct_finish:
     movw DIRECT_HOST_SS(%r12),%ax
     movw %ax,%ss
     movq DIRECT_HOST_FS(%r12),%rax
+    cmpb $0,neo98_direct_fsgsbase(%rip)
+    je 1f
     wrfsbase %rax
     movq DIRECT_HOST_GS(%r12),%rax
     wrgsbase %rax
+    jmp 2f
+1:
+    ARCH_PRCTL 0x1002 // ARCH_SET_FS
+2:
     fxrstor64 DIRECT_HOST_FP(%r12)
     movq DIRECT_HOST_SP(%r12),%rsp
     movq DIRECT_HOST_RBX(%r12),%rbx
@@ -131,10 +159,17 @@ neo98_direct_finish:
 .weak neo98_direct_handle_signal
 neo98_direct_signal:
     subq $56,%rsp
+    cmpb $0,neo98_direct_fsgsbase(%rip)
+    je 1f
     rdfsbase %rax
     movq %rax,0(%rsp)
     rdgsbase %rax
     movq %rax,8(%rsp)
+    jmp 2f
+1:
+    movq %rsp,%rax
+    ARCH_PRCTL 0x1003 // ARCH_GET_FS
+2:
     movw %ds,16(%rsp)
     movw %es,18(%rsp)
     movw %fs,20(%rsp)
@@ -171,9 +206,15 @@ neo98_direct_signal:
     movw DIRECT_HOST_SS(%r8),%ax
     movw %ax,%ss
     movq DIRECT_HOST_FS(%r8),%rax
+    cmpb $0,neo98_direct_fsgsbase(%rip)
+    je 1f
     wrfsbase %rax
     movq DIRECT_HOST_GS(%r8),%rax
     wrgsbase %rax
+    jmp 2f
+1:
+    ARCH_PRCTL 0x1002
+2:
     fxrstor64 DIRECT_HOST_FP(%r8)
     movq %r8,%rcx
     jmp .Lsignal_c
@@ -195,9 +236,16 @@ neo98_direct_signal:
     movw 24(%rsp),%ax
     movw %ax,%ss
     movq 0(%rsp),%rax
+    cmpb $0,neo98_direct_fsgsbase(%rip)
+    je 1f
     wrfsbase %rax
     movq 8(%rsp),%rax
     wrgsbase %rax
+    jmp .Lsignal_done
+1:
+    cmpw $0,20(%rsp)
+    jne .Lsignal_done
+    ARCH_PRCTL 0x1002
 .Lsignal_done:
     addq $56,%rsp
     ret
@@ -210,4 +258,8 @@ neo98_direct_active_frame:
 .global neo98_direct_active_tid
 neo98_direct_active_tid:
     .quad 0
+.data
+.global neo98_direct_fsgsbase
+neo98_direct_fsgsbase:
+    .byte 1
 .section .note.GNU-stack,"",@progbits

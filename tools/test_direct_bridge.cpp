@@ -7,9 +7,8 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <asm/hwcap2.h>
-int main()
+static void Run()
 {
-    assert(getauxval(AT_HWCAP2) & HWCAP2_FSGSBASE);
     auto *low = static_cast<unsigned char *>(mmap(reinterpret_cast<void *>(0x10000), 0x30000,
                                                   PROT_READ | PROT_WRITE | PROT_EXEC,
                                                   MAP_ANONYMOUS | MAP_PRIVATE | MAP_FIXED_NOREPLACE, -1, 0));
@@ -38,4 +37,14 @@ int main()
     assert(frame.gpr[0] == 98 && frame.gpr[1] == 0x1234 && frame.event == 1);
     assert(frame.gpr[4] == 0x3ffe8 && stack[0] == 0x10011 && stack[1] == 0x23);
     assert(munmap(low, 0x30000) == 0);
+}
+int main()
+{
+    neo98_direct_fsgsbase = 0;
+    Run();
+    if (getauxval(AT_HWCAP2) & HWCAP2_FSGSBASE)
+    {
+        neo98_direct_fsgsbase = 1;
+        Run();
+    }
 }

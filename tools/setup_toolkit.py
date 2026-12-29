@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -37,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,9 @@ PINS = json.loads((ROOT / 'tools/setup_toolkit.json').read_text())
 DOWNLOADS = ROOT / 'build/toolkit-downloads'
 WORK = ROOT / 'build/toolkit-work'
 OUT = ROOT / 'build/setup-toolkit'
+# Where the same archives are when their own server does not answer; the pinned
+# SHA-256 decides whether what a mirror sends is the right file.
+MIRRORS = {'https://ftp.gnu.org/gnu/': ('https://mirrors.kernel.org/gnu/', 'https://ftpmirror.gnu.org/gnu/')}
 MTOOLS_COMMANDS = ('mformat', 'mcopy', 'mdel', 'mmd', 'mdir')
 # What Setup boots: SeaBIOS, Cirrus and standard VGA BIOS images, and the
 # option ROMs QEMU's pc machine loads by default.
@@ -63,6 +68,30 @@ def run(*command, cwd=None, env=None):
     subprocess.run(list(map(str, command)), cwd=cwd, env=env, check=True)
 
 
+def sources(url):
+    """The address of an archive and those of its mirrors."""
+    return [url] + [mirror + url[len(own):] for own, mirrors in MIRRORS.items() if url.startswith(own)
+                    for mirror in mirrors]
+
+
+def download(url, path, rounds=3, pause=10):
+    """One archive from its own server or a mirror; a server that is down for a moment gets another try."""
+    for attempt in range(rounds):
+        for source in sources(url):
+            try:
+                with urllib.request.urlopen(source, timeout=60) as response, path.open('wb') as out:
+                    shutil.copyfileobj(response, out)
+                    size = response.headers.get('Content-Length')
+                    if size and out.tell() != int(size):
+                        raise OSError(f'{out.tell()} of {size} bytes')
+                return source
+            except (OSError, http.client.HTTPException) as error:
+                print(f'{source}: {error}', flush=True)
+        if attempt + 1 < rounds:
+            time.sleep(pause)
+    raise RuntimeError(f'{url} cannot be downloaded, nor from a mirror')
+
+
 def fetch(name):
     """The pinned archive, downloaded once and checked every time."""
     pin = PINS[name]
@@ -71,8 +100,7 @@ def fetch(name):
     if not path.exists():
         print(f'Downloading {name} {pin["version"]}', flush=True)
         partial = path.with_name(path.name + '.part')
-        with urllib.request.urlopen(pin['url'], timeout=120) as response, partial.open('wb') as out:
-            shutil.copyfileobj(response, out)
+        download(pin['url'], partial)
         partial.rename(path)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != pin['sha256']:

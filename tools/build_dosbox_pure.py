@@ -2235,9 +2235,11 @@ RESUME_COMPAT_EXTRA = {
 # looked at it. Per platform, as the flags are part of the key.
 # - 0.2.40: LfnFail sets dos.errorcode, which every state holds; the DPMI host
 #   takes over the descriptors of an older state (DpmiOldTable).
+# - Wildcard deletion keeps an unlink error in a local variable and reports
+#   it through LfnFail; no serialized fields or callbacks change.
 COMPATIBLE_KEYS = {
-    'e52aa02f2b6d': 'fbe7d185adee', # Linux, 0.2.38
-    'c7445d6a1617': '7730e2d0f87a', # macOS, 0.2.38
+    'b2ac8bc44442': 'fbe7d185adee', # Linux, 0.2.38
+    '4e3590809380': '7730e2d0f87a', # macOS, 0.2.38
 }
 
 

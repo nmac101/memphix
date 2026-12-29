@@ -896,6 +896,7 @@ bool DBP_Neo98Lfn()
 		std::vector<Neo98DbpEntry> list;
 		LfnList(dir, list);
 		unsigned deleted = 0;
+		Bit16u error = DOSERR_FILE_NOT_FOUND;
 		for (size_t i = 0; i < list.size(); ++i)
 		{
 			const Neo98DbpEntry& e = list[i];
@@ -905,8 +906,10 @@ bool DBP_Neo98Lfn()
 			if ((attr & reg_ch) != reg_ch) continue;
 			if (!LfnMatch(pattern.c_str(), LfnLongOf(e).c_str()) && !LfnMatch(pattern.c_str(), e.name)) continue;
 			if (DOS_UnlinkFile((std::string(1, (char)('A' + dir.drive)) + ":\\" + LfnJoin(dir.shortp, e.name)).c_str())) ++deleted;
+			// A match on a read-only CD is access denied, not a failed search.
+			else if (dos.errorcode) error = dos.errorcode;
 		}
-		if (!deleted) { LfnFail(DOSERR_FILE_NOT_FOUND); return true; }
+		if (!deleted) { LfnFail(error); return true; }
 		LfnDone();
 		return true;
 	}

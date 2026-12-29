@@ -112,6 +112,9 @@ int main(int argc, char **argv)
         ended(start("D:\\WIN98", "DISC.COM"), 44);
         ended(start("G:\\", "FIND.COM"), 45);
         ended(start("D:\\WIN98", "WRITE.COM"), 5);
+        ended(start("G:\\", "EXACT.COM"), 5);
+        ended(start("G:\\", "MATCH.COM"), 5);
+        ended(start("G:\\", "NOMATCH.COM"), 2);
     }
     HostDosVm::Install(nullptr, drives, 2);
     ended(start("G:\\", "DISC.COM"), 1);

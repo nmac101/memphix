@@ -543,7 +543,7 @@ LfnSearch* LfnByHandle(Bit16u handle)
 void LfnFindData(PhysPt at, const Neo98DbpEntry& e, bool dos_times)
 {
 	for (unsigned i = 0; i < 0x13e; ++i) mem_writeb(at + i, 0);
-	mem_writed(at, e.attributes & 0x3f);
+	mem_writed(at, e.attributes & 0x7f);
 	if (dos_times)
 		for (unsigned t = 0; t < 3; ++t) mem_writed(at + 4 + t * 8, (Bit32u)e.time | ((Bit32u)e.date << 16));
 	else
@@ -966,6 +966,16 @@ bool DBP_Neo98Lfn()
 			LfnList(dir, list);
 			for (size_t i = 0; i < list.size(); ++i)
 				if (LfnMatch(pattern.c_str(), LfnLongOf(list[i]).c_str()) || LfnMatch(pattern.c_str(), list[i].name)) s.entries.push_back(list[i]);
+			// A device is in every directory there is: COPY CON, and
+			// IF EXIST C:\GAMES\NUL, which asks whether the directory is there.
+			const Bit8u device = DOS_FindDevice(pattern.c_str());
+			if (device != DOS_DEVICES && s.entries.empty())
+			{
+				Neo98DbpEntry e;
+				safe_strncpy(e.name, Devices[device]->name, sizeof e.name);
+				e.attributes = DOS_ATTR_DEVICE;
+				s.entries.push_back(e);
+			}
 			if (!LfnNext(s, es_di)) { s.entries.clear(); LfnFail(DOSERR_NO_MORE_FILES); return true; }
 			s.used = 1;
 			s.handle = lfn_next_handle;
@@ -1045,10 +1055,20 @@ bool DBP_Neo98Lfn()
 	case 0x6c: case 0xa9: // open or create
 	{
 		LfnPath p;
-		if (!LfnResolve(LfnString(ds_si).c_str(), p, true)) { LfnFailDos(); return true; }
+		const std::string wanted = LfnString(ds_si);
 		const Bit8u mode = (Bit8u)(reg_bx & 0xff);
 		const Bit16u action = reg_dx, attributes = reg_cx;
 		Bit16u handle = 0, taken = 0;
+		if (DOS_FindDevice(wanted.c_str()) != DOS_DEVICES)
+		{
+			// CON, PRN, NUL: opened, never made (COPY CON, COPY to PRN).
+			if (!DOS_OpenFile(wanted.c_str(), mode, &handle)) { LfnFailDos(); return true; }
+			reg_ax = handle;
+			reg_cx = 1;
+			LfnDone();
+			return true;
+		}
+		if (!LfnResolve(wanted.c_str(), p, true)) { LfnFailDos(); return true; }
 		if (p.exists && !p.shortp.empty())
 		{
 			if (p.entry.attributes & DOS_ATTR_DIRECTORY) { LfnFail(DOSERR_ACCESS_DENIED); return true; }

@@ -517,7 +517,12 @@ int main(int argc, char **argv)
     // scheme's "SystemStart" before the shell, as on macOS. A program
     // started on its own, and a machine out of a saved state, has none.
     if (!states.Rebuilt() && !HostState::loaded && options.command.empty() && !strcasecmp(options.exe.c_str(), "C:\\WINDOWS\\EXPLORER.EXE"))
+    {
+        // The levels first: a change under the sound is a jump in its loudness.
+        session.app->PrepareStartupSound();
+        if (options.desktop_session) LinuxVolume::Shared().Pump();
         session.app->PlayStartupSound();
+    }
     // --directory names the folder itself (LinuxHost::Session::Start enters
     // it); otherwise a game machine starts where its game did, and any other
     // program in its own folder.

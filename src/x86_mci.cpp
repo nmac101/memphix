@@ -397,6 +397,7 @@ void Application::CloseMciDevice(void *opaque)
     device.slot = ~0u;
     device.events = device.next = 0;
     device.pending = 0;
+    device.synth.Route(0);
     device.synth.Reset();
 }
 
@@ -697,6 +698,7 @@ unsigned Application::MciCommand(unsigned identifier, unsigned message, unsigned
             {
                 device.source = mixer.OpenGenerator(RenderSequencer, &device);
                 if (!device.source) return OutOfMemory;
+                device.synth.Route(MappedMidiOutDevice());
             }
             device.ticks = from;
             device.ticks_target = to;

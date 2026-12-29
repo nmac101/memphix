@@ -6,6 +6,7 @@
 // of new ones from the settings portal alone.
 //   Qt 5, 6  its own "Windows" style, coloured by the kdeglobals of $XDG_CONFIG_DIRS
 #pragma once
+#include "host_names_linux.h"
 #include "host_dos_font_linux.h"
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -180,19 +181,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     }
     return true;
 }
-// A path of drive C: on the disk of Linux, whose names have a case.
-inline std::string DrivePath(fs::path at, std::initializer_list<const char *> parts)
-{
-    for (const char *part : parts)
-    {
-        std::error_code error; fs::path next;
-        for (const auto &entry : fs::directory_iterator(at, error))
-            if (!g_ascii_strcasecmp(entry.path().filename().c_str(), part)) next = entry.path();
-        if (next.empty()) return "";
-        at = next;
-    }
-    return fs::absolute(at).string();
-}
+using LinuxNames::DrivePath;
 // The fonts of drive C:, for programs of this session alone.
 inline bool Fonts(const fs::path &config, const fs::path &drive)
 {

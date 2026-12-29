@@ -10,6 +10,7 @@
 #include "../src/x86_app.h"
 #include "crash_report_files.h"
 #include "host_volume.h"
+#include "host_midi_linux.h"
 #include "host_names_linux.h"
 #include "host_registry.h"
 #include "host_keymap_machine.h"
@@ -399,7 +400,12 @@ class Session
             gethostname(host, sizeof host - 1);
             LinuxClock::Store(Registry::System(), time(nullptr));
             HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
-            LinuxNames::Apply(Registry::System(), LinuxNames::Look());
+            LinuxNames::Found found = LinuxNames::Look();
+            const std::string instruments = LinuxNames::DrivePath(drives.drive_c ? drives.drive_c : root, {"WINDOWS", "SYSTEM32", "DRIVERS", "GM.DLS"});
+            LinuxMidi::Start(instruments);
+            // What Windows 98 calls it (its INF files); without the file it is the simple one.
+            if (!instruments.empty()) found.midi = "Microsoft GS Wavetable SW Synth";
+            LinuxNames::Apply(Registry::System(), found);
         }
         for (const auto &[name, variable, before] : {std::tuple{"Personal", "MEMPHIX_DOCUMENTS", "C:\\My Documents"},
                  {"My Pictures", "MEMPHIX_PICTURES", "C:\\My Documents\\My Pictures"}, {"My Music", "MEMPHIX_MUSIC", "C:\\My Documents\\My Music"},

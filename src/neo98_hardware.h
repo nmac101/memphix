@@ -124,7 +124,7 @@ constexpr char CameraResource[] = "neo98cap.drv<0001>";
 struct Names
 {
     const char *display = DisplayName, *monitor = MonitorName, *sound = SoundName, *wave_out = WaveOutName,
-               *wave_in = WaveInName, *mixer = MixerName, *net = NetName,
+               *wave_in = WaveInName, *mixer = MixerName, *midi_out = MidiOutName, *net = NetName,
                *processor = nullptr; // nullptr: as Windows describes the processor it runs on
 };
 inline Names names;

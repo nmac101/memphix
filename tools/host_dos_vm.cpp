@@ -677,6 +677,7 @@ class Machine
         }
         {
             std::lock_guard<std::mutex> guard(midi_lock);
+            synth.Route(Sound::MappedMidi);
             synth.Reset();
             midi_length = midi_expected = 0;
             midi_status = 0;

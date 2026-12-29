@@ -180,3 +180,9 @@ field X86::Application::host_desktop_mask bytes host_desktop_bytes # cached orig
 
 field X86::Application::GdiObjects::entries count capacity       # growable process cleanup index, including reusable slots
 field X86::Application::modules count module_watermark          # the loader table of a process; every slot at and above the mark is free
+
+# ---- MIDI: the instruments and the ports are those of this host ----
+var Sound::InstrumentFile host                                   # reads GM.DLS of this drive C:
+var Sound::HostMidi host                                         # the MIDI ports of this computer
+var Sound::(anonymous namespace)::Instruments()::bank host       # GM.DLS as this process has read it
+field Sound::Synth::port host                                    # an open port; a loaded program plays on the synthesizer

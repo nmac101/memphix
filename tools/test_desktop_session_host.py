@@ -197,6 +197,9 @@ def run(home, machines):
         until('the Start menu entry', link)
         until('Welcome', lambda: welcomes() == 1)
         until('all entries', lambda: b'HOST desktop programs=' in read(home / 'log'))
+        # The volumes are set before the sound of the start, not under it.
+        started = read(home / 'log')
+        assert -1 < started.find(b'olume of Linux') < started.find(b'SOUND session name=SystemStart')
         links = [read(file) for file in (home / 'm/Windows98').rglob('*.lnk')]
         assert any(b'\\LINUX.EXE' in link for link in links) and not any(b'\\MEMPHIX.EXE' in link for link in links)
         # A name of the file for every drawing: Explorer keeps the picture of a name.

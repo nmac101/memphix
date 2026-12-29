@@ -8,10 +8,11 @@
 // on it reports an external MIDI port and is silent too, because the notes go
 // out of a cable. This port has neither a cable nor a wavetable, so it answers
 // with what it is: a synthesizer, with voices of its own.
-// What it is not: it has no sample set. Every voice is a square, a triangle or
-// a noise generator with an envelope, picked by the General MIDI family of the
-// program. That is enough to hear the music of a game and its melody, and it
-// is not enough to sound like an instrument. Soundfont playback is not implemented.
+// Its instruments are the recordings of GM.DLS, which Windows 98 installs for
+// its own software synthesizer (src/sound_dls.h). Without that file every voice
+// is a square, a triangle or a noise generator with an envelope, picked by the
+// General MIDI family of the program: enough to hear the melody.
+// Route sends the messages to a MIDI port of the host instead.
 #pragma once
 namespace Sound
 {
@@ -20,9 +21,28 @@ namespace Sound
 constexpr unsigned SynthVoices = 32;
 constexpr unsigned MidiChannels = 16;
 
+// The bytes of GM.DLS, for as long as the program runs; asked once, at the
+// first music. The host sets it before that.
+extern const unsigned char *(*InstrumentFile)(unsigned &size);
+// The MIDI ports of the host: synthesizers of sound cards and others.
+struct MidiPorts
+{
+    unsigned (*Count)();
+    bool (*Name)(unsigned port, char *name, unsigned size);
+    int (*Open)(unsigned port);   // negative when it does not
+    void (*Send)(int handle, const unsigned char *bytes, unsigned length);
+    void (*Close)(int handle);
+};
+extern const MidiPorts *HostMidi;
+// The device the MIDI mapper chose last: 0 this synthesizer, from 1 the ports.
+extern unsigned MappedMidi;
+
 class Synth
 {
   public:
+    // Plays on a device from now on. Whoever routed to a port routes to 0 again.
+    bool Route(unsigned device);
+    bool External() const { return port >= 0; }
     // A channel message in the packing of midiOutShortMsg: status in the low
     // byte, the two data bytes above it. A running status is not allowed here,
     // because midiOutShortMsg never carries one.
@@ -52,6 +72,13 @@ class Synth
         unsigned level = 0;         // 0 to 0x10000
         unsigned age = 0;
         unsigned attack = 0, decay = 0, sustain = 0, release = 0;
+        // With a recording (Dls::Region): where it plays, in 1/2^32 frames,
+        // and the state of the envelopes and of the vibrato.
+        unsigned region = 0;        // from 1, nought without; a number, so a saved state can keep it
+        unsigned long long position = 0;
+        float peak = 0, decibels = 0, bend_level = 0, time = 0, left = 0, right = 0;
+        unsigned bend_stage = 0;
+        bool cut = false;
     };
     struct Channel
     {
@@ -60,12 +87,18 @@ class Synth
         unsigned bend = 8192;
         unsigned bend_range = 2;    // semitones, the General MIDI default
         bool sustain = false;
+        unsigned bank = 0, chosen_bank = 0, wheel = 0, parameter = 0x3fff;
+        float tuning = 0;           // semitones
     };
     Voice voices[SynthVoices];
     Channel channels[MidiChannels];
     unsigned master = 0x4000;       // 0 to 0x4000, the universal master volume
     unsigned clock = 0;
+    int port = -1;
 
+    bool StartRecording(unsigned channel, unsigned key, unsigned velocity);
+    void RenderRecordings(short *out, unsigned frames);
+    Voice *FreeVoice();
     void NoteOn(unsigned channel, unsigned key, unsigned velocity);
     void NoteOff(unsigned channel, unsigned key);
     void Controller(unsigned channel, unsigned number, unsigned value);

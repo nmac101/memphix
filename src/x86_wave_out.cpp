@@ -1093,6 +1093,7 @@ unsigned Application::PlayEventSound(unsigned name, unsigned flags)
     return answer == NoError;
 }
 
+void Application::PrepareStartupSound() { LoadMixerLevels(); }
 void Application::PlayStartupSound()
 {
     PlaySessionSound("SystemStart", false);

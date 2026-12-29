@@ -180,7 +180,7 @@ class Desktop final : public HostDevices::Desktop
 {
     std::deque<AH_Desktop> queue;
     unsigned agent = 0;
-    LinuxVolume::Master volume;
+    LinuxVolume::Master &volume = LinuxVolume::Shared();
     // What Linux programs show of the user's scheme, as last seen and as written.
     std::string look, looked_like, chosen, pointed;
     LinuxLook::Settings settings;

@@ -3159,6 +3159,7 @@ void Application::RunDosVm()
     // the card itself, in software. NEO98_VOODOO_SOFTWARE asks for that too.
     d.launch.voodoo_host = gpu_backend && gpu_backend->Glide() && provider->VoodooFrame && !getenv("NEO98_VOODOO_SOFTWARE");
 #endif
+    MappedMidiOutDevice(); // DOS programs play where Windows does
     d.session = provider->Start(provider->owner, d.launch, error, sizeof error);
     if (log)
     {

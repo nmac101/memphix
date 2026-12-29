@@ -8,8 +8,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <string>
+#include <strings.h>
 #include <vector>
 
 namespace LinuxNames
@@ -66,6 +68,19 @@ inline std::string Processor(std::string name)
     for (size_t at; (at = name.find("  ")) != std::string::npos;) name.erase(at, 1);
     return Trim(name);
 }
+// A path of drive C: on the disk of Linux, whose names have a case.
+inline std::string DrivePath(fs::path at, std::initializer_list<const char *> parts)
+{
+    for (const char *part : parts)
+    {
+        std::error_code error; fs::path next;
+        for (const auto &entry : fs::directory_iterator(at, error))
+            if (!strcasecmp(entry.path().filename().c_str(), part)) next = entry.path();
+        if (next.empty()) return "";
+        at = next;
+    }
+    return fs::absolute(at).string();
+}
 inline std::vector<fs::path> List(const fs::path &folder)
 {
     std::error_code error;
@@ -74,7 +89,7 @@ inline std::vector<fs::path> List(const fs::path &folder)
     std::sort(all.begin(), all.end());
     return all;
 }
-struct Found { std::string display, monitor, sound, net, cd_maker, cd, disk_maker, disk, processor; };
+struct Found { std::string display, monitor, sound, net, cd_maker, cd, disk_maker, disk, processor, midi; };
 // What stays empty is not known.
 inline Found Look(const fs::path &root = "/")
 {
@@ -140,7 +155,7 @@ inline std::string Child(Registry::Store &store, const std::string &key)
 inline void Apply(Registry::Store &store, const Found &found)
 {
     using namespace Neo98Hardware;
-    static std::string kept[6];
+    static std::string kept[7];
     const std::string classes = "System\\CurrentControlSet\\Services\\Class\\";
     // The name for programs is the one Windows shows, so a card without a
     // name today (no network yet) keeps that of the last time.
@@ -167,6 +182,17 @@ inline void Apply(Registry::Store &store, const Found &found)
             const std::string chosen = Get(store, 1, mapper, value);
             if (chosen == before || chosen == WaveOutName || chosen == WaveInName) Put(store, 1, mapper, value, kept[4]);
         }
+    }
+    if (!found.midi.empty())
+    {
+        const std::string entry = std::string(MediaResources) + "\\midi\\" + SoundResource, before = Get(store, 2, entry, "FriendlyName");
+        const char *mapper = "Software\\Microsoft\\Windows\\CurrentVersion\\Multimedia\\MIDIMap";
+        kept[6] = found.midi;
+        names.midi_out = kept[6].c_str();
+        for (const char *value : {"Description", "FriendlyName"}) Put(store, 2, entry, value, kept[6]);
+        const std::string chosen = Get(store, 1, mapper, "CurrentInstrument");
+        // Setup found no sound hardware, so nothing is chosen at first.
+        if (chosen.empty() || chosen == before || chosen == MidiOutName) Put(store, 1, mapper, "CurrentInstrument", kept[6]);
     }
     const auto drive = [&](const std::string &node, const std::string &maker, const std::string &model) {
         if (node.empty() || model.empty()) return;

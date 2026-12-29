@@ -6,8 +6,8 @@
 // This file implements the argument checks, and the synthesizer supplies
 // the device behavior.
 // What the pinned WINMM.DLL says, entry by entry:
-// midiOutGetNumDevs asks the driver. The count is the driver's; this port has one
-// device, because the synthesizer is one device.
+// midiOutGetNumDevs asks the driver. The count is the driver's; this port has
+// the synthesizer first and after it the MIDI ports of the host (Sound::HostMidi).
 // midiOutGetDevCapsA : a size of zero answers zero before anything
 // else, then the handle test with the type mask 77h,
 // then IsBadWritePtr on the buffer for 11. The driver
@@ -84,14 +84,21 @@ constexpr unsigned MomPositionCallback = 0x3ca;
 constexpr unsigned CallbackMask = 0x70000, CallbackWindow = 0x10000;
 constexpr unsigned CallbackThread = 0x20000, CallbackFunction = 0x30000;
 constexpr unsigned CallbackEvent = 0x50000;
-// The name midiOutGetDevCapsA hands out in szPname.
-constexpr auto &MidiOutDeviceName = Neo98Hardware::MidiOutName;
+// The name midiOutGetDevCapsA hands out in szPname: the synthesizer, then the
+// MIDI ports of the host.
+unsigned MidiOutDevices() { return 1 + (Sound::HostMidi ? Sound::HostMidi->Count() : 0); }
+bool MidiOutDeviceName(unsigned device, char (&name)[32])
+{
+    if (device) return Sound::HostMidi && Sound::HostMidi->Name(device - 1, name, sizeof name);
+    snprintf(name, sizeof name, "%s", Neo98Hardware::names.midi_out);
+    return true;
+}
 // MOD_SYNTH. A Windows 98 with a sound card but without a synthesizer on it
 // reports MOD_MIDIPORT, an external port that makes no sound of its own; the
 // registry of the imported image says so itself, with "SB16 MIDI Out [330]"
 // and the description "External MIDI Port". This device is not a port: it has
 // voices, so it says so.
-constexpr unsigned ModSynth = 2;
+constexpr unsigned ModPort = 1, ModSynth = 2;
 // MIDICAPS_VOLUME, MIDICAPS_LRVOLUME and MIDICAPS_STREAM. The volume pair
 // works because a source of the mixer carries its own volume with a left and
 // a right word, and the stream bit is set because this driver plays a
@@ -364,13 +371,16 @@ void Application::FreeMidiOut()
         device.process = nullptr;
         device.record = device.source = 0;
         device.head = device.tail = device.done_count = device.callback_count = 0;
+        device.synth.Route(0);
         device.synth.Reset();
     }
 }
 
-// The capabilities of the one device, MIDIOUTCAPS of 34h bytes.
-unsigned Application::MidiOutCapabilities(unsigned buffer, unsigned bytes)
+// The capabilities of a device, MIDIOUTCAPS of 34h bytes.
+unsigned Application::MidiOutCapabilities(unsigned device, unsigned buffer, unsigned bytes)
 {
+    char name[32] = "";
+    if (!MidiOutDeviceName(device, name)) return BadDeviceId;
     unsigned char caps[0x34] = {};
     const auto word = [&](unsigned at, unsigned value) {
         caps[at] = (unsigned char)value;
@@ -383,19 +393,21 @@ unsigned Application::MidiOutCapabilities(unsigned buffer, unsigned bytes)
     word(0, 1);        // wMid, MM_MICROSOFT
     word(2, 0);        // wPid, unnamed product of that manufacturer
     dword(4, 0x0400);  // vDriverVersion 4.00
-    memcpy(caps + 8, MidiOutDeviceName, sizeof MidiOutDeviceName - 1);
-    word(0x28, ModSynth);
-    word(0x2a, Sound::SynthVoices);   // wVoices
-    word(0x2c, Sound::SynthVoices);   // wNotes
-    word(0x2e, 0xffff);               // wChannelMask, all sixteen channels
-    dword(0x30, MidiCapabilities);
+    memcpy(caps + 8, name, sizeof name);
+    word(0x28, device ? ModPort : ModSynth);
+    // wVoices and wNotes, nought for a port; wChannelMask, all sixteen channels.
+    word(0x2a, device ? 0 : Sound::SynthVoices);
+    word(0x2c, device ? 0 : Sound::SynthVoices);
+    word(0x2e, 0xffff);
+    dword(0x30, device ? 8 : MidiCapabilities);
     unsigned copy = bytes < sizeof caps ? bytes : (unsigned)sizeof caps;
     return Store(buffer, caps, copy) ? NoError : InvalidParameter;
 }
 
 // Opens the device behind a handle: one source of the mixer, driven by the
-// synthesizer. Answers the record or zero.
-unsigned Application::OpenMidiDevice(unsigned type, unsigned callback, unsigned instance,
+// synthesizer, which a port of the host takes the place of. Answers the
+// record or zero.
+unsigned Application::OpenMidiDevice(unsigned number, unsigned type, unsigned callback, unsigned instance,
                                      unsigned kind, void *&found)
 {
     found = nullptr;
@@ -410,7 +422,8 @@ unsigned Application::OpenMidiDevice(unsigned type, unsigned callback, unsigned 
     if (!source) return 0;
     const unsigned record = AllocateMultimediaHandle(RecordBytes);
     if (!record) { Sound::Shared().Close(source); return 0; }
-    Write32(record, 0);
+    if (!slot->synth.Route(number)) { Sound::Shared().Close(source); FreeMultimediaHandle(record, RecordBytes); return 0; }
+    Write32(record, number);
     Write32(record + 4, RecordMagic);
     Write32(record + 0xc, type);
     Write32(record + 0x30, callback);
@@ -454,9 +467,8 @@ unsigned Application::MidiHeaderCheck(unsigned header, unsigned bytes)
 // "Single instrument" on the page MIDI of the Multimedia control panel, the
 // szPname of a device (or the key of an instrument below
 // MediaProperties\PrivateProperties\Midi\Ports\<device>\Instruments).
-// This driver has one device: an entry that names it picks it, and no entry,
-// a scheme or a name out of another installation leave the first device, the
-// only one there is.
+// An entry that names a device picks it; no entry, a scheme or a device that is
+// not there today leave the first one, the synthesizer.
 unsigned Application::MappedMidiOutDevice()
 {
     unsigned node = 0;
@@ -475,14 +487,17 @@ unsigned Application::MappedMidiOutDevice()
     }
     // "<device>\Instruments\<instrument>" names the device in front.
     if (char *below = strchr(named, '\\')) *below = 0;
+    unsigned chosen = 0;
+    char name[32];
+    for (unsigned device = 1, count = *named ? MidiOutDevices() : 1; device < count; ++device)
+        if (MidiOutDeviceName(device, name) && !strcmp(name, named)) { chosen = device; break; }
     if (log && trace_calls)
     {
         char text[200];
-        snprintf(text, sizeof text, "MIDI mapper instrument=\"%s\" -> device 0 (%s)", named,
-                 strcmp(named, Neo98Hardware::MidiOutName) ? "the first device" : "as chosen");
+        snprintf(text, sizeof text, "MIDI mapper instrument=\"%s\" -> device %u", named, chosen);
         log(text);
     }
-    return 0;
+    return Sound::MappedMidi = chosen;
 }
 unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
 {
@@ -491,9 +506,8 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
 #define API(n) case API_ID(#n):
     switch (name.id)
     {
-    // One device, because the synthesizer is one device.
     API(midiOutGetNumDevs)
-        return 1;
+        return MidiOutDevices();
 
     API(midiOutGetDevCapsA)
     {
@@ -501,8 +515,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         unsigned device = 0;
         if (!MultimediaDeviceOfHandle(a[0], 0x77, device)) return InvalidHandle;
         if (!a[1] || !virtual_memory.Access(a[1], a[2], true)) return InvalidParameter;
-        if (device != 0 && device != MidiMapper) return BadDeviceId;
-        return MidiOutCapabilities(a[1], a[2]);
+        return MidiOutCapabilities(device == MidiMapper ? 0 : device, a[1], a[2]);
     }
     //  and the shared worker.
     API(midiOutOpen)
@@ -514,9 +527,9 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
             return InvalidParameter;
         if (kind == CallbackFunction && !virtual_memory.Access(a[2], 1, false))
             return InvalidParameter;
-        if (a[1] != 0 && a[1] != MidiMapper) return BadDeviceId;
-        if (a[1] == MidiMapper) MappedMidiOutDevice();
-        const unsigned record = OpenMidiDevice(MidiOutType, a[2], a[3], kind, opaque);
+        const unsigned device = a[1] == MidiMapper ? MappedMidiOutDevice() : a[1];
+        if (device && device >= MidiOutDevices()) return BadDeviceId;
+        const unsigned record = OpenMidiDevice(device, MidiOutType, a[2], a[3], kind, opaque);
         if (!record) return Allocated;
         Write32(a[0], record);
         EnsureMultimediaThread();
@@ -539,11 +552,11 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         if (a[2] != 1) return NotSupported;
         unsigned device = 0;
         if (a[1] && virtual_memory.Access(a[1], 4, true)) device = Read32(a[1]);
-        if (device != 0 && device != MidiMapper) return BadDeviceId;
-        if (device == MidiMapper) MappedMidiOutDevice();
-        const unsigned record = OpenMidiDevice(MidiStreamType, a[3], a[4], kind, opaque);
+        if (device == MidiMapper) device = MappedMidiOutDevice();
+        if (device && device >= MidiOutDevices()) return BadDeviceId;
+        const unsigned record = OpenMidiDevice(device, MidiStreamType, a[3], a[4], kind, opaque);
         if (!record) return Allocated;
-        if (a[1] && virtual_memory.Access(a[1], 4, true)) Write32(a[1], 0);
+        if (a[1] && virtual_memory.Access(a[1], 4, true)) Write32(a[1], device);
         Write32(a[0], record);
         EnsureMultimediaThread();
         MidiNotify(opaque, MomOpen, 0);
@@ -564,6 +577,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         device.record = device.source = 0;
         device.running = false;
         device.done_count = device.callback_count = 0;
+        device.synth.Route(0);
         device.synth.Reset();
         return NoError;
     }
@@ -604,11 +618,14 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         unsigned char bytes[256];
         unsigned take = length < sizeof bytes ? length : (unsigned)sizeof bytes;
         if (take && (!data || !virtual_memory.Access(data, take, false))) return InvalidParameter;
-        if (take && Read(data, bytes, take))
+        for (unsigned at = 0; take && Read(data + at, bytes, take);)
         {
             Sound::Lock();
             device.synth.LongMessage(bytes, take);
             Sound::Unlock();
+            // The synthesizer knows short blocks only; a port gets all of it.
+            at += take;
+            take = !device.synth.External() ? 0 : length - at < sizeof bytes ? length - at : (unsigned)sizeof bytes;
         }
         // The block is over the moment it has been sent, so it carries
         // MHDR_DONE at once and waits for its MOM_DONE on the multimedia
@@ -774,7 +791,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         }
         unsigned device = 0;
         if (!MultimediaDeviceOfHandle(a[0], MidiStreamType, device)) return InvalidHandle;
-        if (device != 0 && device != MidiMapper) return BadDeviceId;
+        if (device && device != MidiMapper) return device < MidiOutDevices() ? NotSupported : BadDeviceId;
         // As with the wave device: the volume of the MIDI device and the
         // volume of the MIDI line of the mixer are one value.
         if (get) Write32(a[1], Sound::Shared().GroupVolume(Win98Mixer::GroupSynth));
@@ -792,15 +809,31 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         {
             unsigned device = 0;
             if (!MultimediaDeviceOfHandle(a[0], MidiStreamType, device)) return InvalidHandle;
-            if (device != 0 && device != MidiMapper) return BadDeviceId;
-            if (device == 0 && a[1] == 1 && a[2])
+            if (device != MidiMapper && device >= MidiOutDevices()) return BadDeviceId;
+            if (device != MidiMapper && a[1] == 1 && a[2])
             {
                 Write32(a[2], 1);
                 return NoError;
             }
-            if (device == 0 && a[1] == 0x801 && a[2])
+            if (device != MidiMapper && a[1] == 0x801 && a[2])
             {
-                const char *entry = Neo98Hardware::SoundResource;
+                char entry[48], name[32], path[160];
+                snprintf(entry, sizeof entry, "%s", Neo98Hardware::SoundResource);
+                if (device)
+                {
+                    // A port of the host has no driver Setup installed: its key comes when it is asked for.
+                    if (!MidiOutDeviceName(device, name)) return BadDeviceId;
+                    snprintf(entry, sizeof entry, "%s", name);
+                    snprintf(path, sizeof path, "%s\\midi\\%s", Neo98Hardware::MediaResources, entry);
+                    unsigned node = 0;
+                    bool created = false;
+                    if (!registry.store.Open(registry.store.roots[2], path, true, node, created) && created)
+                    {
+                        for (const char *value : {"Description", "FriendlyName"}) registry.store.Set(node, value, 1, name, (unsigned)strlen(name) + 1);
+                        registry.store.Set(node, "Active", 1, "1", 2);
+                        registry.store.Set(node, "Driver", 1, Neo98Hardware::SoundResourceDriver, (unsigned)strlen(Neo98Hardware::SoundResourceDriver) + 1);
+                    }
+                }
                 if (a[3] <= strlen(entry)) return NotSupported;
                 PutString(a[2], entry);
                 return NoError;

@@ -79,4 +79,6 @@ public:
         X86::Application::HostMasterVolume();
     }
 };
+// One for the session: the start of Windows asks it before the desktop is there.
+inline Master &Shared() { static Master master; return master; }
 }

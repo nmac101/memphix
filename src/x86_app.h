@@ -176,6 +176,7 @@ class Application final : private Pe32::AddressSpace
     // Play the user's SystemStart sound asynchronously after logon and before
     // launching the SYSTEM.INI shell, without a default fallback sound. The
     // host calls this once per machine start.
+    void PrepareStartupSound();   // the levels Windows saved, before the sound
     void PlayStartupSound();
     // The logon of a Windows start. MSGSRV32.EXE logs the user on (USER.534
     // WNetLogon, which MPR carries out through MPREXE) before it starts the
@@ -3902,8 +3903,8 @@ private:
     unsigned MidiOutApi(ApiName,const unsigned *);
     bool MidiDeviceOfHandle(unsigned,unsigned,void *&);
     void MidiNotify(void *,unsigned,unsigned);
-    unsigned MidiOutCapabilities(unsigned,unsigned);
-    unsigned OpenMidiDevice(unsigned,unsigned,unsigned,unsigned,void *&);
+    unsigned MidiOutCapabilities(unsigned,unsigned,unsigned);
+    unsigned OpenMidiDevice(unsigned,unsigned,unsigned,unsigned,unsigned,void *&);
     unsigned MidiHeaderCheck(unsigned,unsigned);
     bool ReadStreamEvent(unsigned,unsigned,void *);
     void PumpMidiStream(void *);

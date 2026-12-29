@@ -74,6 +74,15 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   25 and the colours of a VGA, with the shell of the user. Linux programs of this
   session find it before any other terminal; other desktops keep theirs.
   Ctrl+Shift+C copies and Ctrl+Shift+V pastes.
+- **MIDI**: music plays with the instruments of Windows 98 itself
+  (`WINDOWS\SYSTEM32\DRIVERS\GM.DLS`, `src/sound_dls.h`), as "Microsoft GS
+  Wavetable SW Synth". Every MIDI port Linux knows (the synthesizer of a sound
+  card, a USB device, FluidSynth) is a device of Windows too
+  (`tools/host_midi_linux.h`), chosen under Multimedia > MIDI > Single
+  instrument for Windows and DOS programs. The synthesizer of a sound card may
+  need its own sounds loaded in Linux first.
+- **Start sound**: Windows' saved levels and the volume of Linux are set before
+  it begins, so its loudness does not change while it plays.
 - **Special keys** (XF86 keysyms, `tools/host_media_keys_linux.h`). Volume and
   mute set the volume of Windows and Linux; mute of the microphone and the
   brightness of a laptop's screen (logind) are those of Linux. Play, stop,

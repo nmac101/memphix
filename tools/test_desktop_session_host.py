@@ -53,12 +53,17 @@ def run(home, machines):
     entry = applications / 'memphix-test.desktop'
     entry.write_text(f'[Desktop Entry]\nType=Application\nName=Memphix Test\nCategories=Audio;\n'
                      f'Exec=sh -c "env > {home}/environment; exec xterm -T {TITLE}"\n')
+    # A sound card at 40%.
+    (home / 'bin').mkdir()
+    amixer = home / 'bin/amixer'
+    amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\necho "  Front Left: Playback 26214 [40%] [on]"\n')
+    amixer.chmod(0o755)
     reader, writer = os.pipe()
     server = subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'],
                               pass_fds=[writer], stderr=subprocess.DEVNULL)
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
                XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(),
-               MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
+               MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy', PATH=f"{home / 'bin'}:{os.environ['PATH']}", LIBGL_ALWAYS_SOFTWARE='1')
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
     log = open(home / 'log', 'wb')
     session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'],
@@ -140,6 +145,19 @@ def run(home, machines):
         for there in (True, False):
             output('xdotool', 'keydown', 'alt', 'key', 'Tab', 'sleep', '0.5', 'keyup', 'alt')
             until(f'Alt+Tab {there}', lambda: ('FOCUSED' in prop('_NET_WM_STATE')) == there)
+        # The volume control of Windows is the volume of Linux.
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', 'sndvol32')
+        key('Return')
+        time.sleep(3)
+        key('Tab')
+        key('Prior')
+        until('the slider moves the volume of Linux', lambda: b'sset Master 60% unmute' in read(home / 'amixer'))
+        output('xdotool', 'mousemove', '24', '254', 'click', '1')   # Mute all
+        until('Mute all mutes Linux', lambda: b'sset Master 60% mute' in read(home / 'amixer'))
+        key('alt+F4')
+        time.sleep(1)
         key('super+m')
         until('Win+M minimizes it', minimized)
         entry.unlink()

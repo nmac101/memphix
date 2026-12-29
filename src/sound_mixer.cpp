@@ -538,6 +538,12 @@ void Mixer::SetMasterMute(bool mute)
     Unlock();
 }
 bool Mixer::MasterMute() const { return master_mute; }
+void Mixer::SetMasterOutside(bool outside)
+{
+    Lock();
+    master_outside = outside;
+    Unlock();
+}
 unsigned long long Mixer::Played(unsigned source) const
 {
     return Valid(source) ? sources[source - 1].played : 0;
@@ -788,7 +794,12 @@ void Mixer::Render(short *out, unsigned frames)
     }
     else if (master_volume != 0xffffffffu)
     {
-        const unsigned left = master_volume & 0xffff, right = (master_volume >> 16) & 0xffff;
+        unsigned left = master_volume & 0xffff, right = (master_volume >> 16) & 0xffff;
+        if (const unsigned most = left > right ? left : right; master_outside && most)
+        {
+            left = (unsigned)((unsigned long long)left * 0xffff / most);
+            right = (unsigned)((unsigned long long)right * 0xffff / most);
+        }
         for (unsigned f = 0; f < frames; ++f)
         {
             out[f * OutputChannels] = (short)((long long)out[f * OutputChannels] * left / 0xffff);

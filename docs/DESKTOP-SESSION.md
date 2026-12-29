@@ -65,6 +65,10 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   Linux programs stay open. If Windows crashes it starts again by itself.
 
 Settings are in `~/.config/memphix/settings.ini`.
+- **Volume.** The volume control of Windows, also the one in the tray, sets the
+  main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
+  PulseAudio as well), so Linux programs follow it. Windows takes the volume of
+  Linux when it starts; a change made in Linux later shows at the next start.
 
 ## Limits
 
@@ -82,6 +86,7 @@ Settings are in `~/.config/memphix/settings.ini`.
 |---|---|
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
+| `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `MEMPHIX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |
 | `AH_IOCTL_DESKTOP` in `src/host_devices_abi.h` | the records the halves exchange |

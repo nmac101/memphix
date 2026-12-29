@@ -164,6 +164,8 @@ class Mixer
     unsigned MasterVolume() const;
     void SetMasterMute(bool mute);
     bool MasterMute() const;
+    // The volume is set behind the mixer, by the host: here only the balance is left.
+    void SetMasterOutside(bool outside);
     // How many bytes of source data have left the mixer since the last reset.
     // This is the number waveOutGetPosition reports as TIME_BYTES.
     unsigned long long Played(unsigned source) const;
@@ -243,7 +245,7 @@ class Mixer
     };
     Source sources[MaximumSources];
     unsigned master_volume = 0xffffffff;
-    bool master_mute = false;
+    bool master_mute = false, master_outside = false;
     unsigned long long rendered_frames = 0, audible_frames = 0;   // RenderedFrames, AudibleFrames
     bool held = false, faded = false;   // Hold (or a stall); faded once the last block went out
     std::atomic<long long> last_beat{0}; // Beat, in nanoseconds of the steady clock

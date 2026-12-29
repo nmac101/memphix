@@ -6,6 +6,7 @@
 #pragma once
 #include "host_gtk_linux.h"
 #include "host_volume.h"
+#include "host_volume_linux.h"
 #include "../src/files.h"
 #include "../src/host_devices.h"
 #include "../src/user.h"
@@ -148,6 +149,7 @@ class Desktop final : public HostDevices::Desktop
 {
     std::deque<AH_Desktop> queue;
     unsigned agent = 0;
+    LinuxVolume::Master volume;
     void Send(AH_Desktop record)
     {
         if (!agent) return;
@@ -1298,7 +1300,7 @@ private:
     {
         if (agent && !User::IsWindow(agent))
         {
-            agent = 0; queue.clear();
+            agent = 0; queue.clear(); volume.Forget();
             for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
         }
         Quiet quiet(display);
@@ -1319,6 +1321,7 @@ private:
         Layout();
         Look(app);
         if (!agent) return;
+        volume.Pump();
         Programs();
         if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
     }

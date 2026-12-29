@@ -8084,6 +8084,7 @@ bool Render()
     // USER paints in every display mode, clipped to visible regions. An
     // exclusive DirectDraw window covers the screen, leaving no visible area
     // for other windows.
+    if(PopupSlideDue())dirty=true;
     if(!dirty&&!screen_touched)return false;
     USER_PROFILE(UserRender);
     const int render_save=Gdi::SaveDC(screen);
@@ -8153,7 +8154,7 @@ void ReleaseWindowUpdateLock(unsigned process, unsigned thread)
 }
 const unsigned char *Pixels(){MaterializeScreen();return published_frame;}
 void PixelsSize(int &width, int &height){width=published_width;height=published_height;}
-bool Dirty(){return dirty||screen_touched;}
+bool Dirty(){return dirty||screen_touched||PopupSlideDue();}
 unsigned FrameSerial(){return frame_serial;}
 // The application has drawn through a DC directly into the screen surface.
 // Render presents those pixels on the next frame.

@@ -31,6 +31,7 @@ class DosScreen final : public Progress
     std::vector<std::string> steps;
     std::string partial, elapsed;
     bool asking = false, stop = false, refusing = false;
+    int cursor_line = -1, cursor_column = 0; // of the blinking cursor
     double magnified = 1; // the picture, on the screen
     SDL_AudioDeviceID speaker = 0;
     int pc_speaker = -1; guint silence = 0; // its input device, and the timer that ends the tone
@@ -53,7 +54,7 @@ public:
         g_signal_connect(area, "draw", G_CALLBACK(+[](GtkWidget *, cairo_t *to, gpointer self) -> gboolean
             { static_cast<DosScreen *>(self)->Draw(to); return TRUE; }), this);
         g_signal_connect(window, "key-press-event", G_CALLBACK(+[](GtkWidget *, GdkEventKey *event, gpointer self) -> gboolean
-            { static_cast<DosScreen *>(self)->keys.push_back(*event); return TRUE; }), this);
+            { if (!event->is_modifier) static_cast<DosScreen *>(self)->keys.push_back(*event); return TRUE; }), this);
         g_signal_connect(window, "delete-event", G_CALLBACK(+[](GtkWidget *, GdkEvent *, gpointer) -> gboolean { return TRUE; }), nullptr);
         // Nothing manages windows yet, so it takes the screen and the keyboard itself.
         GdkDisplay *display = gdk_display_get_default();
@@ -239,6 +240,11 @@ private:
                 row[x] = colors[on ? cell.color & 15 : cell.color >> 4];
             }
         }
+        // The cursor of a VGA: two lines of the cell, about twice a second.
+        if (cursor_line >= 0 && g_get_monotonic_time() / 267000 % 2)
+            for (int y = 13; y < 15; ++y)
+                for (int x = 0; x < dots; ++x)
+                    reinterpret_cast<unsigned *>(bytes + (cursor_line * 16 + y) * stride)[cursor_column * dots + x] = colors[cells[cursor_line][cursor_column].color & 15];
         cairo_surface_mark_dirty(surface);
         // The letters have the shape of a 4 by 3 monitor; the colors go on to the edges of a wider one.
         const double wide = exact ? w : std::min(w, h * 4 / 3), high = exact ? h : wide * 3 / 4;
@@ -304,9 +310,10 @@ private:
     void Page(const std::string &bar)
     {
         for (auto &line : cells) for (Cell &cell : line) cell = {};
-        Put(1, 1, "Microsoft Windows 98 Setup", Bright);
-        std::string rule; for (int i = 0; i < 28; ++i) rule += "═";
-        Put(2, 0, rule, Bright);
+        cursor_line = -1;
+        Put(1, 1, "Microsoft Windows 98 Setup");
+        std::string rule; for (int i = 0; i < 27; ++i) rule += "═";
+        Put(2, 0, rule);
         Put(24, 0, std::string(Columns, ' '), Bar);
         Put(24, 2, bar, Bar);
     }
@@ -319,7 +326,9 @@ private:
     GdkEventKey Key()
     {
         gtk_widget_queue_draw(area);
+        const guint blink = cursor_line < 0 ? 0 : g_timeout_add(89, +[](gpointer area) -> gboolean { gtk_widget_queue_draw(GTK_WIDGET(area)); return G_SOURCE_CONTINUE; }, area);
         while (keys.empty()) g_main_context_iteration(nullptr, TRUE);
+        if (blink) g_source_remove(blink);
         const GdkEventKey key = keys.front(); keys.pop_front();
         return key;
     }
@@ -327,7 +336,7 @@ private:
     // F3 on every page. True: leave Setup.
     bool Leave()
     {
-        Page("F3=Exit   ENTER=Continue Setup");
+        Page("F3=Exit  ENTER=Continue Setup");
         int line = Paragraph(4, "Windows 98 is not set up on this computer yet.", Bright);
         line = Paragraph(line, "If you exit now you return to the login screen. Setup starts again the next time you choose Memphix.");
         Put(line, 5, "• To continue Setup, press ENTER."); Put(line + 2, 5, "• To exit Setup, press F3.");
@@ -336,6 +345,7 @@ private:
             const auto key = Key();
             if (key.keyval == GDK_KEY_F3) return true;
             if (Enter(key) || key.keyval == GDK_KEY_Escape) return false;
+            Beep();
         }
     }
 
@@ -346,7 +356,7 @@ public:
     {
         while (true)
         {
-            Page("ENTER=Continue   F3=Exit");
+            Page("ENTER=Continue  F3=Exit");
             int line = Paragraph(4, "Welcome to Setup.", Bright);
             line = Paragraph(line, "The Setup program prepares Windows 98 to run as the desktop of this computer.");
             line = Paragraph(line, "You need one of these:");
@@ -357,7 +367,8 @@ public:
             Put(line + 7, 5, "• To quit Setup without installing Windows 98, press F3.");
             const auto key = Key();
             if (Enter(key)) return Answer::Next;
-            if (key.keyval == GDK_KEY_F3 && Leave()) return Answer::Exit;
+            if (key.keyval != GDK_KEY_F3) Beep();
+            else if (Leave()) return Answer::Exit;
         }
     }
     // The CD image, archive or folder. `at` is where it looks, kept for the next time.
@@ -390,7 +401,7 @@ public:
             for (size_t i = 0; i < rows.size(); ++i) if (rows[i].text == from) selected = int(i);
             while (true)
             {
-                Page("ENTER=Select   ESC=Back   F3=Exit   ↑↓=Move   F2=Home   F4=Drives");
+                Page("ENTER=Select  ESC=Back  F3=Exit   ↑↓=Move   F2=Home   F4=Drives");
                 Paragraph(4, "Choose the CD image, the archive or the folder with Windows 98.", Bright);
                 Put(6, 5, "Folder: " + Fit(at.string(), 62));
                 Frame(Top - 1, 4, Top + Rows, 75);
@@ -436,58 +447,84 @@ public:
                     at = row.path; break;
                 }
                 else if (const gunichar letter = gdk_keyval_to_unicode(key.keyval); letter > ' ')
+                {
                     // The next name with this letter.
-                    for (int i = 1; i <= last + 1; ++i)
+                    int i = 1;
+                    for (; i <= last + 1; ++i)
                     {
                         const int next = (selected + i) % (last + 1);
                         if (g_unichar_tolower(g_utf8_get_char_validated(rows[size_t(next)].text.c_str(), -1)) == g_unichar_tolower(letter)) { selected = next; break; }
                     }
+                    if (i > last + 1) Beep();
+                }
+                else Beep();
             }
         }
     }
-    // One line of input. A key is shown in its five groups.
-    Answer Ask(const std::string &title, const std::string &help, std::string &value, bool key_groups, bool may_be_empty)
+    // One line of input in a box, as the setup of Windows 3.1 has it. A key is
+    // shown in its five groups.
+    Answer Ask(const std::string &title, const std::vector<std::string> &help, const std::string &last, std::string &value, bool key_groups, bool may_be_empty)
     {
         std::string note;
         while (true)
         {
-            Page("ENTER=Continue   ESC=Back   F3=Exit");
-            int line = Paragraph(4, title, Bright);
-            line = Paragraph(line, help);
-            std::string shown = value;
-            if (key_groups) { shown.clear(); for (size_t i = 0; i < value.size(); ++i) shown += (i && i % 5 == 0 ? "-" : "") + std::string(1, value[i]); }
-            const int room = key_groups ? 30 : 68;
-            shown = Fit(shown, size_t(room - 1));
-            Put(line, 5, std::string(size_t(room), ' '), Input); Put(line, 5, shown + "_", Input);
-            if (!note.empty()) Paragraph(line + 2, note, Warn);
+            Page("ENTER=Continue  F3=Exit  ESC=Back");
+            int line = Paragraph(4, title);
+            for (const std::string &text : help) { Put(line, 7, "•"); line = Paragraph(line, text, Text, 9) - 1; }
+            Frame(line + 1, 5, line + 3, 74);
+            line += 2;
+            if (key_groups)
+            {
+                Put(line, 7, "Product key:");
+                for (int i = 0; i < 25; ++i)
+                {
+                    if (i && i % 5 == 0) Put(line, 20 + i / 5 * 6 - 1, "-");
+                    Put(line, 20 + i / 5 * 6 + i % 5, size_t(i) < value.size() ? std::string(1, value[size_t(i)]) : " ", Input);
+                }
+                const int at = std::min(int(value.size()), 24);
+                cursor_column = 20 + at / 5 * 6 + at % 5;
+            }
+            else
+            {
+                const std::string shown = Fit(value, 65);
+                Put(line, 7, std::string(66, ' '), Input); Put(line, 7, shown, Input);
+                cursor_column = 7 + int(Length(shown));
+            }
+            cursor_line = line;
+            line = Paragraph(line + 3, last);
+            if (!note.empty()) Paragraph(line, note, Warn);
             const auto key = Key();
             note.clear();
             const gunichar letter = gdk_keyval_to_unicode(key.keyval);
             if (key.keyval == GDK_KEY_F3) { if (Leave()) return Answer::Exit; }
             else if (key.keyval == GDK_KEY_Escape) return Answer::Back;
-            else if (key.keyval == GDK_KEY_BackSpace)
-            { if (!value.empty()) value.resize(size_t(g_utf8_find_prev_char(value.c_str(), value.c_str() + value.size()) - value.c_str())); }
+            else if (key.keyval == GDK_KEY_BackSpace && !value.empty())
+                value.resize(size_t(g_utf8_find_prev_char(value.c_str(), value.c_str() + value.size()) - value.c_str()));
             else if (Enter(key))
             {
                 if (key_groups ? value.size() == 25 || (value.empty() && may_be_empty) : value.size() > 1 && value[0] == '/') return Answer::Next;
                 note = key_groups ? "The product key has 25 letters and numbers." : "Type a folder that starts with /.";
+                Beep();
             }
-            else if (key.state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) {}
-            else if (key_groups) { if (letter < 128 && g_ascii_isalnum(char(letter)) && value.size() < 25) value += g_ascii_toupper(char(letter)); }
-            else if (letter >= ' ') { char bytes[7] = {}; bytes[g_unichar_to_utf8(letter, bytes)] = 0; value += bytes; }
+            else if (key.state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) Beep();
+            else if (key_groups && letter < 128 && g_ascii_isalnum(char(letter)) && value.size() < 25) value += g_ascii_toupper(char(letter));
+            else if (key_groups && letter == '-') {} // they are there already
+            else if (!key_groups && letter >= ' ' && letter != 127) { char bytes[7] = {}; bytes[g_unichar_to_utf8(letter, bytes)] = 0; value += bytes; }
+            else Beep();
         }
     }
     Answer Failed(const std::string &message)
     {
         while (true)
         {
-            Page("ENTER=Try again   F3=Exit");
+            Page("ENTER=Try again  F3=Exit");
             int line = Paragraph(4, "Setup cannot continue.", Bright);
             line = Paragraph(line, message, Warn);
             Put(line, 5, "• To choose again, press ENTER."); Put(line + 2, 5, "• To exit Setup, press F3.");
             const auto key = Key();
             if (Enter(key)) return Answer::Next;
-            if (key.keyval == GDK_KEY_F3 && Leave()) return Answer::Exit;
+            if (key.keyval != GDK_KEY_F3) Beep();
+            else if (Leave()) return Answer::Exit;
         }
     }
     void Begin()
@@ -502,13 +539,13 @@ public:
     {
         if (asking)
         {
-            Page("F3=Exit   ENTER=Continue Setup");
+            Page("F3=Exit  ENTER=Continue Setup");
             const int line = Paragraph(4, "Windows 98 is being set up.", Bright);
             Paragraph(line, "If you exit now, what was installed so far is removed. To exit, press F3. To continue, press ENTER.");
         }
         else
         {
-            Page("Please wait" + (elapsed.empty() ? "" : " (" + elapsed + ")") + "   F3=Exit");
+            Page("Please wait" + (elapsed.empty() ? "" : " (" + elapsed + ")") + "  F3=Exit");
             int line = Paragraph(4, "Setup is preparing your computer.", Bright);
             line = Paragraph(line, "This can take up to an hour with a CD image. You do not have to do anything; Windows starts when it is done.");
             const size_t from = steps.size() > 11 ? steps.size() - 11 : 0;
@@ -547,7 +584,7 @@ public:
             const guint key = keys.front().keyval;
             if (key == GDK_KEY_F3) { if (asking) stop = true; asking = true; }
             else if (asking && (key == GDK_KEY_Return || key == GDK_KEY_KP_Enter || key == GDK_KEY_Escape)) asking = false;
-            else continue;
+            else { Beep(); continue; }
             Working();
         }
         return stop;
@@ -573,10 +610,17 @@ inline bool DosForm(std::string &chosen)
             if (answer == Answer::Next && Installed(from)) { chosen = from; return true; }
         }
         else if (page == 2 && !folder)
-            answer = screen.Ask("Type the product key of your Windows 98.", std::string("It has 25 letters and numbers and is on the back of the CD case or on the certificate.") +
-                (zip ? " Leave it empty if the archive holds an installed Windows 98." : ""), key, true, zip);
+        {
+            std::vector<std::string> help{"The product key has 25 letters and numbers. It is on the back of the CD case or on the Certificate of Authenticity.",
+                                          "To correct a mistake, press the BACKSPACE key. Then type the right letter or number."};
+            if (zip) help.push_back("If the archive holds an installed Windows 98, leave the key empty.");
+            answer = screen.Ask("Type the product key for your copy of Windows 98:", help, "When the product key shown above is correct, press ENTER to continue Setup.", key, true, zip);
+        }
         else if (page == 3)
-            answer = screen.Ask("Setup will put Windows 98 in this folder:", "It becomes drive C: of Windows. The file or folder you chose is not changed.", to, false, false);
+            answer = screen.Ask("Setup is ready to set up Windows 98 in the following folder, which becomes drive C: of Windows:",
+                                {"To use another folder, press the BACKSPACE key to erase the name shown. Then type the name of the folder.",
+                                 "The file or folder you chose before is not changed."},
+                                "When the folder shown above is where you want to set up Windows, press ENTER to continue Setup.", to, false, false);
         else if (page == 4)
         {
             screen.Begin();

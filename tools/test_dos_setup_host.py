@@ -3,7 +3,7 @@
 """The setup of the desktop session (tools/host_setup_dos_linux.h), by keyboard.
 
 With a stand-in for tools/linux_setup.py: the CD image is found in the list, a
-short key is not accepted, a refused one is asked for again, the installer gets
+short key is not accepted, a key that does nothing beeps, a refused one is asked for again, the installer gets
 the image, the folder and the key, a click on the picture of Windows Setup only
 beeps, and F3 stops it and ends the session with 0.
 
@@ -79,8 +79,23 @@ def run(home):
         assert len(lines) == count, lines
         return json.loads(lines[-1])
 
+    # A PC speaker this user may sound gets the beeps instead.
+    speaker = [name for name in Path('/sys/class/input').glob('event*')
+               if (name / 'device/name').read_text().strip() == 'PC Speaker' and os.access(Path('/dev/input', name.name), os.W_OK)]
+
+    def beeps(act):
+        def sound():
+            return sum(map(bool, (home / 'sound').read_bytes())) if (home / 'sound').exists() else 0
+        time.sleep(.5)
+        before = sound()
+        act()
+        time.sleep(.7)
+        return bool(speaker) or sound() > before
+
     try:
         time.sleep(3)
+        assert speaker or not beeps(lambda: keys('shift')), 'Shift beeps'
+        assert beeps(lambda: keys('x')), 'a key that does nothing is silent'
         keys('Return', 'F2', 'f', 'Return', 'w', 'Return')
         for key in ('WRONG', 'RIGHT'):
             subprocess.run(['xdotool', 'type', key], env=env, check=True)
@@ -92,16 +107,9 @@ def run(home):
                 time.sleep(1)
                 keys('Return', *['BackSpace'] * 25)
         click = ['xdotool', 'mousemove', '600', '400', 'click', '1']
-        subprocess.run(click, env=env, check=True)
-        time.sleep(.5)
-        assert not (home / 'sound').exists(), 'the text beeps'
+        assert speaker or not beeps(lambda: subprocess.run(click, env=env, check=True)), 'the text beeps'
         time.sleep(3)
-        subprocess.run(click, env=env, check=True)
-        time.sleep(1)
-        # A PC speaker this user may sound gets the beep instead.
-        speaker = [name for name in Path('/sys/class/input').glob('event*')
-                   if (name / 'device/name').read_text().strip() == 'PC Speaker' and os.access(Path('/dev/input', name.name), os.W_OK)]
-        assert speaker or any((home / 'sound').read_bytes()), 'the picture does not beep'
+        assert beeps(lambda: subprocess.run(click, env=env, check=True)), 'the picture does not beep'
         keys('F3', 'Return')
         assert session.poll() is None
         keys('F3', 'F3')

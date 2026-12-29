@@ -634,11 +634,14 @@ void AssistantMenu()
     previewPath = [previewDirectory stringByAppendingPathComponent:@"live.png"];
     previewView.image = nil;
     // The key goes down the pipe and nowhere else.
-    if (![self launch:@[
-            @"-B", Text(SetupScript()), @"--user", @"--iso", Text(iso), @"--target", Text(folder + "/C"), @"--work",
-            Text(WorkDirectory()), @"--key-stdin", @"--preview", previewPath
-        ]
-                  key:keyField.stringValue])
+    NSMutableArray<NSString *> *arguments = [@[
+        @"-B", Text(SetupScript()), @"--user", @"--iso", Text(iso), @"--target", Text(folder + "/C"), @"--work",
+        Text(WorkDirectory()), @"--key-stdin", @"--preview", previewPath
+    ] mutableCopy];
+    // The app started with --setup-qemu installs in a QEMU machine, as on Linux; without it Windows' own Setup
+    // engine runs in Contents/MacOS/neo98-cli where the app has one (tools/setup_win98.py, tools/direct_setup.py).
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--setup-qemu"]) [arguments addObject:@"--qemu"];
+    if (![self launch:arguments key:keyField.stringValue])
         return;
     __weak NEO98Assistant *me = self;
     previewTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *) {

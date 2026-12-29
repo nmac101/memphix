@@ -115,10 +115,10 @@ inline bool FinishImportedSetup(Registry::Store &store, const char *root)
 }
 
 // The desktop session (docs/DESKTOP-SESSION.md). The user of Windows has the
-// name of the one who logged in to Linux. And "Welcome to Windows 98" is back
+// name of the one who logged in to Linux, and the PC that of the host. And "Welcome to Windows 98" is back
 // in the Run key, where Windows Setup had put it and Neo98's took it out: once
 // for a drive, since clearing the box in it takes the entry out again.
-inline void StartDesktopSession(Registry::Store &store, const char *user)
+inline void StartDesktopSession(Registry::Store &store, const char *user, const char *host)
 {
     unsigned key = 0;
     bool created = false;
@@ -131,6 +131,17 @@ inline void StartDesktopSession(Registry::Store &store, const char *user)
             if (!store.Open(store.roots[2], path, true, key, created) &&
                 (store.Query(key, name, value) || value->size != size || memcmp(value->data, user, size)))
                 store.Set(key, name, 1, user, size);
+    // As a NetBIOS name, like computer_name() of tools/setup_win98.py.
+    std::string computer;
+    for (const char *at = host; at && *at && *at != '.' && computer.size() < 15; ++at)
+        if ((*at >= '0' && *at <= '9') || (*at >= 'A' && *at <= 'Z') || *at == '-' || *at == '_') computer += *at;
+        else if (*at >= 'a' && *at <= 'z') computer += char(*at - 'a' + 'A');
+    const unsigned length = unsigned(computer.size()) + 1;
+    if (!computer.empty() && computer != "LOCALHOST")
+        for (const char *path : {"System\\CurrentControlSet\\Control\\ComputerName\\ComputerName", "System\\CurrentControlSet\\Services\\VxD\\VNETSUP"})
+            if (!store.Open(store.roots[2], path, true, key, created) &&
+                (store.Query(key, "ComputerName", value) || value->size != length || memcmp(value->data, computer.c_str(), length)))
+                store.Set(key, "ComputerName", 1, computer.c_str(), length);
     static const char program[] = "C:\\WINDOWS\\welcome.exe";
     const unsigned done = 1;
     unsigned mark = 0;

@@ -400,8 +400,8 @@ def host_command(args, build_only=False):
 
 def cli_command(args):
     from tools import native_app
-    if not native_app.native_x64():
-        raise RuntimeError("cli and build-cli currently require Linux x86_64")
+    if not (native_app.native_x64() or sys.platform == "darwin"):
+        raise RuntimeError("cli and build-cli require Linux x86_64 or macOS")
     binary = ROOT / "build/native-app/neo98-cli"
     if not args.no_build:
         # Asset generators import pefile and capstone. Build in the same
@@ -464,6 +464,8 @@ def main():
                         help="setup: maximum installation time in seconds (default 7200)")
     parser.add_argument("--reset", action="store_true",
                         help="setup: discard this ISO's incomplete generated install and start again")
+    parser.add_argument("--qemu", action="store_true",
+                        help="setup: install in a QEMU machine; without it Windows' own Setup engine runs in Neo98 (neo98-cli)")
     parser.add_argument("--winmine-exe", type=Path, help="original Windows 95 OSR2 WINMINE.EXE")
     parser.add_argument("--dibeng-dll", type=Path, help="original Windows 98 SE DIBENG.DLL")
     parser.add_argument("--no-build", action="store_true",
@@ -527,8 +529,19 @@ def main():
         if args.command == "setup":
             # Without --iso setup only completes a finished folder with the
             # steps a newer setup adds (tools/setup_win98.py, complete).
+            from tools import native_app
             from tools.setup_win98 import setup
-            return setup(args.iso, args.setup_timeout, args.reset)
+            if args.iso and not args.qemu and (native_app.native_x64() or sys.platform == "darwin"):
+                # The setup without QEMU runs Windows' Setup engine in neo98-cli (tools/direct_setup.py).
+                try:
+                    built = subprocess.run([str(analysis_python()), "-c",
+                                            "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
+                                           cwd=ROOT).returncode == 0
+                except (subprocess.CalledProcessError, OSError):   # the Python of the build could not be prepared
+                    built = False
+                # Without a runner of these sources the setup is the one in QEMU (an earlier build's is not theirs).
+                args.qemu = args.qemu or not built
+            return setup(args.iso, args.setup_timeout, args.reset, qemu=args.qemu)
         if args.command == "import-user":
             user_assets(refresh=True)
             return 0

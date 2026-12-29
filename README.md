@@ -76,7 +76,7 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 <p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
 
-**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes.
+**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes. A package that carries Neo98's own installer (`neo98-cli`) needs neither the virtual machine nor the restarts, as on Linux; `--setup-qemu` opens this setup there.
 
 <p align="center"><img src="docs/images/setup-progress.png" width="560" alt="Windows 98 Setup running inside the Neo98 setup assistant"></p>
 
@@ -96,7 +96,7 @@ chmod +x Neo98-x86_64.AppImage
 
 The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
 
-Setup works the same way as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
+Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. On Linux it needs no virtual machine: Windows' own Setup engine runs inside Neo98, and the installation takes about a minute. `--setup-qemu` opens the earlier setup instead, which installs in a QEMU machine in about 20 minutes. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
 
 <p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
 
@@ -158,7 +158,7 @@ Some limits you should know about:
 You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
-brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
+brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract nasm
 git clone https://github.com/horvath456/neo98.git
 cd neo98
 python3 neo98.py app
@@ -173,7 +173,7 @@ On Ubuntu 24.04:
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract tesseract-ocr \
+    qemu-system-x86 mtools cabextract tesseract-ocr nasm \
     libvulkan-dev libshaderc-dev glslang-tools mesa-vulkan-drivers
 git clone https://github.com/horvath456/neo98.git
 cd neo98

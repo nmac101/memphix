@@ -112,7 +112,7 @@ inline bool Parse(int argc, char **argv, Options &out)
         else if (option == "--no-pause-unfocused") out.pause_unfocused = false;
         else if (option == "--wheel-focus") out.wheel_focus = true;
         else if (option == "--wheel-pointer") out.wheel_focus = false;
-        else if (option == "--ram-drive" || option == "--no-registry-file" || option == "--setup-linux" || option == "--host-clock") {}
+        else if (option == "--ram-drive" || option == "--no-registry-file" || option == "--setup-linux" || option == "--setup-qemu" || option == "--host-clock") {}
         else if (option == "--exe" || option == "--open-host" || option == "--activate-program" || option == "--quit-program" || option == "--command" || option == "--font" || option == "--time-limit" || option == "--game-machine" || option == "--load-state" ||
                  option == "--scale" || option == "--screenshot" || option == "--crash-report-dir" || option == "--printer-output" ||
                  option == "--state-save" || option == "--state-load" || option == "--native-module" || option == "--directory")
@@ -176,6 +176,7 @@ inline void Help(bool window)
            "  --game-machine FOLDER  Start a game machine\n"
            "  --load-state ID        Load a game-machine state (graphical host)\n"
            "  --setup-linux          Open Linux setup (graphical host)\n"
+           "  --setup-qemu           Open Linux setup and install from an ISO in a QEMU machine\n"
            "  --drive D=FOLDER       Additional drives\n"
            "  --cdrom IMAGE         Mount an ISO, CUE, NRG or folder as CD-ROM\n"
            "  --command LINE        Guest command line\n"
@@ -365,7 +366,9 @@ class Session
         if (options.desktop_session)
         {
             const passwd *user = getpwuid(getuid());
-            HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr);
+            char host[256] = {};
+            gethostname(host, sizeof host - 1);
+            HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
         }
         Win98Wininit::Run(Files::System(), Log);
         if (HostRegistry::SyncDirectXVersion())

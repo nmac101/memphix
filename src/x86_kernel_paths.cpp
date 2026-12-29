@@ -241,7 +241,8 @@ struct Application::KernelPathEnvironment
         if (part == path + 2) part[1] = 0; else *part = 0;
         U parent, error = app.files.store.Lookup(path, parent);
         if (error) { Error(error); return ~0u; }
-        for (U i = 0, id; !app.files.store.Enumerate(parent, i++, id);)
+        // One pass over the folder: Enumerate(parent, i) starts at the first node again for every entry.
+        for (U cursor = 0, id; !app.files.store.EnumerateNext(parent, cursor, id);)
         {
             const auto *node = app.files.store.Get(id);
             // The pattern also matches the 8.3 alias, as a FAT directory

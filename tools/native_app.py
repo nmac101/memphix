@@ -601,6 +601,8 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
     """
     replaced = replaced or {}
     hives_only = source in ('neo98_linux.cpp', 'neo98_cli.cpp', 'neo98_kms.cpp')
+    if source == 'neo98_cli.cpp' and not native_x64():
+        link_flags = [*link_flags, '-liconv']   # the console's code pages; a library of its own on macOS
     # The headless probe of the tests and the runner of the Linux session's
     # cursor bounds are built as the hosts are too: they read the tables of
     # drive C: when they start (tools/probe_application.cpp,

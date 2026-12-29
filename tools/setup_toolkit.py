@@ -11,6 +11,7 @@ into drive C: (tools/setup_win98.py):
     bin/qemu-system-i386   QEMU, only the i386 target, no optional features
     bin/mtools + mformat, mcopy, mdel, mmd, mdir (links to mtools)
     bin/cabextract
+    bin/nasm               for the setup without QEMU (tools/direct_setup.py)
     bin/tesseract          from the build machine (Homebrew or the distribution)
     share/qemu/            the BIOS images Setup boots with
     share/tessdata/        the English model of tesseract
@@ -19,7 +20,7 @@ into drive C: (tools/setup_win98.py):
                            beyond the system, found through relative paths
     licenses/, manifest.json
 
-QEMU, mtools and cabextract are built from the sources pinned in
+QEMU, mtools, cabextract and nasm are built from the sources pinned in
 tools/setup_toolkit.json; make_release_assets.py attaches those archives to a
 release. Build dependencies: a C compiler, make, ninja, pkg-config, glib and
 pixman headers and tesseract (Linux: the -dev packages and tesseract-ocr;
@@ -118,6 +119,7 @@ def build_autotools(name, binary, configure=()):
 
 def python_pin():
     return 'python-macos-arm64' if MACOS else 'python-linux-x64'
+
 
 
 def build_qemu():
@@ -241,6 +243,9 @@ def build(out=OUT):
     cabextract = build_autotools('cabextract', 'cabextract')
     shutil.copy2(cabextract, staging / 'bin/cabextract')
     shutil.copy2(cabextract.parent / 'COPYING', staging / 'licenses/cabextract-COPYING')
+    nasm = build_autotools('nasm', 'nasm')
+    shutil.copy2(nasm, staging / 'bin/nasm')
+    shutil.copy2(nasm.parent / 'LICENSE', staging / 'licenses/nasm-LICENSE')
     tesseract = shutil.which('tesseract')
     if not tesseract:
         raise RuntimeError('tesseract is missing on the build machine')
@@ -267,7 +272,7 @@ def build(out=OUT):
         stream.extractall(staging, filter='tar')
     trim_python(staging / 'python')
     manifest = {name: {k: v for k, v in pin.items() if k in ('version', 'url', 'sha256', 'license')}
-                for name, pin in PINS.items() if name in ('qemu', 'mtools', 'cabextract', python_pin())}
+                for name, pin in PINS.items() if name in ('qemu', 'mtools', 'cabextract', 'nasm', python_pin())}
     manifest['tesseract'] = {'version': subprocess.run([str(staging / 'bin/tesseract'), '--version'],
                                                        capture_output=True, text=True, env=clean_env(staging)
                                                        ).stdout.splitlines()[0]}
@@ -315,7 +320,7 @@ def check(toolkit):
         raise RuntimeError('Toolkit firmware missing; rebuild the toolkit: ' + ', '.join(missing))
     env = clean_env(toolkit)
     commands = [[toolkit / 'bin/qemu-system-i386', '-L', toolkit / 'share/qemu', '--version'],
-                [toolkit / 'bin/mcopy', '--version'], [toolkit / 'bin/cabextract', '--version'],
+                [toolkit / 'bin/mcopy', '--version'], [toolkit / 'bin/cabextract', '--version'], [toolkit / 'bin/nasm', '--version'],
                 [toolkit / 'bin/tesseract', '--list-langs'], [toolkit / 'python/bin/python3', '-c',
                                                              'import ssl, zlib, json, hashlib, zipfile, tarfile, socket, concurrent.futures, '
                                                              'ctypes, fcntl, plistlib, urllib.request; print("python ok")']]

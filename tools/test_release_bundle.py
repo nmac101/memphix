@@ -147,7 +147,7 @@ class ReleaseBundleTest(unittest.TestCase):
                 path = root / 'tools' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('')
-            for name in ('tools/freedos_boot', 'tools/memphix', 'LICENSES'):
+            for name in ('tools/freedos_boot', 'tools/direct_setup', 'tools/memphix', 'LICENSES'):
                 (root / name).mkdir()
             for name in ('COPYING', 'THIRD_PARTY.md', 'docs/FREEDOS-BOOT.md',
                          'third_party/dosbox-pure/LICENSE', 'core.so'):

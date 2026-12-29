@@ -202,6 +202,10 @@ class Application final : private Pe32::AddressSpace
     // that started another program and left is out of the picture; what
     // decides is the last process still running.
     static bool SessionWaitingForInput();
+    // For a run nobody watches (neo98-cli with NEO98_CLI_IDLE_SKIP_MS): the turns the threads of all processes have had,
+    // and the clock of the machine put forward, for the time in which nothing could run.
+    static unsigned long long turns_total;
+    static void AdvanceClock(unsigned long long microseconds);
     // How many records of the session-wide named-object namespace still have
     // a handle on them. A test uses it to see that a session leaves none.
     static unsigned LiveKernelObjects();

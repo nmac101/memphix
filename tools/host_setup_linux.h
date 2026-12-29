@@ -103,13 +103,14 @@ struct Progress
 };
 constexpr int Cancelled = -1;
 // Runs tools/linux_setup.py to its end: its exit code, 3 for a refused key.
-inline int Install(const std::string &from, const std::string &to, std::string &secret, Progress &progress)
+inline int Install(const std::string &from, const std::string &to, std::string &secret, bool qemu, Progress &progress)
 {
     const std::string mode = std::filesystem::is_directory(from) ? "import" : "auto";
     gchar *preview_directory = g_dir_make_tmp("neo98-preview-XXXXXX", nullptr);
     if (!preview_directory) { progress.Output("setup: ERROR: Could not create the temporary preview folder.\n"); return 1; }
     const std::string preview_path = std::string(preview_directory) + "/live.png";
     std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup", "--preview", preview_path};
+    if (qemu) args.push_back("--qemu");
     std::vector<char *> command; for (auto &argument : args) command.push_back(argument.data()); command.push_back(nullptr);
     GPid pid = 0; int input = -1, output = -1, errors = -1; GError *error = nullptr;
     if (!g_spawn_async_with_pipes(nullptr, command.data(), nullptr, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr,
@@ -153,7 +154,7 @@ inline int Install(const std::string &from, const std::string &to, std::string &
     rmdir(preview_directory); g_free(preview_directory);
     return cancelled ? Cancelled : WIFEXITED(result) ? WEXITSTATUS(result) : 1;
 }
-inline bool Form(std::string &chosen)
+inline bool Form(std::string &chosen, bool qemu)
 {
     GtkWidget *window = gtk_dialog_new_with_buttons("Set up Neo98", nullptr, GTK_DIALOG_MODAL,
         "Cancel", GTK_RESPONSE_CANCEL, "Start", GTK_RESPONSE_OK, nullptr);
@@ -222,14 +223,14 @@ inline bool Form(std::string &chosen)
         gtk_widget_set_sensitive(folder, FALSE); gtk_widget_set_sensitive(image, FALSE); gtk_widget_set_sensitive(source, FALSE);
         gtk_widget_set_sensitive(target, FALSE); gtk_dialog_set_response_sensitive(GTK_DIALOG(window), GTK_RESPONSE_OK, FALSE);
         std::string secret = gtk_entry_get_text(GTK_ENTRY(key)); gtk_entry_set_text(GTK_ENTRY(key), "");
-        const int result = Install(from, to, secret, shown);
+        const int result = Install(from, to, secret, qemu, shown);
         gtk_image_clear(GTK_IMAGE(preview));
         if (result == Cancelled) break;
         if (result == 0 && Valid(to)) { chosen = to; success = true; break; }
         if (result == 3)
         {
-            // The key: refused by Windows Setup, or malformed. Setup removed
-            // what it made; the next Install starts from the beginning.
+            // The key: refused by Windows, or malformed. The setup without QEMU keeps what it
+            // made before the key, and the next Install goes on there; the one with QEMU starts again.
             append("Windows Setup did not accept the product key. Check it and click Install again.\n");
             gtk_widget_grab_focus(key);
         }
@@ -243,14 +244,16 @@ inline bool Form(std::string &chosen)
     gtk_widget_destroy(window); LinuxGtk::Pump();
     return success;
 }
-bool DosForm(std::string &chosen); // host_setup_dos_linux.h
+bool DosForm(std::string &chosen, bool qemu); // host_setup_dos_linux.h
 inline bool FirstRun(int argc, char **argv)
 {
-    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false, session = false;
+    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false, session = false, qemu = false;
     for (int i = 1; i < argc; ++i)
     {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return true;
         if (!strcmp(argv[i], "--setup-linux")) force = app_mode = true;
+        // The setup of before, in a QEMU machine; without the flag Windows' Setup engine runs in Neo98 itself (tools/direct_setup.py).
+        if (!strcmp(argv[i], "--setup-qemu")) force = app_mode = qemu = true;
         if (!strcmp(argv[i], "--desktop-session")) session = true;
         if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--game-machine")) explicit_root = true;
     }
@@ -267,7 +270,7 @@ inline bool FirstRun(int argc, char **argv)
     if (!getenv("GTK_USE_PORTAL") && HasFileChooserPortal()) setenv("GTK_USE_PORTAL", "1", 1);
     if (!LinuxGtk::Init()) { fprintf(stderr, "Setup requires a graphical desktop.\n"); return false; }
     std::string chosen;
-    const bool success = session ? DosForm(chosen) : Form(chosen);
+    const bool success = session ? DosForm(chosen, qemu) : Form(chosen, qemu);
     LinuxGtk::Pump();
     if (!success && session) exit(0); // F3: the session ends, anything else would open it again
     if (!success) return false;

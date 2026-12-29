@@ -13,8 +13,10 @@ DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6
            'libwayland-server0', 'libvulkan1', 'zlib1g',
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'python3')
 # What Setup needs to install Windows from an ISO, and a login screen.
-RECOMMENDS = ('qemu-system-x86', 'mtools', 'cabextract', 'tesseract-ocr', 'tesseract-ocr-eng', '7zip', 'xserver-xorg',
+RECOMMENDS = ('cabextract', 'nasm', '7zip', 'xserver-xorg',
               'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
+# Only for --setup-qemu, and when the setup without it cannot run.
+SUGGESTS = ('qemu-system-x86', 'mtools', 'tesseract-ocr', 'tesseract-ocr-eng')
 UDEV = '''#!/bin/sh
 set -e
 if command -v udevadm >/dev/null && [ -d /run/udev ]; then
@@ -47,7 +49,7 @@ def main():
         (control / 'control').write_text(
             f'Package: memphix\nVersion: {version}\nArchitecture: amd64\nSection: x11\nPriority: optional\n'
             f'Maintainer: nmac101 <34165961+nmac101@users.noreply.github.com>\nInstalled-Size: {size}\n'
-            f'Depends: {", ".join(DEPENDS)}\nRecommends: {", ".join(RECOMMENDS)}\n'
+            f'Depends: {", ".join(DEPENDS)}\nRecommends: {", ".join(RECOMMENDS)}\nSuggests: {", ".join(SUGGESTS)}\n'
             'Homepage: https://github.com/nmac101/memphix\n'
             'Description: Windows 98 as the X11 desktop, for Windows and Linux programs\n'
             ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'

@@ -547,7 +547,7 @@ public:
         {
             Page("Please wait" + (elapsed.empty() ? "" : " (" + elapsed + ")") + "  F3=Exit");
             int line = Paragraph(4, "Setup is preparing your computer.", Bright);
-            line = Paragraph(line, "This can take up to an hour with a CD image. You do not have to do anything; Windows starts when it is done.");
+            line = Paragraph(line, "This takes a few minutes, on an old computer longer. You do not have to do anything; Windows starts when it is done.");
             const size_t from = steps.size() > 11 ? steps.size() - 11 : 0;
             for (size_t i = from; i < steps.size(); ++i, ++line)
                 Put(line, 7, (i + 1 < steps.size() ? "√ " : "► ") + Fit(steps[i], 64), i + 1 < steps.size() ? Text : Bright);
@@ -591,7 +591,7 @@ public:
     }
 };
 
-inline bool DosForm(std::string &chosen)
+inline bool DosForm(std::string &chosen, bool qemu)
 {
     using Answer = DosScreen::Answer;
     DosScreen screen;
@@ -625,7 +625,7 @@ inline bool DosForm(std::string &chosen)
         {
             screen.Begin();
             std::string secret = key;
-            const int result = Install(from, to, secret, screen);
+            const int result = Install(from, to, secret, qemu, screen);
             if (result == Cancelled) return false;
             if (!result && Valid(to)) { chosen = to; return true; }
             answer = screen.Failed(result == 3 ? "Windows Setup did not accept the product key. " + screen.error

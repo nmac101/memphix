@@ -43,7 +43,15 @@ struct Drive
     // Each core opens its own read-only CD-ROM from the directory or ISO
     // file, independent of the lifetime of the Windows volume provider.
     bool cdrom = false;
+    // A drive whose `volume` comes and goes: none is an empty drive.
+    bool removable = false;
 };
+// Removable drives, asked by the host. Wanted: a DOS program waits for a disk
+// in the empty drive; Install with one, or Refuse, answers it. InUse: a DOS
+// program has a file open there, or used the drive in the last `rest` ms.
+bool Wanted(char letter);
+void Refuse(char letter);
+bool InUse(char letter, unsigned rest = 0);
 // Registers the provider with src/dos_vm.h. `logger` takes the lines of the
 // core's log; null prints them to stderr. The drives are copied for future
 // sessions; updating them leaves running machines' mounts unchanged.

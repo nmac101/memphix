@@ -97,7 +97,7 @@ def patch_libretro(text):
     """The NEO98 hooks in the libretro core.
 
     1. The interface header and the shared state.
-    2. Z:NEO98END.COM, the last line of the autoexec: it reads the DOS return
+    2. Y:NEO98END.COM, the last line of the autoexec: it reads the DOS return
        code of the program and ends the shell, the way PUREMENU -FINISH ends it
        when the menu time is zero.
     3. The drives: the host directories of NEO98 instead of the content path.
@@ -147,7 +147,7 @@ const char* DBP_Neo98Message(const char* name)
 	return NULL;
 }
 ''')
-    text = replace_once(text, 'static void init_dosbox_load_dosboxconf(', '''// NEO98: Z:NEO98END.COM. The autoexec runs it after the program. The DOS
+    text = replace_once(text, 'static void init_dosbox_load_dosboxconf(', '''// NEO98: Y:NEO98END.COM. The autoexec runs it after the program. The DOS
 // return code is what INT 21h/4Ch left behind; ending the first shell stops
 // the machine, and retro_run then reports the end to the host.
 // NEO98: the code of the last program that ended other than the command
@@ -186,7 +186,7 @@ struct DBP_Neo98EndProgramImpl : Program
 };
 static void DBP_Neo98EndProgram(Program** make) { *make = new DBP_Neo98EndProgramImpl; }
 
-// NEO98: Z:NEO98LIN.COM, the Initial size of the PIF's Screen page. What
+// NEO98: Y:NEO98LIN.COM, the Initial size of the PIF's Screen page. What
 // Windows 98 SE's DOS box does on a VGA for 43 and for 50 lines alike: 400
 // scan lines (INT 10h AH=12h BL=30h), text mode 3, then the 8x8 font of the
 // video BIOS with the rows recomputed (INT 10h AX=1112h), which makes 50
@@ -425,7 +425,7 @@ static void DBP_Neo98Autoexec(std::string& data)
 		data += (char)(dir[0] & 0x5F); data += ":\\n";
 		if (dir[2]) { data += "cd "; data += dir + 2; data += '\\n'; }
 	}
-	if (DBP_Neo98.lines == 43 || DBP_Neo98.lines == 50) data += "Z:NEO98LIN\\n";
+	if (DBP_Neo98.lines == 43 || DBP_Neo98.lines == 50) data += "Y:NEO98LIN\\n";
 	// The batch file of the PIF, the AUTOEXEC.BAT of MS-DOS mode.
 	data += DBP_Neo98.prelude;
 	const char* command = DBP_Neo98.command;
@@ -435,7 +435,7 @@ static void DBP_Neo98Autoexec(std::string& data)
 	while (name_end < len && command[name_end] != ' ') name_end++;
 	if (name_end >= 4 && !strncasecmp(command + name_end - 4, ".BAT", 4)) data += "call ";
 	data += command;
-	data += "\\nZ:NEO98END\\n";
+	data += "\\nY:NEO98END\\n";
 }
 
 static void init_dosbox_load_dosboxconf(''')
@@ -446,7 +446,7 @@ static void init_dosbox_load_dosboxconf(''')
     text = replace_once(text, '''	for (int i = 0; i != ('Z'-'A'); i++)
 		if (Drives[i])
 			DriveFileIterator(Drives[i], Local::FileIter, i,''', '''	for (int i = 0; i != ('Z'-'A'); i++)
-		if (Drives[i] && !dynamic_cast<neo98Drive*>(Drives[i]) && // NEO98: do not scan inserted discs either
+		if (Drives[i] && !dynamic_cast<neo98Drive*>(Drives[i]) && !dynamic_cast<Virtual_Drive*>(Drives[i]) && // NEO98: do not scan inserted discs either
 			!(DBP_Neo98.active && MSCDEX_HasDrive(char('A' + i))))
 			DriveFileIterator(Drives[i], Local::FileIter, i,''')
     text = replace_once(text, '''	check_variables();
@@ -538,7 +538,7 @@ static void init_dosbox_load_dosboxconf(''')
     # that has exited when the frontend first asks for the av info as a
     # reboot wish of PUREMENU and resets it, which runs the autoexec a
     # second time: a batch file that only starts Windows programs ends in
-    # the first frame and started each of them twice. Z:NEO98END
+    # the first frame and started each of them twice. Y:NEO98END
     # ended it on purpose; the host reads the end instead.
     text = replace_once(text, '''	DBP_ThreadControl(TCM_FINISH_FRAME);
 	if (dbp_biosreboot || dbp_state == DBPSTATE_EXITED)
@@ -1361,7 +1361,7 @@ def patch_shell_environment(text):
     (DBP_Neo98.environment), in their order and spelling, as many as the
     shell's block holds; without them TMP, TEMP, PROMPT, winbootdir, PATH,
     COMSPEC and windir in this order, with the shell of this machine for
-    COMSPEC and its drive Z: last in PATH. The Sound Blaster's BLASTER
+    COMSPEC and its drive Y: last in PATH. The Sound Blaster's BLASTER
     follows from the autoexec."""
     return replace_once(text, '''	/* Setup environment */
 	PhysPt env_write=PhysMake(env_seg,0);
@@ -1387,7 +1387,7 @@ def patch_shell_environment(text):
 		}
 	} else if (DBP_Neo98Active()) { // NEO98: the variables of a DOS box of Windows 98
 		static const char* const strings[] = { "TMP=C:\\\\WINDOWS\\\\TEMP", "TEMP=C:\\\\WINDOWS\\\\TEMP", "PROMPT=$p$g",
-			"winbootdir=C:\\\\WINDOWS", "PATH=C:\\\\WINDOWS;C:\\\\WINDOWS\\\\COMMAND;Z:\\\\", "COMSPEC=Z:\\\\COMMAND.COM",
+			"winbootdir=C:\\\\WINDOWS", "PATH=C:\\\\WINDOWS;C:\\\\WINDOWS\\\\COMMAND;Y:\\\\", "COMSPEC=Y:\\\\COMMAND.COM",
 			"windir=C:\\\\WINDOWS" };
 		for (const char* s : strings) { MEM_BlockWrite(env_write,s,(Bitu)(strlen(s)+1)); env_write += (PhysPt)(strlen(s)+1); }
 	} else {
@@ -2177,6 +2177,30 @@ static bool INLINE ValidHandle(Bit16u handle) {''')
 
 PATCHES['src/ints/ems.cpp'] = patch_ems
 
+
+def own_drive(*replacements):
+    """The drive with the files of the machine itself, its shell and what ends
+    a program, is Y:. Z: is free for a drive of Windows: in the desktop session
+    the whole of Linux is there."""
+    def run(text):
+        for old, new, count in replacements:
+            assert text.count(old) == count, (old, text.count(old))
+            text = text.replace(old, new)
+        return text
+    return run
+
+
+for name, patch in {
+        'src/dos/dos_files.cpp': own_drive(('Drives[25]=new Virtual_Drive();', "Drives['Y'-'A']=new Virtual_Drive();", 1)),
+        'src/dos/drives.cpp': own_drive(("Drives['Z'-'A']", "Drives['Y'-'A']", 2)),
+        'src/dos/dos_programs.cpp': own_drive(('ZDRIVE_NUM = 25;', "ZDRIVE_NUM = 'Y'-'A';", 1)),
+        'include/shell.h': own_drive(("filename[0] == 'Z'", "filename[0] == 'Y'", 1)),
+        'dosbox_pure_libretro.cpp': own_drive(('"Z:PUREMENU"', '"Y:PUREMENU"', 2)),
+        'dosbox_pure_run.h': own_drive(('"Z:\\\\AUTOEXEC.BAT"', '"Y:\\\\AUTOEXEC.BAT"', 2), ('"Z:PUREMENU"', '"Y:PUREMENU"', 1)),
+        'src/shell/shell.cpp': own_drive(('PATH=Z:', 'PATH=Y:', 1), ('COMSPEC=Z:', 'COMSPEC=Y:', 1), ('"Z:\\\\COMMAND.COM"', '"Y:\\\\COMMAND.COM"', 1),
+                                          ('/INIT Z:', '/INIT Y:', 1))}.items():
+    PATCHES[name] = chain(PATCHES[name], patch) if name in PATCHES else patch
+
 def patched_sources():
     return {name: function((SOURCE / name).read_text()) for name, function in PATCHES.items()}
 
@@ -2237,8 +2261,9 @@ RESUME_COMPAT_EXTRA = {
 #   takes over the descriptors of an older state (DpmiOldTable).
 # - Wildcard deletion keeps an unlink error in a local variable and reports
 #   it through LfnFail; no serialized fields or callbacks change.
+# Not here: the drive of the machine moved from Z: to Y: (own_drive). An older
+# state has its shell and its environment on Z:, so it is refused.
 COMPATIBLE_KEYS = {
-    'b2ac8bc44442': 'fbe7d185adee', # Linux, 0.2.38
     '4e3590809380': '7730e2d0f87a', # macOS, 0.2.38
 }
 

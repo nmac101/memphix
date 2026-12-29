@@ -127,6 +127,7 @@ class Service final: public HostDevices::Provider
         if(!Floppy(true,path)||!disk->Open(path.c_str(),!access(path.c_str(),W_OK),"")){floppy_failed=SDL_GetTicks()|1;return false;}
         floppy=std::move(disk);floppy_used=SDL_GetTicks();floppy_failed=0;
         Volume::Mount('A',floppy.get(),Volume::Removable,!access(path.c_str(),W_OK));Files::System().ChangeMedium('A',true);
+        if(floppy_changed)floppy_changed();
         return true;
     }
     // The disk may be taken out at any time, so everything is on it three
@@ -134,8 +135,11 @@ class Service final: public HostDevices::Provider
     void RestFloppy()
     {
         if(!floppy||SDL_GetTicks()-floppy_used<3000)return;
+        if(in_use&&in_use('A',3000))return;
         if(Files::System().InUse('A')){floppy_used=SDL_GetTicks();return;}
-        Volume::Mount('A',nullptr,Volume::Removable,false);Files::System().ChangeMedium('A',true);floppy.reset();
+        Volume::Mount('A',nullptr,Volume::Removable,false);Files::System().ChangeMedium('A',true);
+        if(floppy_changed)floppy_changed();
+        floppy.reset();
         floppy_out=std::thread([]{std::string path;Floppy(false,path);});
     }
 #endif
@@ -268,13 +272,15 @@ class Service final: public HostDevices::Provider
             for(unsigned a=0;a<3;++a)capture.previous[a]=joy.axis[a];capture.previous[3]=buttons;capture.seen=1;
         }
     }
-    unsigned Detach(unsigned id,X86::Application &app)
+    // `asked`: by the user, who can close the program first; not pulled out.
+    unsigned Detach(unsigned id,X86::Application &app,bool asked=true)
     {
         auto found=attached.find(id);if(found==attached.end())return 1167;
         auto &a=found->second;
         // The host menu may have replaced this medium in the shared CD slot.
         // Forget our provider without ejecting the replacement.
         if(Volume::Mounted(a.letter)!=a.volume.get()){attached.erase(found);return 0;}
+        if(asked&&in_use&&in_use(a.letter,0))return 170;
         Volume::Mount(a.letter,nullptr,a.optical?Volume::Cdrom:2,false);
         if(!app.ChangeMedium(a.letter))
         {Volume::Mount(a.letter,a.volume.get(),a.optical?Volume::Cdrom:2,a.writable);return 170;}
@@ -284,6 +290,9 @@ class Service final: public HostDevices::Provider
     }
 public:
     std::function<void(char,const std::string&)> media_changed;
+    // The DOS programs: they see the floppy come and go, and may be using a drive.
+    std::function<void()> floppy_changed;
+    std::function<bool(char,unsigned)> in_use;
     explicit Service(AH_Power (*read_power)()=ReadPower):power_reader(read_power){status.version=AH_VERSION;status.power=power_reader();}
     ~Service()override
     {
@@ -468,7 +477,7 @@ public:
                 {bool present=false;for(unsigned i=0;i<status.media;++i)if(status.medium[i].id==item.first)present=true;if(!present)gone.push_back(item.first);}
             }
         }
-        for(unsigned id:gone)Detach(id,app);
+        for(unsigned id:gone)Detach(id,app,false);
         std::deque<Pending> ready;std::deque<AH_Request> actions;
         {std::lock_guard<std::mutex> guard(lock);ready.swap(mounted);actions.swap(local);}
         for(auto &action:actions)

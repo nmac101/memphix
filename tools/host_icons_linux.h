@@ -92,7 +92,7 @@ class Program
         const auto each = [&](size_t folder, const auto &use) {
             for (unsigned i = 0, n = std::min(Word(folder + 12) + Word(folder + 14), 4096u); i < n; ++i) use(Long(folder + 16 + i * 8), Long(folder + 20 + i * 8)); };
         each(root, [&](unsigned type, unsigned names) {
-            if (type != 2 && type != 3 && type != 14) return;
+            if (type != 1 && type != 2 && type != 3 && type != 12 && type != 14) return;
             each(root + (names & 0x7fffffff), [&](unsigned id, unsigned languages) {
                 const size_t entry = root + Long(root + (languages & 0x7fffffff) + 20);
                 Add(type, id, place(Long(entry)), Long(entry + 4));
@@ -167,6 +167,15 @@ public:
             if (Read(image->first, image->second, true, out)) best = Word(image->first + 14);
         }
         return best;
+    }
+    // A pointer by its number: its first picture and where it points.
+    bool Pointer(unsigned id, Picture &out, int &x, int &y) const
+    {
+        const auto *group = Find(12, id);
+        const auto *image = group && group->second >= 20 ? Find(1, Word(group->first + 18)) : nullptr;
+        if (!image || image->second < 44 || !Read(image->first + 4, image->second - 4, true, out)) return false;
+        x = int(Word(image->first)); y = int(Word(image->first + 2));
+        return true;
     }
     // One picture of a strip; `clear` is the colour that is not drawn.
     bool Tile(unsigned id, int size, int number, unsigned clear, Picture &out) const

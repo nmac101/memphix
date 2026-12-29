@@ -414,7 +414,7 @@ bool LfnResolve(const char* name, LfnPath& out, bool last_missing)
 	out.entry = Neo98DbpEntry();
 	if (!out.nd && !LfnListed(out.drive))
 	{
-		// A drive of the machine itself (Z:): its names are 8.3 ones.
+		// A drive of the machine itself (Y:): its names are 8.3 ones.
 		for (size_t i = 0; i < parts.size(); ++i) out.shortp = out.longp = LfnJoin(out.shortp, parts[i]);
 		return true;
 	}

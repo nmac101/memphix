@@ -66,6 +66,41 @@ static void consecutive(char *iso, char *folder)
     assert(adjacent.extra[0].letter == 'D' && adjacent.extra[2].letter == 'E');
 }
 
+// A drive the host keeps, whose disk comes when a program looks for it.
+static void removable(const char *directory)
+{
+    const auto until = [](auto &&holds) {
+        bool held = false; // asked once more, Wanted would say no
+        for (int i = 0; i < 1500 && !(held = holds()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(held);
+    };
+    const std::string marker = std::string(directory) + "/MARK.TXT";
+    const HostDosVm::Drive disk{'G', directory, false};
+    HostDosVm::Drive drives[] = {disk, {'A', "", false, nullptr, nullptr, false, true}};
+    HostDosVm::Install(nullptr, drives, 2);
+    auto *session = start("G:\\", "FLOPPY.COM");
+    until([] { return HostDosVm::Wanted('A'); });
+    HostDosVm::Refuse('A');
+    ended(session, 1);
+    assert(access(marker.c_str(), F_OK));
+    {
+        HostVolume::Drive floppy; floppy.Shared(false);
+        assert(floppy.Open(directory, true, ""));
+        session = start("G:\\", "HOLD.COM");
+        until([] { return HostDosVm::Wanted('A'); });
+        drives[1].volume = &floppy;
+        HostDosVm::Install(nullptr, drives, 2);
+        until([&] { return !access(marker.c_str(), F_OK) && HostDosVm::InUse('A'); });
+        const auto *p = DosVm::Current();
+        for (bool down : {true, false}) p->Key(p->owner, session, 0x0d, 0x1c, false, down);
+        ended(session, 7);
+        assert(!HostDosVm::InUse('A') && HostDosVm::InUse('A', 60000));
+        drives[1].volume = nullptr;
+        HostDosVm::Install(nullptr, drives, 2);
+    }
+    assert(!remove(marker.c_str()));
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 7);
@@ -142,7 +177,9 @@ int main(int argc, char **argv)
     Volume::Mount('H', nullptr);
     for (unsigned i = 0; i < 26; ++i) drives[i] = {char('A' + i), argv[2], false};
     HostDosVm::Install(nullptr, drives, 26);
-    ended(start("Y:\\", "DONE.COM"), 43);
+    // Z: too: the drive of the machine itself is Y:.
+    ended(start("Z:\\", "DONE.COM"), 43);
+    removable(argv[2]);
     // Updating later sessions did not disturb the first session's machine.
     p->Key(p->owner, waiting, 0x0d, 0x1c, false, true);
     p->Key(p->owner, waiting, 0x0d, 0x1c, false, false);

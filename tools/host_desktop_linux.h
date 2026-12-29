@@ -197,7 +197,7 @@ class Desktop final : public HostDevices::Desktop
         if ((first || pointers == chosen) && (first || pointers != pointed))
         {
             pointed = pointers;
-            if (LinuxCursors::Write(app)) LinuxCursors::Root(display);
+            if (LinuxCursors::Write(app, LinuxTypes::HostPath("C:\\WINDOWS\\SYSTEM\\OLE32.DLL"))) LinuxCursors::Root(display);
         }
         chosen = pointers;
         LinuxLook::Scheme scheme;

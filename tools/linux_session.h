@@ -257,14 +257,17 @@ class Session
         if (roots)
         {
             for (const auto &entry : *roots)
-                // shortcut: DOS programs do not see the folders of Linux; the DOS
-                // machine opens a folder by itself, without Drive::Shared.
-                if (entry.first != 'C' && !HostVolume::LinuxFolder(mounted, entry.first) && Volume::Mounted(entry.first) && Volume::Type(entry.first) != Volume::Cdrom)
-                    {
-                    // Read only for the same reason: it leaves no index file there.
-                    const auto *drive = dynamic_cast<HostVolume::Drive *>(Volume::Mounted(entry.first));
-                    add(entry.first, entry.second.c_str(), !Volume::Writable(entry.first) || (drive && drive->OfLinux()));
+                if (entry.first != 'C' && entry.first != 'A' && Volume::Mounted(entry.first) && Volume::Type(entry.first) != Volume::Cdrom)
+                {
+                    // A folder of Linux goes through the drive Windows has, which
+                    // leaves no index file there and gives both the same names.
+                    auto *drive = dynamic_cast<HostVolume::Drive *>(Volume::Mounted(entry.first));
+                    if (drive && drive->OfLinux()) dos.push_back({entry.first, entry.second.c_str(), false, nullptr, drive});
+                    else add(entry.first, entry.second.c_str(), !Volume::Writable(entry.first));
                 }
+            // The floppy drive is there without a disk too.
+            if (Volume::Exists('A') && Volume::Type('A') == Volume::Removable)
+                dos.push_back({'A', "", false, nullptr, Volume::Mounted('A'), false, true});
         }
         else for (unsigned i = 0; i < mounted.count; ++i)
             if (!mounted.extra[i].cdrom && !mounted.extra[i].shared)

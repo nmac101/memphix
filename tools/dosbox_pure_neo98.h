@@ -105,7 +105,7 @@ struct Neo98DbpState
     char environment[1100] = {};
     // The text rows the PIF's Screen page asks for: 0 or 25 keep the mode
     // of the machine, 43 and 50 load the 8x8 font through the video BIOS
-    // before the program starts (Z:NEO98LIN.COM).
+    // before the program starts (Y:NEO98LIN.COM).
     unsigned lines = 0;
     // MS-DOS mode: DOS asked to run WIN.COM ends the machine
     // (DBP_Neo98WindowsAgain), for Windows to come back.
@@ -144,7 +144,7 @@ struct Neo98DbpState
     // the running program as DOS knows it, eight characters, "DOSBOX" while
     // the shell itself runs. The host reads it for the window title.
     char running_program[9] = {};
-    // Written by the core. `program_finished` is set by Z:NEO98END.COM, the
+    // Written by the core. `program_finished` is set by Y:NEO98END.COM, the
     // last line of the autoexec, with the DOS return code of the program.
     // `finished` is set when the machine has stopped, also after `exit` at the
     // prompt and after a crash of the DOS side.

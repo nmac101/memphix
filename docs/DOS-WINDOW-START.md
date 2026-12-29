@@ -274,7 +274,7 @@ windows of programs started by WinExec, ShellExecute and CreateProcess):
   176,137). A fixed 8 x 12 kept the size it opened with, 668 x 565 with a
   vertical bar; 6 x 8 492 x 459; 50 lines with Auto 8 x 8 in 652 x 459.
   Neo98 does the same now: its machine gives 43 lines 50 rows
-  (`Z:NEO98LIN`), Auto is chosen for the PIF's rows until a size is asked
+  (`Y:NEO98LIN`), Auto is chosen for the PIF's rows until a size is asked
   of the window (`auto_rows` in `DosVmAutoChoice`), and such a window of
   Auto grows to the text (`DosVmScale`); before, the machine had 43 rows on
   350 scan lines and the window stayed 572 x 532. At 640 x 480 Windows 98

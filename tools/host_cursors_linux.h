@@ -6,6 +6,7 @@
 #include "../src/win98_cursor.h"
 #include "../src/registry.h"
 #include "../src/x86_app.h"
+#include "host_icons_linux.h"
 #include <X11/Xcursor/Xcursor.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -40,7 +41,7 @@ inline std::string Chosen()
     return out;
 }
 inline const struct Shape { unsigned id; const char *names; } shapes[] = {
-    {Win98Cursor::Arrow, "left_ptr default arrow top_left_arrow right_ptr context-menu copy alias dnd-copy dnd-link dnd-ask X_cursor"},
+    {Win98Cursor::Arrow, "left_ptr default arrow top_left_arrow right_ptr context-menu dnd-ask X_cursor"},
     {Win98Cursor::IBeam, "xterm text ibeam vertical-text"},
     {Win98Cursor::Wait, "watch wait"},
     {Win98Cursor::Cross, "crosshair cross tcross cross_reverse diamond_cross plus cell zoom-in zoom-out"},
@@ -49,57 +50,76 @@ inline const struct Shape { unsigned id; const char *names; } shapes[] = {
     {Win98Cursor::SizeNESW, "nesw-resize ne-resize sw-resize top_right_corner bottom_left_corner ur_angle ll_angle size_bdiag fd_double_arrow"},
     {Win98Cursor::SizeWE, "ew-resize e-resize w-resize col-resize left_side right_side sb_h_double_arrow h_double_arrow size_hor split_h"},
     {Win98Cursor::SizeNS, "ns-resize n-resize s-resize row-resize top_side bottom_side sb_v_double_arrow v_double_arrow double_arrow size_ver split_v"},
-    {Win98Cursor::SizeAll, "fleur move all-scroll size_all dnd-move grabbing closedhand"},
-    {Win98Cursor::No, "not-allowed no-drop crossed_circle forbidden circle dnd-none dnd-no-drop"},
+    {Win98Cursor::SizeAll, "fleur move all-scroll size_all grabbing closedhand"},
+    {Win98Cursor::No, "not-allowed crossed_circle forbidden circle"},
     {Win98Cursor::Hand, "pointer hand hand1 hand2 pointing_hand grab openhand"},
     {Win98Cursor::AppStarting, "left_ptr_watch progress half-busy"},
     {Win98Cursor::Help, "question_arrow help whats_this left_ptr_help"}};
-inline bool Write(X86::Application &app)
+// While something is dragged: the pointers of OLE32.DLL, by their numbers there.
+inline const Shape drags[] = {{1, "dnd-none dnd-no-drop no-drop"}, {2, "dnd-move"}, {3, "dnd-copy copy"}, {4, "dnd-link link alias"}};
+inline bool Write(X86::Application &app, const std::string &ole)
 {
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path theme = fs::path(g_get_home_dir()) / ".icons/Memphix", folder = theme / "cursors";
     fs::create_directories(folder, error);
     bool arrow = false;
-    for (const auto &shape : shapes)
-    {
-        static unsigned argb[64 * 64];
-        unsigned identifier = 0, handle = 0, steps = 0, delay = 0; int w = 0, h = 0, x = 0, y = 0;
-        const unsigned cursor = app.SystemCursor(shape.id);
-        std::vector<std::vector<unsigned>> pictures;
-        const auto add = [&] {
-            std::vector<unsigned> picture{36, 0xfffd0002u, unsigned(w), 1, unsigned(w), unsigned(h), unsigned(std::clamp(x, 0, w - 1)), unsigned(std::clamp(y, 0, h - 1)), delay};
-            picture.insert(picture.end(), argb, argb + size_t(w) * h);
-            pictures.push_back(std::move(picture));
-        };
-        while (pictures.size() < 256 && X86::Application::HostCursorStep(&app, cursor, unsigned(pictures.size()), steps, delay, w, h, x, y, argb, 64 * 64)) add();
-        delay = 0;
-        if (pictures.empty() && X86::Application::HostCursorPicture(&app, cursor, identifier, handle, w, h, x, y, argb, 64 * 64) && w > 0 && h > 0) add();
-        if (pictures.empty()) continue;
+    const auto save = [&](const char *all, const std::vector<std::vector<unsigned>> &pictures) {
         // The file of libXcursor: a header, a table, and the pictures, which
         // an animated pointer shows in turn.
         std::vector<unsigned> file_of{0x72756358u, 16, 0x10000, unsigned(pictures.size())};
         size_t at = 4 * (4 + 3 * pictures.size());
         for (const auto &picture : pictures) { file_of.insert(file_of.end(), {picture[1], picture[2], unsigned(at)}); at += 4 * picture.size(); }
         for (const auto &picture : pictures) file_of.insert(file_of.end(), picture.begin(), picture.end());
-        std::istringstream names(shape.names);
+        std::istringstream names(all);
         std::string name, first;
         while (names >> name)
         {
             const fs::path file = folder / name;
+            // Moved into place: a program may be reading the old one.
+            const std::string fresh = file.string() + ".new";
             if (first.empty())
             {
-                // Moved into place: a program may be reading the old one.
-                const std::string fresh = file.string() + ".new";
                 FILE *out = fopen(fresh.c_str(), "wb");
                 if (!out) return false;
                 const bool whole = fwrite(file_of.data(), sizeof file_of[0], file_of.size(), out) == file_of.size();
                 if (fclose(out) || !whole) { fs::remove(fresh, error); return false; }
                 fs::rename(fresh, file, error);
-                first = name; arrow |= shape.id == Win98Cursor::Arrow;
+                first = name;
             }
-            else if (!fs::is_symlink(file, error)) fs::create_symlink(first, file, error);
+            else if (fs::read_symlink(file, error) != first)
+            {
+                fs::remove(fresh, error);
+                fs::create_symlink(first, fresh, error);
+                fs::rename(fresh, file, error);
+            }
         }
+        return true;
+    };
+    const auto one = [](int w, int h, int x, int y, unsigned delay, const unsigned *argb) {
+        std::vector<unsigned> picture{36, 0xfffd0002u, unsigned(w), 1, unsigned(w), unsigned(h), unsigned(std::clamp(x, 0, w - 1)), unsigned(std::clamp(y, 0, h - 1)), delay};
+        picture.insert(picture.end(), argb, argb + size_t(w) * h);
+        return picture;
+    };
+    const LinuxIcons::Program program(ole);
+    for (const auto &drag : drags)
+    {
+        LinuxIcons::Picture picture; int x = 0, y = 0;
+        if (program.Pointer(drag.id, picture, x, y) && !save(drag.names, {one(picture.w, picture.h, x, y, 0, picture.argb.data())})) return false;
+    }
+    for (const auto &shape : shapes)
+    {
+        static unsigned argb[64 * 64];
+        unsigned identifier = 0, handle = 0, steps = 0, delay = 0; int w = 0, h = 0, x = 0, y = 0;
+        const unsigned cursor = app.SystemCursor(shape.id);
+        std::vector<std::vector<unsigned>> pictures;
+        const auto add = [&] { pictures.push_back(one(w, h, x, y, delay, argb)); };
+        while (pictures.size() < 256 && X86::Application::HostCursorStep(&app, cursor, unsigned(pictures.size()), steps, delay, w, h, x, y, argb, 64 * 64)) add();
+        delay = 0;
+        if (pictures.empty() && X86::Application::HostCursorPicture(&app, cursor, identifier, handle, w, h, x, y, argb, 64 * 64) && w > 0 && h > 0) add();
+        if (pictures.empty()) continue;
+        if (!save(shape.names, pictures)) return false;
+        arrow |= shape.id == Win98Cursor::Arrow;
     }
     if (FILE *out = fopen((theme / "index.theme").c_str(), "w")) { fputs("[Icon Theme]\nName=Memphix\nComment=The pointers of Windows\n", out); fclose(out); }
     return arrow;
@@ -128,16 +148,17 @@ inline void Root(Display *display)
     XFreeCursor(display, arrow);
     // Programs that are open have the old pictures; the server knows each by
     // the name it was loaded under.
-    for (const auto &shape : shapes)
-    {
-        std::istringstream names(shape.names);
+    const auto renew = [&](const char *all) {
+        std::istringstream names(all);
         for (std::string name; names >> name;)
             if (const Cursor fresh = XcursorLibraryLoadCursor(display, name.c_str()))
             {
                 XFixesChangeCursorByName(display, fresh, name.c_str());
                 XFreeCursor(display, fresh);
             }
-    }
+    };
+    for (const auto &shape : shapes) renew(shape.names);
+    for (const auto &drag : drags) renew(drag.names);
 }
 // Pointer trails over Linux windows, whose movements Windows does not see: up
 // to `length` - 1 windows with the picture the pointer had there. Like the

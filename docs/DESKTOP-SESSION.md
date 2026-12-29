@@ -112,7 +112,8 @@ Settings are in `~/.config/memphix/settings.ini`.
   attribute of the folder (`user.memphix.desktop.ini`). Files whose name begins with a dot are hidden. No
   folder is deleted through a link; files of 4 GB and more cannot be read;
   `/proc`, `/sys`, `/dev`, pipes and links that lead back up are not shown. DOS
-  programs do not see H: and Z:. Without the session, My Documents is
+  programs have H: and Z: too, with the same short names; the drive DOSBox
+  has for its own files is Y: (`own_drive` in `tools/build_dosbox_pure.py`). Without the session, My Documents is
   `C:\My Documents` again. (`HostVolume::Drive::Shared`,
   `tools/test_linux_folder.py`)
 - **Discs, sticks and floppies** (`tools/host_devices/linux.cpp`, needs
@@ -123,7 +124,10 @@ Settings are in `~/.config/memphix/settings.ini`.
   lets a stick be removed safely. A floppy tells nobody that it was put in, so it
   is mounted when a program looks at A: and let go 3 seconds after the last use:
   wait for the light to go out. These disks get no `.neo98-index` and no Recycle
-  Bin. DOS programs can only read a stick.
+  Bin. DOS programs use them all, as they do every drive of Windows, and a drive
+  is not ejected while one has a file open there. A CD that is changed for another
+  shows in an MS-DOS Prompt opened afterwards. An empty A: reads as an empty disk
+  in DOS, without "Not ready reading drive A".
 - **Recycle Bin.** For H: it is the trash of Linux (`~/.local/share/Trash`):
   what one side deletes the other shows, restores and empties. Windows does not
   empty it by itself when it is full. Drive C: has its own bin.
@@ -148,6 +152,7 @@ Settings are in `~/.config/memphix/settings.ini`.
   `XCURSOR_THEME`, and by the resource `Xcursor.theme` of the X server, the only
   one that Qt 6 reads. A scheme chosen in the Control Panel shows in open programs
   too, when the pointer next enters a window; animated ones move there, and pointer trails follow them.
+  A drag shows the pointers of `OLE32.DLL`: move, copy, link and not here.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
   scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`), and both the fonts of drive C:

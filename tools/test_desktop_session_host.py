@@ -233,6 +233,9 @@ def run(home, machines):
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
             assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name
+        # A drag has those of OLE32.DLL, not the arrow.
+        copy, arrow = (read(home / '.icons/Memphix/cursors' / name) for name in ('dnd-copy', 'left_ptr'))
+        assert copy[:4] == b'Xcur' and copy != arrow and copy == read(home / '.icons/Memphix/cursors/copy')
         assert 'Xcursor.theme:\\tMemphix' in output('xprop', '-root', 'RESOURCE_MANAGER')
         # And its sounds: those of an event, or silence.
         sounds = home / 'data/sounds/Memphix/stereo'

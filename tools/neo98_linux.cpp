@@ -802,6 +802,8 @@ int main(int argc, char **argv)
         if(!path.empty()&&Volume::Type(letter)==Volume::Cdrom)session.discs[letter]=path;else session.discs.erase(letter);
         session.RefreshDos(&roots);
     };
+    hardware.floppy_changed=[&] { session.RefreshDos(&roots); };
+    hardware.in_use=HostDosVm::InUse;
     session.RefreshDos(&roots);
     auto map_host_file = [&](const std::string &path, std::string &guest, bool writable) {
         guest = GuestPath(path, roots);
@@ -1465,6 +1467,7 @@ int main(int argc, char **argv)
             fflush(stdout);
         }
         audio.Rest();
+        if(HostDosVm::Wanted('A')&&!(Volume::Wake&&Volume::Wake('A')))HostDosVm::Refuse('A');
         hardware.Pump(*session.app,preferences.Game().empty()&&!options.safe_mode);
         if (options.desktop_session)
         {

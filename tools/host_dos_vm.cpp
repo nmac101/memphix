@@ -2318,16 +2318,45 @@ bool LatestDrives(unsigned seen, unsigned &generation, Neo98DbpDrive *out, unsig
 // the alias of the volume or, for a name that is one already, the name.
 struct KeptDrive
 {
-    Volume::Backend *volume = nullptr;
     char letter = 0;
     Neo98DbpFiles files;
+    // The DOS threads and the host, which may take the volume away.
+    std::mutex gate;
+    std::condition_variable changed;
+    Volume::Backend *volume = nullptr;
+    bool wanted = false, asked = false, refused = false;
+    unsigned open = 0;
+    std::chrono::steady_clock::time_point used{};
 };
 KeptDrive kept_drives[26];
 std::string KeptPath(void *owner, const char *path)
 {
     return std::string(1, static_cast<KeptDrive *>(owner)->letter) + ":\\" + (path ? path : "");
 }
-Volume::Backend *KeptVolume(void *owner) { return static_cast<KeptDrive *>(owner)->volume; }
+// The volume for one call; it stays for as long as this lives.
+struct KeptVolume
+{
+    KeptDrive &drive;
+    std::unique_lock<std::mutex> guard;
+    explicit KeptVolume(void *owner) : drive(*static_cast<KeptDrive *>(owner)), guard(drive.gate)
+    {
+        // Nothing tells that a floppy was put in: the host looks when asked.
+        if (!drive.volume && drive.letter == 'A')
+        {
+            drive.refused = false;
+            drive.wanted = true;
+            const auto answered = [&] { return drive.volume || drive.refused; };
+            // A host that ends does not look any more; one that looks may take long.
+            drive.changed.wait_for(guard, std::chrono::seconds(1), [&] { return drive.asked || answered(); });
+            if (drive.asked) drive.changed.wait_for(guard, std::chrono::seconds(20), answered);
+            drive.wanted = drive.asked = false;
+        }
+        drive.used = std::chrono::steady_clock::now();
+    }
+    explicit operator bool() const { return drive.volume; }
+    Volume::Backend *operator->() const { return drive.volume; }
+};
+constexpr unsigned NotReady = 21;
 bool KeptEntry(const Volume::Entry &entry, Neo98DbpEntry &out)
 {
     out = Neo98DbpEntry();
@@ -2344,19 +2373,22 @@ bool KeptEntry(const Volume::Entry &entry, Neo98DbpEntry &out)
 bool KeptFind(void *owner, const char *path, Neo98DbpEntry &out)
 {
     Volume::Entry entry;
-    return KeptVolume(owner)->Find(KeptPath(owner, path).c_str(), entry) && KeptEntry(entry, out);
+    KeptVolume volume(owner);
+    return volume && volume->Find(KeptPath(owner, path).c_str(), entry) && KeptEntry(entry, out);
 }
 bool KeptChild(void *owner, const char *directory, unsigned index, Neo98DbpEntry &out)
 {
     Volume::Entry entry;
-    if (!KeptVolume(owner)->Child(KeptPath(owner, directory).c_str(), index, entry)) return false;
+    KeptVolume volume(owner);
+    if (!volume || !volume->Child(KeptPath(owner, directory).c_str(), index, entry)) return false;
     // A name DOS cannot spell is passed over: the caller skips an empty one.
     if (!KeptEntry(entry, out)) out = Neo98DbpEntry();
     return true;
 }
 unsigned KeptRead(void *owner, const char *path, unsigned offset, void *buffer, unsigned size, unsigned &done)
 {
-    return KeptVolume(owner)->Read(KeptPath(owner, path).c_str(), offset, buffer, size, done);
+    KeptVolume volume(owner);
+    return !volume ? NotReady : volume->Read(KeptPath(owner, path).c_str(), offset, buffer, size, done);
 }
 unsigned KeptWrite(void *owner, const char *path, unsigned offset, const void *buffer, unsigned size, unsigned &done)
 {
@@ -2367,12 +2399,14 @@ unsigned KeptWrite(void *owner, const char *path, unsigned offset, const void *b
         done = size;
         return 0;
     }
-    return KeptVolume(owner)->Write(KeptPath(owner, path).c_str(), offset, buffer, size, done);
+    KeptVolume volume(owner);
+    return !volume ? NotReady : volume->Write(KeptPath(owner, path).c_str(), offset, buffer, size, done);
 }
 unsigned KeptResize(void *owner, const char *path, unsigned size)
 {
     if (swallow_writes) return 0;
-    return KeptVolume(owner)->Resize(KeptPath(owner, path).c_str(), size);
+    KeptVolume volume(owner);
+    return !volume ? NotReady : volume->Resize(KeptPath(owner, path).c_str(), size);
 }
 unsigned KeptCreate(void *owner, const char *path, unsigned attributes, bool directory)
 {
@@ -2387,33 +2421,52 @@ unsigned KeptCreate(void *owner, const char *path, unsigned attributes, bool dir
     entry.times[0] = Files::TimeStamp{date, clock, 0};
     entry.times[1] = Files::TimeStamp{date, 0, 0};
     entry.times[2] = Files::TimeStamp{date, clock, 0};
-    return KeptVolume(owner)->Create(KeptPath(owner, path).c_str(), attributes, directory, entry);
+    KeptVolume volume(owner);
+    return !volume ? NotReady : volume->Create(KeptPath(owner, path).c_str(), attributes, directory, entry);
 }
 unsigned KeptRemove(void *owner, const char *path, bool directory)
 {
     if (swallow_writes) return 0;
-    return KeptVolume(owner)->Remove(KeptPath(owner, path).c_str(), directory, false);
+    KeptVolume volume(owner);
+    return !volume ? NotReady : volume->Remove(KeptPath(owner, path).c_str(), directory, false);
 }
 unsigned KeptRename(void *owner, const char *from, const char *to)
 {
     if (swallow_writes) return 0;
-    return KeptVolume(owner)->Rename(KeptPath(owner, from).c_str(), KeptPath(owner, to).c_str());
+    KeptVolume volume(owner);
+    return !volume ? NotReady : volume->Rename(KeptPath(owner, from).c_str(), KeptPath(owner, to).c_str());
 }
 unsigned KeptSetTime(void *owner, const char *path, unsigned date, unsigned clock)
 {
     if (swallow_writes) return 0;
     Volume::Entry entry;
     const std::string full = KeptPath(owner, path);
-    if (!KeptVolume(owner)->Find(full.c_str(), entry)) return 2;
+    KeptVolume volume(owner);
+    if (!volume) return NotReady;
+    if (!volume->Find(full.c_str(), entry)) return 2;
     entry.times[2] = Files::TimeStamp{date, clock, 0};
     if (!entry.times[1].date) entry.times[1] = Files::TimeStamp{date, 0, 0};
-    return KeptVolume(owner)->SetTimes(full.c_str(), entry.times);
+    return volume->SetTimes(full.c_str(), entry.times);
 }
-void KeptRetain(void *owner, const char *path) { KeptVolume(owner)->Retain(KeptPath(owner, path).c_str()); }
-void KeptRelease(void *owner, const char *path) { KeptVolume(owner)->Release(KeptPath(owner, path).c_str()); }
+void KeptRetain(void *owner, const char *path)
+{
+    KeptVolume volume(owner);
+    if (volume) { ++volume.drive.open; volume->Retain(KeptPath(owner, path).c_str()); }
+}
+void KeptRelease(void *owner, const char *path)
+{
+    // No wait for a disk here: what is closed was on the one that is gone.
+    auto &drive = *static_cast<KeptDrive *>(owner);
+    std::lock_guard<std::mutex> guard(drive.gate);
+    if (!drive.volume) return;
+    if (drive.open) --drive.open;
+    drive.volume->Release(KeptPath(owner, path).c_str());
+}
 void KeptSpace(void *owner, unsigned long long &total, unsigned long long &available)
 {
-    KeptVolume(owner)->Space(total, available);
+    total = available = 0;
+    KeptVolume volume(owner);
+    if (volume) volume->Space(total, available);
 }
 
 DosVm::Session *ProviderStart(void *, const DosVm::Launch &launch, char *error, unsigned capacity)
@@ -2541,6 +2594,20 @@ void Install(Logger log, const Drive *drives, unsigned count)
         std::lock_guard<std::mutex> guard(slots_lock);
         ++configured_generation;
         configured_drive_count = 0;
+        const auto give = [](KeptDrive &kept, Volume::Backend *volume) {
+            std::lock_guard<std::mutex> own(kept.gate);
+            if (kept.volume == volume) return;
+            kept.volume = volume;
+            kept.open = 0;
+            kept.changed.notify_all();
+        };
+        // What is no longer there may be freed after this.
+        for (auto &kept : kept_drives)
+        {
+            bool there = false;
+            for (unsigned i = 0; i < count; ++i) there |= drives[i].volume && drives[i].volume == kept.volume && (drives[i].letter & 0x5f) == kept.letter;
+            if (kept.volume && !there) give(kept, nullptr);
+        }
         for (unsigned i = 0; i < count && configured_drive_count < Neo98DbpState::DriveCapacity; ++i)
         {
             if ((!drives[i].directory && !drives[i].volume) || !drives[i].letter) continue;
@@ -2550,12 +2617,10 @@ void Install(Logger log, const Drive *drives, unsigned count)
             d = Neo98DbpDrive();
             d.letter = drives[i].letter;
             d.cdrom = drives[i].cdrom;
-            if (const unsigned index = unsigned((d.letter & 0x5f) - 'A'); drives[i].volume && index < 26)
+            if (const unsigned index = unsigned((d.letter & 0x5f) - 'A'); (drives[i].volume || drives[i].removable) && index < 26)
             {
-                // A machine that runs keeps the pointer to this record; the
-                // provider behind a letter stays the same for the process.
+                // A machine that runs keeps the pointer to this record.
                 auto &kept = kept_drives[index];
-                kept.volume = drives[i].volume;
                 kept.letter = char('A' + index);
                 kept.files.owner = &kept;
                 kept.files.find = KeptFind;
@@ -2570,7 +2635,8 @@ void Install(Logger log, const Drive *drives, unsigned count)
                 kept.files.retain = KeptRetain;
                 kept.files.release = KeptRelease;
                 kept.files.space = KeptSpace;
-                snprintf(kept.files.label, sizeof kept.files.label, "%s", drives[i].volume->Label());
+                snprintf(kept.files.label, sizeof kept.files.label, "%s", drives[i].volume ? drives[i].volume->Label() : "");
+                give(kept, drives[i].volume);
                 d.files = &kept.files;
             }
             snprintf(d.directory, sizeof d.directory, "%s", drives[i].directory ? drives[i].directory : "");
@@ -2622,6 +2688,29 @@ void Install(Logger log, const Drive *drives, unsigned count)
     provider.VoodooReadback = ProviderVoodooReadback;
     provider.VoodooDrawn = ProviderVoodooDrawn;
     DosVm::SetProvider(&provider);
+}
+bool Wanted(char letter)
+{
+    auto &kept = kept_drives[unsigned(letter - 'A') % 26];
+    std::lock_guard<std::mutex> guard(kept.gate);
+    if (!kept.wanted) return false;
+    kept.wanted = false;
+    kept.asked = true;
+    kept.changed.notify_all();
+    return true;
+}
+void Refuse(char letter)
+{
+    auto &kept = kept_drives[unsigned(letter - 'A') % 26];
+    std::lock_guard<std::mutex> guard(kept.gate);
+    kept.refused = true;
+    kept.changed.notify_all();
+}
+bool InUse(char letter, unsigned rest)
+{
+    auto &kept = kept_drives[unsigned(letter - 'A') % 26];
+    std::lock_guard<std::mutex> guard(kept.gate);
+    return kept.volume && (kept.open || std::chrono::steady_clock::now() - kept.used < std::chrono::milliseconds(rest));
 }
 void Uninstall()
 {

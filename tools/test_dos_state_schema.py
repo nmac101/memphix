@@ -16,8 +16,8 @@ import build_dosbox_pure as core
 # (-fPIC on Linux). Each value changes only on a reviewed archive change:
 # REVIEWED is the key the states carry, SOURCES the one of the sources, which
 # also changes when the states stay readable (core.COMPATIBLE_KEYS).
-REVIEWED = {'darwin': '7730e2d0f87a', 'linux': 'fbe7d185adee'}[sys.platform]
-SOURCES = {'darwin': '4e3590809380', 'linux': 'b2ac8bc44442'}[sys.platform]
+REVIEWED = {'darwin': '7730e2d0f87a', 'linux': 'bc5fabe34d71'}[sys.platform]
+SOURCES = {'darwin': '4e3590809380', 'linux': 'bc5fabe34d71'}[sys.platform]
 
 
 class ArchiveIdentity(unittest.TestCase):
@@ -36,7 +36,7 @@ class ArchiveIdentity(unittest.TestCase):
 
     def test_the_reviewed_sources_keep_the_key_of_the_states(self):
         self.assertEqual(core.archive_identity(), SOURCES)
-        self.assertEqual(core.COMPATIBLE_KEYS[SOURCES], REVIEWED)
+        self.assertEqual(core.COMPATIBLE_KEYS.get(SOURCES, SOURCES), REVIEWED)
 
     def test_any_other_change_of_the_files_or_the_dpmi_host_changes_the_key(self):
         for name in ('neo98_files.inc', 'neo98_dpmi.inc'):

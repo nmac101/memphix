@@ -226,10 +226,11 @@ per cent of one processor and wake-ups a second:
   window lies, for pointer trails that are mostly off, and read a dozen
   settings. It asks for the first only with trails, and does the rest at
   most every 4 ms (`Desktop::Pump`, `tools/host_desktop_linux.h`).
-- **At rest the loop sleeps until X has an event**, 10 ms at the longest,
-  instead of 1 ms each time (`Desktop::Rest`). At rest is 100 ms without a
-  call of a program, a sound or a picture to show, so a program with a fast
-  timer still has the loop of 1 ms.
+- **In a quiet moment the loop sleeps until X has an event** instead of
+  1 ms each time (`Desktop::Rest`): for a quarter of the time since the last
+  call of a program or sound, 10 ms at the longest. It used to wait for
+  100 ms of quiet first, which an open Explorer window with its timer never
+  gives: 530 wake-ups a second at rest, now 250.
 - **Only what changed is drawn** (`tools/host_canvas_linux.h`). Without a
   graphics driver X copies that part of the picture; before, OpenGL drew
   the whole screen with the processor for a blinking caret.

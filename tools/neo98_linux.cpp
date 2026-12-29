@@ -2688,7 +2688,10 @@ int main(int argc, char **argv)
             const auto now = std::chrono::steady_clock::now();
             if (const auto audible = Sound::Shared().AudibleFrames(); audible != heard) { heard = audible; sounded = now; }
             const auto quiet = now - std::max(last_call_time, sounded);
-            if (options.desktop_session && !texture_dirty && !display_dirty && quiet > std::chrono::milliseconds(100)) desktop.Rest(10);
+            // The longer the quiet, the longer the rest: a timer is late by a
+            // quarter of its period at most, and never by more than 10 ms.
+            const int rest = int(std::min<long long>(quiet / std::chrono::milliseconds(4), 10));
+            if (options.desktop_session && !texture_dirty && !display_dirty && rest > 1) desktop.Rest(rest);
             else SDL_Delay(1);
         }
     }

@@ -594,6 +594,12 @@ int main(int argc, char **argv)
         bool *enabled;
     };
     bool seamless_enabled = options.seamless;
+    // A click on a window of the seamless view that has no focus is the
+    // guest's too, as on Windows; SDL would only take the focus with it.
+    const auto first_click = [](bool seamless) {
+        SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, seamless ? "1" : "0");
+    };
+    first_click(seamless_enabled);
     User::SetHostWindowSurfaces(seamless_enabled && LinuxGtk::wayland_canvas);
     CursorMove cursor_move{renderer.get(), &seamless, &seamless_enabled};
     X86::Application::SetHostCursorProvider(&cursor_move, [](void *context, int x, int y) {
@@ -996,6 +1002,14 @@ int main(int argc, char **argv)
     double frame_pump_ms = 0, frame_render_ms = 0, frame_menu_ms = 0;
     auto next_handoff = start;
     bool auto_paused = false;
+    bool desktop_active = true;
+    auto lose_focus = [&] {
+        User::TouchCancelAll(true);
+        session.app->KeyboardModifiers(0);
+        session.app->MouseButtons(session.app->mouse_x, session.app->mouse_y, 0);
+        buttons = 0;
+        X86::Application::HostActivation(false);
+    };
     bool resize_after_frame = false;
     bool fullscreen_from_seamless = restore_seamless_after_fullscreen;
     bool machine_paused = false;
@@ -1252,6 +1266,7 @@ int main(int argc, char **argv)
     };
     auto show_seamless = [&](bool value) {
         seamless_enabled = value;
+        first_click(value);
         User::SetHostWindowSurfaces(value && LinuxGtk::wayland_canvas);
         LinuxGtk::SetSeamless(value);
         if (value && !menu.seamless_dock)
@@ -1534,6 +1549,8 @@ int main(int argc, char **argv)
             LinuxGtk::redraw = false;
         }
         User::TouchPump();
+        const bool embedded_x11 = LinuxGtk::embedded && !LinuxGtk::wayland_canvas && !seamless_enabled &&
+                                  !options.desktop_session;
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -1552,8 +1569,6 @@ int main(int argc, char **argv)
                               int(event.tfinger.pressure * 1024), event.tfinger.timestamp);
                 continue;
             }
-            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
-                User::TouchCancelAll(true);
             if (event.type == SDL_KEYDOWN && !event.key.repeat && standing && machine_paused)
             {
                 const auto sym = event.key.keysym.sym;
@@ -1592,19 +1607,18 @@ int main(int argc, char **argv)
                 running = false;
             else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
             {
-                session.app->KeyboardModifiers(0);
                 // In the desktop session the keyboard goes to a Linux window
                 // inside Windows' own: the mouse and the foreground stay.
-                if (!options.desktop_session)
+                if (options.desktop_session)
                 {
-                    session.app->MouseButtons(0, 0, 0);
-                    buttons = 0;
-                    X86::Application::HostActivation(false);
+                    User::TouchCancelAll(true);
+                    session.app->KeyboardModifiers(0);
                 }
+                else if (!embedded_x11) lose_focus();
             }
             else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
             {
-                X86::Application::HostActivation(true);
+                if (!embedded_x11) X86::Application::HostActivation(true);
                 if (seamless_enabled)
                     if (const unsigned h = seamless.Guest(event.window.windowID); h && h < 0xffff0000u)
                         X86::Application::RequestForeground(h);
@@ -2168,9 +2182,19 @@ int main(int argc, char **argv)
                 menu.cdrom_letter = 0;
             }
         }
-        const bool focused = focus_script >= 0 ? focus_script != 0 :
+        const bool host_focused =
             LinuxGtk::Active() ||
             (seamless_enabled ? seamless.HasFocus() : SDL_GetKeyboardFocus() == window.get());
+        // X11 can move focus between the GTK shell and its SDL child on
+        // a click. Only leaving both windows should dismiss guest menus.
+        // Check every frame since GTK can lose focus without another SDL event.
+        if (embedded_x11 && host_focused != desktop_active)
+        {
+            if (host_focused) X86::Application::HostActivation(true);
+            else lose_focus();
+        }
+        desktop_active = host_focused;
+        const bool focused = focus_script >= 0 ? focus_script != 0 : host_focused;
         const bool pause_now = menu.pause_unfocused && !focused;
         if (auto_paused != pause_now)
         {

@@ -36,7 +36,9 @@ namespace MachineState
 namespace
 {
 constexpr unsigned long long StreamMagic = 0x4554415453383941ull; // "A98STATE"
-constexpr unsigned ProcessCapacity = 64;
+// Every process a session has room for: a state that left some out would load
+// without them.
+constexpr unsigned ProcessCapacity = Win98SessionArena::HolderCapacity;
 // The calls a thread may stand in. Each of them only waits: it has changed
 // nothing by the time it suspends the thread, and made again it waits again
 // (a Sleep for its whole time, a wait with its whole timeout).

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Project-owned child execution provider. Original entry/retry code is separate.
 #include "win98_process_entry.h"
+#include "win98_kernel_ordinals_a.h"
 #include "win98_process_command.h"
 #include "win98_open_process.h"
 #include <new>
@@ -268,25 +269,29 @@ struct Application::ProcessLaunchEnvironment {
         for(unsigned i=0;i<cap;++i){unsigned v;if(!Read8(p+i,v)){app.last_error=998;return false;}out[i]=v;if(!v)return true;}
         app.last_error=206;return false;
     }
-    unsigned ConvertInput(unsigned,unsigned){app.last_error=50;return 0;}
+    // LaunchChild already copies these strings into bounded, owned buffers.
+    // Defer OEM conversion to those copies, including the quoted retry. No
+    // guest allocation or write to the caller's strings is needed.
+    bool oem=false;
+    unsigned ConvertInput(unsigned p,unsigned){oem=true;return p;}
     void FreeInput(unsigned,unsigned){}
-    unsigned Create(const unsigned *a){return app.LaunchChild(a,nullptr,nullptr);}
+    unsigned Create(const unsigned *a){return app.LaunchChild(a,nullptr,nullptr,oem);}
     unsigned Retry(unsigned application,unsigned command,const unsigned *a,unsigned result){
         if(application||!command)return result;
         char *copy=static_cast<char*>(malloc(32768));if(!copy){app.last_error=8;return 0;}
         if(!Text(command,copy,32768)){free(copy);return 0;}
         struct RetryProvider {
-            Application &app;const unsigned *args;
+            Application &app;const unsigned *args;bool oem;
             unsigned LastError(){return app.last_error;}
             void Error(unsigned v){app.last_error=v;}
             char *Allocate(unsigned n){return static_cast<char*>(malloc(n));}
             void Free(char*p){free(p);}
-            unsigned Create(const char*name,const char*line){return app.LaunchChild(args,name,line);}
-        } retry{app,a};
+            unsigned Create(const char*name,const char*line){return app.LaunchChild(args,name,line,oem);}
+        } retry{app,a,oem};
         result=Win98ProcessCommand::Retry(retry,nullptr,copy,result);free(copy);return result;
     }
 };
-unsigned Application::ProcessApi(ApiName name,const unsigned *a){
+unsigned Application::ProcessApi(ApiName name,const unsigned *a,ProcessInput input){
     ProcessLaunchEnvironment e{*this};
     if(!API_IS(name,"CreateProcessA")){
         const bool thread=API_IS(name,"GetExitCodeThread");auto*h=FindKernelHandle(a[0]);
@@ -358,7 +363,10 @@ unsigned Application::ProcessApi(ApiName name,const unsigned *a){
     struct ModeLock{Application &app;~ModeLock(){app.KernelPathLock(false,0);}} lock{*this};
     if(state==Failed||state==Exited)return 0;
     auto *mode=ProcessFileState();if(!mode)return 0;
-    if(mode->process_flags&0x40){if(log)log("CreateProcess rejected: process flags 0x40");last_error=50;return 0;}
+    // Only CreateProcessA and WinExec supply caller-mode strings. Internal
+    // launches (LoadModule, shell, DOS) can include already resolved ANSI
+    // paths. Keep the previous OEM rejection rather than recode those paths.
+    if(input==ProcessInput::Internal&&!Win98PathFamily::AreFileApisANSI(*mode)){last_error=50;return 0;}
     mode->thread_flags=threads[current_thread].file_api_flags;
     const unsigned result=Win98ProcessEntry::Launch(e,*mode,a);
     threads[current_thread].file_api_flags=mode->thread_flags;
@@ -372,7 +380,7 @@ unsigned Application::ProcessApi(ApiName name,const unsigned *a){
     if(result){turn_start=Now();slice_stop=false;}
     return result;
 }
-unsigned Application::LaunchChild(const unsigned *a,const char *override_application,const char *override_command){
+unsigned Application::LaunchChild(const unsigned *a,const char *override_application,const char *override_command,bool oem){
     // Original outer adapter's internal thirteen-argument order.
     ProcessLaunchEnvironment e{*this};
     struct Scratch {
@@ -387,6 +395,14 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     else if(a[1]&&!e.Text(a[1],s->application,sizeof s->application))return 0;
     if(override_command){if(strlen(override_command)>=sizeof s->command){last_error=206;return 0;}strcpy(s->command,override_command);}
     else if(a[2]&&!e.Text(a[2],s->command,sizeof s->command))return 0;
+    auto to_ansi=[&](char *p){
+        for(;*p;++p)*p=Win98KernelOrdinals::OemToCharByte(oem_high,(unsigned char)*p);
+    };
+    if(oem){
+        if(!BuildOemTables())return 0;
+        to_ansi(s->application);
+        to_ansi(s->command);
+    }
     // The child's command line: lpCommandLine as given, an empty one too;
     // without one, lpApplicationName as given, in quotes when it holds a
     // space. Measured in Windows 98 SE under QEMU
@@ -445,7 +461,10 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     }
     if(s->startup[2]&&!e.Text(s->startup[2],s->desktop,sizeof s->desktop))return 0;
     if(s->startup[3]&&!e.Text(s->startup[3],s->title,sizeof s->title))return 0;
-    if(a[9]){if(!e.Text(a[9],s->directory,sizeof s->directory))return 0;}else strcpy(s->directory,files.current);
+    if(a[9]){
+        if(!e.Text(a[9],s->directory,sizeof s->directory))return 0;
+        if(oem)to_ansi(s->directory);
+    }else strcpy(s->directory,files.current);
     // A directory without a drive is on the caller's, and one like C:SYSTEM
     // begins in the caller's directory of that drive: SETUP.EXE of the Worms 2
     // CD starts \autorun\w2.exe in \autorun\.
@@ -477,7 +496,11 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     if(!strchr(part,'.')){if(strlen(token)+4>=sizeof token){last_error=206;return 0;}strcat(token,".exe");}
     char path[260]{};unsigned node=0;bool found=false;
     auto candidate=[&](const char*prefix){char text[520];if(prefix&&*prefix)snprintf(text,sizeof text,"%s\\%s",prefix,token);else snprintf(text,sizeof text,"%s",token);if(files.FullPath(text,path))return false;unsigned err=files.store.Lookup(path,node);return !err&&!(files.store.Get(node)->attributes&0x10);};
-    if(strchr(token,'\\')||strchr(token,'/')||strchr(token,':'))found=candidate(nullptr);
+    // An application named by itself is looked for in the current folder only;
+    // the search through the folders is for the name in a command line. The
+    // setup of Windows Installer 2.0 (INSTMSIA.EXE) changes to the folder with
+    // the MSIEXEC.EXE it wants and starts it by its bare name.
+    if(s->application[0]||strchr(token,'\\')||strchr(token,'/')||strchr(token,':'))found=candidate(nullptr);
     else {
         char executable_dir[260];strcpy(executable_dir,modules[0].path);char*slash=strrchr(executable_dir,'\\');if(slash)*slash=0;
         found=candidate(executable_dir)||candidate(nullptr)||candidate("C:\\WINDOWS\\SYSTEM")||candidate("C:\\WINDOWS");

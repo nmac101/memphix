@@ -3582,6 +3582,15 @@ void Application::DirectGate(unsigned address)
         cpu->Stop();
         return;
     }
+    // The call is made once more (GateAccessViolation: its handler brought the
+    // page). Inside the engine an EIP that still names the gate means that
+    // nothing served it, and FEX would run the byte that stands there; Step
+    // enters the gate anew.
+    if (Register(Reg::Eip) == address)
+    {
+        cpu->Stop();
+        return;
+    }
     // Step, up to the Run of the engine. A sleep the call left behind is
     // slept there, outside the engine.
     const bool late = TurnOver(true), used_up = slice_stop || (late && TurnOver(false));
@@ -7836,7 +7845,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     API(LoadModule) { const unsigned r = LegacyProcessApi(name, a); if (r < 32) ReportMissingModule(); return r; }
     API(CreateProcessA)
     {
-        const unsigned r = ProcessApi(name, a);
+        const unsigned r = ProcessApi(name, a, ProcessInput::FileApi);
         if (!r) ReportMissingModule();
         // NEO98_TEST_HOLD_STARTER=1, for the tests of a race: the thread that
         // started the program is not resumed from a wait until a window of

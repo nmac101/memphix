@@ -10,6 +10,14 @@ C:; the child writes the directory it got.
 Windows 11 starts a program this way: the same call from the root of a CD
 drive, checked by hand. Not measured in Windows 98, nor was C:SYSTEM.
 
+An application given by its bare name (lpApplicationName) is the one in the
+current directory, and none where that has none; the folder of the caller comes
+first only for the name in a command line. That is Microsoft's description of
+CreateProcess, not measured in Windows 98. INSTMSIA.EXE, the setup of Windows
+Installer 2.0, relies on it: Neo98 took the MSIEXEC.EXE beside the caller, the
+installer registered itself in a temporary folder that was then deleted, and
+the setup of .NET Framework 2.0 did not find it.
+
     build/analysis-venv/bin/python tools/test_child_directory_host.py [HOST] [--no-build]
 """
 from __future__ import annotations
@@ -29,7 +37,7 @@ import win98_c  # noqa: E402
 
 IMPORTS = {'CreateProcessA': 40, 'WaitForSingleObject': 8, 'SetCurrentDirectoryA': 4, 'GetCurrentDirectoryA': 8,
            'GetModuleFileNameA': 12, 'CreateFileA': 28, 'SetFilePointer': 16, 'WriteFile': 20, 'CloseHandle': 4,
-           'GetLastError': 0, 'ExitProcess': 4}
+           'GetLastError': 0, 'GetCommandLineA': 0, 'ExitProcess': 4}
 
 
 def main():
@@ -52,6 +60,7 @@ def main():
                     '/timestamp:0', '/out:' + str(out / 'e/PARENT.EXE'), str(out / 'fixture.obj'),
                     str(out / 'kernel32.lib')], env=env, check=True)
     shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/SUB/CHILD.EXE')
+    shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/CHILD.EXE')
     drive = out / 'c'
     subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
                     str(pristine.resolve()), str(drive)], check=True)
@@ -67,7 +76,8 @@ def main():
     written = win98_c.path('C:\\CHILDDIR.TXT', drive)
     got = written.read_text().splitlines() if written else []
     shutil.rmtree(drive, ignore_errors=True)
-    passed = [line.upper() for line in got] == ['E:\\SUB', 'E:\\SUB', 'C:\\WINDOWS\\SYSTEM']
+    passed = [line.upper() for line in got] == [
+        'E:\\SUB', 'E:\\SUB', 'C:\\WINDOWS\\SYSTEM', 'E:\\SUB\\CHILD.EXE', 'E:\\CHILD.EXE', '!002']
     print(f'child directory host: {"PASS" if passed else "FAIL"} {got} (!nnn: CreateProcess failed with that error)')
     return 0 if passed else 1
 

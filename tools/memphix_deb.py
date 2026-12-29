@@ -32,6 +32,9 @@ def main():
     bundle = ROOT / 'build/Neo98.AppDir'
     if not (bundle / 'usr/share/memphix/memphix-session').is_file():
         raise SystemExit('Build the package first: python3 neo98.py app --target linux-x64')
+    built = ROOT / 'build/native-app/neo98-host'
+    if built.is_file() and built.stat().st_mtime > (bundle / 'usr/bin/neo98-host').stat().st_mtime:
+        raise SystemExit('The package is older than the program: python3 neo98.py app --target linux-x64')
     tag, commits, commit = subprocess.check_output(
         ['git', '-c', 'safe.directory=*', 'describe', '--tags', '--long', '--match', 'v*'], cwd=ROOT, text=True).strip().rsplit('-', 2)
     version = f'{tag[1:]}+memphix{commits}.{commit}'

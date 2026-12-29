@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gdi.h"
+#include <algorithm>
 #include <new>
 #include <stdlib.h>
 #if defined(__APPLE__) || defined(__linux__)
@@ -1934,6 +1935,31 @@ COLORREF SetTextColor(HDC handle, COLORREF color)
 }
 
 namespace {
+struct Span{short left,top,right,bottom;};
+// Rectangles in any order as one region, band by band from the top, the way a
+// region keeps them. Append merges the whole region again for each rectangle
+// that is out of order, and the visible part of a window under others is
+// hundreds: a repaint took 50 ms on a Core 2 Duo. spans has room for twice count.
+bool AppendSpans(unsigned region,Span*spans,unsigned count){
+    std::sort(spans,spans+count,[](const Span&a,const Span&b){return a.top<b.top;});
+    Span*active=spans+count;unsigned open=0,next=0;int y=0;
+    while(next<count||open){
+        if(!open)y=spans[next].top;
+        for(;next<count&&spans[next].top<=y;++next){
+            unsigned at=open++;for(;at&&active[at-1].left>spans[next].left;--at)active[at]=active[at-1];
+            active[at]=spans[next];
+        }
+        int end=next<count?spans[next].top:32767;for(unsigned i=0;i<open;++i)if(active[i].bottom<end)end=active[i].bottom;
+        for(unsigned i=0;i<open;){
+            const int left=active[i].left;int right=active[i].right;
+            while(++i<open&&active[i].left<=right)if(active[i].right>right)right=active[i].right;
+            if(!Win98Region::Append(region_store,region_store.state,region,{unsigned(left),unsigned(y),unsigned(right),unsigned(end)}))return false;
+        }
+        unsigned left=0;for(unsigned i=0;i<open;++i)if(active[i].bottom>end)active[left++]=active[i];
+        open=left;y=end;
+    }
+    return true;
+}
 // The system clip list cut to rectangles (mode 1), or without them (mode 4).
 int CombineSystemClip(HDC handle,const RECT*rectangles,unsigned count,bool logical,unsigned mode){
     auto*c=DC(handle);if(!c||(count&&!rectangles)||count>65535)return 0;
@@ -1941,11 +1967,17 @@ int CombineSystemClip(HDC handle,const RECT*rectangles,unsigned count,bool logic
     unsigned input=region_store.Create({0,0,0,0});if(!input)return 0;
     const auto device=c->current.mapping.device_origin;const auto surface=c->current.surface_origin;
     const int ox=device.x-surface.x,oy=device.y-surface.y;
-    for(unsigned i=0;i<count;++i){const auto&r=rectangles[i];RECT d={r.left+ox,r.top+oy,r.right+ox,r.bottom+oy};
-        if(r.right<r.left||r.bottom<r.top||(long long)r.right-r.left>32767||(long long)r.bottom-r.top>32767||
-           (logical&&!Rectangle(c->current,r.left,r.top,r.right-r.left,r.bottom-r.top,d))||
-           !Win98Region::Append(region_store,region_store.state,input,{unsigned(d.left),unsigned(d.top),unsigned(d.right),unsigned(d.bottom)})){region_store.Destroy(input);return 0;}
+    Span small[32],*spans=count<=16?small:new(std::nothrow) Span[size_t(count)*2];
+    bool fits=spans;unsigned kept=0;
+    for(unsigned i=0;fits&&i<count;++i){const auto&r=rectangles[i];RECT d={r.left+ox,r.top+oy,r.right+ox,r.bottom+oy};
+        fits=r.right>=r.left&&r.bottom>=r.top&&(long long)r.right-r.left<=32767&&(long long)r.bottom-r.top<=32767&&
+             (!logical||Rectangle(c->current,r.left,r.top,r.right-r.left,r.bottom-r.top,d));
+        const Span span{short(d.left),short(d.top),short(d.right),short(d.bottom)};
+        if(fits&&span.left<span.right&&span.top<span.bottom)spans[kept++]=span;
     }
+    if(fits)fits=AppendSpans(input,spans,kept);
+    if(spans!=small)delete[] spans;
+    if(!fits){region_store.Destroy(input);return 0;}
     unsigned previous=CopyClip(c->current,false);if(!previous){region_store.Destroy(input);return 0;}
     unsigned result=Win98Region::Combine(region_store,region_store.state,previous,previous,input,mode);region_store.Destroy(input);
     if(!result){region_store.Destroy(previous);return 0;}return ReplaceClip(c->current,previous,false)?EffectiveClipType(c->current):0;

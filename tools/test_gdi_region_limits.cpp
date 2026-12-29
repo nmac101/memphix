@@ -36,6 +36,23 @@ int main(){
     for(unsigned i=0;i<9000;++i){regions[i]=CreateRegionRect(i,0,i+1,1);CHECK(regions[i]);}
     for(unsigned i=0;i<9000;++i){CHECK(RegionContainsPoint(regions[i],i,0));CHECK(!RegionContainsPoint(regions[i],i+1,0));}
     for(auto h:regions)CHECK(DeleteObject(h));
+    // The clip built band by band is the region the unions one by one give,
+    // to the byte, for rectangles that overlap, touch and come in any order.
+    unsigned seed=1;const auto random=[&](unsigned n){seed=seed*1103515245u+12345u;return int((seed>>16)%n);};
+    for(unsigned turn=0;turn<3000;++turn){
+        const unsigned count=random(turn%7?24:200);const int wide=turn%3?40:900;
+        Span spans[400];const unsigned one=region_store.Create({0,0,0,0}),all=region_store.Create({0,0,0,0});CHECK(one&&all);
+        for(unsigned i=0;i<count;++i){
+            const short x=short(random(wide)-10),y=short(random(wide)-10);
+            spans[i]={x,y,short(x+1+random(wide/3)),short(y+1+random(wide/3))};
+            CHECK(Win98Region::Append(region_store,region_store.state,one,{unsigned(x),unsigned(y),unsigned(spans[i].right),unsigned(spans[i].bottom)}));
+        }
+        CHECK(AppendSpans(all,spans,count));
+        const unsigned p=region_store.Pointer(one),q=region_store.Pointer(all),n=region_store.Read32(p+14);
+        CHECK(region_store.Read32(q+14)==n);
+        for(unsigned i=14;i<n;i+=2)CHECK(region_store.Read16(p+i)==region_store.Read16(q+i)||(i>=30&&region_store.Read16(q+i)==(q&0xffff)&&region_store.Read16(p+i)==(p&0xffff)));
+        region_store.Destroy(one);region_store.Destroy(all);
+    }
     ShutdownBitmaps();
     fail_new=true;CHECK(!region_store.Allocate(42));fail_new=false;
     const unsigned bytes=(4u<<20)+64;

@@ -3256,7 +3256,7 @@ unsigned WindowDragIcon(HWND h){auto*w=Find(h);return w?w->icon_drag:0;}
 // that found no icon marks the window, and the owner's thread asks again in
 // ServeDragIcons.
 void WantDragIcon(HWND h){auto*w=Find(h);if(w&&!w->icon_drag)w->icon_drag_asked=false;}
-unsigned SetWindowIcon(HWND h,bool large,unsigned icon){auto*w=Find(h);if(!w)return 0;auto&slot=large?w->icon_large:w->icon_small;const unsigned old=slot;slot=icon;dirty=true;return old;}
+unsigned SetWindowIcon(HWND h,bool large,unsigned icon){auto*w=Find(h);if(!w)return 0;auto&slot=large?w->icon_large:w->icon_small;const unsigned old=slot;slot=icon;if(old!=icon)dirty=true;return old;}
 HWND OwnedWindow(HWND owner){for(unsigned i=0;i<MaxWindows;++i)if(windows[i].used&&windows[i].owner==owner&&!windows[i].parent)return Handle(i);return 0;}
 void MarkSizeMove(HWND h){if(auto*w=Find(h))w->send_size_move=true;}
 bool TakeSizeMove(HWND h){auto*w=Find(h);if(!w||!w->send_size_move)return false;w->send_size_move=false;return true;}
@@ -4185,7 +4185,7 @@ bool SetEditFormatLines(HWND h, bool on)
 }
 unsigned CaptionLength(HWND h){auto*w=Find(h);return w?Length(w->title):0;}
 unsigned CaptionText(HWND h,char*out,unsigned capacity){auto*w=Find(h);if(!w||!out||!capacity)return 0;Copy(out,w->title,capacity);return Length(out);}
-bool SetCaptionText(HWND h,const char*text){auto*w=Find(h);if(!w||!text)return false;Copy(w->title,text,sizeof w->title);if(w->shell_announced)NotifyShell(6,h);dirty=true;return true;}
+bool SetCaptionText(HWND h,const char*text){auto*w=Find(h);if(!w||!text)return false;const bool changed=strncmp(w->title,text,sizeof w->title-1);Copy(w->title,text,sizeof w->title);if(w->shell_announced)NotifyShell(6,h);if(changed)dirty=true;return true;}
 
 // BUTTON draws or removes its focus rectangle on WM_SETFOCUS and
 // WM_KILLFOCUS. The native buttons read the focus when
@@ -4945,7 +4945,9 @@ bool OrderWindow(HWND h, HWND after, bool order_owned)
 // A button or a label repaints on WM_ENABLE in its class procedure (the
 // grey text of a disabled button); the native controls draw here, so the
 // change of state asks for their paint (the wizard's Back button).
-bool EnableWindow(HWND h, bool enabled) { auto *w = Find(h); if (!w) return false; const bool old = !w->enabled; if(w->enabled!=enabled&&ControlContent(*w))w->needs_paint=true; w->enabled = enabled; if(w->edit)w->edit_color_pending=true; dirty=true;return old; }
+// Only a change: the device agent sets the buttons of its hidden windows every
+// second, and each call composed the whole desktop.
+bool EnableWindow(HWND h, bool enabled) { auto *w = Find(h); if (!w) return false; const bool old = !w->enabled; if(w->enabled==enabled)return old; if(ControlContent(*w))w->needs_paint=true; w->enabled = enabled; if(w->edit)w->edit_color_pending=true; dirty=true;return old; }
 HWND GetDlgItem(HWND h,unsigned id){
  if(!IsWindow(h))return 0;
  struct E{unsigned FirstChild(unsigned h){return GetWindow(h,5);}unsigned NextSibling(unsigned h){return GetWindow(h,2);}unsigned ControlID(unsigned h){return User::ControlID(h);}}e;

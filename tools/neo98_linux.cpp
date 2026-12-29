@@ -1449,6 +1449,13 @@ int main(int argc, char **argv)
                     LinuxGtk::Show();
                 if (request.compare(0, 5, "open ") == 0)
                     HostMenu::Perform("open", request.substr(5).c_str());
+                else if (request.compare(0, 3, "in ") == 0)
+                {
+                    const size_t space = request.find(' ', 3);
+                    std::string guest;
+                    if (space != std::string::npos && map_host_file(request.substr(space + 1), guest, true))
+                        X86::Application::RequestOpen(guest.c_str(), request.substr(3, space - 3).c_str());
+                }
                 else if (request.compare(0, 9, "activate ") == 0 || request.compare(0, 5, "quit ") == 0)
                 {
                     const bool quit = request.compare(0, 5, "quit ") == 0;
@@ -2033,7 +2040,7 @@ int main(int argc, char **argv)
                 { LinuxGtk::Notice("Open program", "The filename contains a line break."); continue; }
                 if (HostCdImage::IsImage(request.path))
                 { HostMenu::Perform("cdrom", request.path.c_str()); continue; }
-                if (!request.value && preferences.Game().empty() &&
+                if (!request.value && preferences.Game().empty() && !options.desktop_session &&
                     HostGameMachine::ProgramName(request.path) && !HostGameMachine::InstallerName(request.path))
                 {
                     const auto games = HostGameMachine::FindFor(roots['C'], request.path, request.path);
@@ -2588,7 +2595,7 @@ int main(int argc, char **argv)
         std::vector<std::string> arguments;
         for (int i = 0; i < argc; ++i)
         {
-            if ((!strcmp(argv[i], "--load-state") || !strcmp(argv[i], "--open-host") ||
+            if ((!strcmp(argv[i], "--load-state") || !strcmp(argv[i], "--open-host") || !strcmp(argv[i], "--open-in") ||
                  !strcmp(argv[i], "--activate-program") || !strcmp(argv[i], "--quit-program")) && i + 1 < argc)
             { ++i; continue; }
             // Only the menu's "Restart in safe mode" starts in it again.

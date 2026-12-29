@@ -35,7 +35,7 @@ TITLE = 'memphix-test'
 
 def main():
     machines = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / '.local/share/neo98/Machines')
-    missing = [name for name in ('Xvfb', 'xterm', 'xdotool', 'wmctrl', 'xprop', 'xwininfo', 'dbus-run-session') if not shutil.which(name)]
+    missing = [name for name in ('Xvfb', 'xterm', 'xdotool', 'wmctrl', 'xprop', 'xwininfo', 'dbus-run-session', 'gio') if not shutil.which(name)]
     missing += [str(path) for path in (HOST, machines / 'Windows98') if not path.exists()]
     if missing:
         print('desktop session: skipped, missing ' + ', '.join(missing))
@@ -53,8 +53,15 @@ def run(home, machines):
     entry = applications / 'memphix-test.desktop'
     entry.write_text(f'[Desktop Entry]\nType=Application\nName=Memphix Test\nCategories=Audio;\n'
                      f'Exec=sh -c "env > {home}/environment; exec xterm -T {TITLE}"\n')
-    # A sound card at 40%.
+    # The programs of Windows as defaults of Linux, as the package installs them.
+    for file in (ROOT / 'tools/memphix/applications').iterdir():
+        (applications / file.name).write_text(file.read_text().replace('/opt/memphix/AppRun', f'{HOST} --drive-c {home}/m/Windows98'))
     (home / 'bin').mkdir()
+    viewer = home / 'bin/viewer'
+    viewer.write_text(f'#!/bin/sh\necho "$1" > {home}/viewed\n')
+    viewer.chmod(0o755)
+    (applications / 'viewer.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=Test Viewer\nMimeType=application/pdf;\nExec={viewer} %f\n')
+    # A sound card at 40%.
     amixer = home / 'bin/amixer'
     amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\necho "  Front Left: Playback 26214 [40%] [on]"\n')
     amixer.chmod(0o755)
@@ -68,6 +75,7 @@ def run(home, machines):
     log = open(home / 'log', 'wb')
     for name in ('Papers', 'Downloads', 'config'):
         (home / name).mkdir(exist_ok=True)
+    (home / 'config/mimeapps.list').write_text('[Default Applications]\napplication/pdf=viewer.desktop\n')
     (home / 'config/user-dirs.dirs').write_text('XDG_DOCUMENTS_DIR="$HOME/Papers"\n')
     session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'],
                                env=env, stdout=log, stderr=log, start_new_session=True)
@@ -204,6 +212,22 @@ def run(home, machines):
         key('Return')
         until('Notepad makes a file in the home folder', lambda: (home / 'Papers/new.txt').exists())
         assert not list((home / 'Papers').glob('.neo98*')) and not list(home.glob('.neo98*'))
+        assert not list(home.glob('*/desktop.ini')) and not (home / 'RECYCLED').exists(), 'files of Windows in the home folder'
+        # A type Windows has no program for opens in the default one of Linux.
+        (home / 'Papers/a paper.pdf').write_text('x')
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', r'"H:\Papers\a paper.pdf"')
+        key('Return')
+        until('a PDF opens in the Linux program', lambda: read(home / 'viewed').decode().strip() == str(home / 'Papers/a paper.pdf'))
+        assert (home / 'm/Windows98/WINDOWS/MEMPHIX/Test Viewer.exe').exists(), 'nothing for "Open with"'
+        # And a folder and a Windows program from Linux open in Windows.
+        env['XDG_CURRENT_DESKTOP'] = 'Memphix'
+        shutil.copy(next((home / 'm/Windows98/WINDOWS').glob('[Cc][Aa][Ll][Cc].[Ee][Xx][Ee]')), home / 'Papers/calc.exe')
+        for name, path in ((r'H:\Papers', home / 'Papers'), (r'H:\Papers\calc.exe', home / 'Papers/calc.exe')):
+            output('gio', 'open', path)
+            until(f'{name} from Linux', lambda: f'HOST OPEN {name} started'.encode() in read(home / 'log'))
+        time.sleep(1)
         assert not list((home / 'm').rglob('OEMINFO.INI')), 'the page of Neo98 in System Properties'
         # The volume control of Windows is the volume of Linux.
         key('super+r')

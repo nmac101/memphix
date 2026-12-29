@@ -12,6 +12,7 @@ typedef struct {U size;H hwnd;U id,flags,message;H icon;char tip[64];} TRAY;
 typedef struct {U type,id,item,action,state;H hwnd,dc;RECT rect;U data;} DRAWITEM;
 #define API(dll,ret,name,args) __declspec(dllimport) ret __stdcall name args
 API(KERNEL32,H,GetModuleHandleA,(S));
+API(KERNEL32,U,GetModuleFileNameA,(H,char*,U));
 API(KERNEL32,H,LoadLibraryA,(S));
 API(KERNEL32,H,LoadLibraryExA,(S,H,U));
 API(KERNEL32,H,FindResourceA,(H,S,S));

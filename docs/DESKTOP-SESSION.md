@@ -74,13 +74,27 @@ Settings are in `~/.config/memphix/settings.ini`.
 - **Files.** Explorer has the home folder as drive H: and all of Linux, to look
   at, as Z:. My Documents is the Documents folder of XDG (`user-dirs.dirs`), and
   Documents, Pictures, Music, Videos and Downloads are in the Favorites menu.
-  Windows may leave a `desktop.ini` and a `RECYCLED` there, but no index files of
-  Neo98, and permissions stay. Files whose name begins with a dot are hidden. No
+  Nothing is written there but what the user does: no index files, and
+  permissions stay. What Windows keeps in a `desktop.ini` is an extended
+  attribute of the folder (`user.memphix.desktop.ini`). Files whose name begins with a dot are hidden. No
   folder is deleted through a link; files of 4 GB and more cannot be read;
   `/proc`, `/sys`, `/dev`, pipes and links that lead back up are not shown. DOS
   programs do not see H: and Z:. Without the session, My Documents is
   `C:\My Documents` again. (`HostVolume::Drive::Shared`,
   `tools/test_linux_folder.py`)
+- **Recycle Bin.** For H: it is the trash of Linux (`~/.local/share/Trash`):
+  what one side deletes the other shows, restores and empties. Windows does not
+  empty it by itself when it is full. Drive C: has its own bin.
+  (`tools/host_trash_linux.h`)
+- **File types.** A type Windows has no program for opens in the default program
+  of Linux; where Windows has one, a default the user set in Linux
+  (`~/.config/mimeapps.list`) comes first. "Open with" lists the Linux programs,
+  and what is chosen there stays. (`tools/host_types_linux.h`)
+- **Windows programs in Linux.** Linux programs open an `.exe` in the running
+  Windows, folders in Explorer, text in Notepad, and RTF, bitmaps, WAV, MIDI and
+  MP3, fonts and help files in the programs of Windows. Web pages and mail stay
+  with Linux. These defaults hold in this session only, and the user's own come
+  first. (`tools/memphix/applications`, `--open-in`)
 - **Volume.** The volume control of Windows, also the one in the tray, sets the
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
@@ -107,6 +121,9 @@ Settings are in `~/.config/memphix/settings.ini`.
 - There is no screen lock, notification service or display settings; programs
   such as `xscreensaver`, `dunst` and `arandr` do that. Log-in autostart entries
   (`~/.config/autostart`) start with the session.
+- A file deleted on another drive than H: cannot be restored from Windows, only
+  from Linux. A file system without extended attributes keeps no folder settings.
+- In "Open with" all Linux programs have the same icon.
 - Updates of Neo98 are not offered in the session: they would lack it.
 
 ## Inside
@@ -117,6 +134,7 @@ Settings are in `~/.config/memphix/settings.ini`.
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |
+| `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `MEMPHIX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |

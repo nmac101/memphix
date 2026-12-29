@@ -43,7 +43,9 @@
 #ifdef __linux__
 #include <linux/fs.h>
 #include <sys/ioctl.h>
+#include <sys/xattr.h>
 #endif
+#include "host_trash_linux.h"
 #include <mutex>
 #include <sys/resource.h>
 #include <sys/statvfs.h>
@@ -304,7 +306,8 @@ class Drive final : public Volume::Backend
   public:
     // A folder of the Linux user, not one of Windows: nothing is written into it
     // but what the guest writes, its permissions stay, and no deletion goes
-    // through a link of the user.
+    // through a link of the user. Its Recycle Bin is the trash of Linux, and the
+    // desktop.ini of a folder is an extended attribute of the folder.
     void Shared() { shared = true; }
     // `root` is created when it is missing. A read-only drive (a CD-ROM) never
     // writes anything, not even a sidecar.
@@ -341,7 +344,7 @@ class Drive final : public Volume::Backend
         Place place;
         if (!Locate(absolute, place, true) || !place.record)
             return false;
-        return Describe(*place.record, place.host, out) || place.record->tombstone;
+        return Describe(*place.record, place.host, out) || Memorized(place, out) || place.record->tombstone;
     }
     // The host file behind a guest path; empty when there is none.
     std::string HostFile(const char *absolute)
@@ -360,7 +363,12 @@ class Drive final : public Volume::Backend
         if (!folder || index >= folder->records.size())
             return false;
         const auto &record = folder->records[index];
-        Describe(record, place.host + "/" + OnDisk(*folder, record.name), out);
+        if (!Describe(record, place.host + "/" + OnDisk(*folder, record.name), out) && record.memo)
+        {
+            Place inside;
+            Locate((std::string(directory) + "\\" + record.name).c_str(), inside);
+            Memorized(inside, out);
+        }
         return true;
     }
     U Read(const char *absolute, U offset, void *buffer, U size, U &done) override
@@ -369,6 +377,12 @@ class Drive final : public Volume::Backend
         Place place;
         if (!Locate(absolute, place) || !place.record || place.record->tombstone)
             return 2;
+        if (const std::string *memo = Memo(place))
+        {
+            done = offset < memo->size() ? std::min(size, U(memo->size()) - offset) : 0;
+            memcpy(buffer, memo->data() + (done ? offset : 0), done);
+            return 0;
+        }
         const int file = Handle(place.host, false);
         if (file < 0)
             return 5;
@@ -390,6 +404,17 @@ class Drive final : public Volume::Backend
         Place place;
         if (!Locate(absolute, place) || !place.record || place.record->tombstone)
             return 2;
+        if (std::string *memo = Memo(place))
+        {
+            if (offset > 65536 * 16 || size > 65536 * 16)
+                return 112;
+            std::string text = *memo;
+            text.resize(std::max(text.size(), size_t(offset) + size));
+            memcpy(&text[0] + offset, buffer, size);
+            const U error = Memorize(place, std::move(text));
+            done = error ? 0 : size;
+            return error;
+        }
         const int file = Handle(place.host, true);
         if (file < 0)
             return 5;
@@ -406,6 +431,12 @@ class Drive final : public Volume::Backend
         Place place;
         if (!Locate(absolute, place) || !place.record)
             return 2;
+        if (std::string *memo = Memo(place))
+        {
+            std::string text = *memo;
+            text.resize(std::min(size, 65536u * 16));
+            return Memorize(place, std::move(text));
+        }
         Release(place.host);
         if (truncate(place.host.c_str(), off_t(size)))
             return errno == ENOSPC ? 112u : 30u;
@@ -440,6 +471,15 @@ class Drive final : public Volume::Backend
         const std::string host = place.host;
         if (Unlisted(host))
             return directory ? 183u : 80u;
+        if (shared && !directory && (Same(place.name, "desktop.ini") || Info(place)))
+        {
+            if (const U error = Memorize(place, ""))
+                return error;
+            Folder *folder = Enter(place.parent, place.parent_host);
+            Remember(*folder, place.name);
+            Memorized(place, out);
+            return 0;
+        }
         if (directory)
         {
             if (mkdir(host.c_str(), 0755) && errno != EEXIST)
@@ -490,6 +530,12 @@ class Drive final : public Volume::Backend
         Folder *folder = Enter(place.parent, place.parent_host);
         if (!folder)
             return 3;
+        if (Memo(place))
+        {
+            Forgotten(place);
+            folder->records.erase(folder->records.begin() + (place.record - folder->records.data()));
+            return 0;
+        }
         Release(place.host);
         struct stat info;
         if (shared && ThroughLink(place.host))
@@ -519,6 +565,8 @@ class Drive final : public Volume::Backend
             // A removed directory takes its sidecar with it.
             folders.erase(Upper(place.relative));
         }
+        if (shared && InBin(place.parent))
+            trash.Gone(place.name);
         folder->spelled.erase(Upper(place.name));
         Record *record = place.record;
         if (!record && tombstone)
@@ -568,6 +616,39 @@ class Drive final : public Volume::Backend
             return 183;
         if (!respelled && Unlisted(to.host))
             return 183;
+        const bool binned = shared && InBin(to.parent), restored = shared && InBin(from.parent);
+        if (shared && (binned != restored || Memo(from) || Same(to.name, "desktop.ini")))
+        {
+            // A folder.htt and its desktop.ini may be made under other names first.
+            if (const std::string *memo = Memo(from))
+            {
+                const std::string text = *memo;
+                Volume::Entry entry;
+                U done = 0;
+                if (const U error = Create(destination, 128, false, entry))
+                    return error;
+                if (const U error = Write(destination, 0, text.data(), U(text.size()), done))
+                    return error;
+                return Remove(source, false, false);
+            }
+            if (Same(to.name, "desktop.ini") && !(from.record->attributes & 16))
+            {
+                std::string text(65536, '\0');
+                Volume::Entry entry;
+                U done = 0;
+                if (const U error = Read(source, 0, &text[0], U(text.size()), done))
+                    return error;
+                if (done == text.size())
+                    return 112;
+                if (const U error = Create(destination, 128, false, entry))
+                    return error;
+                if (const U error = Write(destination, 0, text.data(), done, done))
+                    return error;
+                return Remove(source, false, false);
+            }
+            if (binned && !trash.Reserve(from.host, to.name, to.host))
+                return 5;
+        }
         Release(from.host);
         Release(to.host);
         // A directory takes its sidecar and those of everything below it
@@ -587,8 +668,14 @@ class Drive final : public Volume::Backend
                     ++it;
             Release("");
         }
-        if (rename(from.host.c_str(), to.host.c_str()))
+        if (rename(from.host.c_str(), to.host.c_str()) && !(shared && errno == EXDEV && HostTrash::Move(from.host, to.host)))
+        {
+            if (binned && !restored)
+                trash.Gone(to.name);
             return 5;
+        }
+        if (restored && !binned)
+            trash.Gone(from.name);
         Folder *source_folder = Enter(from.parent, from.parent_host);
         Folder *target_folder = Enter(to.parent, to.parent_host);
         if (!source_folder || !target_folder)
@@ -633,6 +720,8 @@ class Drive final : public Volume::Backend
         const std::string pinned = TakePin(*target_folder, to.name);
         target_folder->records.push_back(moved);
         Alias(*target_folder, target_folder->records.back(), pinned.c_str());
+        if (binned)
+            target_folder->spelled[Upper(to.name)] = to.host.substr(to.host.rfind('/') + 1);
         for (auto it = source_folder->records.begin(); it != source_folder->records.end(); ++it)
             if (!it->pin && !it->tombstone && Same(it->name, source_name))
             {
@@ -694,8 +783,11 @@ class Drive final : public Volume::Backend
         // there, and ADVPACK's probe of its destination failed; the
         // bit stays in the sidecar record.
         struct stat info;
+        if (Memo(place) || (shared && InBin(place.relative)))
+            return 0;
         if (shared)
         {
+            KeepAttributes(place.host, attributes);
             const bool locked = attributes & 1;
             if (!stat(place.host.c_str(), &info) && S_ISREG(info.st_mode) && locked == bool(info.st_mode & S_IWUSR))
                 chmod(place.host.c_str(), (info.st_mode & 07777 & ~(locked ? 0222u : 0u)) | (locked ? 0u : unsigned(S_IWUSR)));
@@ -719,7 +811,8 @@ class Drive final : public Volume::Backend
             if (Folder *folder = Enter(place.parent, place.parent_host))
                 folder->dirty = true;
         }
-        Stamp(place.host, times);
+        if (!Memo(place))
+            Stamp(place.host, times);
         return 0;
     }
     void Space(unsigned long long &total, unsigned long long &available) override
@@ -765,6 +858,7 @@ class Drive final : public Volume::Backend
         // and 3). `generated`: the alias was made up when the directory was
         // read and stands in no sidecar (a read-only drive writes none).
         bool pin = false, replaced = false, generated = false;
+        bool memo = false; // no file: a desktop.ini or the INFO2 of the bin
     };
     struct Folder
     {
@@ -787,6 +881,113 @@ class Drive final : public Volume::Backend
     };
     std::string root, description, label;
     bool writable = true, shared = false;
+    HostTrash::Trash trash;
+    std::unordered_map<std::string, std::string> settings; // desktop.ini by the folder on the disk
+    static constexpr const char *SettingsAttribute = "user.memphix.desktop.ini", *DosAttribute = "user.DOSATTRIB";
+    static constexpr const char *Bin = "RECYCLED";
+    static bool InBin(const std::string &relative) { return Same(relative, Bin); }
+    bool Info(const Place &place) const { return writable && InBin(place.parent) && Same(place.name, "INFO2"); }
+    std::string *Memo(const Place &place)
+    {
+        if (!place.record || !place.record->memo)
+            return nullptr;
+        return Info(place) ? &trash.info : &settings[place.parent_host];
+    }
+    bool Memorized(const Place &place, Volume::Entry &out)
+    {
+        const std::string *memo = Memo(place);
+        struct stat info;
+        if (!memo || stat(place.parent_host.c_str(), &info))
+            return false;
+        out = Volume::Entry{};
+        snprintf(out.name, sizeof out.name, "%s", place.record->name.c_str());
+        out.attributes = place.record->attributes;
+        out.size = U(memo->size());
+        U date = 0, time = 0;
+        Encode(info.st_mtime, date, time);
+        out.times[0] = out.times[2] = Files::TimeStamp{date, time, 0};
+        out.times[1] = Files::TimeStamp{date, 0, 0};
+        return true;
+    }
+    // shortcut: a file system without extended attributes keeps no desktop.ini,
+    // and ext4 one of up to 4 KB; when a home folder without them turns up.
+    U Memorize(const Place &place, std::string text)
+    {
+        if (Info(place))
+        {
+            trash.Take(std::move(text));
+            return 0;
+        }
+#ifdef __linux__
+        if (setxattr(place.parent_host.c_str(), SettingsAttribute, text.data(), text.size(), 0))
+            return errno == ENOSPC || errno == ERANGE || errno == E2BIG ? 112u : 5u;
+#endif
+        settings[place.parent_host] = std::move(text);
+        return 0;
+    }
+    void Forgotten(const Place &place)
+    {
+        if (Info(place))
+            return trash.Forget();
+#ifdef __linux__
+        removexattr(place.parent_host.c_str(), SettingsAttribute);
+#endif
+        settings.erase(place.parent_host);
+    }
+    static void Remember(Folder &folder, const std::string &name)
+    {
+        for (const auto &record : folder.records)
+            if (Same(record.name, name))
+                return;
+        Record record;
+        record.name = name;
+        record.attributes = 0x26;
+        record.memo = true;
+        folder.records.push_back(record);
+    }
+    // What a folder shows beside its files.
+    void Memories(Folder &folder)
+    {
+        if (writable && folder.relative.empty())
+        {
+            Remember(folder, Bin);
+            for (auto &record : folder.records)
+                if (Same(record.name, Bin))
+                {
+                    record.attributes = 0x16;
+                    record.memo = false;
+                }
+        }
+        if (writable && InBin(folder.relative))
+            Remember(folder, "INFO2");
+#ifdef __linux__
+        char text[65536];
+        const ssize_t size = getxattr(folder.host.c_str(), SettingsAttribute, text, sizeof text);
+        settings.erase(folder.host);
+        if (size >= 0)
+        {
+            settings[folder.host].assign(text, size_t(size));
+            Remember(folder, "desktop.ini");
+        }
+#endif
+    }
+    // Hidden and system, and read-only of a folder, as Samba and Wine keep them.
+    static void KeepAttributes(const std::string &host, U attributes)
+    {
+#ifdef __linux__
+        struct stat info;
+        char text[64] = {};
+        // Samba writes more into it than this; that stays.
+        if (stat(host.c_str(), &info) || getxattr(host.c_str(), DosAttribute, text, sizeof text) > 10 || errno == ERANGE)
+            return;
+        const U kept = attributes & (S_ISDIR(info.st_mode) ? 7u : 6u);
+        snprintf(text, sizeof text, "0x%x", kept);
+        if (kept) setxattr(host.c_str(), DosAttribute, text, strlen(text), 0);
+        else removexattr(host.c_str(), DosAttribute);
+#else
+        (void)host; (void)attributes;
+#endif
+    }
     // Something the guest is not shown stands there: a device, a link to
     // nothing, a name that differs in its capitals alone.
     bool Unlisted(const std::string &host) const
@@ -822,7 +1023,7 @@ class Drive final : public Volume::Backend
         if (S_ISLNK(link.st_mode) && S_ISDIR(info.st_mode))
         {
             // The bin is emptied entry by entry: there a link is a file.
-            if (!strncasecmp(host.c_str() + (root == "/" ? 0 : root.size()), "/recycled", 9))
+            if (!trash.files.empty() && !(host + "/").compare(0, trash.files.size() + 1, trash.files + "/"))
                 attributes = 32;
             // One to a folder it is in has no end either.
             char target[PATH_MAX], here[PATH_MAX];
@@ -832,9 +1033,13 @@ class Drive final : public Volume::Backend
             if (!strncmp(here, target, length) && (!here[length] || here[length] == '/'))
                 return false;
         }
-        // What Windows itself leaves had the attribute until the folder was read again.
-        if (name[0] == '.' || !strcasecmp(name.c_str(), "desktop.ini") || !strcasecmp(name.c_str(), "recycled"))
+        if (name[0] == '.')
             attributes |= 2;
+#ifdef __linux__
+        char kept[64] = {};
+        if (getxattr(path.c_str(), DosAttribute, kept, sizeof kept - 1) > 2 && kept[0] == '0' && kept[1] == 'x')
+            attributes |= U(strtoul(kept, nullptr, 16)) & (S_ISDIR(info.st_mode) ? 7u : 6u);
+#endif
         return true;
     }
     // A name of Linux as one Windows can use.
@@ -1266,6 +1471,8 @@ class Drive final : public Volume::Backend
         // Guest name and name on the disk.
         std::vector<std::pair<std::string, std::string>> present;
         std::unordered_map<std::string, U> shown;
+        if (shared && writable && InBin(relative))
+            trash.Sync(root);
         if (DIR *directory = opendir(host.c_str()))
         {
             while (auto *entry = readdir(directory))
@@ -1279,6 +1486,13 @@ class Drive final : public Volume::Backend
                     if (!Shows(host, name, attributes))
                         continue;
                     shown[name] = attributes;
+                    if (writable && InBin(relative))
+                    {
+                        const std::string binned = trash.Name(name);
+                        if (!binned.empty())
+                            present.emplace_back(binned, name);
+                        continue;
+                    }
                 }
                 present.emplace_back(shared ? Usable(ToGuest(name)) : ToGuest(name), name);
             }
@@ -1368,6 +1582,8 @@ class Drive final : public Volume::Backend
                 record.attributes = (record.attributes & ~128u) | 2u;
                 folder.dirty = true;
             }
+        if (shared)
+            Memories(folder);
         auto &stored = folders.emplace(key, std::move(folder)).first->second;
         std::unordered_set<std::string> taken;
         bool collected = false;
@@ -1599,6 +1815,8 @@ class Drive final : public Volume::Backend
                 }
             relative += (relative.empty() ? "" : "\\") + place.name;
             host += "/" + (place.record && !place.record->tombstone ? OnDisk(*folder, place.name) : ToHost(place.name));
+            if (shared && writable && InBin(relative) && trash.Open())
+                host = trash.files;
             place.relative = relative;
             place.host = host;
             const bool more = *p != 0;

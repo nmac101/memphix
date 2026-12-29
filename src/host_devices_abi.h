@@ -67,8 +67,10 @@ enum AH_DesktopOp {
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.
-       RUN: text is the id of a .desktop file. TRAY_CLICK: flags the button. */
-    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK };
+       RUN: text is the id of a .desktop file. OPEN: text is a file or nothing,
+       the bytes of pixels the name of the program, or nothing for the default
+       one of Linux. TRAY_CLICK: flags the button. */
+    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
 enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,

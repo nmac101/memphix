@@ -1405,7 +1405,7 @@ private:
     // WinHelpA starts WINHLP32 with the command on its line, src/x86_winhelp.cpp.
     unsigned WinHelpApi(const unsigned *);
     // A file opened from outside the machine, src/x86_host_open.cpp.
-    static void RequestOpen(const char *guest_path);
+    static void RequestOpen(const char *guest_path, const char *program = "");
     static unsigned OpenRequests();
     void RequestDosSettings(const char *guest_path, unsigned owner = 0);
     static const char *DosSettingsPath(unsigned window);

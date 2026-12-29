@@ -14,7 +14,7 @@ DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'python3')
 # What Setup needs to install Windows from an ISO, and a login screen.
 RECOMMENDS = ('cabextract', 'nasm', '7zip', 'alsa-utils', 'xserver-xorg',
-              'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
+              'desktop-file-utils', 'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
 # Only for --setup-qemu, and when the setup without it cannot run.
 SUGGESTS = ('qemu-system-x86', 'mtools', 'tesseract-ocr', 'tesseract-ocr-eng')
 UDEV = '''#!/bin/sh
@@ -38,6 +38,8 @@ def main():
         root = Path(name) / 'root'
         shutil.copytree(bundle, root / 'opt/memphix', symlinks=True)
         for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
+                               *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
+                                 for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),
                                ('usr/share/memphix/70-memphix-speaker.rules', 'usr/lib/udev/rules.d/70-memphix-speaker.rules'),
                                ('THIRD_PARTY.md', 'usr/share/doc/memphix/copyright')):
             (root / target).parent.mkdir(parents=True, exist_ok=True)

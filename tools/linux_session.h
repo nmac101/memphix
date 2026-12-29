@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Shared Linux launch, drive, registry, network, serial and printing providers.
 #pragma once
+#include <cctype>
 #include <tuple>
 #include "../src/x86_app.h"
 #include "crash_report_files.h"
@@ -43,7 +44,7 @@ struct Options
 {
     std::string exe = "C:\\WINDOWS\\EXPLORER.EXE", command, font, screenshot, game_machine, load_state;
     std::string reports = "build/crash-reports", printer = "build/print-output";
-    std::string open_host, program_action, net_listen = "127.0.0.1";
+    std::string open_host, open_in, program_action, net_listen = "127.0.0.1";
     // --directory PATH: the guest directory the program starts in, as on
     // macOS; without it a program starts in its own folder.
     std::string directory;
@@ -114,13 +115,19 @@ inline bool Parse(int argc, char **argv, Options &out)
         else if (option == "--wheel-focus") out.wheel_focus = true;
         else if (option == "--wheel-pointer") out.wheel_focus = false;
         else if (option == "--ram-drive" || option == "--no-registry-file" || option == "--setup-linux" || option == "--setup-qemu" || option == "--host-clock") {}
-        else if (option == "--exe" || option == "--open-host" || option == "--activate-program" || option == "--quit-program" || option == "--command" || option == "--font" || option == "--time-limit" || option == "--game-machine" || option == "--load-state" ||
+        else if (option == "--exe" || option == "--open-host" || option == "--open-in" || option == "--activate-program" || option == "--quit-program" || option == "--command" || option == "--font" || option == "--time-limit" || option == "--game-machine" || option == "--load-state" ||
                  option == "--scale" || option == "--screenshot" || option == "--crash-report-dir" || option == "--printer-output" ||
                  option == "--state-save" || option == "--state-load" || option == "--native-module" || option == "--directory")
         {
             const char *value = next(); if (!value) return false;
             if (option == "--exe") out.exe = value;
             else if (option == "--open-host") out.open_host = value;
+            else if (option == "--open-in")
+            {
+                // The name of a program of Windows: it becomes part of a command there.
+                for (const char *c = value; *c; ++c) if (!isalnum(static_cast<unsigned char>(*c))) return false;
+                out.open_in = value;
+            }
             else if (option == "--activate-program" || option == "--quit-program")
             { out.program_action = option == "--activate-program" ? "activate" : "quit"; out.open_host = value; }
             else if (option == "--game-machine") out.game_machine = value;
@@ -330,9 +337,9 @@ class Session
                             executable[length - suffix] = 0;
                     }
                     if (resolved && !strcmp(executable, own) &&
-                        HostSingle::Hand(drive, !options.open_host.empty() ? options.open_host :
+                        HostSingle::Hand(drive, !options.open_host.empty() ? options.open_in.empty() ? options.open_host : options.open_in + " " + options.open_host :
                             !options.game_machine.empty() || !strcasecmp(options.exe.c_str(), "C:\\WINDOWS\\EXPLORER.EXE") ? "" : options.exe,
-                            options.program_action.empty() ? "open" : options.program_action.c_str()))
+                            options.program_action.empty() ? options.open_in.empty() || options.open_host.empty() ? "open" : "in" : options.program_action.c_str()))
                     { forwarded = true; return false; }
                 }
                 if (lock == HostSingle::Result::Running) fprintf(stderr, "Drive C: is already in use by process %ld.\n", owner);

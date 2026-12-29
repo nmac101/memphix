@@ -10,6 +10,7 @@
 #include "../src/user_settings.h"
 #include "host_volume.h"
 #include "host_volume_linux.h"
+#include "host_types_linux.h"
 #include "../src/files.h"
 #include "../src/host_devices.h"
 #include "../src/user.h"
@@ -1157,7 +1158,9 @@ private:
     std::deque<GAppInfo *> pending;
     std::set<std::string> links; // written or kept in this pass, in capitals
     GAppInfoMonitor *monitor = nullptr;
-    static constexpr const char *Agent = "C:\\WINDOWS\\MEMPHIX.EXE", *Icons = "C:\\WINDOWS\\MEMPHIX";
+    static constexpr const char *Agent = "C:\\WINDOWS\\MEMPHIX.EXE", *Icons = "C:\\WINDOWS\\MEMPHIX", *Opener = "C:\\WINDOWS\\MEMPHIX\\Default Linux program.exe";
+    LinuxTypes::Types types;
+    bool typing = false;
     static std::string Upper(std::string text) { for (char &c : text) if (c >= 'a' && c <= 'z') c -= 32; return text; }
     static const char *Folder(const char *categories)
     {
@@ -1188,9 +1191,59 @@ private:
             files.Seed((favorites + folder.substr(folder.rfind('\\')) + ".lnk").c_str(), data.data(), data.size());
         }
     }
+    // The name of a program in Windows, which is that of its shortcut and .exe.
+    static std::string Title(GAppInfo *app)
+    {
+        std::string title = Ansi(g_app_info_get_display_name(app));
+        for (char &c : title) if (strchr("\\/:*?\"<>|", c) || static_cast<unsigned char>(c) < 32) c = '-';
+        if (title.size() > 80) title.resize(80);
+        while (!title.empty() && (title.back() == '.' || title.back() == ' ')) title.pop_back();
+        return title;
+    }
+    // For "Open with" a program is an .exe: a copy of the agent, which knows by
+    // its own name what to start.
+    // shortcut: they all have the plain icon; when they should show their own.
+    void AddOpener(const std::string &path)
+    {
+        auto &files = Files::System();
+        unsigned agent_node = 0, node = 0;
+        if (files.Lookup(Agent, agent_node) || files.Materialize(agent_node)) return;
+        const std::string data(reinterpret_cast<const char *>(files.Bytes(agent_node)), files.Get(agent_node)->size);
+        links.insert(Upper(path));
+        if (!files.Lookup(path.c_str(), node) && !files.Materialize(node) && files.Get(node)->size == data.size() && !memcmp(files.Bytes(node), data.data(), data.size())) return;
+        files.Seed(path.c_str(), data.data(), data.size());
+    }
+    static GAppInfo *Named(const char *title)
+    {
+        GAppInfo *found = nullptr;
+        GList *all = g_app_info_get_all();
+        for (GList *at = all; at; at = at->next)
+        {
+            GAppInfo *app = G_APP_INFO(at->data);
+            if (!found && g_app_info_should_show(app) && !strcasecmp(Title(app).c_str(), title)) found = G_APP_INFO(g_object_ref(app));
+        }
+        g_list_free_full(all, g_object_unref);
+        return found;
+    }
+    static unsigned Open(const char *title, const char *guest)
+    {
+        const std::string path = *guest ? LinuxTypes::HostPath(guest) : "";
+        if (*guest && path.empty()) return 2;
+        GAppInfo *app = Named(title);
+        if (!app && !path.empty())
+        {
+            // By its contents too: many names of Linux have no extension.
+            GFile *file = g_file_new_for_path(path.c_str());
+            app = g_file_query_default_handler(file, nullptr, nullptr);
+            g_object_unref(file);
+        }
+        if (app && !G_IS_DESKTOP_APP_INFO(app)) { g_object_unref(app); app = nullptr; }
+        return Run(app ? G_DESKTOP_APP_INFO(app) : nullptr, path);
+    }
     void Rescan()
     {
         if (programs.empty()) return;
+        types.Begin(); typing = true;
         while (!pending.empty()) { g_object_unref(pending.front()); pending.pop_front(); }
         links.clear();
         Files::System().MakeDirectory(Icons);
@@ -1209,16 +1262,16 @@ private:
     {
         auto &files = Files::System();
         const std::string id = g_app_info_get_id(app);
-        std::string title = Ansi(g_app_info_get_display_name(app));
-        for (char &c : title) if (strchr("\\/:*?\"<>|", c) || static_cast<unsigned char>(c) < 32) c = '-';
-        if (title.size() > 80) title.resize(80);
-        while (!title.empty() && (title.back() == '.' || title.back() == ' ')) title.pop_back();
+        const std::string title = Title(app);
         if (title.empty() || Ansi(id).size() > 200) return;
         const std::string folder = programs + "\\Linux\\" + Folder(g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(app)));
         std::string link = folder + "\\" + title + ".lnk";
         for (int n = 2; links.count(Upper(link)); ++n) link = folder + "\\" + title + " (" + std::to_string(n) + ").lnk";
         if (link.size() >= 259) return;
         links.insert(Upper(link));
+        if (const std::string opener = Icons + ("\\" + title) + ".exe";
+            (g_app_info_supports_files(app) || g_app_info_supports_uris(app)) && !links.count(Upper(opener)))
+        { AddOpener(opener); types.Program(opener, id.c_str()); }
         // A name of its own that is short and safe on FAT.
         char leaf[32]; snprintf(leaf, sizeof leaf, "\\%08X.ICO", g_str_hash(id.c_str()));
         const std::string icon = Icons + std::string(leaf);
@@ -1265,7 +1318,7 @@ private:
             if (files.Get(node)->attributes & 16) { folders.push_back(name); continue; }
             if (links.count(Upper(name)) || files.Materialize(node)) continue;
             const std::string data(reinterpret_cast<const char *>(files.Bytes(node)), files.Get(node)->size);
-            if (data.find(Agent) != std::string::npos) gone.push_back(name);
+            if (data.find(Agent) != std::string::npos || data.find("MemphixDesktop") != std::string::npos) gone.push_back(name);
         }
         for (const auto &name : gone) files.Remove(name.c_str(), false);
         for (const auto &name : folders) { Sweep(name); files.Remove(name.c_str(), true); } // stays unless empty
@@ -1281,11 +1334,16 @@ private:
             if (pending.empty())
             {
                 Sweep(programs + "\\Linux");
+                AddOpener(Opener);
+                Sweep(Icons);
                 printf("NEO98 HOST desktop programs=%zu\n", links.size()); fflush(stdout);
             }
         }
+        // After the programs, whose icons the types show.
+        while (pending.empty() && typing && SDL_GetTicks() - begin < 8)
+            if (!types.Step(Icons, Opener)) { types.End(); typing = false; }
     }
-    static unsigned Run(GDesktopAppInfo *app)
+    static unsigned Run(GDesktopAppInfo *app, const std::string &path = "")
     {
         if (!app) return 2;
         GAppLaunchContext *context = g_app_launch_context_new();
@@ -1300,7 +1358,9 @@ private:
         // A thread of its own: this one runs the guest and traps on RDTSC, which a
         // program started from it would inherit, and crash (tools/host_native_cpu.cpp).
         bool okay = false;
-        std::thread([&] { okay = g_app_info_launch(G_APP_INFO(app), nullptr, context, &error); }).join();
+        GList *files = path.empty() ? nullptr : g_list_append(nullptr, g_file_new_for_path(path.c_str()));
+        std::thread([&] { okay = g_app_info_launch(G_APP_INFO(app), files, context, &error); }).join();
+        g_list_free_full(files, g_object_unref);
         if (error) { fprintf(stderr, "NEO98 desktop: %s: %s\n", g_app_info_get_name(G_APP_INFO(app)), error->message); g_error_free(error); }
         g_object_unref(context); g_object_unref(app);
         return okay ? 0 : 31;
@@ -1397,6 +1457,12 @@ private:
         {
             if (!queue.empty()) { record = queue.front(); queue.pop_front(); }
             return 0;
+        }
+        if (asked.op == AH_DESK_OPEN)
+        {
+            char title[sizeof asked.pixels + 1] = {};
+            memcpy(title, asked.pixels, sizeof asked.pixels);
+            return Open(title, std::string(asked.text, strnlen(asked.text, sizeof asked.text)).c_str());
         }
         if (asked.op == AH_DESK_RUN) return Run(g_desktop_app_info_new(asked.text));
         Quiet quiet(display);

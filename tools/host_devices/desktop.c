@@ -3,7 +3,8 @@
    Every window of a Linux program has a window here, its proxy, with the frame,
    the taskbar button and the behaviour Windows gives a window; the host lays
    the Linux window over its client area. It shows the tray icons and menus of
-   Linux programs too, and "MEMPHIX.EXE name.desktop" starts one. */
+   Linux programs too, and "MEMPHIX.EXE name.desktop" starts one. A copy under
+   another name (C:\\WINDOWS\\MEMPHIX) opens a file in the program of that name. */
 #include "guest_win32.h"
 #include "../../src/host_devices_abi.h"
 enum { WAKE=0x401, TRAY_EVENT=0x402, DRAG=0x403 };
@@ -17,6 +18,7 @@ static U commands[256],command_count,tracking,taskbar_created;
 static struct { U id; H menu; } menus[64];
 static U menu_count;
 static AH_Desktop out,in;
+static char own[260];
 
 void *memset(void *to,I value,U bytes){unsigned char *p=to;while(bytes--)*p++=(unsigned char)value;return to;}
 static void copy(char *to,S from,U capacity){U i=0;for(;from[i]&&i+1<capacity;++i)to[i]=from[i];to[i]=0;}
@@ -291,10 +293,22 @@ static S argument(void)
 void mainCRTStartup(void)
 {
     instance=GetModuleHandleA(0);bridge=CreateFileA("\\\\.\\NEO98HOST",0,0,0,3,0,0);
-    S name=argument();
-    if(*name)
+    S name=argument(),leaf=own;
+    GetModuleFileNameA(0,own,sizeof own);
+    for(S at=own;*at;++at)if(*at==92)leaf=at+1; /* a backslash */
+    const I copied=!same(leaf,"MEMPHIX.EXE");
+    if(*name||copied)
     {
-        memset(&out,0,sizeof out);out.op=AH_DESK_RUN;copy(out.text,name,sizeof out.text);
+        memset(&out,0,sizeof out);out.op=copied?AH_DESK_OPEN:AH_DESK_RUN;copy(out.text,name,sizeof out.text);
+        if(copied)
+        {
+            char *program=(char*)out.pixels,*end=out.text;
+            copy(program,leaf,sizeof out.pixels);
+            if(*name=='"'){copy(out.text,name+1,sizeof out.text);while(*end&&*end!='"')++end;*end=0;}
+            for(end=program;*end;++end){}
+            while(end>program&&*end!='.')--end;
+            *end=0;
+        }
         if(bridge==(H)~0u||!exchange(&out))MessageBoxA(0,"The Linux program could not be started.",name,0x10);
         ExitProcess(0);
     }

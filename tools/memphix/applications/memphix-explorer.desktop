@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Windows Explorer
+Comment=Shows the files of a folder
+Exec=/opt/memphix/AppRun --open-in explorer --open-host %f
+Type=Application
+NoDisplay=true
+MimeType=inode/directory;

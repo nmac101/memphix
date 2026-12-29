@@ -20,7 +20,8 @@ namespace X86
 namespace
 {
 #if defined(__APPLE__) || defined(__linux__)
-std::vector<std::string> open_requests;
+struct OpenRequest { std::string path, program; }; // in this program, or that of its type
+std::vector<OpenRequest> open_requests;
 struct SettingsRequest { std::string path; unsigned owner, process; };
 std::vector<SettingsRequest> settings_requests;
 #endif
@@ -29,11 +30,11 @@ void (*dos_failure_hook)(void *, const char *, const char *) = nullptr;
 }
 
 #if defined(__APPLE__) || defined(__linux__)
-void Application::RequestOpen(const char *guest_path)
+void Application::RequestOpen(const char *guest_path, const char *program)
 {
     if (!guest_path || !*guest_path)
         return;
-    open_requests.push_back(guest_path);
+    open_requests.push_back({guest_path, program});
     // The thread that will start it may rest in GetMessage: WM_NULL wakes it
     // and means nothing to its window.
     unsigned window = User::FindWindow("Shell_TrayWnd", nullptr);
@@ -56,7 +57,7 @@ void Application::RequestOpen(const char *guest_path)
 }
 #else
 // Unsupported hosts do not receive desktop file requests.
-void Application::RequestOpen(const char *) {}
+void Application::RequestOpen(const char *, const char *) {}
 #endif
 
 void Application::SetDosFailureHook(void *context, DosFailureHook hook)
@@ -131,9 +132,9 @@ void Application::ServeOpenRequests(bool recorded)
         }
         if (state == Failed || state == Exited) return;
     }
-    std::vector<std::string> requests;
+    std::vector<OpenRequest> requests;
     requests.swap(open_requests);
-    for (const auto &path : requests)
+    for (const auto &[path, program] : requests)
     {
         const unsigned windows = Allocate(260);
         if (!windows)
@@ -144,7 +145,7 @@ void Application::ServeOpenRequests(bool recorded)
         const auto slash = folder.rfind('\\');
         if (slash != std::string::npos)
             folder.resize(slash < 3 ? 3 : slash);
-        const std::string line = std::string(ReadString(windows)) + "\\COMMAND\\START.EXE \"" + path + "\"";
+        const std::string line = std::string(ReadString(windows)) + "\\COMMAND\\START.EXE " + (program.empty() ? "" : program + " ") + "\"" + path + "\"";
         Free(windows);
         const unsigned command = String(line.c_str()), directory = String(folder.c_str()), startup = Allocate(0x44),
                        process = Allocate(16);

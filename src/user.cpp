@@ -5979,10 +5979,19 @@ void PostQuitMessage(unsigned code)
 namespace {
 // The first window of the bound thread that owes a paint, parent before
 // children, front to back.
+// The walk below goes through the windows of every program. Mostly no window
+// of this task has anything to paint, and its own slots tell that at once.
+bool TaskOwesPaint()
+{
+    for (unsigned i = 0; i < window_top; ++i)
+        if (TaskSlot(i))
+            if (const auto &w = windows[i]; w.used && (w.update.count || w.frame_update_pending || w.internal_paint)) return true;
+    return false;
+}
 HWND NextPaintWindow(HWND parent, HWND filter, unsigned depth)
 {
     const auto *container = Find(parent);
-    if (!container || depth > 64) return 0;
+    if (!container || depth > 64 || (!depth && !TaskOwesPaint())) return 0;
     for (HWND h = container->first; h;)
     {
         const auto *w = Find(h); if (!w) break;

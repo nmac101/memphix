@@ -193,7 +193,7 @@ class Script
         auto &app = *session.app;
         const unsigned language = HostKeymap::Language();
         const auto now = std::chrono::steady_clock::now();
-        if (app.SystemRunnable()) busy_at = now;
+        if (at < steps.size() && app.SystemRunnable()) busy_at = now; // only the steps ask
         const double real = std::chrono::duration<double>(now - start).count() - HostSaveState::SaveSeconds();
         while (at < steps.size() && real - paused >= steps[at].time && !(hold_steps && hold_steps()))
         {

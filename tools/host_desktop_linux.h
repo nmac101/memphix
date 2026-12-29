@@ -29,6 +29,7 @@
 #include <gio/gdesktopappinfo.h>
 #include <map>
 #include <memory>
+#include <poll.h>
 #include <set>
 #include <string>
 #include <thread>
@@ -1646,6 +1647,19 @@ private:
         }
         return window;
     }
+    // Sleeps until X has something to say, `most` milliseconds at the longest.
+    void Rest(int most)
+    {
+        pollfd ears[3]; unsigned count = 0;
+        for (Display *each : {display, sdl_display, gdk_x11_display_get_xdisplay(gdk_display_get_default())})
+        {
+            // What somebody left in a queue does not make the loop spin.
+            if (XPending(each)) { SDL_Delay(1); return; }
+            ears[count++] = {ConnectionNumber(each), POLLIN, 0};
+        }
+        poll(ears, count, most);
+    }
+    Uint32 paced = 0;
     void Pump(X86::Application &app)
     {
         if (agent && !User::IsWindow(agent))
@@ -1654,11 +1668,15 @@ private:
             for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
         }
         Quiet quiet(display);
+        bool news = false;
         while (XPending(display))
         {
             XEvent event; XNextEvent(display, &event);
-            Event(event);
+            Event(event); news = true;
         }
+        // The loop of the host turns far more often than the screen shows.
+        if (!news && SDL_GetTicks() - paced < 4) return;
+        paced = SDL_GetTicks();
         for (const unsigned id : std::exchange(stale, {}))
         {
             Client &c = clients[id]; const Client before = c;
@@ -1670,7 +1688,8 @@ private:
         Area(Screen());
         Layout();
         Look(app);
-        trails.Pump(display, Top(canvas_id), User::PointerTrails());
+        const unsigned length = User::PointerTrails();
+        trails.Pump(display, length < 2 ? 0 : Top(canvas_id), length); // Top asks the X server
         if (!agent) return;
         volume.Pump();
         const SDL_Rect screen = Screen();

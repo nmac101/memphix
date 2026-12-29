@@ -212,6 +212,30 @@ the paints of the frame are the rest of the busy time. Program starts
 spend most of their remaining time in the changes of the address space
 between processes (`Activate`, `MapRun`: a `mmap` for each run of pages).
 
+## The desktop session
+
+What the host used in a session of X11 (1024x768, OpenGL in software),
+per cent of one processor and wake-ups a second:
+
+| | before | after |
+| --- | ---: | ---: |
+| the desktop at rest | 5.6 %, 4,600 | 0.7 %, 280 |
+| Explorer, Notepad, menus and a moved window | 9.1 %, 5,000 | 4.1 %, 690 |
+
+- **The desktop asked the X server at every turn of the loop** where its
+  window lies, for pointer trails that are mostly off, and read a dozen
+  settings. It asks for the first only with trails, and does the rest at
+  most every 4 ms (`Desktop::Pump`, `tools/host_desktop_linux.h`).
+- **At rest the loop sleeps until X has an event**, 10 ms at the longest,
+  instead of 1 ms each time (`Desktop::Rest`). At rest is 100 ms without a
+  call of a program, a sound or a picture to show, so a program with a fast
+  timer still has the loop of 1 ms.
+- **Only what changed is drawn** (`tools/host_canvas_linux.h`). Without a
+  graphics driver X copies that part of the picture; before, OpenGL drew
+  the whole screen with the processor for a blinking caret.
+- **A waiting thread without a window to paint does not walk the windows of
+  all programs** (`TaskOwesPaint`, `src/user.cpp`).
+
 ## How to look further
 
 `perf` needs `kernel.perf_event_paranoid` below 3. Without it, a small

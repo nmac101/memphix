@@ -12,6 +12,7 @@
 #include "host_mouse_buttons.h"
 #include "host_scroll_linux.h"
 #include "host_seamless_linux.h"
+#include "host_canvas_linux.h"
 #include "host_desktop_linux.h"
 #include "host_monitor_mode_linux.h"
 #include "host_settings_linux.h"
@@ -544,6 +545,16 @@ int main(int argc, char **argv)
     SDL_Renderer *made = SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_ACCELERATED);
     if (!made)
         made = SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE);
+    else if (options.desktop_session && LinuxCanvas::SoftwareGl(made))
+    {
+        SDL_DestroyRenderer(made);
+        SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+        made = SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE);
+    }
+    SDL_RendererInfo drawn_by{};
+    if (made) SDL_GetRendererInfo(made, &drawn_by);
+    const bool software = drawn_by.flags & SDL_RENDERER_SOFTWARE;
+    if (options.desktop_session) fprintf(stderr, "NEO98 desktop drawn by %s\n", drawn_by.name);
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(made, SDL_DestroyRenderer);
     if (!renderer)
     {
@@ -977,9 +988,12 @@ int main(int argc, char **argv)
     // A new canvas size (a display mode, the desktop's size): the window
     // follows it, as the Mac window does. False when SDL has no texture of
     // that size.
+    LinuxCanvas::Changes changes;
+    bool copied = false;
     auto follow_canvas = [&] {
         if (texture_width == width && texture_height == height)
             return true;
+        changes.Forget();
         texture.reset(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width,
                                         height));
         if (!texture)
@@ -2526,8 +2540,10 @@ int main(int argc, char **argv)
                 }
             }
 #endif
-            if (!gpu_shown)
+            if (gpu_shown) changes.Forget();
+            else
             {
+                bool shown = false; // already, or nothing changed
                 if (!pixels) pixels = User::Pixels();
                 // A machine that stands shows its picture dimmed, with the
                 // mark of the pause over it, as on macOS.
@@ -2578,16 +2594,28 @@ int main(int argc, char **argv)
                 }
 #ifdef NEO98_WITH_HOST_MEDIA
                 if (!video_areas.empty())
-                    PresentVideo(renderer.get(), texture.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, video_areas, video);
+                    changes.Forget(), PresentVideo(renderer.get(), texture.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, video_areas, video);
                 else
 #endif
                 {
-                    if (texture_dirty && !LinuxGtk::wayland_canvas)
+                    SDL_Rect part{0, 0, width, height};
+                    if (options.desktop_session && pixels)
                     {
-                        SDL_UpdateTexture(texture.get(), nullptr, pixels, width * 4);
+                        int shown_w = 0, shown_h = 0;
+                        SDL_GetWindowSize(window.get(), &shown_w, &shown_h);
+                        const bool copy = software && shown_w == width && shown_h == height && host_shot_path.empty();
+                        if (copy != copied || display_dirty) changes.Forget();
+                        copied = copy;
+                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height);
+                        shown = !part.h || (copy && LinuxCanvas::Copy(window.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, part));
+                        if (copy && !shown) changes.Forget();
+                    }
+                    if ((texture_dirty || options.desktop_session) && !shown && !LinuxGtk::wayland_canvas)
+                    {
+                        SDL_UpdateTexture(texture.get(), &part, pixels + (size_t(part.y) * width + part.x) * 4, width * 4);
                         ++uploads;
                     }
-                    if (!LinuxGtk::wayland_canvas)
+                    if (!shown && !LinuxGtk::wayland_canvas)
                     {
                         // A monitor of that time shows any mode on all of its glass.
                         if (dos_monitor.Changed()) SDL_RenderSetLogicalSize(renderer.get(), 0, 0);
@@ -2615,7 +2643,7 @@ int main(int argc, char **argv)
                     fprintf(stderr, "NEO98 Linux host shot %s %dx%d\n", host_shot_path.c_str(), out_w, out_h);
                     host_shot_path.clear();
                 }
-                LinuxGtk::Present(renderer.get(),pixels,width,height);
+                if (!shown) LinuxGtk::Present(renderer.get(),pixels,width,height);
             }
             ++presentations;
             last_present = now;
@@ -2630,7 +2658,17 @@ int main(int argc, char **argv)
         // Yield when the guest waits, as the macOS host does. Sleeping after
         // every pump adds several milliseconds to each frame of a busy game.
         if (machine_paused || !session.app->SystemRunnable())
-            SDL_Delay(1);
+        {
+            // Nothing for a while, no sound and no picture to show: only a
+            // slow timer or the user ends that, and X tells of the user.
+            static unsigned long long heard = 0;
+            static auto sounded = start;
+            const auto now = std::chrono::steady_clock::now();
+            if (const auto audible = Sound::Shared().AudibleFrames(); audible != heard) { heard = audible; sounded = now; }
+            const auto quiet = now - std::max(last_call_time, sounded);
+            if (options.desktop_session && !texture_dirty && !display_dirty && quiet > std::chrono::milliseconds(100)) desktop.Rest(10);
+            else SDL_Delay(1);
+        }
     }
     HostState::ProbeReport();
     HostState::ExitTrace();

@@ -3400,6 +3400,8 @@ void ShowScreenOverlay(const Gdi::RECT &rect, unsigned first, int first_row, int
     dirty = true;
 }
 void EndScreenOverlay() { screen_overlay = ScreenOverlay{}; dirty = true; }
+static unsigned screen_hold = 0;
+void HoldScreen(bool hold) { screen_hold = hold ? MessageClock() | 1 : 0; }
 bool IsVisible(HWND h) {if(!Find(h))return false;for(unsigned n=0;h&&n<MaxWindows;++n){auto *w=Find(h);if(!w||!w->visible)return false;h=w->parent;}return true;}
 bool IsEnabled(HWND h) {auto *w=Find(h);return w&&w->enabled;}
 bool ReceivesInput(HWND h) {if(!Find(h))return false;for(unsigned n=0;h&&n<MaxWindows;++n){auto *w=Find(h);if(!w||!w->enabled)return false;h=w->parent;}return true;}
@@ -8122,6 +8124,10 @@ bool Render()
     // Do not draw while another thread holds a DirectDraw primary surface
     // lock. Leave the request pending.
     if(ScreenLockedElsewhere(CurrentProcess(),CurrentThread()))return false;
+    // Another thread's frame in the middle of a list's paint made the overlay
+    // capture the list without its rows. Bounded: a program that hangs in its
+    // paint must not stop the screen.
+    if(screen_hold&&MessageClock()-screen_hold<500)return false;
     SettleGeometry();
     // USER paints in every display mode, clipped to visible regions. An
     // exclusive DirectDraw window covers the screen, leaving no visible area

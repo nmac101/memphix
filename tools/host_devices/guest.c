@@ -232,6 +232,7 @@ static U bars_for(U signal){return signal>=75?4:signal>=50?3:signal>=25?2:signal
 static U meter_for(U signal){U n=(signal+19)/20;return n>5?5:n;}
 static void tray_icon(U which,U key_value,U wanted)
 {
+    static TRAY shown[3];
     if(!wanted){if(added[which])Shell_NotifyIconA(2,&trays[which]);added[which]=0;return;}
     if(icon_keys[which]!=key_value)
     {
@@ -259,7 +260,11 @@ static void tray_icon(U which,U key_value,U wanted)
         }
         if(next){H old=icons[which];icons[which]=next;trays[which].icon=next;icon_keys[which]=key_value;if(old)DestroyIcon(old);}
     }
-    if(icons[which])added[which]=Shell_NotifyIconA(added[which]?1:0,&trays[which]);
+    /* Explorer repaints its tray for every call, also one that changes nothing. */
+    U same=added[which];for(U i=0;same&&i<sizeof(TRAY);++i)same=((char*)&shown[which])[i]==((char*)&trays[which])[i];
+    if(!icons[which]||same)return;
+    added[which]=Shell_NotifyIconA(added[which]?1:0,&trays[which]);
+    if(added[which])shown[which]=trays[which];
 }
 static void tip(U which,S text)
 {memset(trays[which].tip,0,sizeof trays[which].tip);for(U i=0;i<63&&text[i];++i)trays[which].tip[i]=text[i];}

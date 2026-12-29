@@ -120,6 +120,14 @@ bool Application::AnimateCaption(unsigned hwnd, const Gdi::RECT &from, const Gdi
     last_error = error;
     return drawn;
 }
+// The overlay's steps are drawn on the screen itself: what the window drew
+// meanwhile (the row under the pointer) lies under the last one.
+static void RepaintAfterOverlay(unsigned hwnd)
+{
+    if (!User::IsWindow(hwnd)) return;
+    User::InvalidateRect(hwnd, nullptr, false);
+    User::UpdateControl(hwnd);
+}
 // "Animate windows, menus and lists" (bit 2 of the preferences mask,
 // SPI_SETCOMBOBOXANIMATION): Windows 98 slides the drop-down list of a combo
 // box in for 175 ms, down from the box or up when it opens above, as
@@ -144,8 +152,10 @@ void Application::SlideWindowIn(unsigned hwnd, const unsigned (&show)[7], bool u
     const int height = rect.bottom - rect.top;
     // Nothing of the list yet; the composition takes its picture.
     User::ShowScreenOverlay(rect, under, 0, height, 0, 0, picture);
+    User::HoldScreen(true);
     Api("SetWindowPos", show);
     User::UpdateControl(hwnd);
+    User::HoldScreen(false);
     User::Render();
     const unsigned long long start = Now();
     for (;;)
@@ -159,6 +169,7 @@ void Application::SlideWindowIn(unsigned hwnd, const unsigned (&show)[7], bool u
         Api("Sleep", frame);
     }
     User::EndScreenOverlay();
+    RepaintAfterOverlay(hwnd);
     User::FreeScreenPicture(picture);
     User::FreeScreenPicture(under);
 }
@@ -183,7 +194,9 @@ void Application::SmoothScroll(unsigned hwnd, unsigned before, const Gdi::RECT &
     };
     // The old picture while the composition takes the new one.
     User::ShowScreenOverlay(rect, before, 0, height, 0, 0, after);
+    User::HoldScreen(true);
     User::UpdateControl(hwnd);
+    User::HoldScreen(false);
     User::Render();
     constexpr unsigned time = 200;
     const unsigned long long start = Now();
@@ -197,6 +210,7 @@ void Application::SmoothScroll(unsigned hwnd, unsigned before, const Gdi::RECT &
         Api("Sleep", frame);
     }
     User::EndScreenOverlay();
+    RepaintAfterOverlay(hwnd);
     User::FreeScreenPicture(after);
 }
 // DrawAnimatedRects(hwnd, idAni, lprcFrom, lprcTo).

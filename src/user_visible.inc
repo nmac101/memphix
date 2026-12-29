@@ -9,6 +9,8 @@
 // portion. Invalidate newly owned areas with background erasure, matching
 // Windows 98 SetWindowPos.
 
+bool SameRect(const Gdi::RECT &a, const Gdi::RECT &b)
+{ return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom; }
 // A non-overlapping rectangle list in screen coordinates. Like a GDI region,
 // it grows without a fixed rectangle limit.
 struct RectList
@@ -88,7 +90,69 @@ struct RectList
             n = k;
         }
     }
-    void Subtract(const RectList &other) { for (unsigned i = 0; i < other.n; ++i) Subtract(other.r[i]); }
+    // Rows of rectangles from top to bottom and left to right, as GDI keeps a
+    // region.
+    bool Banded() const
+    {
+        for (unsigned i = 1; i < n; ++i)
+            if (!(r[i].top >= r[i - 1].bottom ||
+                  (r[i].top == r[i - 1].top && r[i].bottom == r[i - 1].bottom && r[i].left >= r[i - 1].right))) return false;
+        return true;
+    }
+    void Subtract(const RectList &other)
+    {
+        // The web desktop is cut around the icons' labels, over 500 pieces:
+        // one cut after the other visits every piece left by those before.
+        if (other.n > 8 && &other != this && other.Banded())
+        {
+            RectList left;
+            for (unsigned i = 0; i < n; ++i)
+            {
+                const auto a = r[i];
+                int y = a.top;
+                for (unsigned k = 0; k < other.n && other.r[k].top < a.bottom;)
+                {
+                    const int top = other.r[k].top > y ? other.r[k].top : y;
+                    const int bottom = other.r[k].bottom < a.bottom ? other.r[k].bottom : a.bottom;
+                    const int row = other.r[k].top;
+                    if (bottom <= y) { ++k; continue; }
+                    left.Append({a.left, y, a.right, top});
+                    int x = a.left;
+                    for (; k < other.n && other.r[k].top == row; ++k)
+                    {
+                        const auto &cut = other.r[k];
+                        if (cut.right <= x || cut.left >= a.right) continue;
+                        left.Append({x, top, cut.left, bottom});
+                        x = cut.right;
+                    }
+                    left.Append({x, top, a.right, bottom});
+                    y = bottom;
+                }
+                left.Append({a.left, y, a.right, a.bottom});
+            }
+            *this = left;
+            return;
+        }
+        for (unsigned i = 0; i < other.n; ++i) Subtract(other.r[i]);
+    }
+    // Two visible regions of one window before and after a change share most
+    // of their rectangles. The rectangles of a region do not overlap, so an
+    // equal pair needs no subtraction from the rest: drop it from both.
+    void Cancel(RectList &other)
+    {
+        unsigned kept = 0, other_kept = 0, j = 0;
+        for (unsigned i = 0; i < n; ++i)
+        {
+            unsigned k = j;
+            for (; k < other.n && k < j + 32 && !SameRect(r[i], other.r[k]); ++k) {}
+            if (k == other.n || k == j + 32) { r[kept++] = r[i]; continue; }
+            while (j < k) other.r[other_kept++] = other.r[j++];
+            ++j;
+        }
+        while (j < other.n) other.r[other_kept++] = other.r[j++];
+        n = kept;
+        other.n = other_kept;
+    }
     void Intersect(const RectList &a, const RectList &b)
     {
         Clear();
@@ -134,8 +198,6 @@ Gdi::RECT ClientScreenRect(const Window &w)
     return {at.x + ClientLeft(w), at.y + ClientTop(w), at.x + ClientLeft(w) + c.right, at.y + ClientTop(w) + c.bottom};
 }
 void ScreenSize(int &width, int &height);
-bool SameRect(const Gdi::RECT &a, const Gdi::RECT &b)
-{ return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom; }
 // Window coverage in screen pixels: intersect the frame or client rectangle
 // with the window region.
 void WindowShape(const Window &w, bool frame, RectList &out)
@@ -654,6 +716,7 @@ void SettleGeometry()
                 old->Clear();
                 for (unsigned k = 0; k < s->count; ++k) old->Append(s->rects[k]);
                 old->Offset(dx, dy);
+                exposed->Cancel(*old);
                 exposed->Subtract(*old);
             }
             else if (i < MaxWindows && Custom(*w) && KeepsClientBits(*w, s->client, client))

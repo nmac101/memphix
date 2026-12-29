@@ -251,6 +251,8 @@ void FreeScreenPicture(unsigned);
 void ShowScreenOverlay(const Gdi::RECT &, unsigned first, int first_row, int split, unsigned second, int second_row,
                        unsigned capture = 0);
 void EndScreenOverlay();
+// No composition while a window paints for the overlay's capture.
+void HoldScreen(bool);
 void SetControlCallbacks(void *,OwnerDraw,ControlColor);
 using GuestPaint = void (*)(void *, HWND);
 void SetGuestPaint(void *,GuestPaint);   // WM_PAINT through a program's procedure of a STATIC

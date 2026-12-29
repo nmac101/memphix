@@ -36,8 +36,46 @@ static void compare(const User::RectList &a, const std::vector<R> &b)
     if (a.n != b.size()) std::abort();
     for (unsigned i=0;i<a.n;++i) if (!User::SameRect(a.r[i],b[i])) std::abort();
 }
+// Whole lists: which points are covered, each at most once.
+static std::vector<int> points(const User::RectList &a)
+{
+    std::vector<int> grid(64*64);
+    for (unsigned i=0;i<a.n;++i) for (int y=a.r[i].top;y<a.r[i].bottom;++y) for (int x=a.r[i].left;x<a.r[i].right;++x) if (++grid[y*64+x]>1) std::abort();
+    return grid;
+}
+// Rows of rectangles, as GDI gives the shape of the web desktop.
+static void rows(User::RectList &a)
+{
+    for (int y=random_value()%4;y<60;y+=random_value()%4) {
+        const int bottom=y+1+random_value()%4;
+        for (int x=random_value()%9;x<60;x+=1+random_value()%6) { const int right=x+1+random_value()%4; a.Append({x,y,right,bottom}); x=right-1; }
+        y=bottom;
+    }
+}
+static void whole_lists()
+{
+    unsigned many=0;
+    for (unsigned scene=0;scene<4000;++scene) {
+        User::RectList cuts, from;
+        rows(cuts); if (!cuts.Banded()) std::abort();
+        many+=cuts.n>8;
+        if (scene%2) rows(from); else from.Append({int(random_value()%20),int(random_value()%20),40+int(random_value()%20),40+int(random_value()%20)});
+        const auto a=points(from),b=points(cuts);
+        // A window moves over both: the before and after of SettleGeometry.
+        User::RectList before(from),after(from);
+        before.Subtract(R{10,10,30,30}); after.Subtract(R{15,12,35,32});
+        const auto was=points(before),now=points(after);
+        after.Cancel(before); after.Subtract(before);
+        const auto exposed=points(after);
+        from.Subtract(cuts);
+        const auto left=points(from);
+        for (unsigned i=0;i<a.size();++i) if (left[i]!=(a[i]&&!b[i]) || exposed[i]!=(now[i]&&!was[i])) std::abort();
+    }
+    if (many<3000) std::abort();
+}
 int main()
 {
+    whole_lists();
     for (unsigned scene=0;scene<2000;++scene) {
         User::RectList actual; std::vector<R> expected;
         for (unsigned i=0,n=scene%20+1;i<n;++i) { auto r=rectangle();actual.Append(r);append(expected,r); }

@@ -382,6 +382,7 @@ void MovePointer()
     if (!pointer_drawn && !want && !trail_drawn_count) return;
     const unsigned token = want ? PointerShapeToken() : 0;
     if (AdvancePointerTrail(want, token)) return;
+    TouchAllRows();
     const auto restore = [&](int x, int y) {
         int left, top, right, bottom;
         PointerBox(x, y, left, top, right, bottom);

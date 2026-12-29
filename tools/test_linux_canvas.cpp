@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Every picture the window gets in parts is the picture of Windows.
 #include "host_canvas_linux.h"
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 int main()
@@ -9,7 +10,7 @@ int main()
     int w = 37, h = 23;
     std::vector<uint32_t> picture(size_t(w) * h), window(picture.size(), ~0u);
     const auto show = [&] {
-        const SDL_Rect part = changes.Next(picture.data(), w, h);
+        const SDL_Rect part = changes.Next(picture.data(), w, h, 0, h);
         for (int y = part.y; y < part.y + part.h; ++y)
             for (int x = part.x; x < part.x + part.w; ++x) window[size_t(y) * w + x] = picture[size_t(y) * w + x];
         if (window != picture) { puts("the window differs from the picture"); exit(1); }
@@ -31,4 +32,19 @@ int main()
     changes.Forget();
     if (show().h != h) return 1;
     puts("Linux canvas: ok");
+    // Only the rows said to be written are looked at, but all of another buffer.
+    {
+        LinuxCanvas::Changes c;
+        std::vector<uint32_t> a(8 * 8), b(8 * 8);
+        c.Next(a.data(), 8, 8, 0, 8);
+        a[2 * 8 + 3] = 1; a[6 * 8 + 5] = 1;
+        SDL_Rect r = c.Next(a.data(), 8, 8, 2, 3);
+        assert(r.x == 3 && r.y == 2 && r.w == 1 && r.h == 1);
+        r = c.Next(a.data(), 8, 8, 0, 0);
+        assert(!r.h);
+        r = c.Next(a.data(), 8, 8, 5, 0x7fffffff);
+        assert(r.x == 5 && r.y == 6 && r.w == 1 && r.h == 1);
+        r = c.Next(b.data(), 8, 8, 0, 0);
+        assert(r.x == 3 && r.y == 2 && r.w == 3 && r.h == 5);
+    }
 }

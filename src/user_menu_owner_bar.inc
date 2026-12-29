@@ -60,7 +60,8 @@ bool OwnerBarDue(unsigned slot,bool frame=false)
 }
 bool PendingOwnerBars()
 {
-    for(unsigned i=0;i<window_top;++i)if(TaskSlot(i)&&OwnerBarDue(i))return true;
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = NextTaskSlot(i))
+        if(TaskSlot(i)&&OwnerBarDue(i))return true;
     return false;
 }
 static bool Meets(const Gdi::RECT &a,const Gdi::RECT &b)

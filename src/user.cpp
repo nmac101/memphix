@@ -355,16 +355,32 @@ unsigned active_process=0,active_thread=0;
 // window record only for the task's own windows; the records are kilobytes
 // each. window_top is one past the highest slot in use: CreateWindow takes
 // the lowest free slot, so the slots above it are all free.
-struct WindowOwner { unsigned thread = 0, process = 0; bool used = false; };
+// The slots are also chained by thread, in rising order: those walks run for
+// every waiting thread many times a second, and one thread owns few windows.
+struct WindowOwner { unsigned thread = 0, process = 0; bool used = false; unsigned next = MaxWindows; };
 WindowOwner window_owners[MaxWindows];
+struct OwnerChains { unsigned first[64]; OwnerChains() { for (auto &f : first) f = MaxWindows; } } owner_chains;
+unsigned &OwnerChain(unsigned thread) { return owner_chains.first[(thread * 2654435761u) >> 26]; }
 unsigned window_top = 0;
+void UnchainWindowOwner(unsigned i)
+{
+    if (!window_owners[i].used) return;
+    unsigned *at = &OwnerChain(window_owners[i].thread);
+    while (*at != i) at = &window_owners[*at].next;
+    *at = window_owners[i].next;
+}
 void NoteWindowOwner(unsigned i)
 {
-    window_owners[i] = {windows[i].thread, windows[i].process, true};
+    UnchainWindowOwner(i);
+    unsigned *at = &OwnerChain(windows[i].thread);
+    while (*at < i) at = &window_owners[*at].next;
+    window_owners[i] = {windows[i].thread, windows[i].process, true, *at};
+    *at = i;
     if (window_top <= i) window_top = i + 1;
 }
 void ForgetWindowOwner(unsigned i)
 {
+    UnchainWindowOwner(i);
     window_owners[i] = {};
     while (window_top && !window_owners[window_top - 1].used) --window_top;
 }
@@ -375,6 +391,10 @@ inline bool TaskSlot(unsigned i)
     const auto &o = window_owners[i];
     return o.used && (!active_thread || o.thread == active_thread) && (!active_process || o.process == active_process);
 }
+// The slots that can be the bound task's, for walks that change neither the
+// task nor its windows; TaskSlot still decides.
+inline unsigned FirstTaskSlot() { return active_thread ? OwnerChain(active_thread) : 0; }
+inline unsigned NextTaskSlot(unsigned i) { return active_thread ? window_owners[i].next : i + 1; }
 ProcessContext* Process(unsigned pid){for(auto*p=processes;p;p=p->next)if(p->pid==pid&&pid)return p;return nullptr;}
 
 Win98Activation::Queue activation_queue;
@@ -5900,7 +5920,7 @@ bool EndPaint(HWND h,const Paint &paint)
 // thread is bound.
 bool PaintInProgress()
 {
-    for(unsigned i=0;i<window_top;++i){if(!TaskSlot(i))continue;const auto &w=windows[i];
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = NextTaskSlot(i)){if(!TaskSlot(i))continue;const auto &w=windows[i];
         if(!w.used||(active_thread&&w.thread!=active_thread)||(active_process&&w.process!=active_process))continue;
         for(unsigned l=0;l<w.leases;++l)if(w.lease[l].paint)return true;}
     for(unsigned l=0;l<desktop.leases;++l)if(desktop.lease[l].paint)return true;
@@ -5948,7 +5968,7 @@ unsigned WaitQueueStatus(bool observe,unsigned mask){
   unsigned bits=!e.genuine?0x108:(m==0x200||m==0xa0)?2:(m>=0x100&&m<=0x109)?1:4;
   current|=bits;changed|=bits&~e.wait_observed;if(observe)e.wait_observed|=bits&mask;
  }
- for(unsigned i=0;i<window_top;++i){if(!TaskSlot(i))continue;auto&w=windows[i];
+ for (unsigned i = FirstTaskSlot(); i < window_top; i = NextTaskSlot(i)){if(!TaskSlot(i))continue;auto&w=windows[i];
   if(w.used&&(!active_thread||w.thread==active_thread)&&(!active_process||w.process==active_process)&&w.redraw&&(Custom(w)||w.label)&&(w.update.count||w.frame_update_pending||w.internal_paint)&&IsVisible(Handle(i))&&RedrawChain(Handle(i))){
    current|=0x20;if(!w.wait_paint_observed)changed|=0x20;if(observe&&(mask&0x20))w.wait_paint_observed=true;
   }
@@ -5983,7 +6003,7 @@ namespace {
 // of this task has anything to paint, and its own slots tell that at once.
 bool TaskOwesPaint()
 {
-    for (unsigned i = 0; i < window_top; ++i)
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = NextTaskSlot(i))
         if (TaskSlot(i))
             if (const auto &w = windows[i]; w.used && (w.update.count || w.frame_update_pending || w.internal_paint)) return true;
     return false;
@@ -6840,7 +6860,7 @@ bool TrackMouseLeave(HWND h,bool enable){auto*w=Find(h);if(!w)return false;w->tr
 void QueryMouseTrack(unsigned &flags,HWND &window,unsigned &hover_time)
 {
     flags=0;window=0;hover_time=0;
-    for(unsigned i=0;i<window_top;++i){if(!TaskSlot(i))continue;const auto&w=windows[i];
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = NextTaskSlot(i)){if(!TaskSlot(i))continue;const auto&w=windows[i];
         if(!w.used||(active_thread&&w.thread!=active_thread)||(active_process&&w.process!=active_process))continue;
         if(w.track_mouse_hover||w.track_mouse_leave){
             flags=(w.track_mouse_hover?1u:0u)|(w.track_mouse_leave?2u:0u);
@@ -7912,7 +7932,7 @@ bool PendingControlPaint()
 {
     SettleGeometry();
     if (PendingPopupInput() || PendingPopupPaint() || PendingOwnerBars()) return true;
-    for (unsigned i = 0; i < window_top; ++i)
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = NextTaskSlot(i))
     {
         if (!TaskSlot(i)) continue;
         const auto &w = windows[i];

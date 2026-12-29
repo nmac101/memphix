@@ -10,13 +10,16 @@
 namespace LinuxCanvas
 {
 // The smallest rectangle around the pixels that differ from the last picture.
+// Only rows top to bottom can, when it is the same buffer again.
 struct Changes
 {
     std::vector<uint32_t> last;
     int width = 0, height = 0;
+    const uint32_t *source = nullptr;
     void Forget() { last.clear(); }
-    SDL_Rect Next(const uint32_t *pixels, int w, int h)
+    SDL_Rect Next(const uint32_t *pixels, int w, int h, int top, int bottom)
     {
+        if (pixels != source) { top = 0; bottom = h; source = pixels; }
         const size_t row = size_t(w), bytes = row * 4;
         if (last.empty() || w != width || h != height)
         {
@@ -24,7 +27,8 @@ struct Changes
             width = w; height = h;
             return {0, 0, w, h};
         }
-        int top = 0, bottom = h, left = w, right = 0;
+        top = std::max(top, 0); bottom = std::min(bottom, h);
+        int left = w, right = 0;
         while (top < bottom && !memcmp(&last[top * row], pixels + top * row, bytes)) ++top;
         while (bottom > top && !memcmp(&last[(bottom - 1) * row], pixels + (bottom - 1) * row, bytes)) --bottom;
         for (int y = top; y < bottom; ++y)
@@ -38,7 +42,7 @@ struct Changes
             right = std::max(right, x);
             memcpy(&last[y * row], b, bytes);
         }
-        return top == bottom ? SDL_Rect{} : SDL_Rect{left, top, right - left, bottom - top};
+        return top >= bottom ? SDL_Rect{} : SDL_Rect{left, top, right - left, bottom - top};
     }
 };
 // An OpenGL that draws with the processor.

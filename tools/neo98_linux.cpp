@@ -2626,7 +2626,9 @@ int main(int argc, char **argv)
                         const bool copy = software && shown_w == width && shown_h == height && host_shot_path.empty();
                         if (copy != copied || display_dirty) changes.Forget();
                         copied = copy;
-                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height);
+                        int top = 0, bottom = height;
+                        if (pixels == User::Pixels()) User::TakeTouchedRows(top, bottom);
+                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, top, bottom);
                         shown = !part.h || (copy && LinuxCanvas::Copy(window.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, part));
                         if (copy && !shown) changes.Forget();
                     }

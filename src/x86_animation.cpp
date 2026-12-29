@@ -98,9 +98,10 @@ bool Application::AnimateCaption(unsigned hwnd, const Gdi::RECT &from, const Gdi
                 blit(saved_dc, 0, 0, w, screen, x, y);
                 blit(screen, x, y, w, picture_dc, 0, 0);
             }
-            // The next millisecond; the host shows the screen meanwhile.
-            const unsigned one[] = {1};
-            Api("Sleep", one);
+            // The host shows the screen meanwhile. Two steps for each picture
+            // of it: one alone would drift against it.
+            const unsigned frame[] = {unsigned(RefreshMicroseconds() / 2000)};
+            Api("Sleep", frame);
         }
         blit(screen, x, y, w, saved_dc, 0, 0);
         drawn = true;
@@ -154,8 +155,8 @@ void Application::SlideWindowIn(unsigned hwnd, const unsigned (&show)[7], bool u
         const int shown = int((long long)height * elapsed / time);
         if (upward) User::ShowScreenOverlay(rect, under, 0, height - shown, picture, 0);
         else User::ShowScreenOverlay(rect, picture, height - shown, shown, under, shown);
-        const unsigned one[] = {1};
-        Api("Sleep", one);
+        const unsigned frame[] = {unsigned(RefreshMicroseconds() / 2000)};
+        Api("Sleep", frame);
     }
     User::EndScreenOverlay();
     User::FreeScreenPicture(picture);
@@ -192,8 +193,8 @@ void Application::SmoothScroll(unsigned hwnd, unsigned before, const Gdi::RECT &
         if (elapsed >= time || state == Failed || state == Exited || !User::IsWindow(hwnd)) break;
         int offset = int((long long)total * elapsed / time);
         step(offset < first ? first : offset);
-        const unsigned one[] = {1};
-        Api("Sleep", one);
+        const unsigned frame[] = {unsigned(RefreshMicroseconds() / 2000)};
+        Api("Sleep", frame);
     }
     User::EndScreenOverlay();
     User::FreeScreenPicture(after);

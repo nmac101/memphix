@@ -45,7 +45,14 @@ static bool OwnersMatchRecords()
         if (w.used && (o.thread != w.thread || o.process != w.process)) return false;
         if (w.used) top = i + 1;
     }
-    return top == window_top;
+    // The chains: every used slot once, in the chain of its thread, rising.
+    unsigned used = 0, chained = 0;
+    for (const auto &w : windows) used += w.used;
+    for (unsigned first : owner_chains.first)
+        for (unsigned i = first; i < MaxWindows; i = window_owners[i].next, ++chained)
+            if (!window_owners[i].used || &OwnerChain(window_owners[i].thread) - owner_chains.first != &OwnerChain(window_owners[first].thread) - owner_chains.first ||
+                window_owners[i].next <= i) return false;
+    return top == window_top && chained == used;
 }
 // The walks as they were, over every slot.
 static bool ReferenceOwnerBars()

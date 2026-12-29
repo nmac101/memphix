@@ -938,6 +938,8 @@ const unsigned *ScreenColors();
 bool SetScreenColors(unsigned start, unsigned count, const unsigned *colors);
 void InstallScreenPaletteSink();
 void PublishScreen();
+// The rows of Pixels written since the last call (bottom may lie beyond it).
+void TakeTouchedRows(int &top, int &bottom);
 void ScreenChanged();      // Screen contents changed; publish a new frame.
 bool ScanoutScreen();      // Scan out the application or exclusive-mode surface.
 // The scanout start defaults to screen memory. A DirectDraw HAL flip selects

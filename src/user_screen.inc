@@ -41,6 +41,16 @@ unsigned PublishedCapacity()
         if (unsigned(modes[i].width) * modes[i].height > largest) largest = unsigned(modes[i].width) * modes[i].height;
     return largest * 4;
 }
+// The rows of the host image written since the host last took it, so that it
+// need not compare the others.
+int touched_top = 0, touched_bottom = 0x7fffffff;
+void TouchRows(int top, int bottom)
+{
+    const bool none = touched_top >= touched_bottom;
+    if (none || top < touched_top) touched_top = top;
+    if (none || bottom > touched_bottom) touched_bottom = bottom;
+}
+void TouchAllRows() { TouchRows(0, 0x7fffffff); }
 // Resize the host image to the desktop mode. The old pointer and contents
 // become invalid; display black until the next publication.
 void ResizePublished(int width, int height)
@@ -56,6 +66,7 @@ void ResizePublished(int width, int height)
     }
     published_width = width; published_height = height;
     memset(published_frame, 0, published_capacity);
+    TouchAllRows();
     if (published_dc) Gdi::ResizeSurfaceDC(published_dc, {published_frame, width, height, width * 4, 32}, nullptr, 0);
     ResetPointerOverlay();
     ++frame_serial;
@@ -578,7 +589,16 @@ void PublishScreenBytes()
     if (PublishedDirect(screen_surface.width, screen_surface.height, screen_surface.depth) &&
         stride == screen_surface.stride)
     {
-        memcpy(published_frame, bits, size_t(published_width) * size_t(published_height) * 4u);
+        const size_t row = size_t(published_width) * 4u;
+        // Mostly little of the screen changed. Reading both costs no more
+        // than copying, and saves the host comparing the whole again.
+        if (gamma_active) { memcpy(published_frame, bits, row * published_height); TouchAllRows(); }
+        else for (int y = 0; y < published_height; ++y)
+            if (memcmp(published_frame + y * row, bits + y * row, row))
+            {
+                memcpy(published_frame + y * row, bits + y * row, row);
+                TouchRows(y, y + 1);
+            }
         ApplyGamma();
         // The copy took the pointer with it, as below. A caller that is not
         // Render (ScreenChanged after a DirectDraw blit to the primary
@@ -590,6 +610,7 @@ void PublishScreenBytes()
         return;
     }
     const Modes::Surface source = ShownSurface();
+    TouchAllRows();
     Modes::Publish(source, published_frame, published_width, published_height, published_width * 4);
     ApplyGamma();
     // The new image has no pointer overlay. Draw the pointer again from the
@@ -652,6 +673,7 @@ namespace {
 void PublishModeRect(int left, int top, int right, int bottom, const unsigned char *patch, int patch_stride)
 {
     if (!published_frame || !screen_surface.bits || left >= right || top >= bottom) return;
+    TouchAllRows();
     const int w = screen_surface.width, h = screen_surface.height;
     const Modes::Surface source = ShownSurface();
     auto span = [](int first, int last, int mode, int host, int &from, int &to) {
@@ -704,6 +726,11 @@ void ReadModeRect(int left, int top, int right, int bottom, unsigned char *patch
         }
 }
 } // namespace
+void TakeTouchedRows(int &top, int &bottom)
+{
+    top = touched_top; bottom = touched_bottom;
+    touched_top = touched_bottom = 0;
+}
 void ScreenChanged()
 {
     PublishScreen();

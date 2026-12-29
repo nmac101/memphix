@@ -235,6 +235,16 @@ per cent of one processor and wake-ups a second:
   the whole screen with the processor for a blinking caret.
 - **A waiting thread without a window to paint does not walk the windows of
   all programs** (`TaskOwesPaint`, `src/user.cpp`).
+- **A walk for the windows of one thread visits only those**, by a chain
+  beside the window table (`OwnerChain`, `src/user.cpp`).
+- **A new picture copies only the rows that changed**
+  (`PublishScreenBytes`, `src/user_screen.inc`) and says which, so the host
+  compares no others. Before, each was copied whole and then compared whole:
+  2.1 ms on a Core 2 Duo at 1024x768, where one comparison takes 1.2 ms. A
+  drop-down list that opens and closes went from 5.0 % to 2.8 %.
+- **Animations take two steps for each picture of the monitor**, not one
+  every millisecond (`src/x86_animation.cpp`). At 60 Hz all 16 pictures of
+  a flying caption are still shown, 17 ms apart.
 
 ## How to look further
 

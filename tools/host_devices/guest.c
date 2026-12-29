@@ -79,7 +79,7 @@ static void error(U code)
 {
     char text[96]="Windows could not complete the request. Error ";number(text,code);cat(text,".");
     H owner=IsWindowVisible(key)?key:IsWindowVisible(wifi)?wifi:IsWindowVisible(eject)?eject:0;
-    MessageBoxA(owner,text,"NEO98 Hardware",0x10);
+    MessageBoxA(owner,text,"Hardware",0x10);
 }
 static U wifi_action(U what){return (what>=AH_SCAN&&what<=AH_FORGET)||what==AH_CONNECT_HIDDEN||what==AH_SELECT_ADAPTER;}
 static U media_action(U what){return what>=AH_ATTACH&&what<=AH_EJECT;}
@@ -780,7 +780,7 @@ void mainCRTStartup(void)
     H mutex=CreateMutexA(0,0,"NEO98HardwareManager");
     if(mutex&&GetLastError()==183){H previous=FindWindowA("NEO98Hardware",0);if(previous)PostMessageA(previous,0x402,SHOW_WIFI,0);ExitProcess(0);}
     instance=GetModuleHandleA(0);bridge=CreateFileA("\\\\.\\NEO98HOST",0,0,0,3,0,0);
-    if(bridge==(H)~0u){MessageBoxA(0,"The NEO98 host integration is not available.","NEO98 Hardware",0x10);ExitProcess(1);}
+    if(bridge==(H)~0u){MessageBoxA(0,"The hardware of this computer cannot be reached.","Hardware",0x10);ExitProcess(1);}
     taskbar_created=RegisterWindowMessageA("TaskbarCreated");
     /* The raster MS Sans Serif has no bold face; Windows 98 ships Tahoma Bold. */
     bold=CreateFontA(-11,0,0,0,700,0,0,0,0,0,0,0,0,"Tahoma");
@@ -795,7 +795,7 @@ void mainCRTStartup(void)
     c.name="NEO98Battery";RegisterClassA(&c);c.name="NEO98WifiStatus";RegisterClassA(&c);c.name="NEO98WifiHidden";RegisterClassA(&c);
     c.name="NEO98Notice";c.brush=0;RegisterClassA(&c);
     /* The owner of the tray icons. It never shows itself. */
-    window=CreateWindowExA(0,"NEO98Hardware","NEO98 Hardware",0x00c80000,0,0,100,100,0,0,instance,0);
+    window=CreateWindowExA(0,"NEO98Hardware","Hardware",0x00c80000,0,0,100,100,0,0,instance,0);
 
     wifi=frame_window("NEO98Wifi","Wireless Network Connection",452,372,0);
     SendMessageA(control(wifi,"STATIC","Choose a wireless network",0,0,12,10,428,16,22),0x30,(U)bold,1);

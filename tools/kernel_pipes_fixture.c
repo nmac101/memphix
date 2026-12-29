@@ -190,7 +190,7 @@ static void device_test(U file,U pipe_read,U event){
  in[3]=0x4400;CHECK(DeviceIoControl(d,1,P(in),28,P(out),28,P(&returned),0)&&(out[6]&1)&&out[3]==1);
  unsigned char mid[25];memset(mid,0xcc,sizeof mid);
  in[3]=0x440d;in[2]=0x0866;in[0]=3;in[1]=P(mid);
- CHECK(DeviceIoControl(d,1,P(in),28,P(out),28,P(&returned),0)&&!(out[6]&1)&&mid[0]==0&&mid[1]==0&&equal(mid+17,"NEO98   ",8));
+ CHECK(DeviceIoControl(d,1,P(in),28,P(out),28,P(&returned),0)&&!(out[6]&1)&&mid[0]==0&&mid[1]==0&&equal(mid+17,"FAT32   ",8));
  in[3]=0x7303;in[1]=P("C:\\");unsigned space[11];memset(space,0,sizeof space);in[4]=P(space);in[2]=44;
  CHECK(DeviceIoControl(d,6,P(in),28,P(out),28,P(&returned),0)&&!(out[6]&1)&&(space[0]&0xffff)==44&&space[1]==1&&space[2]==1&&space[4]>=space[3]&&space[3]>0);
  in[1]=P("D:\\");CHECK(DeviceIoControl(d,6,P(in),28,P(out),28,P(&returned),0)&&(out[6]&1)&&out[3]==15);

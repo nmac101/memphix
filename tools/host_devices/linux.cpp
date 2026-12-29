@@ -282,7 +282,7 @@ public:
         if(request.action==AH_CAMERA_START)
         {
             const unsigned error=StartCamera(request.id);
-            if(error==5)message="Linux does not let NEO98 open the camera. Add your user to the group video, log in again, and then open Camera again.";
+            if(error==5)message="Linux does not let Windows open the camera. Add your user to the group video, log in again, and then open Camera again.";
             return error;
         }
         const char *root="/org/freedesktop/NetworkManager",*iface="org.freedesktop.NetworkManager";

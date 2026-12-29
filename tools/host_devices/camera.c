@@ -120,10 +120,10 @@ static void update(void)
     {
     case AH_CAMERA_RUNNING:show_picture(1);break;
     case AH_CAMERA_ASKING:
-        say("Waiting for permission to use the camera.","The computer asks whether NEO98 may use the camera. Allow it there, and the picture appears here.");
+        say("Waiting for permission to use the camera.","The computer asks whether Windows may use the camera. Allow it there, and the picture appears here.");
         break;
     case AH_CAMERA_DENIED:
-        say("NEO98 is not allowed to use the camera.",status.camera_message[0]?ansi(status.camera_message):"Allow NEO98 to use the camera in the settings of the computer. Then close Camera and open it again.");
+        say("Windows is not allowed to use the camera.",status.camera_message[0]?ansi(status.camera_message):"Allow Windows to use the camera in the settings of the computer. Then close Camera and open it again.");
         break;
     case AH_CAMERA_FAILED:
         say("The camera could not be started.",status.camera_message[0]?ansi(status.camera_message):"Close other programs that use the camera, and then open Camera again.");

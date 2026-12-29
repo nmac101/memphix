@@ -386,11 +386,11 @@ EXTRA = {
         'dev.midi close=0,count=1,msg=3c8'],
     # The mixer of Neo98.
     'mixsetdetails 99=11': [
-        'dev.mixcaps=0,NEO98 Mixer,dest=2',
+        'dev.mixcaps=0,SB16 Mixer [220],dest=2',
         'dev.mixopen=0',
         'dev.mixid=0,0',
         'dev.mixline=0,id=0,type=4,channels=2,connections=2,controls=2,Volume Control',
-        'dev.mixline target=1,0,1,69,400,NEO98 Mixer',
+        'dev.mixline target=1,0,1,69,400,SB16 Mixer [220]',
         'dev.mixcontrols=0,id=1,type=50030001,min=0,max=65535,Volume',
         'dev.mixgetdetails=0,65535',
         'dev.mixsetdetails=0',

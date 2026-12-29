@@ -71,12 +71,12 @@ BEGIN
   BEGIN
     BLOCK "040904E4"
     BEGIN
-      VALUE "CompanyName", "NEO98"
-      VALUE "FileDescription", "NEO98 Camera"
+      VALUE "CompanyName", "Microsoft"
+      VALUE "FileDescription", "Video Camera"
       VALUE "FileVersion", "1.0"
       VALUE "InternalName", "NEO98CAP"
       VALUE "OriginalFilename", "NEO98CAP.DRV"
-      VALUE "ProductName", "NEO98"
+      VALUE "ProductName", "Video Camera"
       VALUE "ProductVersion", "1.0"
     END
   END
@@ -192,12 +192,12 @@ BEGIN
   BEGIN
     BLOCK "040904E4"
     BEGIN
-      VALUE "CompanyName", "NEO98"
+      VALUE "CompanyName", "Microsoft"
       VALUE "FileDescription", "Camera"
       VALUE "FileVersion", "1.0"
       VALUE "InternalName", "CAMERA"
       VALUE "OriginalFilename", "CAMERA.EXE"
-      VALUE "ProductName", "NEO98"
+      VALUE "ProductName", "Video Camera"
       VALUE "ProductVersion", "1.0"
     END
   END

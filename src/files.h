@@ -63,7 +63,7 @@ struct Node
 class Store
 {
   public:
-    char label[12] = "NEO98 RAM";
+    char label[12] = "RAM DRIVE";
     Store();
     ~Store();
     Store(const Store &) = delete;

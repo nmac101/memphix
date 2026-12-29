@@ -151,7 +151,7 @@ v7303c ax=7303 cf=0 :2C000000
 v7305z ax=0207 cf=1
 v7305c ax=7305 cf=0 :tMSWIN4.1
 v440d66 ax=440D cf=0 :tFAT32   
-v440d66l :tNEO98      
+v440d66l :tFAT32      
 v440d60 ax=0000 cf=0 :0005010008020000
 v440d6f ax=0005 cf=1 :00CCCCCC
 v440d71 ax=0001 dx=0E7B cf=1
@@ -166,7 +166,7 @@ v440fz ax=000F cf=1
 v4411 ax=4411 cf=0
 v4412 ax=0001 cf=1
 v6900 ax=6900 cf=0 :tFAT32   
-v6900l :tNEO98      
+v6900l :tFAT32      
 v6900w :CCCC
 v6900z ax=000F cf=1
 v71a0 ax=0200 bx=4006 cx=00FF dx=0104 cf=0 :tFAT32
@@ -545,7 +545,7 @@ d0504 ax=0504 cf=1
 d0210 ax=0210 cf=1
 dffff ax=FFFF cf=1
 l1a ax=1A00
-l11 ax=1100 :tNEO98      
+l11 ax=1100 :tFAT32      
 l16 ax=16FF
 '''),
     'third': ('>S_exec', r'''

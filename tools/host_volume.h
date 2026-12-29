@@ -746,7 +746,7 @@ class Drive final : public Volume::Backend
         std::string relative, parent, parent_host, name, host;
         Record *record = nullptr;
     };
-    std::string root, description, label = "Neo98";
+    std::string root, description, label;
     bool writable = true;
     Drive *below = nullptr;
     // A read-only drive keeps the files it last read open: a program reads
@@ -1493,7 +1493,7 @@ class Drive final : public Volume::Backend
     }
     void LoadVolume(const char *fallback)
     {
-        label = fallback && *fallback ? fallback : "Neo98";
+        label = fallback ? fallback : "";
         if (label.size() > 11)
             label.resize(11);
         FILE *file = fopen(LegacyData::ReadPath(root + "/.neo98-volume").c_str(), "r");
@@ -1507,7 +1507,7 @@ class Drive final : public Volume::Backend
                 if (sscanf(line, "%x\t%63[^\n]", &value, text) >= 1)
                 {
                     serial = value;
-                    if (*text)
+                    if (*text && strcmp(text, "Neo98")) // the name every drive had
                         label = text;
                 }
             }
@@ -2675,7 +2675,7 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
         }
         else
         {
-            if (!drives[next].Open(root, true, "Neo98"))
+            if (!drives[next].Open(root, true, ""))
                 return false;
             Volume::Mount('C', &drives[next++], Volume::Fixed, true);
         }

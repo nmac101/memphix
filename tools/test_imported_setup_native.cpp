@@ -44,7 +44,16 @@ int main()
             ? std::string() : std::string(reinterpret_cast<const char *>(value->data), value->size - 1);
     };
     static const char run[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    // The devices of a drive from before they had the names of Windows 98.
+    unsigned device = 0; bool made = false;
+    assert(!store->Open(store->roots[2], "Enum\\Root\\*NEO9810\\0000", true, device, made));
+    store->Set(device, "DeviceDesc", 1, "NEO98 Sound Card", 17); store->Set(device, "Mfg", 1, "NEO98", 6); store->Set(device, "Other", 1, "NEO98", 6);
+    assert(!store->Open(store->roots[2], "Software\\Microsoft\\Windows\\CurrentVersion", true, device, made));
+    store->Set(device, "RegisteredOwner", 1, "NEO98", 6);
     HostRegistry::StartDesktopSession(*store, "ana", "ana-pc_of.the.lan");
+    assert(text("Software\\Microsoft\\Windows\\CurrentVersion", "RegisteredOwner") == "ana");
+    assert(text("Enum\\Root\\*NEO9810\\0000", "DeviceDesc") == Neo98Hardware::SoundName);
+    assert(text("Enum\\Root\\*NEO9810\\0000", "Mfg") == Neo98Hardware::Maker && text("Enum\\Root\\*NEO9810\\0000", "Other") == "NEO98");
     assert(text("Network\\Logon", "username") == "ana" && text("System\\CurrentControlSet\\Control", "Current User") == "ana");
     assert(text(run, "Welcome") == "C:\\WINDOWS\\welcome.exe");
     static const char computer[] = "System\\CurrentControlSet\\Control\\ComputerName\\ComputerName";

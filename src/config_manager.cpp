@@ -279,7 +279,7 @@ void PublishDevnodes(Store &store)
         if(!store.Open(store.roots[2],"Enum\\Root\\NEO98BAT\\0000",true,node,created))
         {
             auto text=[&](const char *key,const char *value){store.Set(node,key,1,value,U(strlen(value))+1);};
-            text("DeviceDesc","NEO98 Host Battery");text("HardwareID","NEO98BAT");text("Class","Battery");text("ClassGUID",HostDevices::BatteryGuid);
+            text("DeviceDesc","System Battery");text("HardwareID","NEO98BAT");text("Class","Battery");text("ClassGUID",HostDevices::BatteryGuid);
         }
         if(!store.Open(store.roots[2],"System\\CurrentControlSet\\Control\\Class\\{72631e54-78a4-11d0-bcf7-00aa00b7b32a}",true,node,created))
             store.Set(node,"",1,"Batteries",10);

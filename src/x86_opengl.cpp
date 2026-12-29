@@ -272,12 +272,12 @@ class OpenGLGuest final : public OpenGL::Guest
         unsigned &slot = strings[name - 0x1f00];
         if (!slot)
         {
-            static const char *const texts[] = {"NEO98", "NEO98 ICD", "1.1.0", "GL_EXT_bgra GL_EXT_compiled_vertex_array GL_ARB_multitexture"};
+            static const char *const texts[] = {"OpenGL", "OpenGL ICD", "1.1.0", "GL_EXT_bgra GL_EXT_compiled_vertex_array GL_ARB_multitexture"};
             char renderer[160];
             const char *text = texts[name - 0x1f00];
             if (name == 0x1f01 && Application::gpu_backend)
             {
-                snprintf(renderer, sizeof renderer, "NEO98 ICD on %s", Application::gpu_backend->Name());
+                snprintf(renderer, sizeof renderer, "OpenGL ICD on %s", Application::gpu_backend->Name());
                 text = renderer;
             }
             slot = app.String(text);

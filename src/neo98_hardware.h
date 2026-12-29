@@ -8,10 +8,12 @@
 // tools/hardware_setup.py) and the calls that answer for a device
 // (EnumDisplayDevices, src/x86_monitors.cpp) take their names from here, so
 // the Device Manager, the display properties and DirectX name one device.
+// Memphix: what a person reads is what Windows 98 calls such devices; the
+// identifiers (*NEO98xx) stay, since installed drives have them in the registry.
 #pragma once
 namespace Neo98Hardware
 {
-constexpr char Maker[] = "NEO98";
+constexpr char Maker[] = "Microsoft";
 // The machine Windows runs on, as the System Properties name it: the Mac
 // with Apple silicon or the Linux PC this build of the host is for.
 #if defined(__APPLE__)
@@ -35,7 +37,7 @@ constexpr char OemInfo[] =
     "Line4=See README.md for project information.\r\n";
 // The display adapter. "*NEO9800" has the form of an EISA identifier, three
 // letters and four hexadecimal digits, like the "*PNP0905" it replaces.
-constexpr char DisplayName[] = "NEO98 Display Adapter";
+constexpr char DisplayName[] = "Standard PCI Graphics Adapter (VGA)";
 constexpr char DisplayId[] = "*NEO9800";
 constexpr char DisplayNode[] = "Enum\\Root\\*NEO9800\\0000";
 constexpr char DisplayMode[] = "32,800,600";
@@ -53,32 +55,32 @@ constexpr char DisplayVdd[] = "*vdd,*vflatd";
 // What a mini driver writes under INFO of its driver key and the DirectX
 // diagnosis shows: the pictures are drawn with Metal on the Mac, with Vulkan
 // on Linux.
-constexpr char DisplayChip[] = "NEO98 " NEO98_HARDWARE_GPU;
+constexpr char DisplayChip[] = "Super VGA (" NEO98_HARDWARE_GPU ")";
 constexpr char DisplayDac[] = "Internal";
 constexpr char DisplayRevision[] = "1";
 // The CD-ROM drive, as IOS names a SCSI or ATAPI device after its inquiry
 // data: vendor (8), product (16) and the first character of the revision,
 // blanks as underscores.
-constexpr char CdName[] = "NEO98 CD-ROM";
-constexpr char CdVendor[] = "NEO98   ";
+constexpr char CdName[] = "Generic CD-ROM";
+constexpr char CdVendor[] = "GENERIC ";
 constexpr char CdProduct[] = "CD-ROM          ";
 constexpr char CdRevision[] = "1.0 ";
 constexpr char CdId[] = "NEO98___CD-ROM__________1";
 constexpr char CdDevice[] = "Enum\\SCSI\\NEO98___CD-ROM__________1";
 constexpr char CdHardwareId[] = "NEO98___CD-ROM__________1,GenCD,SCSI\\NEO98___CD-ROM__________1";
 // The BIOS the system board reports.
-constexpr char BiosVersion[] = "NEO98";
+constexpr char BiosVersion[] = "1.00";
 // The sound card: one device with the parts WINMM, the mixer and DirectSound
 // name (src/x86_wave_out.cpp, src/x86_midi_out.cpp, src/win98_mixer.h,
 // src/x86_dsound_vxd.cpp).
-constexpr char SoundName[] = "NEO98 Sound Card";
+constexpr char SoundName[] = "Creative Sound Blaster 16";
 constexpr char SoundId[] = "*NEO9810";
 constexpr char SoundNode[] = "Enum\\Root\\*NEO9810\\0000";
 constexpr char SoundDriver[] = "MEDIA\\0000";
-constexpr char WaveOutName[] = "NEO98 Wave Out";
-constexpr char WaveInName[] = "NEO98 Wave In";
-constexpr char MidiOutName[] = "NEO98 MIDI Synth";
-constexpr char MixerName[] = "NEO98 Mixer";
+constexpr char WaveOutName[] = "SB16 Wave Out [220]";
+constexpr char WaveInName[] = "SB16 Wave In [220]";
+constexpr char MidiOutName[] = "Creative Music Synth [220]";
+constexpr char MixerName[] = "SB16 Mixer [220]";
 // The device loader of a sound card of Win98, the file its page Driver names.
 constexpr char SoundLoader[] = "mmdevldr.vxd";
 // The parts of the card under Control\\MediaResources, where the Multimedia
@@ -89,7 +91,7 @@ constexpr char SoundResource[] = "neo98snd.drv<0000>";
 constexpr char SoundResourceDriver[] = "neo98snd.drv";
 // The network adapter. Its driver key is the one NETAMD.INF of the CD writes
 // for the model *PNP828C, the compatible identifier here.
-constexpr char NetName[] = "NEO98 Ethernet Adapter";
+constexpr char NetName[] = "AMD PCNET Family Ethernet Adapter";
 constexpr char NetId[] = "*NEO9820";
 constexpr char NetCompatibleId[] = "*PNP828C";
 // Its software key under Services\\Class (Net\\0000 is the Dial-Up Adapter).
@@ -99,7 +101,7 @@ constexpr char NetCompatibleId[] = "*PNP828C";
 constexpr char NetDriver[] = "Net\\0001";
 // The monitor: the window or panel of the Mac, which shows every mode the
 // display adapter offers (src/win98_display_modes.h).
-constexpr char MonitorName[] = "NEO98 Monitor";
+constexpr char MonitorName[] = "Plug and Play Monitor";
 constexpr char MonitorId[] = "NEO9830";
 constexpr char MonitorNode[] = "Enum\\MONITOR\\NEO9830\\ROOT&*NEO9800&0000";
 constexpr char MonitorDriver[] = "Monitor\\0000";
@@ -110,7 +112,7 @@ constexpr char MonitorMaxResolution[] = "16384,16384";
 // capture driver under Drivers\msvideo (src/win16_capture.cpp,
 // tools/host_devices/service.h). The Multimedia control panel lists it under
 // "Video Capture Devices".
-constexpr char CameraName[] = "NEO98 Camera";
+constexpr char CameraName[] = "Video Camera";
 constexpr char CameraId[] = "*NEO9840";
 constexpr char CameraDevice[] = "Enum\\Root\\*NEO9840";
 constexpr char CameraNode[] = "Enum\\Root\\*NEO9840\\0000";

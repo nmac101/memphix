@@ -165,7 +165,7 @@ class Steps:
         self.regedit(f'[{KEY}\\RunOnce]\n"GrpConv"=-\n\n[{KEY}\\Setup]\n"HWSetup"="1"\n"WallPaperRestore"="1"\n')
         # A PC has no sound hardware at its first boot; Neo98 has a MIDI synthesizer, and MMSYS.CPL's job made it the instrument
         # of the MIDI mapper. shortcut: Neo98 has no switch to start without it, so the three entries are taken back here.
-        self.regedit('[-HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Midi\\Ports\\NEO98 MIDI Synth]\n\n'
+        self.regedit('[-HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Midi\\Ports\\Creative Music Synth [220]]\n\n'
                      '[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Midi\\Schemes\\Default\\00]\n@=""\n\n'
                      '[HKEY_USERS\\.Default\\Software\\Microsoft\\Windows\\CurrentVersion\\Multimedia\\MIDIMap]\n"CurrentInstrument"=""\n')
         # The time zone: Setup turns the Date/Time job of the first boot (taken out above) into "TIMEDATE.CPL,,/Z <zone>" when the

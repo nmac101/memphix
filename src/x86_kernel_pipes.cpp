@@ -717,7 +717,7 @@ unsigned Application::Vwin32DeviceControl(const unsigned *a)
                 unsigned char mid[25] = {};
                 memcpy(mid + 6, "           ", 11);
                 memcpy(mid + 6, files.store.label, strlen(files.store.label) > 11 ? 11 : strlen(files.store.label));
-                memcpy(mid + 17, "NEO98   ", 8);
+                memcpy(mid + 17, "FAT32   ", 8);
                 Store(edx, mid, sizeof mid);
                 eax = 0;
             }
@@ -768,7 +768,7 @@ unsigned Application::BatteryControl(const unsigned *a)
         case 3:data[0]=power.seconds;bytes=4;break;
         case 4:case 6:case 7:case 8:
         {
-            const char *text="NEO98 Host Battery";unsigned short wide[32]={};unsigned n=0;for(;text[n];++n)wide[n]=(unsigned char)text[n];bytes=(n+1)*2;
+            const char *text="System Battery";unsigned short wide[32]={};unsigned n=0;for(;text[n];++n)wide[n]=(unsigned char)text[n];bytes=(n+1)*2;
             if(a[5]<bytes)return 122;if(!Store(a[4],wide,bytes))return 87;if(a[6])Write32(a[6],bytes);return 0;
         }
         default:return 50;

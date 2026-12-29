@@ -5,6 +5,7 @@
 // the other half.
 #pragma once
 #include "host_gtk_linux.h"
+#include "host_cursors_linux.h"
 #include "host_volume.h"
 #include "host_volume_linux.h"
 #include "../src/files.h"
@@ -150,6 +151,7 @@ class Desktop final : public HostDevices::Desktop
     std::deque<AH_Desktop> queue;
     unsigned agent = 0;
     LinuxVolume::Master volume;
+    bool pointers = false;
     void Send(AH_Desktop record)
     {
         if (!agent) return;
@@ -1322,6 +1324,7 @@ private:
         Look(app);
         if (!agent) return;
         volume.Pump();
+        if (!std::exchange(pointers, true) && LinuxCursors::Write(app)) LinuxCursors::Root(display);
         Programs();
         if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
     }

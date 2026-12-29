@@ -10,6 +10,7 @@
 #pragma once
 #include "legacy_data.h"
 #include "../src/files.h"
+#include "../src/neo98_hardware.h"
 #include "../src/registry.h"
 #include "../src/win98_version_info.h"
 #include <cstdio>
@@ -114,6 +115,32 @@ inline bool FinishImportedSetup(Registry::Store &store, const char *root)
     return !store.Set(migration, "Finished", 4, &finished, sizeof finished);
 }
 
+// Drives installed before the devices had the names of Windows 98 keep the old
+// ones in their registry: the preferred sound device, the Device Manager.
+inline void RenameDevices(Registry::Store &store, unsigned key)
+{
+    static const struct { const char *old, *now; } names[] = {
+        {"NEO98 Display Adapter", Neo98Hardware::DisplayName}, {"NEO98 Sound Card", Neo98Hardware::SoundName},
+        {"NEO98 Wave Out", Neo98Hardware::WaveOutName}, {"NEO98 Wave In", Neo98Hardware::WaveInName},
+        {"NEO98 MIDI Synth", Neo98Hardware::MidiOutName}, {"NEO98 Mixer", Neo98Hardware::MixerName},
+        {"NEO98 Ethernet Adapter", Neo98Hardware::NetName}, {"NEO98 Monitor", Neo98Hardware::MonitorName},
+        {"NEO98 Camera", Neo98Hardware::CameraName}, {"NEO98 CD-ROM", Neo98Hardware::CdName},
+        {"NEO98 Host Battery", "System Battery"}, {"NEO98   ", Neo98Hardware::CdVendor}};
+    const Registry::Value *value = nullptr;
+    for (unsigned i = 0; !store.EnumValue(key, i, value); ++i)
+    {
+        if (value->type != 1 || value->size < 5 || memcmp(value->data, "NEO98", 5)) continue;
+        const std::string text((const char *)value->data, strnlen((const char *)value->data, value->size)), name = value->name;
+        const char *now = nullptr;
+        for (const auto &one : names) if (text == one.old) now = one.now;
+        if (text == "NEO98" && (name == "Mfg" || name == "ProviderName")) now = Neo98Hardware::Maker;
+        if (text == "NEO98" && name == "BIOSVersion") now = Neo98Hardware::BiosVersion;
+        if (now) store.Set(key, name.c_str(), 1, now, unsigned(strlen(now)) + 1);
+    }
+    unsigned child = 0;
+    for (unsigned i = 0; !store.EnumKey(key, i, child); ++i) RenameDevices(store, child);
+}
+
 // The desktop session (docs/DESKTOP-SESSION.md). The user of Windows has the
 // name of the one who logged in to Linux, and the PC that of the host. And "Welcome to Windows 98" is back
 // in the Run key, where Windows Setup had put it and Neo98's took it out: once
@@ -131,6 +158,10 @@ inline void StartDesktopSession(Registry::Store &store, const char *user, const 
             if (!store.Open(store.roots[2], path, true, key, created) &&
                 (store.Query(key, name, value) || value->size != size || memcmp(value->data, user, size)))
                 store.Set(key, name, 1, user, size);
+    // Neo98's setup registered Windows to itself.
+    if (plain && !store.Open(store.roots[2], "Software\\Microsoft\\Windows\\CurrentVersion", false, key, created) &&
+        !store.Query(key, "RegisteredOwner", value) && value->size >= 5 && value->size <= 6 && !memcmp(value->data, "NEO98", 5))
+        store.Set(key, "RegisteredOwner", 1, user, size);
     // As a NetBIOS name, like computer_name() of tools/setup_win98.py.
     std::string computer;
     for (const char *at = host; at && *at && *at != '.' && computer.size() < 15; ++at)
@@ -145,6 +176,12 @@ inline void StartDesktopSession(Registry::Store &store, const char *user, const 
     static const char program[] = "C:\\WINDOWS\\welcome.exe";
     const unsigned done = 1;
     unsigned mark = 0;
+    if (!store.Open(store.roots[2], "Software\\Memphix", true, mark, created) && store.Query(mark, "Names", value))
+    {
+        RenameDevices(store, store.roots[2]); RenameDevices(store, store.roots[3]);
+        store.DeleteKey(store.roots[2], "System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Midi\\Ports\\NEO98 MIDI Synth");
+        store.Set(mark, "Names", 4, &done, sizeof done);
+    }
     if (!store.Open(store.roots[2], "Software\\Memphix", true, mark, created) && store.Query(mark, "Welcome", value) &&
         !store.Open(store.roots[2], "Software\\Microsoft\\Windows\\CurrentVersion\\Run", true, key, created) &&
         !store.Set(key, "Welcome", 1, program, sizeof program))

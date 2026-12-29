@@ -236,7 +236,7 @@ class Modem
             case 'I':
             {
                 const unsigned n = Number(t, at);
-                Info(n == 0 ? "Neo98" : "Neo98 modem: ATDT host:port dials the internet");
+                Info(n == 0 ? "56000" : "Modem: ATDT host:port dials the internet");
                 break;
             }
             case 'O':

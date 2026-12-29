@@ -375,9 +375,10 @@ class Session
             fprintf(status_stream, "NEO98 HOST DirectX version repaired from installed 9.0c runtime files\n");
         if (ProfileFiles::System().SyncHardware())
             fprintf(status_stream, "NEO98 HOST SYSTEM.INI names the display adapter of the port\n");
-        if (ProfileFiles::System().SyncOemInfo())
+        if (options.desktop_session) ProfileFiles::System().RemoveOem();
+        if (!options.desktop_session && ProfileFiles::System().SyncOemInfo())
             fprintf(status_stream, "NEO98 HOST OEMINFO.INI names NEO98 and its GitHub repository\n");
-        if (ProfileFiles::System().SyncOemLogo())
+        if (!options.desktop_session && ProfileFiles::System().SyncOemLogo())
             fprintf(status_stream, "NEO98 HOST OEMLOGO.BMP shows the NEO98 icon\n");
         fflush(status_stream);
 #ifdef NEO98_WITH_DOSBOX

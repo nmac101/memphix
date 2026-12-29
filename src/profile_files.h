@@ -23,6 +23,8 @@ class Service:public Win98Profile::MutationEnvironment {
  bool SyncOemInfo();
  // OEMLOGO.BMP beside it, the NEO98 icon (src/neo98_oem_logo.h).
  bool SyncOemLogo();
+ // The desktop session is a plain Windows 98: both files go when they are the port's.
+ void RemoveOem();
 };
 Service&System();
 }

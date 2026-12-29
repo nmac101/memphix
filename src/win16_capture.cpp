@@ -204,7 +204,7 @@ unsigned Application::Win16CaptureMessage(Win16Driver &entry, unsigned message, 
             return Param1;
         const unsigned text = Win16CaptureFar(Read32(parameters + 4)), length = Read32(parameters + 8);
         char line[64];
-        snprintf(line, sizeof line, "NEO98 camera error %u.", Read32(parameters));
+        snprintf(line, sizeof line, "Camera error %u.", Read32(parameters));
         if (text && length)
         {
             const unsigned bytes = unsigned(strlen(line)) + 1 < length ? unsigned(strlen(line)) + 1 : length;

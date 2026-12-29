@@ -76,6 +76,13 @@ bool Service::SyncOemLogo(){
    !files.Write(h,logo,Neo98OemLogo::Bytes,written)&&written==Neo98OemLogo::Bytes&&!files.Truncate(h);}
  files.Close(h);return changed;
 }
+void Service::RemoveOem(){
+ static const char ini[]="C:\\WINDOWS\\SYSTEM\\OEMINFO.INI",logo[]="C:\\WINDOWS\\SYSTEM\\OEMLOGO.BMP",ours[]="[General]\r\nManufacturer=NEO98\r\n";
+ U h=0,status=0,done=0;if(files.Open(ini,1,3,3,0,h,status))return;
+ unsigned char start[sizeof ours]{};const bool same=!files.Read(h,start,sizeof ours-1,done)&&done==sizeof ours-1&&!memcmp(start,ours,done);
+ files.Close(h);if(!same)return;
+ files.store.Remove(logo,false);files.store.Remove(ini,false);Invalidate(ini,0,files);
+}
 bool Service::Load(Record&r,bool write,U now){
  // KRNL386: RW first, readonly fallback for reads; private missing
  // files get the original two-space seed and flags28, then Normalize adds bit1.

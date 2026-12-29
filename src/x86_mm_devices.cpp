@@ -103,11 +103,11 @@ void Application::JoystickRegistry(const AH_Status &status)
     {
         const auto &joy = status.joystick[i];
         char value[64], type[64];
-        snprintf(type, sizeof type, "NEO98 Controller %u", i + 1);
+        snprintf(type, sizeof type, "Game Controller %u", i + 1);
         snprintf(value, sizeof value, "Joystick%uOEMName", i + 1);
         const Registry::Value *existing = nullptr;
         if (!registry.store.Query(key, value, existing) && existing &&
-            (existing->size < 6 || memcmp(existing->data, "NEO98 ", 6)))
+            (existing->size < 6 || (memcmp(existing->data, "NEO98 ", 6) && memcmp(existing->data, "Game C", 6))))
             continue;
         // JOYREGHWCONFIG: hws {dwFlags, dwNumButtons}, dwUsageSettings, the
         // hardware range (minimum, maximum and centre of six axes), four POV
@@ -191,7 +191,7 @@ void Application::JoystickForceFeedback(unsigned machine, unsigned oem)
     char path[80];
     snprintf(path, sizeof path, "CLSID\\%s", clsid);
     if (registry.store.Open(classes, path, true, key, created)) return;
-    registry.store.Set(key, "", 1, "NEO98 Force Feedback", 21);
+    registry.store.Set(key, "", 1, "Force Feedback", 15);
     if (registry.store.Open(key, "InprocServer32", true, server, created)) return;
     static const char file[] = "C:\\WINDOWS\\SYSTEM\\NEO98FF.DLL";
     registry.store.Set(server, "", 1, file, sizeof file);

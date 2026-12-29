@@ -60,6 +60,11 @@ def win98_times(iso):
                 for name, r in records(image, *struct.unpack_from('<I4xI', folder, 2)) if not r[25] & 2}
 
 
+def file_note(name):
+    """For the setup of the desktop session, which shows each file (tools/host_setup_dos_linux.h)."""
+    if os.environ.get('NEO98_SETUP_FILES'): print('setup: file ' + name, flush=True)
+
+
 def unpack(iso, flat):
     """flat = the WIN98 folder as SETUPX may ask for it: the members of the cabinets, the loose files, the cabinets."""
     files = win98_iso.setup_files(iso); times = win98_times(iso); cabinets = []
@@ -67,7 +72,7 @@ def unpack(iso, flat):
     with Path(iso).open('rb') as image:
         for name, (lba, size, flags) in sorted(files.items()):
             if flags & 2: continue
-            target = flat / name.lower()
+            target = flat / name.lower(); file_note(target.name)
             image.seek(lba * win98_iso.SECTOR)
             with target.open('wb') as out:
                 for at in range(0, size, 1 << 20): out.write(image.read(min(1 << 20, size - at)))
@@ -75,9 +80,14 @@ def unpack(iso, flat):
             if name.endswith('.CAB') and name.startswith(CABINETS) and name[:-4].rstrip('0123456789') in CABINETS:
                 cabinets.append(target)
     # -L: small letters, as the names of the loose files. A member a later cabinet repeats is the same file.
-    done = subprocess.run(['cabextract', '-q', '-L', '-d', str(flat / '.members'), *map(str, cabinets)], capture_output=True, text=True)
-    if done.returncode and 'differing Set IDs' not in done.stderr:
-        raise RuntimeError('The cabinets of the CD could not be unpacked: ' + done.stderr.strip()[-300:])
+    messages = ''
+    with subprocess.Popen(['cabextract', '-L', '-d', str(flat / '.members'), *map(str, cabinets)],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace') as done:
+        for line in done.stdout:
+            if line.startswith('  extracting '): file_note(line.strip().rpartition('/')[2])
+            else: messages += line
+    if done.returncode and 'differing Set IDs' not in messages:
+        raise RuntimeError('The cabinets of the CD could not be unpacked: ' + messages.strip()[-300:])
     for member in (flat / '.members').iterdir():
         member.replace(flat / member.name)   # a member wins over a loose file of its name, as on the CD Setup reads
     (flat / '.members').rmdir()

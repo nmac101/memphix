@@ -28,8 +28,8 @@ class DosScreen final : public Progress
     GdkPixbuf *picture = nullptr; // the screen of the machine that installs Windows
     cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, Wide, High);
     std::deque<GdkEventKey> keys;
-    std::vector<std::string> steps;
-    std::string partial, elapsed;
+    std::string partial, step; // the output of the installer, and what the bar says of it
+    int percent = 0;
     bool asking = false, stop = false, refusing = false;
     int cursor_line = -1, cursor_column = 0; // of the blinking cursor
     double magnified = 1; // the picture, on the screen
@@ -529,7 +529,7 @@ public:
     }
     void Begin()
     {
-        steps.clear(); partial.clear(); elapsed.clear(); error.clear(); keys.clear();
+        partial.clear(); step.clear(); percent = 0; error.clear(); keys.clear();
         asking = stop = false;
         Working();
     }
@@ -545,12 +545,16 @@ public:
         }
         else
         {
-            Page("Please wait" + (elapsed.empty() ? "" : " (" + elapsed + ")") + "  F3=Exit");
-            int line = Paragraph(4, "Setup is preparing your computer.", Bright);
-            line = Paragraph(line, "This takes a few minutes, on an old computer longer. You do not have to do anything; Windows starts when it is done.");
-            const size_t from = steps.size() > 11 ? steps.size() - 11 : 0;
-            for (size_t i = from; i < steps.size(); ++i, ++line)
-                Put(line, 7, (i + 1 < steps.size() ? "√ " : "► ") + Fit(steps[i], 64), i + 1 < steps.size() ? Text : Bright);
+            // As the text mode of Windows NT shows it: no keys in the bar, but what it copies.
+            Page("");
+            int line = Paragraph(4, "Please wait while Setup copies files to your hard disk.");
+            line = Paragraph(line, "This takes a few minutes, on an old computer longer. Windows starts when Setup is complete. To exit Setup, press F3.");
+            Frame(12, 9, 19, 70);
+            Put(13, 11, "Setup is copying files...");
+            Put(15, percent < 10 ? 39 : 38, std::to_string(percent) + "%");
+            Frame(16, 13, 18, 66);
+            for (int i = 0; i < 52 * percent / 100; ++i) Put(17, 14 + i, "█", Warn);
+            if (!step.empty()) Put(24, 48, "│" + Fit(step, 30), Bar);
         }
         Pointer();
         gtk_widget_queue_draw(area);
@@ -564,8 +568,25 @@ public:
             if (line.rfind("setup: ", 0)) continue;
             line.erase(0, 7);
             if (!line.rfind("ERROR: ", 0)) error = line.substr(7);
-            else if (const size_t minutes = line.find(" min elapsed"); minutes != std::string::npos) elapsed = line.substr(0, minutes) + " minutes";
-            else { line[0] = g_ascii_toupper(line[0]); steps.push_back(line); }
+            else if (!line.rfind("file ", 0)) step = "Copying: " + line.substr(5);
+            else if (line.empty() || line.find(" min elapsed") != std::string::npos) continue;
+            else
+            {
+                // How far a step begins. shortcut: shares of the time guessed from one
+                // installation, so it goes in jumps; count the files when that is too coarse.
+                static const struct { const char *text; int percent; const char *shown; } known[] = {
+                    {"checking the ISO", 0, "Checking the CD image"}, {"unpacking the cabinets", 4, "Copying files"},
+                    {"laying out the files", 12, "Copying files"}, {"checking the product key", 24, "Checking the product key"},
+                    {"installing the device classes", 28, "Installing device classes"}, {"installing Windows 98", 36, "Installing Windows 98"},
+                    {"installing the devices", 60, "Installing devices"}, {"running the jobs", 72, "Running first start jobs"},
+                    {"finishing drive C:", 92, "Finishing drive C:"}, {"Windows 98 installed", 96, "Finishing drive C:"},
+                    {"copying Windows 98", 4, "Copying files"}, {"checking and extracting", 4, "Extracting files"},
+                    {"preparing Windows 98", 70, "Preparing Windows 98"}, {"recording checksums", 97, "Checking files"},
+                    {"Windows 98 ready", 100, "Finishing drive C:"}};
+                line[0] = g_ascii_toupper(line[0]); step = line;
+                for (const auto &one : known)
+                    if (!g_ascii_strncasecmp(line.c_str(), one.text, strlen(one.text))) { step = one.shown; percent = std::max(percent, one.percent); }
+            }
         }
         Working();
     }
@@ -625,10 +646,12 @@ inline bool DosForm(std::string &chosen, bool qemu)
         {
             screen.Begin();
             std::string secret = key;
+            setenv("NEO98_SETUP_FILES", "1", 1); // the name of each file as well
             const int result = Install(from, to, secret, qemu, screen);
+            unsetenv("NEO98_SETUP_FILES");
             if (result == Cancelled) return false;
             if (!result && Valid(to)) { chosen = to; return true; }
-            answer = screen.Failed(result == 3 ? "Windows Setup did not accept the product key. " + screen.error
+            answer = screen.Failed(result == 3 && screen.error.empty() ? "Windows Setup did not accept the product key."
                                                : screen.error.empty() ? "The installer stopped without a message." : screen.error);
             // To the question whose answer was wrong.
             if (answer == Answer::Next) { page = result == 3 ? 2 : 1; continue; }

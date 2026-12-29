@@ -41,6 +41,7 @@ struct View
 {
     bool taskbar = true;       // the taskbar of the shell
     bool icons = false;        // the icons on the shell's desktop
+    bool desktop = false;      // all of the shell's desktop, its wallpaper too
     const unsigned char *pixels = nullptr; // User::Pixels, for first-paint detection
     const unsigned char *icon_mask = nullptr; // original ListView icon/label coverage
     unsigned now = 0;          // milliseconds, for a window that has not painted yet
@@ -168,7 +169,7 @@ inline void Collect(Mask &mask, const View &view)
         if (h == tray || !User::IsVisible(h)) continue;
         if (h == shell)
         {
-            if (!view.icons || !view.icon_mask) continue;
+            if (!view.desktop && (!view.icons || !view.icon_mask)) continue;
             unsigned n = User::WindowVisibleRects(h, buffer, 4096);
             if (n > 4096) n = 4096;
             Window window;
@@ -176,7 +177,10 @@ inline void Collect(Mask &mask, const View &view)
             window.shell = true;
             window.frame = {0, 0, mask.width, mask.height};
             window.first = unsigned(mask.rects.size());
-            DesktopIcons(mask.rects, buffer, n, view.icon_mask, mask.width, mask.height);
+            if (view.desktop)
+                for (unsigned k = 0; k < n; ++k) mask.rects.push_back({buffer[k].left, buffer[k].top, buffer[k].right, buffer[k].bottom});
+            else
+                DesktopIcons(mask.rects, buffer, n, view.icon_mask, mask.width, mask.height);
             window.count = unsigned(mask.rects.size()) - window.first;
             if (window.count) mask.windows.push_back(window);
             continue;
@@ -421,12 +425,13 @@ inline void Plan(const Mask &mask, std::vector<Item> &items)
     }
 }
 // The picture of one item: its frame out of `pixels` (rows of `width`), alpha
-// 255 inside its rectangles. The pointer item shows the frame where it
+// 255 inside its rectangles; `keep` leaves the rest of `out`. The pointer item shows the frame where it
 // differs from the screen surface, as in Compose.
-inline void ComposeItem(const Item &item, const unsigned char *pixels, int width, int height, std::vector<unsigned> &out)
+inline void ComposeItem(const Item &item, const unsigned char *pixels, int width, int height, std::vector<unsigned> &out, bool keep = false)
 {
     const int w = item.frame.right - item.frame.left, h = item.frame.bottom - item.frame.top;
-    out.assign(size_t(w > 0 ? w : 0) * size_t(h > 0 ? h : 0), 0u);
+    const size_t size = size_t(w > 0 ? w : 0) * size_t(h > 0 ? h : 0);
+    if (!keep || out.size() != size) out.assign(size, 0u);
     if (!pixels || w <= 0 || h <= 0) return;
     const auto *source = reinterpret_cast<const unsigned *>(pixels);
     if (item.pointer)

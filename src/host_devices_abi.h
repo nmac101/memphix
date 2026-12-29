@@ -6,6 +6,7 @@
 #define AH_IOCTL_STATUS 0x41480001u
 #define AH_IOCTL_ACTION 0x41480002u
 #define AH_IOCTL_FRAME  0x41480003u
+#define AH_IOCTL_DESKTOP 0x41480004u
 #define AH_MAX_NETWORKS 64
 #define AH_MAX_DEVICES 64
 #define AH_MAX_MEDIA 24
@@ -54,6 +55,24 @@ typedef struct AH_Status {
 } AH_Status;
 typedef struct AH_Request { unsigned version, action, id, flags; char password[128], ssid[33]; unsigned short low, high; } AH_Request;
 typedef struct AH_Frame { unsigned width, height, stride, sequence, bytes; unsigned char pixels[AH_FRAME_BYTES]; } AH_Frame;
+/* The desktop session (docs/DESKTOP-SESSION.md): MEMPHIX.EXE shows the windows
+   and tray icons of Linux programs in Explorer's taskbar. One AH_Desktop goes in
+   with what the agent has to say, one comes out for AH_DESK_NEXT. */
+enum AH_DesktopOp {
+    /* The host to the agent. MENU_ITEM: id the item, parent its menu (0 the
+       root), in order; MENU_SHOW ends the list, id is the tray icon. */
+    AH_DESK_NONE=0, AH_DESK_WINDOW, AH_DESK_WINDOW_GONE, AH_DESK_TRAY, AH_DESK_TRAY_GONE, AH_DESK_MENU_ITEM, AH_DESK_MENU_SHOW,
+    /* The agent to the host. READY: text is the Programs folder of the Start
+       menu. PROXY: hwnd is the window that stands for the Linux window id.
+       RUN: text is the id of a .desktop file. TRAY_CLICK: flags the button. */
+    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_ACTIVATE, AH_DESK_MINIMIZE, AH_DESK_RESTORE,
+    AH_DESK_MAXIMIZE, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK };
+enum AH_DesktopFlags { AH_DESK_MINIMIZED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32 };
+typedef struct AH_Desktop {
+    unsigned version, op, id, parent, flags, hwnd; int x, y;
+    char text[260];
+    unsigned pixels[256]; unsigned char mask[32]; /* 16x16, as CreateIcon takes them */
+} AH_Desktop;
 #pragma pack(pop)
 #ifdef __cplusplus
 static_assert(sizeof(AH_Power)==12 && sizeof(unsigned)==4, "host device ABI");

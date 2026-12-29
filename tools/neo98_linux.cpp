@@ -12,6 +12,7 @@
 #include "host_mouse_buttons.h"
 #include "host_scroll_linux.h"
 #include "host_seamless_linux.h"
+#include "host_desktop_linux.h"
 #include "host_settings_linux.h"
 #include "guest_screen_scale.h"
 #include "linux_session.h"
@@ -358,6 +359,10 @@ int main(int argc, char **argv)
     // Use the same desktop and seamless path on X11 and Wayland sessions.
     // Native Wayland remains an explicit, deprecated compatibility option.
     if (!getenv("SDL_VIDEODRIVER")) setenv("SDL_VIDEODRIVER", "x11", 1);
+    // SDL drops the click that brings a window to the front. On a desktop that
+    // click counts: it opens the Start menu while a Linux window is in front.
+    if (options.desktop_session) SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    if (options.desktop_session) LinuxDesktop::AwaitWindowManager();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
     {
         fprintf(stderr, "%s\n", SDL_GetError());
@@ -377,7 +382,7 @@ int main(int argc, char **argv)
     SDL_Rect usable = {};
     if (options.seamless)
     {
-        if (SDL_GetDisplayUsableBounds(0, &usable))
+        if (options.desktop_session || SDL_GetDisplayUsableBounds(0, &usable))
             SDL_GetDisplayBounds(0, &usable);
         X86::Application::SetHostDisplay(usable.w, usable.h, false);
         X86::Application::SetHostWorkArea(!options.seamless_taskbar);
@@ -567,6 +572,7 @@ int main(int argc, char **argv)
     media.show_screen = [](unsigned to) { LinuxGtk::Yield(to == HM_SCREEN_KODI); };
 #endif
     LinuxHost::Seamless seamless;
+    seamless.session = options.desktop_session;
     if (options.seamless && !seamless.Supported(window.get()))
     {
         fprintf(stderr, "The active window driver does not support seamless windows.\n");
@@ -627,6 +633,13 @@ int main(int argc, char **argv)
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(nullptr, SDL_DestroyTexture);
     static LinuxHost::Clipboard clipboard;
     HostMenu::Install();
+    // Static as the clipboard: D-Bus answers may arrive as long as GTK runs.
+    static LinuxDesktop::Desktop desktop;
+    if (options.desktop_session && !desktop.Start())
+    {
+        fprintf(stderr, "The desktop session needs an X11 display.\n");
+        return 1;
+    }
     LinuxHost::Script input;
     // A person sits in front of this host: an unhandled exception shows the
     // error box of Win98 and ends only its process.
@@ -856,7 +869,7 @@ int main(int argc, char **argv)
             session.Stop();
         }
     } stop_session{session};
-    bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, dos_mode_next = false, dos_mode_end = false;
+    bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, power_off = false, dos_mode_next = false, dos_mode_end = false;
     std::string state_restart;
     unsigned buttons = 0;
     int texture_width = 0, texture_height = 0;
@@ -1339,7 +1352,8 @@ int main(int argc, char **argv)
         return 1;
     // New versions of Neo98.
     HostUpdate::Watch updates;
-    updates.Begin(HostMachineState::Engines(), preferences.Game().empty() ? roots['C'] : preferences.SourceMachine(),
+    // A Neo98 release has no desktop session.
+    if (!options.desktop_session) updates.Begin(HostMachineState::Engines(), preferences.Game().empty() ? roots['C'] : preferences.SourceMachine(),
                   !preferences.Game().empty());
     while (running && !interrupted && !quit_requested && !session.Finished())
     {
@@ -1374,6 +1388,19 @@ int main(int argc, char **argv)
             fflush(stdout);
         }
         hardware.Pump(*session.app,preferences.Game().empty()&&!options.safe_mode);
+        if (options.desktop_session)
+        {
+            const auto area = seamless.Area(window.get());
+            desktop.origin_x = area.x; desktop.origin_y = area.y;
+            static bool agent_asked = false;
+            const unsigned taskbar = agent_asked ? 0 : User::FindWindow("Shell_TrayWnd", nullptr);
+            if (taskbar && User::IsVisible(taskbar) && HostDeviceService::Service::SeedFiles())
+            {
+                agent_asked = true;
+                X86::Application::RequestOpen("C:\\WINDOWS\\MEMPHIX.EXE");
+            }
+            desktop.Pump();
+        }
 #ifdef NEO98_WITH_HOST_MEDIA
         compositor.Dispatch();
         media_embeds = !compositor.Socket().empty() && compositor.Clients() > 0 && !LinuxGtk::wayland_canvas && !seamless_enabled;
@@ -1539,13 +1566,17 @@ int main(int argc, char **argv)
                 session.app->KeyboardModifiers(0);
                 session.app->MouseButtons(0, 0, 0);
                 buttons = 0;
-                X86::Application::HostActivation(false);
+                // In the desktop session the window that stands for the Linux
+                // one takes the foreground (LinuxDesktop::Desktop::Follow).
+                if (!options.desktop_session) X86::Application::HostActivation(false);
             }
             else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
             {
                 X86::Application::HostActivation(true);
                 if (seamless_enabled)
-                    if (const unsigned h = seamless.Guest(event.window.windowID); h && h < 0xffff0000u)
+                    // The taskbar takes the foreground from the click itself; asked for
+                    // once more after it, that would close the Start menu again.
+                    if (const unsigned h = seamless.Guest(event.window.windowID); h && h < 0xffff0000u && !seamless.Taskbar(h))
                         X86::Application::RequestForeground(h);
             }
             else if (event.type == SDL_WINDOWEVENT && seamless_enabled &&
@@ -1571,9 +1602,9 @@ int main(int argc, char **argv)
                 session.app->MouseButtons(0, 0, 0);
                 buttons = 0;
             }
-            else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_F11)
+            else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_F11 && !options.desktop_session)
                 HostMenu::Perform("fullscreen", nullptr);
-            else if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL) &&
+            else if (event.type == SDL_KEYDOWN && !options.desktop_session && (event.key.keysym.mod & KMOD_CTRL) &&
                      (event.key.keysym.mod & KMOD_SHIFT) && event.key.keysym.sym == SDLK_s)
                 HostMenu::Perform("seamless", nullptr);
             else if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL) &&
@@ -2212,6 +2243,11 @@ int main(int argc, char **argv)
             reboot = !((session_end.requested ? session_end.flags : end_flags) & 9) ||
                      ((session_end.requested ? session_end.flags : end_flags) & 2);
             dos_mode_next = (session_end.requested ? session_end.code : end_code) == X86::Application::SessionExitToDos;
+            // Log Off ends the session as on every Linux desktop; Shut Down
+            // is for memphix-session to carry out.
+            const unsigned end = session_end.requested ? session_end.flags : end_flags;
+            if (options.desktop_session && !(end & 0xb) && !dos_mode_next) reboot = false;
+            power_off = options.desktop_session && !reboot && (end & 9);
             exitwindows_reboot = reboot;
             running = false;
         }
@@ -2615,6 +2651,8 @@ int main(int argc, char **argv)
         return 130;
     if (expired)
         return 124;
+    if (power_off)
+        return LinuxHost::ExitPowerOff;
     // As on macOS: a host that ended in order ends with 0, whatever its
     // program returned or where it stopped (a fault box ends a program with
     // the code of the fault). The exit line above says which.

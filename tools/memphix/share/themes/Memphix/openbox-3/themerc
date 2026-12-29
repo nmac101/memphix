@@ -1,0 +1,56 @@
+# The window frames of Windows 98 for Linux programs.
+border.width: 1
+padding.width: 2
+padding.height: 1
+window.handle.width: 0
+window.client.padding.width: 2
+window.client.padding.height: 2
+window.active.border.color: #404040
+window.inactive.border.color: #404040
+window.active.title.separator.color: #c0c0c0
+window.inactive.title.separator.color: #c0c0c0
+window.active.client.color: #c0c0c0
+window.inactive.client.color: #c0c0c0
+window.active.title.bg: flat gradient horizontal
+window.active.title.bg.color: #000080
+window.active.title.bg.colorTo: #1084d0
+window.inactive.title.bg: flat gradient horizontal
+window.inactive.title.bg.color: #808080
+window.inactive.title.bg.colorTo: #b5b5b5
+window.active.label.bg: parentrelative
+window.inactive.label.bg: parentrelative
+window.active.label.text.color: #ffffff
+window.inactive.label.text.color: #c0c0c0
+window.label.text.justify: left
+window.active.button.*.bg: raised solid bevel1
+window.active.button.*.bg.color: #c0c0c0
+window.active.button.*.image.color: #000000
+window.active.button.pressed.bg: sunken solid bevel1
+window.active.button.disabled.image.color: #808080
+window.inactive.button.*.bg: raised solid bevel1
+window.inactive.button.*.bg.color: #c0c0c0
+window.inactive.button.*.image.color: #000000
+window.inactive.button.pressed.bg: sunken solid bevel1
+window.inactive.button.disabled.image.color: #808080
+menu.border.width: 1
+menu.border.color: #404040
+menu.items.bg: raised solid bevel1
+menu.items.bg.color: #c0c0c0
+menu.items.text.color: #000000
+menu.items.disabled.text.color: #808080
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #000080
+menu.items.active.text.color: #ffffff
+menu.title.bg: flat solid
+menu.title.bg.color: #000080
+menu.title.text.color: #ffffff
+osd.border.width: 1
+osd.border.color: #404040
+osd.bg: raised solid bevel1
+osd.bg.color: #c0c0c0
+osd.label.bg: parentrelative
+osd.label.text.color: #000000
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: #000080
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: #808080

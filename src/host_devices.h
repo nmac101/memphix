@@ -15,6 +15,14 @@ struct Provider
     virtual bool Camera() { return false; }
 };
 inline Provider *current = nullptr;
+// The Linux half of the desktop session (tools/host_desktop_linux.h).
+struct Desktop
+{
+    virtual ~Desktop() = default;
+    // Takes what the agent says and answers in the same record; a Win32 error.
+    virtual unsigned Exchange(AH_Desktop &) = 0;
+};
+inline Desktop *desktop = nullptr;
 // WinMM capture belongs to the guest session, including across saved states.
 struct Capture {
     unsigned window=0,period=0,next=0,changed_only=0,seen=0;

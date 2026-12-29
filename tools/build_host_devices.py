@@ -9,7 +9,7 @@ import struct
 import neo98
 ROOT = Path(__file__).resolve().parents[1]
 # What the build makes and the host seeds into C: (tools/host_devices/service.h).
-FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK')
+FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'MEMPHIX.EXE')
 ICONS = ROOT/'tools/host_devices/icons'
 
 
@@ -248,6 +248,17 @@ def camera_program(out, env):
     return exe
 
 
+def desktop_agent(out, env):
+    """MEMPHIX.EXE, the Windows half of the desktop session (tools/host_devices/desktop.c)."""
+    libraries = import_libraries(out/'desktop-imports', env, [ROOT/'tools/host_devices/guest_win32.h'])
+    obj, exe = out/'desktop.obj', out/'MEMPHIX.EXE'
+    subprocess.run(['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter',
+                    '-c',str(ROOT/'tools/host_devices/desktop.c'),'-o',str(obj)],env=env,check=True)
+    subprocess.run(['lld-link','/entry:mainCRTStartup','/subsystem:windows,4.0','/osversion:4.0','/nodefaultlib','/machine:x86','/timestamp:0',
+                    '/out:'+str(exe),str(obj),*libraries],env=env,check=True)
+    return exe
+
+
 def import_libraries(out, env, headers):
     """Import libraries for the API declarations of the given files."""
     out.mkdir(parents=True, exist_ok=True)
@@ -268,7 +279,7 @@ def import_libraries(out, env, headers):
 
 def build():
     sources = [ROOT/'tools/host_devices/guest.c', ROOT/'tools/host_devices/guest_win32.h', ROOT/'src/host_devices_abi.h',
-               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c',
+               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c',
                *sorted(ICONS.glob('*.ico'))]
     env = neo98.tool_environment()
     compiler = subprocess.check_output(['clang', '--version'], env=env)
@@ -279,6 +290,7 @@ def build():
     capture_driver(out, env)
     ff_driver(out, env)
     camera_program(out, env)
+    desktop_agent(out, env)
     libraries=import_libraries(out, env, [sources[1]])
     icon_header(out)
     obj=out/'guest.obj'

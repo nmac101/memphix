@@ -35,6 +35,8 @@
 
 namespace LinuxHost
 {
+// What the desktop session ends with after Shut Down (memphix-session).
+constexpr int ExitPowerOff = 10;
 struct Options
 {
     std::string exe = "C:\\WINDOWS\\EXPLORER.EXE", command, font, screenshot, game_machine, load_state;
@@ -56,6 +58,9 @@ struct Options
     bool quiet = true, offline = false, fullscreen = false, help = false, wifi = false, microphone = true;
     bool seamless = false, seamless_taskbar = false, seamless_windows = true, seamless_icons = false, seamless_dock = true;
     bool pause_unfocused = false, wheel_focus = false;
+    // --desktop-session: Windows is the desktop of the X11 session, with the
+    // Linux programs in its taskbar and Start menu (docs/DESKTOP-SESSION.md).
+    bool desktop_session = false;
     // --safe-mode: this start alone is the safe mode of Windows 98, without
     // the programs of the start and without a network, in 640 by 480.
     bool safe_mode = false;
@@ -84,6 +89,12 @@ inline bool Parse(int argc, char **argv, Options &out)
             const char *value = next(); NetHost::U address;
             if (!value || !HostNet::PosixSockets::ParseListen(value, address)) return false;
             out.net_listen = value;
+        }
+        else if (option == "--desktop-session")
+        {
+            out.desktop_session = out.seamless = out.seamless_taskbar = out.seamless_windows = out.seamless_icons = true;
+            out.seamless_dock = true;
+            out.fullscreen = false;
         }
         else if (option == "--fullscreen") out.fullscreen = true;
         else if (option == "--no-fullscreen") out.fullscreen = false;

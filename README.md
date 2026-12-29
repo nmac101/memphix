@@ -1,3 +1,23 @@
+# Memphix
+
+A desktop environment for X11 in which Windows 98 is the desktop: its Start
+menu, taskbar and tray hold Windows and Linux programs alike.
+
+Build it as in [Linux](#linux) below, install `openbox`, and run
+
+```sh
+sudo build/Neo98.AppDir/usr/share/memphix/install.sh
+```
+
+Then choose **Memphix** on the login screen. How it works, how to try it in a
+window and what it cannot do is in [docs/DESKTOP-SESSION.md](docs/DESKTOP-SESSION.md).
+
+Memphix is a fork of [Neo98](https://github.com/horvath456/neo98), which does
+the hard part. Its README follows; the downloads it links to are Neo98 without
+the desktop session.
+
+---
+
 <p align="center"><img src="docs/images/icon.png" width="128" alt="Neo98 icon"></p>
 
 <h1 align="center">Neo98</h1>

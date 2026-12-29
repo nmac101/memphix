@@ -292,6 +292,17 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
                     else if (!error) error = 13;
                     delete frame;
                 }
+                else if (a[1] == AH_IOCTL_DESKTOP)
+                {
+                    if (!HostDevices::desktop) return 50;
+                    if (a[3] != sizeof(AH_Desktop) || !app.virtual_memory.Access(a[2], sizeof(AH_Desktop), false)) return 87;
+                    if (a[5] < sizeof(AH_Desktop) || !app.virtual_memory.Access(a[4], sizeof(AH_Desktop), true)) return 122;
+                    AH_Desktop record{};
+                    app.Read(a[2], &record, sizeof record);
+                    if (record.version != AH_VERSION || !memchr(record.text, 0, sizeof record.text)) return 87;
+                    error = HostDevices::desktop->Exchange(record);
+                    if (!error) { app.Store(a[4], &record, sizeof record); written = sizeof record; }
+                }
                 else return 50;
                 if (!error && a[6]) app.Write32(a[6], written);
                 return error;

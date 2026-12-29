@@ -843,6 +843,26 @@ int main(int argc, char **argv)
         desktop.Drop(*session.app, guests);
     };
     if (options.desktop_session) LinuxGtk::dropped = drop_files;
+    desktop.dialogs.guest = [&](const std::string &path, std::string &guest) {
+        if (std::filesystem::exists(path)) return map_host_file(path, guest, false);
+        // A name to save under: only its folder is there.
+        const auto file = std::filesystem::path(path);
+        if (!map_host_file(file.parent_path().string(), guest, false)) return false;
+        guest += "\\" + HostVolume::ToGuest(file.filename().string());
+        return true;
+    };
+    desktop.dialogs.host = [](const std::string &guest, std::string &host) {
+        host = LinuxTypes::HostPath(guest);
+        if (!host.empty()) return true;
+        const size_t cut = guest.rfind('\\');
+        if (cut == std::string::npos) return false;
+        host = LinuxTypes::HostPath(cut == 2 ? guest.substr(0, 3) : guest.substr(0, cut));
+        gchar *name = g_convert(guest.c_str() + cut + 1, -1, "UTF-8", "WINDOWS-1252", nullptr, nullptr, nullptr);
+        if (host.empty() || !name) { g_free(name); return false; }
+        host += (host.back() == '/' ? "" : "/") + std::string(name);
+        g_free(name);
+        return true;
+    };
     clipboard.Paths(
         [&](const std::string &path, std::string &guest) { return map_host_file(path, guest, false); },
         [&](const std::string &guest, std::string &host) {

@@ -24,6 +24,11 @@ unset WAYLAND_DISPLAY GTK_THEME
 # Linux programs get this PATH back; the launcher of the Windows host changes its own.
 # The terminal of the session is the first that Linux programs find.
 export MEMPHIX_PATH="$here/bin:$PATH" MEMPHIX_TERMINAL="$here/bin/x-terminal-emulator"
+# Programs that can let the desktop show their file dialogs do so: those of
+# Windows (tools/host_dialog_linux.h).
+if [ -e /usr/share/xdg-desktop-portal/portals/memphix.portal ] && [ -e /usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service ]; then
+    export GTK_USE_PORTAL=1 GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"
+fi
 # Its settings are apart from those of Neo98 in a window; drive C: is the same.
 config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix
 mkdir -p "$config"
@@ -45,7 +50,7 @@ folder MEMPHIX_MUSIC "${XDG_MUSIC_DIR:-$HOME/Music}"
 folder MEMPHIX_VIDEOS "${XDG_VIDEOS_DIR:-$HOME/Videos}"
 folder MEMPHIX_DOWNLOAD "${XDG_DOWNLOAD_DIR:-$HOME/Downloads}"
 command -v dbus-update-activation-environment >/dev/null &&
-    dbus-update-activation-environment ${login:+--systemd} DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GDK_BACKEND XCURSOR_THEME XCURSOR_SIZE MOZ_GTK_TITLEBAR_DECORATION \
+    dbus-update-activation-environment ${login:+--systemd} DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GDK_BACKEND XCURSOR_THEME XCURSOR_SIZE MOZ_GTK_TITLEBAR_DECORATION GTK_USE_PORTAL GDK_DEBUG \
         XDG_CONFIG_DIRS KDE_SESSION_VERSION QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE FONTCONFIG_FILE
 
 # The monitor and keyboard as last chosen in the Control Panel of Windows

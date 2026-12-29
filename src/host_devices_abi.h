@@ -63,16 +63,23 @@ enum AH_DesktopOp {
        root), in order; MENU_SHOW ends the list, id is the tray icon.
        SWITCH: Alt+Tab, x is 1 or -1; SWITCH_END: id 1 goes to the window, 0 not.
        DROP_FILE: text is a file, 256 at most; DROP ends the list and lets them
-       go where the mouse is. */
+       go where the mouse is. FILE_DIALOG: "LINUX.EXE /dialog id" is to show one. */
     AH_DESK_NONE=0, AH_DESK_WINDOW, AH_DESK_WINDOW_GONE, AH_DESK_TRAY, AH_DESK_TRAY_GONE, AH_DESK_MENU_ITEM, AH_DESK_MENU_SHOW,
-    AH_DESK_SWITCH, AH_DESK_SWITCH_END, AH_DESK_DROP_FILE, AH_DESK_DROP, AH_DESK_BEEP,
+    AH_DESK_SWITCH, AH_DESK_SWITCH_END, AH_DESK_DROP_FILE, AH_DESK_DROP, AH_DESK_BEEP, AH_DESK_FILE_DIALOG,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.
        RUN: text is the id of a .desktop file. OPEN: text is a file or nothing,
        the bytes of pixels the name of the program, or nothing for the default
-       one of Linux. TRAY_CLICK: flags the button. */
-    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN };
+       one of Linux. TRAY_CLICK: flags the button.
+       Of the file dialog id (tools/host_dialog_linux.h), by the LINUX.EXE that
+       shows it. ASK: parent 0 is for the title, AH_DIALOG flags, the owner in
+       hwnd, w filters of which h is on; 1 for the folder; 2 for the name; 3 and
+       on for a filter, its patterns in the bytes of pixels. FILE: text is one
+       chosen. END: flags 1 chosen, 0 cancelled; parent the filter. */
+    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN,
+    AH_DESK_DIALOG_ASK, AH_DESK_DIALOG_FILE, AH_DESK_DIALOG_END };
+enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4 };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
 enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,

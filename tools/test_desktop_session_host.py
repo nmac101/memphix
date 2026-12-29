@@ -340,6 +340,25 @@ def run(home, machines):
             until(name, lambda: read(home / 'amixer').rstrip().endswith(asked))
         key('XF86AudioMute')
         until('the sound is back', lambda: read(home / 'amixer').rstrip().endswith(b'Master 70% unmute'))
+        # The keys of a keyboard for folders.
+        key('XF86Documents')
+        until('My Documents', lambda: b'HOST OPEN H:\\Papers started' in read(home / 'log'))
+        # The portal of Linux programs shows the dialogs of Windows.
+        bus = next(line for line in (home / 'environment').read_text().splitlines() if line.startswith('DBUS_SESSION_BUS_ADDRESS='))
+        def dialog(method, options, keys):
+            asked = subprocess.Popen(['env', bus, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.impl.portal.desktop.memphix', '--object-path',
+                                      '/org/freedesktop/portal/desktop', '--method', f'org.freedesktop.impl.portal.FileChooser.{method}', '/a', 'app', '', 'A dialog', options],
+                                     env=env, stdout=subprocess.PIPE, text=True)
+            time.sleep(4)
+            for each in keys: each()
+            return asked.communicate(timeout=15)[0]
+        write = lambda text: (lambda: subprocess.run(['xdotool', 'type', '--delay', '40', text], env=env, check=True))
+        (home / 'Papers/one.txt').write_text('1')
+        answer = dialog('OpenFile', "{'filters': <[('Text', [(uint32 0, '*.[tT][xX][tT]')])]>}", [write('one.txt'), lambda: key('Return')])
+        assert answer.startswith('(uint32 0,') and f"file://{home}/Papers/one.txt'" in answer and "'Text'" in answer, answer
+        answer = dialog('SaveFile', "{'current_name': <'fresh.txt'>}", [lambda: key('Return')])
+        assert f"file://{home}/Papers/fresh.txt'" in answer, answer
+        assert dialog('OpenFile', '{}', [lambda: key('Escape')]).startswith('(uint32 1,'), 'a cancelled dialog'
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))

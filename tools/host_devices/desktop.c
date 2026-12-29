@@ -313,6 +313,72 @@ static void drop_files(void)
     if(!SHGetDesktopFolder(&desktop)){for(U i=0;i<drop_count;)i=drop_folder(desktop,i);RELEASE(desktop);}
     dropping=drop_count=0;
 }
+/* "LINUX.EXE /dialog id": a file dialog for a Linux program, in a process of its
+   own so several can be open and the taskbar goes on. */
+static I ask(U id,U part){memset(&in,0,sizeof in);in.op=AH_DESK_DIALOG_ASK;in.id=id;in.parent=part;return exchange(&in);}
+static I __stdcall browse_start(H hwnd,U msg,I lp,I data)
+{
+    (void)lp;if(msg==1){SetWindowTextA(hwnd,own);SendMessageA(hwnd,0x466,1,data);} /* BFFM_INITIALIZED, BFFM_SETSELECTION */
+    return 0;
+}
+/* 0, or why the host does not take the file. */
+static U chose(U id,S path){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_FILE;out.id=id;copy(out.text,path,sizeof out.text);return exchange(&out)?0:1;}
+static void file_dialog(U id)
+{
+    static char title[260],folder[260],files[32768],filter[32768],path[520],extension[16];
+    U flags,count,index,at=0,okay=0;H owner;
+    if(!ask(id,0))return;
+    copy(title,in.text,sizeof title);flags=in.flags;owner=IsWindow((H)in.hwnd)?(H)in.hwnd:0;count=(U)in.w;index=(U)in.h;
+    if(ask(id,1))copy(folder,in.text,sizeof folder);
+    if(flags&AH_DIALOG_FOLDER)
+    {
+        copy(own,title[0]?title:"Browse for Folder",sizeof own);
+        BROWSE b={owner,0,path,"Select a folder.",1,browse_start,(I)folder,0};   /* only what is on a disk */
+        OleInitialize(0);
+        void *item=SHBrowseForFolderA(&b);
+        if(item){okay=SHGetPathFromIDListA(item,path)&&!chose(id,path);CoTaskMemFree(item);}
+    }
+    else
+    {
+        for(U i=0;i<count&&ask(id,3+i)&&at+1300<sizeof filter;++i)
+        {
+            copy(filter+at,in.text[0]?in.text:(char*)in.pixels,260);while(filter[at++]){}
+            copy(filter+at,(char*)in.pixels,1024);while(filter[at++]){}
+        }
+        if(!at){copy(filter,"All Files (*.*)",32);copy(filter+16,"*.*",8);index=0;}
+        if(ask(id,2))copy(files,in.text,260);
+        for(U i=0;files[i];++i)if(files[i]=='.')copy(extension,files+i+1,sizeof extension);
+        for(;;)
+        {
+            OPENFILE f={sizeof f,owner,instance,filter,0,0,index+1,files,sizeof files,0,0,folder,title[0]?title:0,
+                        0x80000|0x4|0x8|0x800|(flags&AH_DIALOG_SAVE?0x2:0x1000|(flags&AH_DIALOG_SEVERAL?0x200:0)),0,0,extension[0]?extension:0,0,0,0};
+            okay=(U)(flags&AH_DIALOG_SAVE?GetSaveFileNameA(&f):GetOpenFileNameA(&f));
+            if(!okay)break;
+            index=f.index?f.index-1:0;
+            /* Of several the first is their folder. */
+            S one=files;while(*one)++one;
+            if(!(flags&AH_DIALOG_SEVERAL)||!one[1]){okay=!chose(id,files);}
+            else for(S name=one+1;*name;++name)
+            {
+                U n=0;copy(path,files,260);while(path[n])++n;
+                if(path[n-1]!=92)path[n++]=92;                                 /* a backslash */
+                copy(path+n,name,sizeof path-n);if(chose(id,path))okay=0;
+                while(*name)++name;
+            }
+            if(okay||!(flags&AH_DIALOG_SAVE))break;
+            MessageBoxA(owner,"You cannot save here. Choose another folder, such as one in your home folder (H:).",title[0]?title:"Save As",0x30);
+        }
+    }
+    memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_END;out.id=id;out.flags=okay;out.parent=index;exchange(&out);
+}
+static void start_dialog(U id)
+{
+    char line[300],digits[12];U n=12,at=0;
+    for(digits[--n]=0;id||n==11;id/=10)digits[--n]=(char)('0'+id%10);
+    copy(line,own,sizeof line);while(line[at])++at;
+    copy(line+at," /dialog ",20);copy(line+at+9,digits+n,12);
+    if(WinExec(line,5)<32){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_END;out.id=in.id;exchange(&out);}
+}
 static void receive(void)
 {
     /* A drop gets the messages of this window too; what they bring waits for it. */
@@ -330,6 +396,7 @@ static void receive(void)
         else if(in.op==AH_DESK_DROP_FILE){if(drop_count<256)copy(dropped[drop_count++],in.text,260);}
         else if(in.op==AH_DESK_DROP)drop_files();
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
+        else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
 }
@@ -365,6 +432,14 @@ void mainCRTStartup(void)
     GetModuleFileNameA(0,own,sizeof own);
     for(S at=own;*at;++at)if(*at==92)leaf=at+1; /* a backslash */
     const I copied=!same(leaf,"LINUX.EXE");
+    static const char dialog[]="/dialog ";
+    U n=0;while(dialog[n]&&name[n]==dialog[n])++n;
+    if(!dialog[n])
+    {
+        U id=0;for(S p=name+n;*p>='0'&&*p<='9';++p)id=id*10+(U)(*p-'0');
+        file_dialog(id);
+        ExitProcess(0);
+    }
     if(*name||copied)
     {
         memset(&out,0,sizeof out);out.op=copied?AH_DESK_OPEN:AH_DESK_RUN;copy(out.text,name,sizeof out.text);

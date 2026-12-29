@@ -477,7 +477,8 @@ class Drive final : public Volume::Backend
                 return error;
             Folder *folder = Enter(place.parent, place.parent_host);
             Remember(*folder, place.name);
-            Memorized(place, out);
+            Place made; // `place` is from before there was a record
+            if (Locate(absolute, made)) Memorized(made, out);
             return 0;
         }
         if (directory)

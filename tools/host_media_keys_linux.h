@@ -15,7 +15,7 @@
 #include <string>
 namespace MediaKeys
 {
-enum Kind { None, Louder, Quieter, Mute, Microphone, Play, Stop, Previous, Next, Brighter, Darker, Web, Mail, Program, Terminal };
+enum Kind { None, Louder, Quieter, Mute, Microphone, Play, Stop, Previous, Next, Brighter, Darker, Web, Mail, Program, Terminal, Folder, Messenger, LogOff };
 struct Action { KeySym symbol; Kind kind; const char *program = nullptr; };
 inline constexpr Action Actions[] = {
     {XF86XK_AudioRaiseVolume, Louder}, {XF86XK_AudioLowerVolume, Quieter}, {XF86XK_AudioMute, Mute}, {XF86XK_AudioMicMute, Microphone},
@@ -25,6 +25,9 @@ inline constexpr Action Actions[] = {
     {XF86XK_Calculator, Program, "C:\\WINDOWS\\CALC.EXE"},
     {XF86XK_Explorer, Program, "C:\\WINDOWS\\EXPLORER.EXE"}, {XF86XK_MyComputer, Program, "C:\\WINDOWS\\EXPLORER.EXE"},
     {XF86XK_AudioMedia, Program, "C:\\Program Files\\Windows Media Player\\MPLAYER2.EXE"},
+    // The Microsoft MultiMedia Keyboard, by tools/memphix/59-memphix-keyboard.hwdb.
+    {XF86XK_Documents, Folder, "MEMPHIX_DOCUMENTS"}, {XF86XK_Launch7, Folder, "MEMPHIX_PICTURES"}, {XF86XK_Launch8, Folder, "MEMPHIX_MUSIC"},
+    {XF86XK_Messenger, Messenger}, {XF86XK_Launch9, LogOff},
     {XF86XK_Tools, Program, "C:\\Program Files\\Windows Media Player\\MPLAYER2.EXE"},
 };
 inline const Action *Find(KeySym symbol)

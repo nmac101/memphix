@@ -14,13 +14,14 @@ DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'python3')
 # What Setup needs to install Windows from an ISO, and a login screen.
 RECOMMENDS = ('cabextract', 'nasm', '7zip', 'alsa-utils', 'xserver-xorg', 'xterm', 'x11-xkb-utils',
-              'desktop-file-utils', 'libcanberra-gtk3-module', 'libcanberra-pulse', 'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
+              'desktop-file-utils', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'libcanberra-gtk3-module', 'libcanberra-pulse', 'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
 # is a decision about its network); and only for --setup-qemu.
 SUGGESTS = ('network-manager-gnome', 'blueman', 'qemu-system-x86', 'mtools', 'tesseract-ocr', 'tesseract-ocr-eng')
 UDEV = '''#!/bin/sh
 set -e
 if command -v udevadm >/dev/null && [ -d /run/udev ]; then
+    ! command -v systemd-hwdb >/dev/null || systemd-hwdb update || true
     udevadm control --reload || true
     udevadm trigger --sysname-match='event*' || true
 fi
@@ -42,6 +43,9 @@ def main():
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),
                                ('usr/share/memphix/70-memphix-speaker.rules', 'usr/lib/udev/rules.d/70-memphix-speaker.rules'),
+                               ('usr/share/memphix/59-memphix-keyboard.hwdb', 'usr/lib/udev/hwdb.d/59-memphix-keyboard.hwdb'),
+                               ('usr/share/memphix/portal/memphix.portal', 'usr/share/xdg-desktop-portal/portals/memphix.portal'),
+                               ('usr/share/memphix/portal/memphix-portals.conf', 'usr/share/xdg-desktop-portal/memphix-portals.conf'),
                                ('THIRD_PARTY.md', 'usr/share/doc/memphix/copyright')):
             (root / target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(bundle / source, root / target)

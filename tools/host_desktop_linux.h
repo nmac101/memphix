@@ -13,6 +13,7 @@
 #include "host_volume_linux.h"
 #include "host_types_linux.h"
 #include "host_control_linux.h"
+#include "host_dialog_linux.h"
 #include "../src/files.h"
 #include "../src/host_devices.h"
 #include "../src/user.h"
@@ -1016,6 +1017,12 @@ private:
         case MediaKeys::Web: Default("http", "C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE"); break;
         case MediaKeys::Mail: Default("mailto", "C:\\Program Files\\Outlook Express\\MSIMN.EXE"); break;
         case MediaKeys::Program: X86::Application::RequestOpen(action->program); break;
+        case MediaKeys::Folder:
+            if (std::string guest; dialogs.guest(getenv(action->program) ? getenv(action->program) : g_get_home_dir(), guest)) X86::Application::RequestOpen(guest.c_str());
+            break;
+        case MediaKeys::Messenger: Messenger(); break;
+        // What "Log Off" of the Start menu sends.
+        case MediaKeys::LogOff: User::PostMessage(User::FindWindow("Shell_TrayWnd", nullptr), 0x111, 402, 0); break;
         case MediaKeys::Terminal:
             if (const char *terminal = getenv("MEMPHIX_TERMINAL"))
                 Run(G_DESKTOP_APP_INFO(g_app_info_create_from_commandline(terminal, "Linux Prompt", G_APP_INFO_CREATE_NONE, nullptr)));
@@ -1023,6 +1030,22 @@ private:
         default: MediaKeys::Player(bus, action->kind);
         }
         return true;
+    }
+    // The messenger of Windows if it is there, else the first of Linux.
+    static void Messenger()
+    {
+        unsigned node = 0;
+        for (const char *program : {"C:\\Program Files\\MSN Messenger\\MSNMSGR.EXE", "C:\\Program Files\\MSN Messenger\\MSMSGS.EXE", "C:\\Program Files\\Messenger\\MSMSGS.EXE"})
+            if (!Files::System().Lookup(program, node)) { X86::Application::RequestOpen(program); return; }
+        GList *all = g_app_info_get_all(); GDesktopAppInfo *found = nullptr;
+        for (GList *at = all; at && !found; at = at->next)
+        {
+            const char *categories = g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(at->data));
+            if (categories && strstr(categories, "InstantMessaging;") && g_app_info_should_show(G_APP_INFO(at->data))) found = G_DESKTOP_APP_INFO(g_object_ref(at->data));
+        }
+        g_list_free_full(all, g_object_unref);
+        if (found) Run(found);
+        else fprintf(stderr, "NEO98 desktop: no messenger for the Messenger key\n");
     }
     // The program of Linux for it, or that of Windows without one.
     static void Default(const char *scheme, const char *program)
@@ -1631,10 +1654,19 @@ private:
                 static_cast<Desktop *>(data)->Announce("StatusNotifierHostRegistered", ""); },
             [](GDBusConnection *, const char *, gpointer) { fprintf(stderr, "NEO98 desktop: another tray has the icons of Linux programs\n"); },
             this, nullptr);
+        dialogs.start = [this](unsigned id) {
+            if (!agent) return false;
+            AH_Desktop record{}; record.op = AH_DESK_FILE_DIALOG; record.id = id; Send(record);
+            return true;
+        };
+        dialogs.owner = [this](unsigned id) { const auto at = clients.find(id); return at == clients.end() ? 0 : at->second.proxy; };
+        dialogs.ansi = Ansi;
+        dialogs.Serve();
         monitor = g_app_info_monitor_get();
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;
     }
+    LinuxDialog::Dialogs dialogs;
     // The child of the root window that holds `window`.
     Window Top(Window window)
     {
@@ -1664,7 +1696,7 @@ private:
     {
         if (agent && !User::IsWindow(agent))
         {
-            agent = 0; queue.clear(); volume.Forget();
+            agent = 0; queue.clear(); volume.Forget(); dialogs.EndAll();
             for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
         }
         Quiet quiet(display);
@@ -1734,6 +1766,7 @@ private:
             if (!queue.empty()) { record = queue.front(); queue.pop_front(); }
             return 0;
         }
+        if (asked.op >= AH_DESK_DIALOG_ASK && asked.op <= AH_DESK_DIALOG_END) return dialogs.Exchange(asked, record);
         if (asked.op == AH_DESK_OPEN)
         {
             char title[sizeof asked.pixels + 1] = {};

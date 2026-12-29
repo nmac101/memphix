@@ -74,6 +74,7 @@ int main(int, char **argv)
     // The settings of a folder are kept with it, not in it.
     entry = {};
     assert(!drive.Create("H:\\Set\\desktop.ini", 128, false, entry) && !drive.Write("H:\\Set\\desktop.ini", 0, "[x]", 3, done) && !There(home + "/Set/desktop.ini"));
+    assert(!strcmp(entry.name, "desktop.ini") && (entry.attributes & 6) == 6);
     assert(!drive.SetAttributes("H:\\Set", 16 | 4));
     assert(!drive.Rename("H:\\Set", "H:\\Moved"));
     {

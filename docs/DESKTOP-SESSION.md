@@ -56,6 +56,17 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Older XEmbed icons
   appear when `xembedsniproxy` (part of KDE Plasma) is installed.
+- **File dialogs.** A Linux program that asks its desktop for one (the portal
+  FileChooser: GTK 3 and 4, Firefox, Flatpak) gets Open, Save As or Browse for
+  Folder of Windows (`tools/host_dialog_linux.h`; `LINUX.EXE` shows it). This needs
+  `xdg-desktop-portal`. Z: is read-only there, so saving works in H:. Qt programs
+  keep the dialog of Qt in the Windows style: its portal theme has no colours of
+  its own. Message boxes belong to each program.
+- **Extra keys.** `tools/host_media_keys_linux.h`. The My Documents, My Pictures,
+  My Music, Messenger and Log Off keys of the Microsoft MultiMedia Keyboard on PS/2
+  get their codes from `tools/memphix/59-memphix-keyboard.hwdb`. Messenger opens
+  that of Windows if it is installed, else a Linux program of the category
+  InstantMessaging.
 - **Terminal.** Ctrl+Alt+T and "Linux Prompt" beside the MS-DOS Prompt in the
   Start menu open `tools/memphix/bin/x-terminal-emulator`: xterm with the text
   font of MS-DOS (from `EGA.CPI` of drive C:, `tools/host_dos_font_linux.h`), 80 by

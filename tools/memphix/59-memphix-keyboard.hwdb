@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Keys of the Microsoft MultiMedia Keyboard on PS/2 that Linux does not know, on
+# codes X can carry (tools/host_media_keys_linux.h). Before 60-keyboard.hwdb, so
+# what that says of a computer counts more.
+evdev:atkbd:dmi:*
+ KEYBOARD_KEY_85=chat
+ KEYBOARD_KEY_cc=documents
+ KEYBOARD_KEY_e4=f16
+ KEYBOARD_KEY_bc=f17
+ KEYBOARD_KEY_96=f18

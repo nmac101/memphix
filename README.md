@@ -1,9 +1,10 @@
 # Memphix
 
-A desktop environment for X11 in which Windows 98 is the desktop: its Start
-menu, taskbar and tray hold Windows and Linux programs alike.
+A desktop environment for X11 in which Windows 98 is the desktop and the window
+manager: its frames, Start menu, taskbar and tray hold Windows and Linux
+programs alike.
 
-Build it as in [Linux](#linux) below, install `openbox`, and run
+Build it as in [Linux](#linux) below and run
 
 ```sh
 sudo build/Neo98.AppDir/usr/share/memphix/install.sh

@@ -3,16 +3,16 @@
 """The desktop session (docs/DESKTOP-SESSION.md) on a copy of an installed Windows 98.
 
 A Linux program appears in the Start menu and leaves it when it is
-uninstalled; Win+R started from its window reaches Windows, whose Run box
-starts it through MEMPHIX.EXE with an environment without NEO98_*; Win+M
-minimizes it; Windows comes back after a crash and the program lives on; and
-Log Off ends the session with 0.
+uninstalled; the Run box starts it through MEMPHIX.EXE with an environment
+without NEO98_*; its window has a frame of Windows, which moves, maximizes and
+minimizes it (Win+M), and Alt+Tab leads to it and away from it; Windows comes
+back after a crash and the program lives on; and Log Off ends the session with 0.
 
     python3 tools/test_desktop_session_host.py [MACHINES_FOLDER]
 
 MACHINES_FOLDER holds Windows98 (default ~/.local/share/neo98/Machines); it is
-only read. Needs Xvfb, openbox, xterm, xdotool, wmctrl, xprop
-and a built neo98-host.
+only read. Needs Xvfb, xterm, xdotool, wmctrl,
+xprop, xwininfo and a built neo98-host.
 """
 import os
 from pathlib import Path
@@ -30,7 +30,7 @@ TITLE = 'memphix-test'
 
 def main():
     machines = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / '.local/share/neo98/Machines')
-    missing = [name for name in ('Xvfb', 'openbox', 'xterm', 'xdotool', 'wmctrl', 'xprop', 'dbus-run-session') if not shutil.which(name)]
+    missing = [name for name in ('Xvfb', 'xterm', 'xdotool', 'wmctrl', 'xprop', 'xwininfo', 'dbus-run-session') if not shutil.which(name)]
     missing += [str(path) for path in (HOST, machines / 'Windows98') if not path.exists()]
     if missing:
         print('desktop session: skipped, missing ' + ', '.join(missing))
@@ -70,7 +70,7 @@ def run(home, machines):
         return next((line.split()[0] for line in output('wmctrl', '-l').splitlines()
                      if line.split(None, 3)[3:] == [title]), None)
 
-    def until(what, check, seconds=40):
+    def until(what, check, seconds=15):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if check():
@@ -87,20 +87,46 @@ def run(home, machines):
     def link():
         return any((home / 'm').rglob('Memphix Test.lnk'))
 
+    def prop(name):
+        return output('xprop', '-id', window(TITLE), name)
+
     def minimized():
-        return 'HIDDEN' in output('xprop', '-id', window(TITLE), '_NET_WM_STATE')
+        return 'HIDDEN' in prop('_NET_WM_STATE')
+
+    def place():
+        text = output('xwininfo', '-id', window(TITLE))
+        return tuple(int(text.split(f'Absolute upper-left {axis}:')[1].split()[0]) for axis in 'XY')
 
     try:
         until('the Start menu entry', link)
         time.sleep(3)
         key('super+r')
-        until('the Run box', lambda: window('Run'))
-        time.sleep(1)
+        time.sleep(3)
         output('xdotool', 'type', '--delay', '60', 'memphix memphix-test.desktop')
         key('Return')
         until('the Linux window', lambda: window(TITLE))
         assert 'NEO98_' not in (home / 'environment').read_text()
-        time.sleep(2)
+        until('a frame of Windows', lambda: '= 4, 4, 23, 4' in prop('_NET_FRAME_EXTENTS'))
+        until('the keyboard', lambda: 'FOCUSED' in prop('_NET_WM_STATE'))
+        x, y = place()
+        output('xdotool', 'mousemove', str(x + 100), str(y - 10), 'mousedown', '1')
+        for _ in range(5):
+            output('xdotool', 'mousemove_relative', '20', '10')
+            time.sleep(.1)
+        output('xdotool', 'mouseup', '1')
+        until('its title bar moves it', lambda: place() == (x + 100, y + 50))
+        output('wmctrl', '-r', TITLE, '-b', 'add,maximized_vert,maximized_horz')
+        until('Windows maximizes it', lambda: 'MAXIMIZED' in prop('_NET_WM_STATE') and place()[0] == 0)
+        # Another window, then Alt+Tab to this one and back.
+        key('super+r')
+        until('the Run box', lambda: 'FOCUSED' not in prop('_NET_WM_STATE'))
+        key('Escape')
+        key('super+e')
+        until('Explorer', lambda: 'FOCUSED' not in prop('_NET_WM_STATE'))
+        time.sleep(3)
+        for there in (True, False):
+            output('xdotool', 'keydown', 'alt', 'key', 'Tab', 'sleep', '0.5', 'keyup', 'alt')
+            until(f'Alt+Tab {there}', lambda: ('FOCUSED' in prop('_NET_WM_STATE')) == there)
         key('super+m')
         until('Win+M minimizes it', minimized)
         entry.unlink()

@@ -359,10 +359,14 @@ int main(int argc, char **argv)
     // Use the same desktop and seamless path on X11 and Wayland sessions.
     // Native Wayland remains an explicit, deprecated compatibility option.
     if (!getenv("SDL_VIDEODRIVER")) setenv("SDL_VIDEODRIVER", "x11", 1);
-    // SDL drops the click that brings a window to the front. On a desktop that
-    // click counts: it opens the Start menu while a Linux window is in front.
-    if (options.desktop_session) SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
-    if (options.desktop_session) LinuxDesktop::AwaitWindowManager();
+    if (options.desktop_session)
+    {
+        // SDL drops the click that gives its window the keyboard, and lets go of
+        // a held button when the keyboard changes hands. In the session both
+        // happen with every click that leads from a Linux window to Windows.
+        SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+        SDL_SetHint(SDL_HINT_MOUSE_AUTO_CAPTURE, "0");
+    }
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
     {
         fprintf(stderr, "%s\n", SDL_GetError());
@@ -380,9 +384,15 @@ int main(int argc, char **argv)
         }
     } sdl;
     SDL_Rect usable = {};
-    if (options.seamless)
+    if (options.desktop_session)
     {
-        if (options.desktop_session || SDL_GetDisplayUsableBounds(0, &usable))
+        // The desktop of Windows is as large as the screen, one pixel for one.
+        usable = LinuxDesktop::Desktop::Screen();
+        X86::Application::SetHostDisplay(usable.w, usable.h, false);
+    }
+    else if (options.seamless)
+    {
+        if (SDL_GetDisplayUsableBounds(0, &usable))
             SDL_GetDisplayBounds(0, &usable);
         X86::Application::SetHostDisplay(usable.w, usable.h, false);
         X86::Application::SetHostWorkArea(!options.seamless_taskbar);
@@ -572,7 +582,6 @@ int main(int argc, char **argv)
     media.show_screen = [](unsigned to) { LinuxGtk::Yield(to == HM_SCREEN_KODI); };
 #endif
     LinuxHost::Seamless seamless;
-    seamless.session = options.desktop_session;
     if (options.seamless && !seamless.Supported(window.get()))
     {
         fprintf(stderr, "The active window driver does not support seamless windows.\n");
@@ -635,9 +644,9 @@ int main(int argc, char **argv)
     HostMenu::Install();
     // Static as the clipboard: D-Bus answers may arrive as long as GTK runs.
     static LinuxDesktop::Desktop desktop;
-    if (options.desktop_session && !desktop.Start())
+    if (options.desktop_session && !desktop.Start(window.get(), LinuxGtk::shell))
     {
-        fprintf(stderr, "The desktop session needs an X11 display.\n");
+        fprintf(stderr, "The desktop session needs an X11 display without another window manager.\n");
         return 1;
     }
     LinuxHost::Script input;
@@ -1390,8 +1399,13 @@ int main(int argc, char **argv)
         hardware.Pump(*session.app,preferences.Game().empty()&&!options.safe_mode);
         if (options.desktop_session)
         {
-            const auto area = seamless.Area(window.get());
-            desktop.origin_x = area.x; desktop.origin_y = area.y;
+            static SDL_Rect screen = usable;
+            const SDL_Rect now = LinuxDesktop::Desktop::Screen();
+            if ((now.w != screen.w || now.h != screen.h) && !X86::Application::HostDisplayPending())
+            {
+                screen = now;
+                X86::Application::SetHostDisplay(now.w, now.h, true);
+            }
             static bool agent_asked = false;
             const unsigned taskbar = agent_asked ? 0 : User::FindWindow("Shell_TrayWnd", nullptr);
             if (taskbar && User::IsVisible(taskbar) && HostDeviceService::Service::SeedFiles())
@@ -1399,7 +1413,7 @@ int main(int argc, char **argv)
                 agent_asked = true;
                 X86::Application::RequestOpen("C:\\WINDOWS\\MEMPHIX.EXE");
             }
-            desktop.Pump();
+            desktop.Pump(*session.app);
         }
 #ifdef NEO98_WITH_HOST_MEDIA
         compositor.Dispatch();
@@ -1564,19 +1578,20 @@ int main(int argc, char **argv)
             else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
             {
                 session.app->KeyboardModifiers(0);
-                session.app->MouseButtons(0, 0, 0);
-                buttons = 0;
-                // In the desktop session the window that stands for the Linux
-                // one takes the foreground (LinuxDesktop::Desktop::Follow).
-                if (!options.desktop_session) X86::Application::HostActivation(false);
+                // In the desktop session the keyboard goes to a Linux window
+                // inside Windows' own: the mouse and the foreground stay.
+                if (!options.desktop_session)
+                {
+                    session.app->MouseButtons(0, 0, 0);
+                    buttons = 0;
+                    X86::Application::HostActivation(false);
+                }
             }
             else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
             {
                 X86::Application::HostActivation(true);
                 if (seamless_enabled)
-                    // The taskbar takes the foreground from the click itself; asked for
-                    // once more after it, that would close the Start menu again.
-                    if (const unsigned h = seamless.Guest(event.window.windowID); h && h < 0xffff0000u && !seamless.Taskbar(h))
+                    if (const unsigned h = seamless.Guest(event.window.windowID); h && h < 0xffff0000u)
                         X86::Application::RequestForeground(h);
             }
             else if (event.type == SDL_WINDOWEVENT && seamless_enabled &&
@@ -1664,7 +1679,8 @@ int main(int argc, char **argv)
             }
             else if ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) && !machine_paused)
             {
-                if (event.type == SDL_MOUSEBUTTONDOWN && !seamless_enabled && LinuxGtk::embedded)
+                if (options.desktop_session) desktop.Hold(event.button);
+                if (event.type == SDL_MOUSEBUTTONDOWN && !seamless_enabled && LinuxGtk::embedded && !options.desktop_session)
                 {
                     // Presenting the GTK shell also queues focus for GTK's
                     // internal window, after our SDL focus request. A canvas
@@ -2253,7 +2269,13 @@ int main(int argc, char **argv)
         }
         clipboard.Pump();
         const bool mouse_in_guest = LinuxGtk::wayland_canvas ? LinuxGtk::canvas_pointer : SDL_GetMouseFocus() == window.get();
-        if (!seamless_enabled)
+        if (options.desktop_session && !last_console)
+        {
+            // X11 shows the pointer, so it is the same one over Linux windows.
+            User::ShowPointer(false);
+            seamless.Pointer();
+        }
+        else if (!seamless_enabled)
         {
             User::ShowPointer(script_cursor && mouse_in_guest && !last_console);
             SDL_ShowCursor(mouse_in_guest && !last_console ? SDL_DISABLE : SDL_ENABLE);

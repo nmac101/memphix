@@ -16,5 +16,4 @@ rm -rf /opt/memphix
 mv /opt/memphix.new /opt/memphix
 install -Dm644 "$bundle/usr/share/memphix/memphix.desktop" "$session"
 command -v restorecon >/dev/null && restorecon -R /opt/memphix "$session" || true
-command -v openbox >/dev/null || echo 'Memphix also needs the package "openbox".' >&2
 echo 'Installed. Choose "Memphix" as the session on the login screen.'

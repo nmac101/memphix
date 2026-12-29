@@ -60,16 +60,22 @@ typedef struct AH_Frame { unsigned width, height, stride, sequence, bytes; unsig
    with what the agent has to say, one comes out for AH_DESK_NEXT. */
 enum AH_DesktopOp {
     /* The host to the agent. MENU_ITEM: id the item, parent its menu (0 the
-       root), in order; MENU_SHOW ends the list, id is the tray icon. */
+       root), in order; MENU_SHOW ends the list, id is the tray icon.
+       SWITCH: Alt+Tab, x is 1 or -1; SWITCH_END: id 1 goes to the window, 0 not. */
     AH_DESK_NONE=0, AH_DESK_WINDOW, AH_DESK_WINDOW_GONE, AH_DESK_TRAY, AH_DESK_TRAY_GONE, AH_DESK_MENU_ITEM, AH_DESK_MENU_SHOW,
+    AH_DESK_SWITCH, AH_DESK_SWITCH_END,
     /* The agent to the host. READY: text is the Programs folder of the Start
-       menu. PROXY: hwnd is the window that stands for the Linux window id.
+       menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
+       user closes it.
        RUN: text is the id of a .desktop file. TRAY_CLICK: flags the button. */
-    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_ACTIVATE, AH_DESK_MINIMIZE, AH_DESK_RESTORE,
-    AH_DESK_MAXIMIZE, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK };
-enum AH_DesktopFlags { AH_DESK_MINIMIZED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32 };
+    AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK };
+/* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
+   frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
+enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,
+    AH_DESK_DIALOG=64, AH_DESK_BARE=128, AH_DESK_PLACED=256, AH_DESK_SIZED=512, AH_DESK_MOVED=1024 };
 typedef struct AH_Desktop {
     unsigned version, op, id, parent, flags, hwnd; int x, y;
+    int w, h, min_w, min_h, max_w, max_h; /* of the client area; a limit of 0 is none */
     char text[260];
     unsigned pixels[256]; unsigned char mask[32]; /* 16x16, as CreateIcon takes them */
 } AH_Desktop;

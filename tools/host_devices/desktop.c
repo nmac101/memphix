@@ -1,18 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* MEMPHIX.EXE, the Windows half of the desktop session (docs/DESKTOP-SESSION.md).
-   For every window of a Linux program it keeps a window off the screen, so
-   Explorer gives it a taskbar button; it shows the tray icons and menus of
-   Linux programs, and "MEMPHIX.EXE name.desktop" starts one. */
+   Every window of a Linux program has a window here, its proxy, with the frame,
+   the taskbar button and the behaviour Windows gives a window; the host lays
+   the Linux window over its client area. It shows the tray icons and menus of
+   Linux programs too, and "MEMPHIX.EXE name.desktop" starts one. */
 #include "guest_win32.h"
 #include "../../src/host_devices_abi.h"
-enum { WAKE=0x401, TRAY_EVENT=0x402, PARKED=-20000 };
-typedef struct { U id; H hwnd,icon; } PROXY;
+enum { WAKE=0x401, TRAY_EVENT=0x402, DRAG=0x403 };
+typedef struct { U id; H hwnd,icon; U drag; I limits[4]; } PROXY;
 typedef struct { U used; TRAY data; } ICON;
 static H instance,agent,bridge;
 static PROXY proxies[256];
 static ICON icons[64];
 /* The menu being received: the ids of its items by command, and its submenus. */
-static U commands[256],command_count,tracking,applying,taskbar_created;
+static U commands[256],command_count,tracking,taskbar_created;
 static struct { U id; H menu; } menus[64];
 static U menu_count;
 static AH_Desktop out,in;
@@ -33,32 +34,75 @@ static I tell(U op,U id,U flags)
 }
 static PROXY *proxy_of(H hwnd){for(U i=0;i<256;++i)if(proxies[i].id&&proxies[i].hwnd==hwnd)return &proxies[i];return 0;}
 static PROXY *proxy_for(U id){for(U i=0;i<256;++i)if(proxies[i].id==id)return &proxies[i];return 0;}
+static U style_of(void)
+{
+    if(in.flags&AH_DESK_BARE)return 0x80000000u;                               /* WS_POPUP */
+    const U size=in.flags&AH_DESK_FIXED?0:0x00040000;                         /* WS_THICKFRAME */
+    if(in.flags&AH_DESK_DIALOG)return 0x80c80000u|size;                       /* popup, caption, system menu */
+    return 0x00ca0000|size|(size?0x00010000:0);                               /* minimize and maximize boxes */
+}
+static U extended_of(void){return in.flags&AH_DESK_BARE?0x80:in.flags&AH_DESK_DIALOG?1:0x40000;}
 static I __stdcall proxy_proc(H hwnd,U msg,U wp,I lp)
 {
-    PROXY *p=applying?0:proxy_of(hwnd);
-    if(p&&msg==6&&(wp&65535)&&!(wp>>16))tell(AH_DESK_ACTIVATE,p->id,0);          /* WM_ACTIVATE */
-    if(p&&msg==5)tell(wp==1?AH_DESK_MINIMIZE:AH_DESK_RESTORE,p->id,0);           /* WM_SIZE */
-    if(msg==0x112&&(wp&0xfff0)==0xf030){if(p)tell(AH_DESK_MAXIMIZE,p->id,0);return 0;} /* SC_MAXIMIZE */
-    if(msg==0x10){if(p)tell(AH_DESK_CLOSE,p->id,0);return 0;}                    /* the program decides */
-    if(msg==0x46){I *place=(I*)lp;place[2]=place[3]=PARKED;}                     /* Cascade and Tile move it too */
+    PROXY *p=proxy_of(hwnd);
+    if(msg==0x10){if(p)tell(AH_DESK_CLOSE,p->id,0);return 0;}                  /* WM_CLOSE: the program decides */
+    if(msg==0x02&&p){if(p->icon)DestroyIcon(p->icon);memset(p,0,sizeof *p);}   /* WM_DESTROY, also with its owner */
+    if(msg==0x24&&p)                                                           /* WM_GETMINMAXINFO */
+    {
+        I *info=(I*)lp;RECT frame={0,0,0,0};
+        AdjustWindowRectEx(&frame,(U)GetWindowLongA(hwnd,-16),0,(U)GetWindowLongA(hwnd,-20));
+        const I wide=frame.right-frame.left,high=frame.bottom-frame.top;
+        if(p->limits[0]>1)info[6]=p->limits[0]+wide;
+        if(p->limits[1]>1)info[7]=p->limits[1]+high;
+        if(p->limits[2]){info[8]=p->limits[2]+wide;if(info[2]>info[8])info[2]=info[8];}
+        if(p->limits[3]){info[9]=p->limits[3]+high;if(info[3]>info[9])info[3]=info[9];}
+        return 0;
+    }
+    if(msg==DRAG&&p){p->drag=wp;return 0;}
+    if(msg==0x201&&p&&p->drag)
+    {
+        /* A drag that began in the Linux window goes on as one of the frame. */
+        I at[2];const U command=p->drag;p->drag=0;GetCursorPos(at);
+        return DefWindowProcA(hwnd,0x112,command,(at[0]&65535)|at[1]<<16);
+    }
     return DefWindowProcA(hwnd,msg,wp,lp);
 }
 static void show_window(void)
 {
-    PROXY *p=proxy_for(in.id);const U minimized=in.flags&AH_DESK_MINIMIZED;const I fresh=!p;
-    applying=1;
+    PROXY *p=proxy_for(in.id);const I fresh=!p;
+    RECT frame={0,0,in.w,in.h};
     if(fresh)
     {
-        p=proxy_for(0);if(!p){applying=0;return;}
-        H hwnd=CreateWindowExA(0x40000,"MemphixProxy",in.text,0x00cb0000,PARKED,PARKED,160,60,0,0,instance,0);
-        if(!hwnd){applying=0;return;}
-        p->id=in.id;p->hwnd=hwnd;p->icon=0;
-        H menu=GetSystemMenu(hwnd,0);DeleteMenu(menu,0xf010,0);DeleteMenu(menu,0xf000,0); /* SC_MOVE, SC_SIZE */
+        /* shortcut: 256 Linux windows at once, the rest stay unseen; a list when somebody has them. */
+        p=proxy_for(0);if(!p)return;
+        const U style=style_of(),extended=extended_of();
+        AdjustWindowRectEx(&frame,style,0,extended);
+        const I wide=frame.right-frame.left,high=frame.bottom-frame.top;
+        PROXY *over=in.parent?proxy_for(in.parent):0;
+        I x=(I)0x80000000u,y=0;                                                /* CW_USEDEFAULT */
+        if(in.flags&AH_DESK_PLACED){x=in.x;y=in.y;}
+        else if(in.flags&(AH_DESK_DIALOG|AH_DESK_BARE))
+        {
+            RECT on={0,0,GetSystemMetrics(0),GetSystemMetrics(1)};if(over&&!IsIconic(over->hwnd))GetWindowRect(over->hwnd,&on);
+            x=(on.left+on.right-wide)/2;y=(on.top+on.bottom-high)/2;if(x<0)x=0;if(y<0)y=0;
+        }
+        p->id=in.id;for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
+        /* A dialog without a window to belong to belongs to the agent, which keeps it out of the taskbar. */
+        H hwnd=CreateWindowExA(extended,"MemphixProxy",in.text,style,x,y,wide,high,over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
+        if(!hwnd){memset(p,0,sizeof *p);return;}
+        p->hwnd=hwnd;
     }
     else
     {
+        for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
         char title[260];GetWindowTextA(p->hwnd,title,sizeof title);
         if(!same(title,in.text))SetWindowTextA(p->hwnd,in.text);
+        if(in.flags&(AH_DESK_SIZED|AH_DESK_MOVED))
+        {
+            AdjustWindowRectEx(&frame,(U)GetWindowLongA(p->hwnd,-16),0,(U)GetWindowLongA(p->hwnd,-20));
+            SetWindowPos(p->hwnd,0,in.x,in.y,frame.right-frame.left,frame.bottom-frame.top,
+                         0x14|(in.flags&AH_DESK_SIZED?0:1)|(in.flags&AH_DESK_MOVED?0:2)); /* order and activation stay */
+        }
     }
     if(in.flags&AH_DESK_ICON)
     {
@@ -66,17 +110,13 @@ static void show_window(void)
         SendMessageA(p->hwnd,0x80,0,(I)p->icon);SendMessageA(p->hwnd,0x80,1,(I)p->icon);
         if(old)DestroyIcon(old);
     }
-    if(fresh)ShowWindow(p->hwnd,minimized?7:8);
-    else if(!IsIconic(p->hwnd)!=!minimized)ShowWindow(p->hwnd,minimized?7:4);
-    applying=0;
-    if(fresh){H hwnd=p->hwnd;memset(&out,0,sizeof out);out.op=AH_DESK_PROXY;out.id=p->id;out.hwnd=(U)hwnd;exchange(&out);}
+    if(fresh)
+    {
+        ShowWindow(p->hwnd,5);
+        memset(&out,0,sizeof out);out.op=AH_DESK_PROXY;out.id=p->id;out.hwnd=(U)p->hwnd;exchange(&out);
+    }
 }
-static void drop_window(U id)
-{
-    PROXY *p=proxy_for(id);if(!p)return;
-    H hwnd=p->hwnd,icon=p->icon;memset(p,0,sizeof *p);
-    DestroyWindow(hwnd);if(icon)DestroyIcon(icon);
-}
+static void drop_window(U id){PROXY *p=proxy_for(id);if(p)DestroyWindow(p->hwnd);}
 static ICON *icon_for(U id){for(U i=0;i<64;++i)if(icons[i].used&&icons[i].data.id==id)return &icons[i];return 0;}
 static void show_icon(void)
 {
@@ -123,6 +163,58 @@ static void show_menu(U id,I x,I y)
     if(picked&&picked<=command_count)
     {memset(&out,0,sizeof out);out.op=AH_DESK_MENU_PICK;out.id=commands[picked-1];out.parent=id;exchange(&out);}
 }
+/* Alt+Tab as USER of Windows 98 shows it: the icons, a frame around the chosen
+   one and its title below. The list is in the order of the windows. */
+enum { CELL=43, ACROSS=7, MOST=21 };
+static H switcher,choices[MOST];
+static U choice_count,chosen;
+static I choice(H h)
+{
+    if(!IsWindowVisible(h))return 0;
+    const U extended=(U)GetWindowLongA(h,-20);char title[2];
+    return ((extended&0x40000)||(!GetWindow(h,4)&&!(extended&0x80)))&&GetWindowTextA(h,title,sizeof title);
+}
+static I __stdcall switch_proc(H hwnd,U msg,U wp,I lp)
+{
+    if(msg!=15)return DefWindowProcA(hwnd,msg,wp,lp);
+    PAINT paint;H dc=BeginPaint(hwnd,&paint);RECT all;GetClientRect(hwnd,&all);
+    for(U i=0;i<choice_count;++i)
+    {
+        const I x=8+(I)(i%ACROSS)*CELL,y=8+(I)(i/ACROSS)*CELL;H icon=0;
+        if(!SendMessageTimeoutA(choices[i],0x7f,1,0,2,200,(U*)&icon)||!icon)icon=(H)GetClassLongA(choices[i],-14);
+        if(!icon)icon=LoadIconA(0,(S)32512);
+        DrawIconEx(dc,x+5,y+5,icon,32,32,0,0,3);
+        if(i==chosen){RECT mark={x,y,x+CELL-1,y+CELL-1};for(I k=0;k<2;++k){FrameRect(dc,&mark,(H)14);++mark.left;++mark.top;--mark.right;--mark.bottom;}}
+    }
+    RECT line={8,all.bottom-30,all.right-8,all.bottom-8};DrawEdge(dc,&line,10,15);
+    char title[260];GetWindowTextA(choices[chosen],title,sizeof title);
+    H old=SelectObject(dc,GetStockObject(17));SetBkMode(dc,1);line.left+=4;line.right-=4;
+    DrawTextA(dc,title,-1,&line,0x8824);SelectObject(dc,old);EndPaint(hwnd,&paint); /* one line, middle, no prefix, ellipsis */
+    return 0;
+}
+static void switch_step(I step)
+{
+    if(!switcher)
+    {
+        choice_count=chosen=0;
+        for(H h=GetWindow(GetDesktopWindow(),5);h&&choice_count<MOST;h=GetWindow(h,2))if(choice(h))choices[choice_count++]=h;
+        if(!choice_count)return;
+        /* From the desktop the first step goes to the front window, else to the one behind it. */
+        if(step>0&&choices[0]!=GetForegroundWindow())step=0;
+        const I rows=(I)(choice_count+ACROSS-1)/ACROSS,wide=16+CELL*ACROSS+6,high=16+CELL*rows+30+6;
+        switcher=CreateWindowExA(0x88,"MemphixSwitch","",0x80400000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,agent,0,instance,0);
+        if(!switcher)return;
+        ShowWindow(switcher,4);
+    }
+    chosen=(chosen+choice_count+(U)step)%choice_count;
+    InvalidateRect(switcher,0,1);UpdateWindow(switcher);
+}
+static void switch_end(U go)
+{
+    if(!switcher)return;
+    DestroyWindow(switcher);switcher=0;
+    if(go&&IsWindow(choices[chosen]))SwitchToThisWindow(choices[chosen],1);
+}
 static void receive(void)
 {
     while(1)
@@ -134,6 +226,8 @@ static void receive(void)
         else if(in.op==AH_DESK_TRAY)show_icon();
         else if(in.op==AH_DESK_TRAY_GONE)drop_icon(in.id);
         else if(in.op==AH_DESK_MENU_ITEM)add_item();
+        else if(in.op==AH_DESK_SWITCH)switch_step(in.x);
+        else if(in.op==AH_DESK_SWITCH_END)switch_end(in.id);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
 }
@@ -176,7 +270,8 @@ void mainCRTStartup(void)
     if(GetLastError()==183||bridge==(H)~0u)ExitProcess(0);
     taskbar_created=RegisterWindowMessageA("TaskbarCreated");
     CLASS c={0,agent_proc,0,0,instance,0,LoadCursorA(0,(S)32512),(H)16,0,"MemphixDesktop"};RegisterClassA(&c);
-    c.proc=proxy_proc;c.name="MemphixProxy";RegisterClassA(&c);
+    c.proc=proxy_proc;c.name="MemphixProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
+    c.proc=switch_proc;c.name="MemphixSwitch";RegisterClassA(&c);
     agent=CreateWindowExA(0x80,"MemphixDesktop","Memphix",0x80000000u,0,0,0,0,0,0,instance,0);
     void *folder=0;memset(&out,0,sizeof out);out.op=AH_DESK_READY;out.hwnd=(U)agent;
     if(!SHGetSpecialFolderLocation(0,2,&folder))SHGetPathFromIDListA(folder,out.text); /* CSIDL_PROGRAMS */

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The Linux half of the desktop session (docs/DESKTOP-SESSION.md). Windows and
-// tray icons of Linux programs go to MEMPHIX.EXE (tools/host_devices/desktop.c),
-// which shows them in Explorer's taskbar; installed Linux programs become
-// shortcuts in the Start menu.
+// The Linux half of the desktop session (docs/DESKTOP-SESSION.md): the X11
+// window manager that leaves everything to Windows, the tray icons and the
+// Start menu of Linux programs. MEMPHIX.EXE (tools/host_devices/desktop.c) is
+// the other half.
 #pragma once
 #include "host_gtk_linux.h"
 #include "host_volume.h"
@@ -14,7 +14,9 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include <X11/keysym.h>
+#include <algorithm>
 #include <deque>
 #include <gio/gdesktopappinfo.h>
 #include <map>
@@ -22,6 +24,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <sys/stat.h>
 #include <vector>
 
@@ -141,25 +144,6 @@ inline std::string Shortcut(const std::string &target, const std::string &argume
     return out;
 }
 
-// SDL looks once, when it starts, whether a window manager runs, and without
-// one it gives the keyboard to every window it shows. memphix-session starts
-// both at the same time.
-inline void AwaitWindowManager()
-{
-    Display *display = XOpenDisplay(nullptr);
-    if (!display) return;
-    const Atom check = XInternAtom(display, "_NET_SUPPORTING_WM_CHECK", False);
-    for (int i = 0; i < 100; ++i)
-    {
-        Atom type = 0; int format = 0; unsigned long count = 0, left = 0; unsigned char *data = nullptr;
-        XGetWindowProperty(display, DefaultRootWindow(display), check, 0, 1, False, XA_WINDOW, &type, &format, &count, &left, &data);
-        if (data) XFree(data);
-        if (count) break;
-        g_usleep(50000);
-    }
-    XCloseDisplay(display);
-}
-
 class Desktop final : public HostDevices::Desktop
 {
     std::deque<AH_Desktop> queue;
@@ -172,19 +156,48 @@ class Desktop final : public HostDevices::Desktop
         User::PostMessage(agent, 0x401, 0, 0);
     }
 
-    // --- Windows of Linux programs -------------------------------------------
-    Display *display = nullptr;
-    struct Shown { std::string title; bool minimized = false; AH_Desktop icon{}; unsigned proxy = 0; };
-    std::map<unsigned, Shown> windows;
-    std::set<unsigned long> watched;
-    unsigned active = 0, activating = 0, activating_since = 0;
-    bool stale = true, super = false;
+    // --- The window manager --------------------------------------------------
+    // Windows is the window manager of the session: it shows its whole desktop
+    // in one X11 window at the bottom, and every Linux window has a window of
+    // MEMPHIX.EXE there, its proxy, with the frame and the behaviour Windows
+    // gives it. The Linux window lies over the client area of its proxy, cut to
+    // what USER says is visible of that, so menus and other windows of Windows
+    // cover it. Size, place, order and focus are read from USER, never kept here.
+    Display *display = nullptr, *sdl_display = nullptr;
+    SDL_Window *canvas = nullptr;            // shows Windows, inside `shell`
+    unsigned long root = 0, shell = 0, check = 0, canvas_id = 0;
+    SDL_Rect area{};                         // the guest's screen on the X11 screen
+    struct Client
+    {
+        unsigned long frame = 0, parent = 0; // `frame` holds the client and carries the cut
+        std::string title;
+        AH_Desktop icon{};
+        unsigned proxy = 0, flags = 0;
+        int x = 0, y = 0, w = 1, h = 1, limits[4] = {}; // of the client itself, X11 screen
+        bool shown = false, full = false, sent = false;
+        std::vector<XRectangle> cut;
+        std::vector<unsigned long> state, other; // _NET_WM_STATE, and what the program put there itself
+    };
+    std::map<unsigned, Client> clients;
+    std::vector<XRectangle> outline;         // of a drag without the contents
+    bool redrawn = false;                    // it changed: every cut anew, which costs a repaint
+    std::set<unsigned> stale;                // clients whose properties changed
+    unsigned focused = ~0u, loose = 0;
+    bool super = false, alt = false, switching = false, dragging = false;
+    unsigned looked = 0;
+    int pointer_x = -1, pointer_y = -1;
+    char keys[32] = {};
     // The windows of others go away at any time: an error of this connection
-    // means nothing. GDK and SDL have handlers of their own for theirs.
+    // means nothing. GDK and SDL have handlers of their own for theirs, so
+    // every answer has to be in before the handler goes.
+    static inline bool failed = false;
     struct Quiet
     {
-        XErrorHandler before = XSetErrorHandler([](Display *, XErrorEvent *) { return 0; });
-        ~Quiet() { XSetErrorHandler(before); }
+        Display *display;
+        XErrorHandler before = XSetErrorHandler([](Display *, XErrorEvent *) { failed = true; return 0; });
+        unsigned long first = NextRequest(display);
+        explicit Quiet(Display *d) : display(d) {}
+        ~Quiet() { if (NextRequest(display) != first) XSync(display, False); XSetErrorHandler(before); }
     };
     Atom Name(const char *name) { return XInternAtom(display, name, False); }
     std::vector<unsigned long> Property(unsigned long window, const char *name, long most = 1024)
@@ -196,6 +209,11 @@ class Desktop final : public HostDevices::Desktop
             out.assign(reinterpret_cast<unsigned long *>(data), reinterpret_cast<unsigned long *>(data) + count);
         if (data) XFree(data);
         return out;
+    }
+    void SetProperty(unsigned long window, const char *name, Atom type, const std::vector<unsigned long> &values)
+    {
+        XChangeProperty(display, window, Name(name), type, 32, PropModeReplace,
+                        reinterpret_cast<const unsigned char *>(values.data()), int(values.size()));
     }
     bool Holds(unsigned long window, const char *property, std::initializer_list<const char *> names)
     {
@@ -251,75 +269,520 @@ class Desktop final : public HostDevices::Desktop
         }
         return image ? image : Fallback(16);
     }
-    unsigned long Parent(unsigned long window)
-    {
-        Window parent = 0;
-        return XGetTransientForHint(display, window, &parent) && parent != DefaultRootWindow(display) ? parent : 0;
-    }
-    void SendWindow(unsigned id, const Shown &shown, bool icon)
-    {
-        AH_Desktop record{};
-        if (icon) record = shown.icon;
-        record.op = AH_DESK_WINDOW; record.id = id;
-        if (shown.minimized) record.flags |= AH_DESK_MINIMIZED;
-        Text(record, shown.title);
-        Send(record);
-    }
-    void Refresh()
-    {
-        const auto root = DefaultRootWindow(display);
-        std::set<unsigned> here;
-        for (const unsigned long window : Property(root, "_NET_CLIENT_LIST"))
-        {
-            if (watched.insert(window).second) XSelectInput(display, window, PropertyChangeMask);
-            const auto pid = Property(window, "_NET_WM_PID");
-            if (!pid.empty() && pid[0] == static_cast<unsigned long>(getpid())) continue; // Windows' own, Explorer has them
-            // As in Windows, a dialog has no button of its own.
-            if (Parent(window) || Holds(window, "_NET_WM_STATE", {"_NET_WM_STATE_SKIP_TASKBAR"}) ||
-                Holds(window, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_DESKTOP",
-                                                      "_NET_WM_WINDOW_TYPE_SPLASH", "_NET_WM_WINDOW_TYPE_NOTIFICATION"}))
-                continue;
-            const unsigned id = unsigned(window);
-            here.insert(id);
-            Shown now; now.title = Title(window);
-            now.minimized = Holds(window, "_NET_WM_STATE", {"_NET_WM_STATE_HIDDEN"});
-            Icon(now.icon, WindowIcon(window));
-            auto [at, fresh] = windows.try_emplace(id);
-            const bool icon = fresh || memcmp(&now.icon, &at->second.icon, sizeof now.icon);
-            if (!icon && now.title == at->second.title && now.minimized == at->second.minimized) continue;
-            now.proxy = at->second.proxy;
-            at->second = now;
-            SendWindow(id, now, icon);
-        }
-        for (auto at = windows.begin(); at != windows.end();)
-        {
-            if (here.count(at->first)) { ++at; continue; }
-            AH_Desktop gone{}; gone.op = AH_DESK_WINDOW_GONE; gone.id = at->first; Send(gone);
-            watched.erase(at->first);
-            at = windows.erase(at);
-        }
-        const auto front = Property(root, "_NET_ACTIVE_WINDOW");
-        unsigned long window = front.empty() ? 0 : front[0];
-        for (int depth = 0; depth < 8 && window && !windows.count(unsigned(window)); ++depth) window = Parent(window);
-        if (unsigned(window) != active) { active = unsigned(window); Follow(); }
-    }
-    // The button of the Linux window in front is the pressed one.
-    void Follow()
-    {
-        const auto at = windows.find(active);
-        if (at == windows.end() || !at->second.proxy || User::GetForegroundWindow() == at->second.proxy) return;
-        activating = active; activating_since = SDL_GetTicks();
-        X86::Application::RequestForeground(at->second.proxy);
-    }
-    void Ask(unsigned long window, const char *message, long a = 0, long b = 0, long c = 0, long d = 0)
+    void Tell(unsigned long window, const char *protocol)
     {
         XEvent event{};
         event.xclient.type = ClientMessage; event.xclient.window = window;
-        event.xclient.message_type = Name(message); event.xclient.format = 32;
-        const long data[5] = {a, b, c, d, 0};
-        memcpy(event.xclient.data.l, data, sizeof data);
-        XSendEvent(display, DefaultRootWindow(display), False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
-        XFlush(display);
+        event.xclient.message_type = Name("WM_PROTOCOLS"); event.xclient.format = 32;
+        event.xclient.data.l[0] = long(Name(protocol)); event.xclient.data.l[1] = CurrentTime;
+        XSendEvent(display, window, False, NoEventMask, &event);
+    }
+    void Close(unsigned long window)
+    {
+        if (Holds(window, "WM_PROTOCOLS", {"WM_DELETE_WINDOW"})) Tell(window, "WM_DELETE_WINDOW");
+        else XKillClient(display, window);
+    }
+    // A program learns its place on the screen only from this message: its
+    // window never moves inside the frame.
+    void Placed(unsigned long window, int x, int y, int w, int h)
+    {
+        XEvent event{};
+        event.xconfigure.type = ConfigureNotify;
+        event.xconfigure.event = event.xconfigure.window = window;
+        event.xconfigure.x = x; event.xconfigure.y = y; event.xconfigure.width = w; event.xconfigure.height = h;
+        XSendEvent(display, window, False, StructureNotifyMask, &event);
+    }
+    static void Command(unsigned proxy, unsigned command) { if (proxy) User::PostMessage(proxy, 0x112, command, 0); } // WM_SYSCOMMAND
+    // What the window is: read when it appears and when a property changes.
+    void Read(unsigned id, Client &c)
+    {
+        c.title = Title(id);
+        c.icon = {}; Icon(c.icon, WindowIcon(id));
+        XSizeHints hints{}; long given = 0;
+        if (!XGetWMNormalHints(display, id, &hints, &given)) hints.flags = 0;
+        for (int &limit : c.limits) limit = 0;
+        if (hints.flags & PMinSize) c.limits[0] = hints.min_width, c.limits[1] = hints.min_height;
+        if (hints.flags & PMaxSize) c.limits[2] = hints.max_width, c.limits[3] = hints.max_height;
+        c.flags = 0;
+        if (c.limits[0] && c.limits[0] == c.limits[2] && c.limits[1] == c.limits[3]) c.flags |= AH_DESK_FIXED;
+        if ((hints.flags & USPosition) || ((hints.flags & PPosition) && (c.x || c.y))) c.flags |= AH_DESK_PLACED;
+        Window parent = 0;
+        const bool transient = XGetTransientForHint(display, id, &parent);
+        c.parent = transient && parent != root && parent != id ? parent : 0;
+        if (transient || Holds(id, "_NET_WM_STATE", {"_NET_WM_STATE_SKIP_TASKBAR"}) ||
+            Holds(id, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_WINDOW_TYPE_UTILITY"}))
+            c.flags |= AH_DESK_DIALOG;
+        if (Holds(id, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_SPLASH", "_NET_WM_WINDOW_TYPE_NOTIFICATION"})) c.flags |= AH_DESK_BARE;
+    }
+    void SendWindow(unsigned id, Client &c, bool icon, unsigned flags = 0)
+    {
+        AH_Desktop record{};
+        if (icon) record = c.icon;
+        record.op = AH_DESK_WINDOW; record.id = id; record.parent = unsigned(c.parent);
+        record.flags |= c.flags | flags;
+        record.x = c.x - area.x; record.y = c.y - area.y; record.w = c.w; record.h = c.h;
+        record.min_w = c.limits[0]; record.min_h = c.limits[1]; record.max_w = c.limits[2]; record.max_h = c.limits[3];
+        Text(record, c.title);
+        if (agent) c.sent = true;
+        Send(record);
+    }
+    void List()
+    {
+        std::vector<unsigned long> ids;
+        for (const auto &[id, c] : clients) ids.push_back(id);
+        SetProperty(root, "_NET_CLIENT_LIST", XA_WINDOW, ids);
+        SetProperty(root, "_NET_CLIENT_LIST_STACKING", XA_WINDOW, ids);
+    }
+    void Stack(unsigned long window)
+    {
+        XWindowChanges change{}; change.sibling = shell; change.stack_mode = 0; // Above, a name SDL's users undefine
+        XConfigureWindow(display, window, CWSibling | CWStackMode, &change);
+    }
+    // `adopted`: the window was on the screen before this window manager.
+    void Manage(unsigned long window, bool adopted)
+    {
+        const unsigned id = unsigned(window);
+        if (window == shell) { XMapWindow(display, shell); return; }
+        if (const auto at = clients.find(id); at != clients.end())
+        {
+            XMapWindow(display, window);
+            Command(at->second.proxy, 0xf120); // SC_RESTORE
+            return;
+        }
+        XWindowAttributes now{};
+        if (!XGetWindowAttributes(display, window, &now) || now.override_redirect || now.c_class == InputOnly) return;
+        if (Holds(window, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_DESKTOP"}))
+        { XMapWindow(display, window); return; }
+        Client c;
+        c.x = now.x; c.y = now.y; c.w = now.width; c.h = now.height;
+        Read(id, c);
+        if (adopted) c.flags |= AH_DESK_PLACED;
+        c.other = Property(window, "_NET_WM_STATE");
+        c.full = Holds(window, "_NET_WM_STATE", {"_NET_WM_STATE_FULLSCREEN"});
+        for (const char *ours : {"_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN", "_NET_WM_STATE_FOCUSED",
+                                 "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ"})
+            c.other.erase(std::remove(c.other.begin(), c.other.end(), Name(ours)), c.other.end());
+        if (!(c.flags & AH_DESK_PLACED)) c.x = area.x + (area.w - c.w) / 2, c.y = area.y + (area.h - c.h) / 2;
+        XSetWindowAttributes attributes{};
+        attributes.override_redirect = True;
+        attributes.event_mask = SubstructureRedirectMask | SubstructureNotifyMask;
+        c.frame = XCreateWindow(display, root, c.x, c.y, c.w, c.h, 0, CopyFromParent, InputOutput, CopyFromParent,
+                                CWOverrideRedirect | CWEventMask, &attributes);
+        Stack(c.frame);
+        XSelectInput(display, window, PropertyChangeMask);
+        // When this host ends, the server gives the window back to the root.
+        XAddToSaveSet(display, window);
+        XSetWindowBorderWidth(display, window, 0);
+        XReparentWindow(display, window, c.frame, 0, 0);
+        XMapWindow(display, window);
+        for (const unsigned locks : {0u, unsigned(LockMask), unsigned(Mod2Mask), unsigned(LockMask | Mod2Mask)})
+        {
+            // A press reaches Windows first, which activates the proxy and
+            // closes its menus, and then the program.
+            for (const unsigned button : {1u, 2u, 3u})
+                for (const unsigned shift : {0u, unsigned(ShiftMask), unsigned(ControlMask), unsigned(Mod1Mask)})
+                    XGrabButton(display, button, locks | shift, c.frame, False, ButtonPressMask, GrabModeSync, GrabModeAsync, 0, 0);
+            for (const KeySym key : {XK_F4, XK_space})
+                for (const unsigned shift : {0u, unsigned(ShiftMask)})
+                    XGrabKey(display, XKeysymToKeycode(display, key), locks | shift | Mod1Mask, c.frame, False, GrabModeAsync, GrabModeAsync);
+        }
+        SetProperty(window, "WM_STATE", Name("WM_STATE"), {NormalState, 0});
+        loose = id;
+        SendWindow(id, clients[id] = c, true);
+        List();
+    }
+    void Forget(unsigned id, bool alive)
+    {
+        const auto at = clients.find(id);
+        if (at == clients.end()) return;
+        if (alive)
+        {
+            SetProperty(id, "WM_STATE", Name("WM_STATE"), {WithdrawnState, 0});
+            XDeleteProperty(display, id, Name("_NET_WM_STATE"));
+            XReparentWindow(display, id, root, at->second.x, at->second.y);
+            XRemoveFromSaveSet(display, id);
+        }
+        XDestroyWindow(display, at->second.frame);
+        AH_Desktop gone{}; gone.op = AH_DESK_WINDOW_GONE; gone.id = id; Send(gone);
+        clients.erase(at); stale.erase(id);
+        if (focused == id) focused = ~0u;
+        if (loose == id) loose = 0;
+        List();
+    }
+    // Shows the client where USER has its proxy.
+    void Follow(unsigned id, Client &c, unsigned front, bool same_mode)
+    {
+        if (c.proxy && !User::IsWindow(c.proxy)) { c.proxy = 0; c.sent = false; }
+        if (agent && !c.sent) SendWindow(id, c, true);
+        const unsigned style = c.proxy ? User::Style(c.proxy) : 0;
+        const bool minimized = style & 0x20000000u;
+        const bool full = c.full && c.proxy && front == c.proxy && !switching;
+        bool show = agent ? c.proxy && same_mode && !minimized && User::IsVisible(c.proxy) : true;
+        int x = c.x, y = c.y, w = c.w, h = c.h;
+        std::vector<XRectangle> cut;
+        std::vector<unsigned long> extents(4);
+        if (full) x = area.x, y = area.y, w = area.w, h = area.h;
+        else if (show && c.proxy)
+        {
+            Gdi::RECT client{}, outer{};
+            static Gdi::RECT visible[4096];
+            show = User::ClientScreenRect(c.proxy, &client) && User::GetWindowRect(c.proxy, &outer) &&
+                   client.right > client.left && client.bottom > client.top;
+            if (show)
+            {
+                x = area.x + client.left; y = area.y + client.top;
+                w = client.right - client.left; h = client.bottom - client.top;
+                extents = {static_cast<unsigned long>(client.left - outer.left), static_cast<unsigned long>(outer.right - client.right),
+                           static_cast<unsigned long>(client.top - outer.top), static_cast<unsigned long>(outer.bottom - client.bottom)};
+                const unsigned count = std::min(User::WindowVisibleRects(c.proxy, visible, 4096), 4096u);
+                for (unsigned i = 0; i < count; ++i)
+                {
+                    const int left = std::max(visible[i].left, client.left), top = std::max(visible[i].top, client.top);
+                    const int right = std::min(visible[i].right, client.right), bottom = std::min(visible[i].bottom, client.bottom);
+                    if (left < right && top < bottom)
+                        cut.push_back({short(left - client.left), short(top - client.top), static_cast<unsigned short>(right - left),
+                                       static_cast<unsigned short>(bottom - top)});
+                }
+            }
+        }
+        if (show)
+        {
+            if (full || !c.proxy) cut = {{0, 0, static_cast<unsigned short>(w), static_cast<unsigned short>(h)}};
+            const bool sized = w != c.w || h != c.h, moved = x != c.x || y != c.y, first = !c.shown;
+            const bool recut = first || redrawn || cut.size() != c.cut.size() || (!cut.empty() && memcmp(cut.data(), c.cut.data(), cut.size() * sizeof cut[0]));
+            if (recut) XShapeCombineRectangles(display, c.frame, ShapeBounding, 0, 0, cut.data(), int(cut.size()), ShapeSet, Unsorted);
+            // Windows draws the outline of a move or size into its own picture.
+            if (!outline.empty())
+                XShapeCombineRectangles(display, c.frame, ShapeBounding, -x, -y, outline.data(), int(outline.size()), ShapeSubtract, Unsorted);
+            if (sized || moved || first)
+            {
+                c.x = x; c.y = y; c.w = w; c.h = h;
+                XMoveResizeWindow(display, c.frame, x, y, w, h);
+                XMoveResizeWindow(display, id, 0, 0, w, h);
+                SetProperty(id, "_NET_FRAME_EXTENTS", XA_CARDINAL, extents);
+                Placed(id, x, y, w, h);
+            }
+            c.cut = std::move(cut);
+            if (full) XRaiseWindow(display, c.frame);
+            if (first) XMapWindow(display, c.frame);
+        }
+        else if (c.shown)
+        {
+            XUnmapWindow(display, c.frame);
+            if (focused == id) focused = ~0u; // X took the keyboard away from it
+        }
+        if (c.shown && !show && c.full) Stack(c.frame);
+        c.shown = show;
+        std::vector<unsigned long> state = c.other;
+        if (c.full) state.push_back(Name("_NET_WM_STATE_FULLSCREEN"));
+        if (minimized) state.push_back(Name("_NET_WM_STATE_HIDDEN"));
+        if (style & 0x01000000u) for (const char *name : {"_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ"}) state.push_back(Name(name));
+        if (c.proxy && front == c.proxy) state.push_back(Name("_NET_WM_STATE_FOCUSED"));
+        if (state != c.state)
+        {
+            SetProperty(id, "_NET_WM_STATE", XA_ATOM, state);
+            SetProperty(id, "WM_STATE", Name("WM_STATE"), {static_cast<unsigned long>(minimized ? IconicState : NormalState), 0});
+            c.state = std::move(state);
+        }
+    }
+    void Layout()
+    {
+        int width = 0, height = 0, depth = 0;
+        User::ScreenMode(width, height, depth);
+        const unsigned front = User::GetForegroundWindow();
+        const auto before = std::exchange(outline, {});
+        Gdi::RECT line{}; int cx = 0, cy = 0;
+        if (User::DragOutline(&line, &cx, &cy))
+        {
+            const int w = line.right - line.left, h = line.bottom - line.top;
+            const auto edge = [&](int x, int y, int wide, int high)
+            { outline.push_back({short(area.x + x), short(area.y + y), static_cast<unsigned short>(wide), static_cast<unsigned short>(high)}); };
+            edge(line.left, line.top, w, cy); edge(line.left, line.bottom - cy, w, cy);
+            edge(line.left, line.top, cx, h); edge(line.right - cx, line.top, cx, h);
+        }
+        redrawn = outline.size() != before.size() || (!outline.empty() && memcmp(outline.data(), before.data(), outline.size() * sizeof outline[0]));
+        // A game that changed the resolution has the screen for itself, and the
+        // machine menu makes the picture smaller.
+        int shown_w = 0, shown_h = 0;
+        SDL_GetWindowSize(canvas, &shown_w, &shown_h);
+        const bool same = width == area.w && height == area.h && shown_w == area.w && shown_h == area.h;
+        for (auto &[id, c] : clients) Follow(id, c, front, same);
+        // The keyboard is the client's while its proxy is in front, but the
+        // menus, moves and sizes of Windows read it themselves.
+        const auto alone = clients.find(loose);
+        unsigned want = !agent && alone != clients.end() && alone->second.shown ? loose : 0;
+        if (front && !User::PopupActive() && !User::BarModeActive() && !User::ThreadCapture(User::ForegroundQueue()))
+            for (const auto &[id, c] : clients) if (c.proxy == front && c.shown) want = id;
+        if (want == focused) return;
+        // Not while a button is held: the window that has the press would lose
+        // the rest of the drag.
+        Window at = 0, over = 0; int x = 0, y = 0; unsigned mask = 0;
+        if (XQueryPointer(display, root, &at, &over, &x, &y, &x, &y, &mask) && (mask & (Button1Mask | Button2Mask | Button3Mask))) return;
+        focused = want;
+        XWMHints *hints = want ? XGetWMHints(display, want) : nullptr;
+        if (!want) XSetInputFocus(display, canvas_id, RevertToParent, CurrentTime);
+        else if (!hints || !(hints->flags & InputHint) || hints->input) XSetInputFocus(display, want, RevertToParent, CurrentTime);
+        if (hints) XFree(hints);
+        if (want && Holds(want, "WM_PROTOCOLS", {"WM_TAKE_FOCUS"})) Tell(want, "WM_TAKE_FOCUS");
+        SetProperty(root, "_NET_ACTIVE_WINDOW", XA_WINDOW, {want});
+    }
+    static constexpr Uint32 FromWindow = 98; // a click that Mouse() made
+    unsigned held = 0, missed = 0;           // buttons pressed on the canvas; looks without them
+    void Mouse(unsigned type, int x, int y, unsigned button = 0)
+    {
+        SDL_Event event{};
+        event.type = type;
+        if (type == SDL_MOUSEMOTION)
+        {
+            event.motion.windowID = SDL_GetWindowID(canvas);
+            event.motion.x = x - area.x; event.motion.y = y - area.y;
+        }
+        else
+        {
+            event.button.which = FromWindow;
+            event.button.windowID = SDL_GetWindowID(canvas); event.button.button = Uint8(button);
+            event.button.state = type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED;
+            event.button.x = x - area.x; event.button.y = y - area.y;
+        }
+        SDL_PushEvent(&event);
+    }
+public:
+    // SDL ungrabs the pointer when it enters the canvas or gets the keyboard,
+    // also when a button is down by then: the rest of the drag would go to the
+    // window the pointer is over. So the canvas holds it until the release,
+    // and Look() makes up for one that was lost before that.
+    void Hold(const SDL_MouseButtonEvent &button)
+    {
+        if (button.which == FromWindow || button.button > SDL_BUTTON_RIGHT) return;
+        const unsigned bit = SDL_BUTTON(button.button);
+        held = button.state == SDL_PRESSED ? held | bit : held & ~bit;
+        missed = 0;
+        if (held) Grasp();
+        else { XUngrabPointer(sdl_display, CurrentTime); XFlush(sdl_display); }
+    }
+private:
+    void Grasp()
+    {
+        XGrabPointer(sdl_display, canvas_id, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync, 0, 0, CurrentTime);
+        XFlush(sdl_display);
+    }
+    // Windows knows nothing of what happens over a Linux window. It has to know
+    // that the pointer left its own, and that somebody is at the computer.
+    void Look(X86::Application &app)
+    {
+        if (SDL_GetTicks() - looked < 50) return;
+        looked = SDL_GetTicks();
+        Window at = 0, over = 0; int x = 0, y = 0, wx = 0, wy = 0; unsigned mask = 0;
+        XQueryPointer(display, root, &at, &over, &x, &y, &wx, &wy, &mask);
+        if (over && over != shell && !dragging && !(mask & (Button1Mask | Button2Mask | Button3Mask)) && (x != pointer_x || y != pointer_y))
+            Mouse(SDL_MOUSEMOTION, pointer_x = x, pointer_y = y);
+        if (held)
+        {
+            unsigned lost = 0;
+            for (const auto &[button, bit] : {std::pair{1u, Button1Mask}, {2u, Button2Mask}, {3u, Button3Mask}})
+                if (held & SDL_BUTTON(button) && !(mask & bit)) lost |= SDL_BUTTON(button);
+            if (!lost) { missed = 0; Grasp(); }
+            else if (++missed > 2) // the release is not just on its way
+            {
+                Mouse(SDL_MOUSEMOTION, x, y);
+                for (unsigned button = 1; button <= 3; ++button) if (lost & SDL_BUTTON(button)) Mouse(SDL_MOUSEBUTTONUP, x, y, button);
+                held &= ~lost; missed = 0;
+                if (!held) { XUngrabPointer(sdl_display, CurrentTime); XFlush(sdl_display); }
+            }
+        }
+        // GTK takes the keyboard for the window of Windows when that appears,
+        // and X gives it to nobody when its owner goes. What a program does
+        // with it among its own windows is its affair.
+        Window holder = 0; int revert = 0;
+        XGetInputFocus(display, &holder, &revert);
+        const auto same = [&](unsigned long window) { return holder >> 20 == window >> 20; }; // of one connection
+        if (holder <= PointerRoot || (focused ? same(shell) || same(canvas_id) : clients.count(unsigned(holder)) != 0)) focused = ~0u;
+        char down[32];
+        XQueryKeymap(display, down);
+        if (memcmp(down, keys, sizeof keys)) { memcpy(keys, down, sizeof keys); app.NoteHardwareInput(); }
+    }
+    void Asked(const XClientMessageEvent &event)
+    {
+        const auto at = clients.find(unsigned(event.window));
+        const Atom type = event.message_type; const long *data = event.data.l;
+        if (type == Name("_NET_WM_STATE"))
+        {
+            const Atom full = Name("_NET_WM_STATE_FULLSCREEN");
+            if (Atom(data[1]) == full || Atom(data[2]) == full)
+            {
+                if (event.window == shell) SetProperty(shell, "_NET_WM_STATE", XA_ATOM, data[0] ? std::vector<unsigned long>{full} : std::vector<unsigned long>{});
+                else if (at != clients.end())
+                {
+                    at->second.full = data[0] == 2 ? !at->second.full : data[0] == 1;
+                    if (!at->second.full) Stack(at->second.frame);
+                }
+            }
+            const Atom high = Name("_NET_WM_STATE_MAXIMIZED_VERT");
+            if ((Atom(data[1]) == high || Atom(data[2]) == high) && at != clients.end())
+            {
+                const bool now = User::Style(at->second.proxy) & 0x01000000u, then = data[0] == 2 ? !now : data[0] == 1;
+                if (now != then) Command(at->second.proxy, then ? 0xf030 : 0xf120);
+            }
+            return;
+        }
+        if (at == clients.end()) return;
+        const unsigned proxy = at->second.proxy;
+        if (type == Name("_NET_ACTIVE_WINDOW"))
+        {
+            if (User::Style(proxy) & 0x20000000u) Command(proxy, 0xf120);
+            if (proxy) X86::Application::RequestForeground(proxy);
+        }
+        else if (type == Name("_NET_CLOSE_WINDOW")) Close(event.window);
+        else if (type == Name("WM_CHANGE_STATE") && data[0] == IconicState) Command(proxy, 0xf020);
+        else if (type == Name("_NET_WM_MOVERESIZE") && proxy && data[2] >= 0 && data[2] <= 8)
+        {
+            // The program's own title bar or edge: Windows moves or sizes the
+            // window, with the button that is held handed over to it.
+            static constexpr unsigned commands[] = {0xf004, 0xf003, 0xf005, 0xf002, 0xf008, 0xf006, 0xf007, 0xf001, 0xf012};
+            XUngrabPointer(display, CurrentTime);
+            if (XGrabPointer(display, root, False, ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync, 0, 0, CurrentTime)) return;
+            dragging = true;
+            User::PostMessage(proxy, 0x403, commands[data[2]], 0);
+            Mouse(SDL_MOUSEBUTTONDOWN, int(data[0]), int(data[1]), 1);
+        }
+    }
+    void Event(XEvent &event)
+    {
+        switch (event.type)
+        {
+        case MapRequest: Manage(event.xmaprequest.window, false); break;
+        case UnmapNotify:
+            // Reparenting reports to the root, the program's own wish to the frame.
+            if (const auto at = clients.find(unsigned(event.xunmap.window)); at != clients.end() && event.xunmap.event == at->second.frame)
+                Forget(at->first, true);
+            break;
+        case DestroyNotify: Forget(unsigned(event.xdestroywindow.window), false); break;
+        case PropertyNotify: if (clients.count(unsigned(event.xproperty.window)) && event.xproperty.atom != Name("_NET_WM_STATE") &&
+                                 event.xproperty.atom != Name("WM_STATE") && event.xproperty.atom != Name("_NET_FRAME_EXTENTS"))
+                                 stale.insert(unsigned(event.xproperty.window));
+                             break;
+        case ConfigureRequest:
+        {
+            const auto &wish = event.xconfigurerequest;
+            if (wish.window == shell) { Placed(shell, area.x, area.y, area.w, area.h); break; }
+            const auto at = clients.find(unsigned(wish.window));
+            if (at == clients.end())
+            {
+                XWindowChanges change{wish.x, wish.y, wish.width, wish.height, wish.border_width, wish.above, wish.detail};
+                XConfigureWindow(display, wish.window, unsigned(wish.value_mask), &change);
+                break;
+            }
+            Client c = at->second;
+            if (wish.value_mask & CWWidth) c.w = wish.width;
+            if (wish.value_mask & CWHeight) c.h = wish.height;
+            unsigned flags = 0;
+            if ((c.w != at->second.w || c.h != at->second.h) && c.w > 0 && c.h > 0) flags |= AH_DESK_SIZED;
+            if (wish.value_mask & (CWX | CWY))
+            {
+                if (wish.value_mask & CWX) c.x = wish.x;
+                if (wish.value_mask & CWY) c.y = wish.y;
+                flags |= AH_DESK_MOVED;
+            }
+            // The answer comes with the size Windows gives the proxy, or at
+            // once when nothing changes. A maximized window keeps its size.
+            if (c.proxy && flags && !(User::Style(c.proxy) & 0x21000000u) && !c.full) SendWindow(at->first, c, false, flags);
+            else if (!c.proxy) { at->second.w = c.w; at->second.h = c.h; if (!agent) at->second.shown = false; else SendWindow(at->first, c, false, flags); }
+            Placed(wish.window, at->second.x, at->second.y, at->second.w, at->second.h);
+            break;
+        }
+        case ButtonPress:
+            if (agent)
+            {
+                Mouse(SDL_MOUSEBUTTONDOWN, event.xbutton.x_root, event.xbutton.y_root, event.xbutton.button);
+                Mouse(SDL_MOUSEBUTTONUP, event.xbutton.x_root, event.xbutton.y_root, event.xbutton.button);
+            }
+            else
+                for (const auto &[id, c] : clients) if (c.frame == event.xbutton.window) { loose = id; XRaiseWindow(display, c.frame); }
+            XAllowEvents(display, ReplayPointer, event.xbutton.time);
+            break;
+        case MotionNotify: if (dragging) Mouse(SDL_MOUSEMOTION, event.xmotion.x_root, event.xmotion.y_root); break;
+        case ButtonRelease:
+            if (!dragging) break;
+            dragging = false;
+            Mouse(SDL_MOUSEBUTTONUP, event.xbutton.x_root, event.xbutton.y_root, 1);
+            XUngrabPointer(display, CurrentTime);
+            break;
+        case ClientMessage: Asked(event.xclient); break;
+        case KeyPress: case KeyRelease: Key(event.xkey); break;
+        case MappingNotify: XRefreshKeyboardMapping(&event.xmapping); break;
+        }
+    }
+    bool TakeRoot()
+    {
+        // The host before this one, after a restart, may not be gone from the
+        // server yet.
+        for (int i = 0; ; ++i)
+        {
+            failed = false;
+            XSelectInput(display, root, SubstructureRedirectMask | SubstructureNotifyMask | PropertyChangeMask);
+            XSync(display, False);
+            if (!failed) break;
+            if (i == 40) return false;
+            g_usleep(50000);
+        }
+        check = XCreateSimpleWindow(display, root, -1, -1, 1, 1, 0, 0, 0);
+        XSetSelectionOwner(display, Name("WM_S0"), check, CurrentTime);
+        for (const unsigned long window : {root, check}) SetProperty(window, "_NET_SUPPORTING_WM_CHECK", XA_WINDOW, {check});
+        XChangeProperty(display, check, Name("_NET_WM_NAME"), Name("UTF8_STRING"), 8, PropModeReplace,
+                        reinterpret_cast<const unsigned char *>("Memphix"), 7);
+        std::vector<unsigned long> supported;
+        for (const char *name : {"_NET_SUPPORTING_WM_CHECK", "_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING", "_NET_ACTIVE_WINDOW",
+                                 "_NET_CLOSE_WINDOW", "_NET_WM_NAME", "_NET_WM_ICON", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG",
+                                 "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN",
+                                 "_NET_WM_STATE_FOCUSED", "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ",
+                                 "_NET_WM_MOVERESIZE", "_NET_FRAME_EXTENTS", "_NET_WORKAREA", "_NET_NUMBER_OF_DESKTOPS", "_NET_CURRENT_DESKTOP"})
+            supported.push_back(Name(name));
+        SetProperty(root, "_NET_SUPPORTED", XA_ATOM, supported);
+        SetProperty(root, "_NET_NUMBER_OF_DESKTOPS", XA_CARDINAL, {1});
+        SetProperty(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL, {0});
+        return true;
+    }
+    void Adopt()
+    {
+        Window at = 0, parent = 0, *children = nullptr; unsigned count = 0;
+        if (!XQueryTree(display, root, &at, &parent, &children, &count)) return;
+        for (unsigned i = 0; i < count; ++i)
+        {
+            XWindowAttributes now{};
+            if (children[i] != shell && XGetWindowAttributes(display, children[i], &now) && now.map_state != IsUnmapped) Manage(children[i], true);
+        }
+        if (children) XFree(children);
+        List();
+    }
+public:
+    // The first screen. SDL keeps the size it had at the start.
+    static SDL_Rect Screen()
+    {
+        SDL_Rect screen{};
+        GdkDisplay *shown = gdk_display_get_default();
+        GdkMonitor *monitor = shown ? gdk_display_get_primary_monitor(shown) : nullptr;
+        if (shown && !monitor) monitor = gdk_display_get_monitor(shown, 0);
+        if (!monitor) { SDL_GetDisplayBounds(0, &screen); return screen; }
+        GdkRectangle at{}; gdk_monitor_get_geometry(monitor, &at);
+        const int scale = gdk_monitor_get_scale_factor(monitor);
+        return {at.x * scale, at.y * scale, at.width * scale, at.height * scale};
+    }
+private:
+    std::vector<unsigned long> work;
+    void Area(const SDL_Rect &now)
+    {
+        if (memcmp(&now, &area, sizeof area))
+        {
+            area = now;
+            XMoveResizeWindow(display, shell, area.x, area.y, area.w, area.h);
+            XLowerWindow(display, shell);
+            Placed(shell, area.x, area.y, area.w, area.h);
+        }
+        Gdi::RECT free{};
+        if (!User::WorkArea(&free)) return;
+        const std::vector<unsigned long> place{static_cast<unsigned long>(area.x + free.left), static_cast<unsigned long>(area.y + free.top),
+                                               static_cast<unsigned long>(free.right - free.left), static_cast<unsigned long>(free.bottom - free.top)};
+        if (place != work) SetProperty(root, "_NET_WORKAREA", XA_CARDINAL, work = place);
     }
     static void Press(SDL_Scancode code, unsigned mod, bool down)
     {
@@ -347,19 +810,54 @@ class Desktop final : public HostDevices::Desktop
                                                                     : SDL_GetScancodeFromKey(SDL_Keycode(symbol & 0xff));
             if (code != SDL_SCANCODE_UNKNOWN) Press(code, KMOD_LGUI, down);
         }
+        else if (symbol == XK_Alt_L || symbol == XK_Alt_R)
+        {
+            if (!alt || down) return;
+            alt = false;
+            Press(SDL_SCANCODE_LALT, 0, false);
+            // SDL saw Alt go down when its window had the keyboard, but not up.
+            SDL_SetModState(SDL_Keymod(SDL_GetModState() & ~KMOD_ALT));
+            Switch(0, true);
+            XUngrabKeyboard(display, CurrentTime);
+        }
+        else if (alt || (event.state & Mod1Mask))
+        {
+            // Alt+Tab, Alt+Space and the like over a Linux window: all keys
+            // are Windows' until Alt goes up.
+            if (!alt)
+            {
+                if (!down) return;
+                alt = true;
+                XGrabKeyboard(display, root, False, GrabModeAsync, GrabModeAsync, CurrentTime);
+                Press(SDL_SCANCODE_LALT, KMOD_LALT, true);
+            }
+            const SDL_Scancode code = symbol >= XK_F1 && symbol <= XK_F12 ? SDL_Scancode(SDL_SCANCODE_F1 + (symbol - XK_F1))
+                                                                          : SDL_GetScancodeFromKey(SDL_Keycode(symbol & 0xff));
+            if (down && (symbol == XK_Tab || symbol == XK_ISO_Left_Tab)) Switch(event.state & ShiftMask ? -1 : 1);
+            else if (down && symbol == XK_Escape) Switch(0, false);
+            if (code != SDL_SCANCODE_UNKNOWN) Press(code, KMOD_LALT | (event.state & ShiftMask ? KMOD_LSHIFT : 0), down);
+        }
         else if (symbol == XK_Escape && down)
         {
             Press(SDL_SCANCODE_LCTRL, KMOD_LCTRL, true); Press(SDL_SCANCODE_ESCAPE, KMOD_LCTRL, true);
             Press(SDL_SCANCODE_ESCAPE, KMOD_LCTRL, false); Press(SDL_SCANCODE_LCTRL, 0, false);
         }
     }
+    // Neo98 has no Alt+Tab of its own; MEMPHIX.EXE shows it.
+    void Switch(int step, bool go = false)
+    {
+        if (!step && !switching) return;
+        switching = step != 0;
+        AH_Desktop record{}; record.op = step ? AH_DESK_SWITCH : AH_DESK_SWITCH_END; record.x = step; record.id = go; Send(record);
+    }
     void Grab()
     {
-        const auto root = DefaultRootWindow(display);
         for (const unsigned locks : {0u, unsigned(LockMask), unsigned(Mod2Mask), unsigned(LockMask | Mod2Mask)})
         {
             XGrabKey(display, XKeysymToKeycode(display, XK_Super_L), locks, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_Super_R), locks, root, False, GrabModeAsync, GrabModeAsync);
+            for (const unsigned shift : {0u, unsigned(ShiftMask)})
+                XGrabKey(display, XKeysymToKeycode(display, XK_Tab), locks | shift | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_Escape), locks | ControlMask, root, False, GrabModeAsync, GrabModeAsync);
         }
     }
@@ -599,7 +1097,7 @@ class Desktop final : public HostDevices::Desktop
         if (menu && (button == 2 || (button == 1 && item.only_menu))) { OpenMenu(item, x, y); return; }
         const char *method = button == 1 ? "Activate" : button == 2 ? "ContextMenu" : "SecondaryActivate";
         // libappindicator has no Activate; its icon opens the menu on either button.
-        Invoke(item, item.path, ItemInterface, method, g_variant_new("(ii)", x + origin_x, y + origin_y),
+        Invoke(item, item.path, ItemInterface, method, g_variant_new("(ii)", x + area.x, y + area.y),
             [](GObject *source, GAsyncResult *result, gpointer data) {
                 std::unique_ptr<Call> call(static_cast<Call *>(data));
                 if (GVariant *answer = Answer(source, result)) { g_variant_unref(answer); return; }
@@ -722,9 +1220,8 @@ class Desktop final : public HostDevices::Desktop
             }
         }
     }
-    static unsigned Run(const std::string &id)
+    static unsigned Run(GDesktopAppInfo *app)
     {
-        GDesktopAppInfo *app = g_desktop_app_info_new(id.c_str());
         if (!app) return 2;
         GAppLaunchContext *context = g_app_launch_context_new();
         // The program gets the environment of the session, not the one of the
@@ -739,25 +1236,52 @@ class Desktop final : public HostDevices::Desktop
         // program started from it would inherit, and crash (tools/host_native_cpu.cpp).
         bool okay = false;
         std::thread([&] { okay = g_app_info_launch(G_APP_INFO(app), nullptr, context, &error); }).join();
-        if (error) { fprintf(stderr, "NEO98 desktop: %s: %s\n", id.c_str(), error->message); g_error_free(error); }
+        if (error) { fprintf(stderr, "NEO98 desktop: %s: %s\n", g_app_info_get_name(G_APP_INFO(app)), error->message); g_error_free(error); }
         g_object_unref(context); g_object_unref(app);
         return okay ? 0 : 31;
     }
+    // The programs that start with a login, the user's entries before the system's.
+    static void Autostart()
+    {
+        std::vector<std::string> folders{g_get_user_config_dir()};
+        for (const char *const *at = g_get_system_config_dirs(); *at; ++at) folders.push_back(*at);
+        std::set<std::string> seen;
+        for (const auto &folder : folders)
+        {
+            GDir *directory = g_dir_open((folder + "/autostart").c_str(), 0, nullptr);
+            if (!directory) continue;
+            while (const char *file = g_dir_read_name(directory))
+            {
+                if (!g_str_has_suffix(file, ".desktop") || !seen.insert(file).second) continue;
+                GDesktopAppInfo *app = g_desktop_app_info_new_from_filename((folder + "/autostart/" + file).c_str());
+                if (!app) continue;
+                if (g_desktop_app_info_get_is_hidden(app) || !g_desktop_app_info_get_show_in(app, nullptr) ||
+                    (g_desktop_app_info_has_key(app, "X-GNOME-Autostart-enabled") && !g_desktop_app_info_get_boolean(app, "X-GNOME-Autostart-enabled")))
+                    g_object_unref(app);
+                else Run(app);
+            }
+            g_dir_close(directory);
+        }
+    }
 
   public:
-    int origin_x = 0, origin_y = 0; // the guest's screen on the X11 screen
     ~Desktop() override
     {
         if (HostDevices::desktop == this) HostDevices::desktop = nullptr;
         if (display) XCloseDisplay(display);
     }
     // The rest ends with the process: this object lives as long as it does.
-    bool Start()
+    bool Start(SDL_Window *shows, GtkWidget *window)
     {
+        SDL_SysWMinfo info; SDL_VERSION(&info.version);
         display = XOpenDisplay(nullptr);
-        if (!display) return false;
-        Quiet quiet;
-        XSelectInput(display, DefaultRootWindow(display), PropertyChangeMask);
+        if (!display || !SDL_GetWindowWMInfo(shows, &info) || info.subsystem != SDL_SYSWM_X11) return false;
+        canvas = shows; canvas_id = info.info.x11.window; sdl_display = info.info.x11.display;
+        root = DefaultRootWindow(display); shell = gdk_x11_window_get_xid(gtk_widget_get_window(window));
+        Quiet quiet(display);
+        if (!TakeRoot()) return false;
+        Area(Screen());
+        Adopt();
         Grab();
         HostDevices::desktop = this;
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,
@@ -770,19 +1294,33 @@ class Desktop final : public HostDevices::Desktop
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;
     }
-    void Pump()
+    void Pump(X86::Application &app)
     {
-        if (agent && !User::IsWindow(agent)) { agent = 0; queue.clear(); for (auto &[id, shown] : windows) shown.proxy = 0; }
-        Quiet quiet;
+        if (agent && !User::IsWindow(agent))
+        {
+            agent = 0; queue.clear();
+            for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
+        }
+        Quiet quiet(display);
         while (XPending(display))
         {
             XEvent event; XNextEvent(display, &event);
-            if (event.type == PropertyNotify) stale = true;
-            else if (event.type == KeyPress || event.type == KeyRelease) Key(event.xkey);
-            else if (event.type == MappingNotify) XRefreshKeyboardMapping(&event.xmapping);
+            Event(event);
         }
-        if (stale) { stale = false; Refresh(); }
-        if (agent) Programs();
+        for (const unsigned id : std::exchange(stale, {}))
+        {
+            Client &c = clients[id]; const Client before = c;
+            Read(id, c);
+            c.flags = (c.flags & ~unsigned(AH_DESK_PLACED)) | (before.flags & AH_DESK_PLACED);
+            const bool icon = memcmp(&c.icon, &before.icon, sizeof c.icon);
+            if (icon || c.title != before.title || memcmp(c.limits, before.limits, sizeof c.limits)) SendWindow(id, c, icon);
+        }
+        Area(Screen());
+        Layout();
+        Look(app);
+        if (!agent) return;
+        Programs();
+        if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
     }
     unsigned Exchange(AH_Desktop &record) override
     {
@@ -793,12 +1331,14 @@ class Desktop final : public HostDevices::Desktop
             if (!queue.empty()) { record = queue.front(); queue.pop_front(); }
             return 0;
         }
-        if (asked.op == AH_DESK_RUN) return Run(asked.text);
-        Quiet quiet;
+        if (asked.op == AH_DESK_RUN) return Run(g_desktop_app_info_new(asked.text));
+        Quiet quiet(display);
         if (asked.op == AH_DESK_READY)
         {
             agent = asked.hwnd; queue.clear();
-            for (auto &[id, shown] : windows) { shown.proxy = 0; SendWindow(id, shown, true); }
+            // An owner before the dialogs it owns.
+            for (const bool owned : {false, true})
+                for (auto &[id, c] : clients) if (!c.parent == !owned) { c.proxy = 0; SendWindow(id, c, true); }
             for (const auto &[id, shown] : tray) Send(shown);
             if (!strncmp(asked.text, "C:\\", 3)) { programs = asked.text; Rescan(); }
             return 0;
@@ -811,32 +1351,11 @@ class Desktop final : public HostDevices::Desktop
                        g_variant_new("(isvu)", int(asked.id), "clicked", g_variant_new_int32(0), 0u));
             return 0;
         }
-        const auto at = windows.find(asked.id);
-        if (at == windows.end()) return 0; // it closed meanwhile
-        const unsigned long window = asked.id;
-        switch (asked.op)
-        {
-        case AH_DESK_PROXY: at->second.proxy = asked.hwnd; if (active == asked.id) Follow(); break;
-        case AH_DESK_ACTIVATE:
-            // The answer to Follow is not a wish of the user: taken for one, two
-            // quick changes of the window in front would chase each other.
-            if (activating == asked.id && SDL_GetTicks() - activating_since < 1000) { activating = 0; break; }
-            if (active != asked.id) Ask(window, "_NET_ACTIVE_WINDOW", 2, CurrentTime);
-            break;
-        case AH_DESK_MINIMIZE:
-            if (!at->second.minimized) { at->second.minimized = true; XIconifyWindow(display, window, DefaultScreen(display)); }
-            break;
-        case AH_DESK_RESTORE:
-            if (at->second.minimized) { at->second.minimized = false; XMapWindow(display, window); }
-            break;
-        case AH_DESK_MAXIMIZE:
-            Ask(window, "_NET_WM_STATE", 1, Name("_NET_WM_STATE_MAXIMIZED_VERT"), Name("_NET_WM_STATE_MAXIMIZED_HORZ"), 2);
-            Ask(window, "_NET_ACTIVE_WINDOW", 2, CurrentTime);
-            break;
-        case AH_DESK_CLOSE: Ask(window, "_NET_CLOSE_WINDOW", CurrentTime, 2); break;
-        default: return 87;
-        }
-        XFlush(display);
+        const auto at = clients.find(asked.id);
+        if (at == clients.end()) return 0; // it closed meanwhile
+        if (asked.op == AH_DESK_PROXY) { at->second.proxy = asked.hwnd; X86::Application::RequestForeground(asked.hwnd); }
+        else if (asked.op == AH_DESK_CLOSE) Close(asked.id);
+        else return 87;
         return 0;
     }
 };

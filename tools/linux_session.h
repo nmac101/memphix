@@ -92,9 +92,8 @@ inline bool Parse(int argc, char **argv, Options &out)
         }
         else if (option == "--desktop-session")
         {
-            out.desktop_session = out.seamless = out.seamless_taskbar = out.seamless_windows = out.seamless_icons = true;
-            out.seamless_dock = true;
-            out.fullscreen = false;
+            out.desktop_session = out.fullscreen = true;
+            out.seamless = false;
         }
         else if (option == "--fullscreen") out.fullscreen = true;
         else if (option == "--no-fullscreen") out.fullscreen = false;

@@ -193,9 +193,7 @@ class Seamless
         if (!Info(native.window, info))
             return;
         std::vector<XRectangle> bounds;
-        // The desktop of the session has no holes where windows lie over it.
-        const std::vector<HostSeamless::Rect> whole{native.item.frame};
-        for (const auto &rect : session && native.item.desktop ? whole : native.item.rects)
+        for (const auto &rect : native.item.rects)
         {
             auto clipped = HostSeamless::Clipped(rect, mask.width, mask.height);
             if (!clipped.Empty())
@@ -230,10 +228,10 @@ class Seamless
                 XClassHint hint{const_cast<char *>(name.c_str()), const_cast<char *>(name.c_str())};
                 XSetClassHint(info.info.x11.display, info.info.x11.window, &hint);
                 native.identity_class = name;
-                if (native.item.desktop || Taskbar(native.item.id))
+                if (native.item.desktop)
                 {
                     Atom property = XInternAtom(info.info.x11.display, "_NET_WM_WINDOW_TYPE", False);
-                    Atom value = XInternAtom(info.info.x11.display, native.item.desktop ? "_NET_WM_WINDOW_TYPE_DESKTOP" : "_NET_WM_WINDOW_TYPE_DOCK", False);
+                    Atom value = XInternAtom(info.info.x11.display, "_NET_WM_WINDOW_TYPE_DESKTOP", False);
                     XChangeProperty(info.info.x11.display, info.info.x11.window, property, XA_ATOM, 32,
                                     PropModeReplace, reinterpret_cast<unsigned char *>(&value), 1);
                 }
@@ -256,36 +254,7 @@ class Seamless
         }
     }
 
-    // A menu, a tooltip or the Start menu of the session: placed by Windows
-    // alone, over the panel, never managed.
-    bool Popup(unsigned id) const
-    {
-        constexpr unsigned popup = 0x80000000u, caption = 0x00c00000u;
-        const unsigned style = User::Style(id);
-        return session && !Taskbar(id) && (style & popup) && (style & caption) != caption && !HostSeamless::TaskbarWindow(id);
-    }
-    // The place of the taskbar is no place for maximized Linux windows.
-    void Reserve(const Native &native)
-    {
-        SDL_SysWMinfo info;
-        if (!Info(native.window, info)) return;
-        const auto &f = native.item.frame;
-        const long w = f.right - f.left, h = f.bottom - f.top;
-        Display *display = info.info.x11.display;
-        const long screen_w = DisplayWidth(display, DefaultScreen(display)), screen_h = DisplayHeight(display, DefaultScreen(display));
-        long strut[12] = {};
-        if (w >= h && f.top <= 0) { strut[2] = area.y + h; strut[8] = area.x; strut[9] = area.x + w - 1; }
-        else if (w >= h) { strut[3] = screen_h - area.y - f.top; strut[10] = area.x; strut[11] = area.x + w - 1; }
-        else if (f.left <= 0) { strut[0] = area.x + w; strut[4] = area.y; strut[5] = area.y + h - 1; }
-        else { strut[1] = screen_w - area.x - f.left; strut[6] = area.y; strut[7] = area.y + h - 1; }
-        for (const auto &[name, count] : {std::pair<const char *, int>{"_NET_WM_STRUT_PARTIAL", 12}, {"_NET_WM_STRUT", 4}})
-            XChangeProperty(display, info.info.x11.window, XInternAtom(display, name, False), XA_CARDINAL, 32,
-                            PropModeReplace, reinterpret_cast<unsigned char *>(strut), count);
-    }
-
   public:
-    bool session = false; // --desktop-session
-    bool Taskbar(unsigned id) const { return session && id == User::FindWindow("Shell_TrayWnd", nullptr); }
     bool Input(const std::string &action,const std::string &value) { return IsWayland() && wayland.Input(action,value); }
     ~Seamless()
     {
@@ -303,9 +272,7 @@ class Seamless
     SDL_Rect Area(SDL_Window *anchor)
     {
         int display = SDL_GetWindowDisplayIndex(anchor);
-        // The session has the whole first screen: what a panel leaves of it
-        // would be what Windows' own taskbar leaves.
-        if (session || SDL_GetDisplayUsableBounds(std::max(0, display), &area))
+        if (SDL_GetDisplayUsableBounds(std::max(0, display), &area))
             SDL_GetDisplayBounds(0, &area);
         return area;
     }
@@ -397,10 +364,9 @@ class Seamless
         HostSeamless::View view;
         view.taskbar = state.seamless_taskbar;
         view.icons = state.seamless_icons;
-        view.desktop = session;
         view.pixels = pixels;
         view.now = SDL_GetTicks();
-        if (view.icons && !session) {
+        if (view.icons) {
             int width = 0, height = 0, depth = 0; User::ScreenMode(width, height, depth);
             view.icon_mask = X86::Application::HostDesktopIconMask(view.now, width, height);
         }
@@ -458,8 +424,7 @@ class Seamless
                 unsigned flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN;
                 if (!item.listed || !state.seamless_dock)
                     flags |= SDL_WINDOW_SKIP_TASKBAR;
-                // SDL gives a window of its type for menus the keyboard; a tooltip gets none.
-                if (item.through || (!item.desktop && Popup(item.id)))
+                if (item.through)
                     flags |= SDL_WINDOW_TOOLTIP;
                 pointer->window = SDL_CreateWindow(item.title.empty() ? "Neo98" : item.title.c_str(),
                                                    area.x + item.frame.left, area.y + item.frame.top,
@@ -527,13 +492,10 @@ class Seamless
             {
                 Shape(native);
                 native.shape = item.rects;
-                if (Taskbar(item.id)) Reserve(native);
             }
             if (native.texture && (changed || fresh || shape_changed || resized))
             {
-                // What lies under a window stays as it was until the window has
-                // left it, so a window that moves leaves no hole.
-                HostSeamless::ComposeItem(item, pixels, mask.width, mask.height, native.pixels, session && item.desktop);
+                HostSeamless::ComposeItem(item, pixels, mask.width, mask.height, native.pixels);
                 SDL_UpdateTexture(native.texture, nullptr, native.pixels.data(), w * 4);
                 SDL_RenderClear(native.renderer);
                 SDL_RenderCopy(native.renderer, native.texture, nullptr, nullptr);
@@ -584,13 +546,6 @@ class Seamless
         if (IsWayland()) return wayland.Raise(guest);
         if (!guest)
             guest = User::GetForegroundWindow();
-        // A menu of the session has no focus of its own: its keys come through
-        // the window it belongs to, or the taskbar after a key opened it.
-        if (guest && session && Popup(guest))
-        {
-            if (HasFocus()) return true;
-            guest = User::FindWindow("Shell_TrayWnd", nullptr);
-        }
         auto found = windows.find(guest);
         if (found != windows.end())
         {

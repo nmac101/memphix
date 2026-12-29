@@ -13,6 +13,7 @@
 #include "host_scroll_linux.h"
 #include "host_seamless_linux.h"
 #include "host_desktop_linux.h"
+#include "host_monitor_mode_linux.h"
 #include "host_settings_linux.h"
 #include "guest_screen_scale.h"
 #include "linux_session.h"
@@ -549,6 +550,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", SDL_GetError());
         return 1;
     }
+    LinuxGtk::bare = options.desktop_session;
     if (!LinuxGtk::Create(window.get()))
     {
         fprintf(stderr, "Could not initialize GTK.\n");
@@ -655,6 +657,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "The desktop session needs an X11 display without another window manager.\n");
         return 1;
     }
+    // MS-DOS mode has the monitor in the mode of the program, as Setup does.
+    MonitorMode dos_monitor;
     LinuxHost::Script input;
     // A person sits in front of this host: an unhandled exception shows the
     // error box of Win98 and ends only its process.
@@ -821,6 +825,14 @@ int main(int argc, char **argv)
             }
         return false;
     };
+    std::vector<std::string> sdl_dropped;
+    const auto drop_files = [&](const std::vector<std::string> &files) {
+        std::vector<std::string> guests;
+        for (const auto &file : files)
+            if (std::string guest; map_host_file(file, guest, false)) guests.push_back(std::move(guest));
+        desktop.Drop(*session.app, guests);
+    };
+    if (options.desktop_session) LinuxGtk::dropped = drop_files;
     clipboard.Paths(
         [&](const std::string &path, std::string &guest) { return map_host_file(path, guest, false); },
         [&](const std::string &guest, std::string &host) {
@@ -1424,7 +1436,7 @@ int main(int argc, char **argv)
         {
             static SDL_Rect screen = usable;
             const SDL_Rect now = LinuxDesktop::Desktop::Screen();
-            if ((now.w != screen.w || now.h != screen.h) && !X86::Application::HostDisplayPending())
+            if ((now.w != screen.w || now.h != screen.h) && !X86::Application::DosModeBoot() && !X86::Application::HostDisplayPending())
             {
                 screen = now;
                 X86::Application::SetHostDisplay(now.w, now.h, true);
@@ -1762,6 +1774,13 @@ int main(int argc, char **argv)
                 if (step.kind == HostWheelStep::Notches) session.app->MouseWheel(step.steps);
                 else if (step.kind == HostWheelStep::Scroll) session.app->MouseScroll(step.out.y, step.out.x, step.out.flags);
             }
+            else if (event.type == SDL_DROPFILE && options.desktop_session)
+            {
+                sdl_dropped.push_back(event.drop.file);
+                SDL_free(event.drop.file);
+            }
+            else if (event.type == SDL_DROPCOMPLETE && options.desktop_session)
+                drop_files(std::exchange(sdl_dropped, {}));
             else if (event.type == SDL_DROPFILE)
             {
                 HostMenu::Perform("open", event.drop.file);
@@ -2347,6 +2366,23 @@ int main(int argc, char **argv)
         }
         else if (!User::DeferScreenRead())
             pixels = User::Pixels();
+        // MS-DOS mode: the monitor in the mode of the program, and on it the
+        // picture of the machine instead of the one stretched for Windows.
+        const unsigned *dos_picture = nullptr; unsigned dos_w = 0, dos_h = 0;
+        if (options.desktop_session && X86::Application::DosModeBoot() && !User::DisplayPower() && session.app->DosVmFullscreenNow() &&
+            session.app->DosVmPicture(dos_picture, dos_w, dos_h))
+        {
+            // The text and the 200 lines of VGA are 400 lines on the monitor.
+            int w = int(dos_w), h = int(dos_h), x = 0, y = 0;
+            if (h == 400 || h == 200) { w = 720; h = 400; }
+            else if (h < 480) { w = 640; h = 480; }
+            if (dos_monitor.Set(w, h, x, y)) { printf("NEO98 HOST MS-DOS mode %dx%d for %ux%u\n", w, h, dos_w, dos_h); fflush(stdout); display_dirty = true; }
+            if (dos_monitor.Changed())
+            {
+                pixels = reinterpret_cast<const unsigned char *>(dos_picture);
+                width = int(dos_w); height = int(dos_h);
+            }
+        }
         if (resize_after_frame && !menu.paused && !auto_paused)
         {
             frame_window(width, height, true);
@@ -2539,8 +2575,11 @@ int main(int argc, char **argv)
                     }
                     if (!LinuxGtk::wayland_canvas)
                     {
+                        // A monitor of that time shows any mode on all of its glass.
+                        if (dos_monitor.Changed()) SDL_RenderSetLogicalSize(renderer.get(), 0, 0);
                         SDL_RenderClear(renderer.get());
                         SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
+                        if (dos_monitor.Changed()) SDL_RenderSetLogicalSize(renderer.get(), width, height);
                     }
                 }
                 if (!host_shot_path.empty() && !LinuxGtk::wayland_canvas)
@@ -2693,6 +2732,8 @@ int main(int argc, char **argv)
         // session, where VMM swaps a replaced hive; the menu's is the reset
         // button and does not.
         if (exitwindows_reboot) X86::Application::SystemExitHives();
+        dos_monitor.Restore();
+        if (options.desktop_session && dos_mode_next) desktop.CloseAll();
         // Windows ended for MS-DOS mode: the next start is that of the
         // program alone.
         if (exitwindows_reboot && dos_mode_next && *X86::Application::DosModeProgram())

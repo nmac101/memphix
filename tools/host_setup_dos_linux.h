@@ -9,9 +9,7 @@
 #pragma once
 #include "host_setup_linux.h"
 #include "memphix/vga_font.h"
-#define Status int // Xlib's macro, which another header takes away again
-#include <X11/extensions/Xrandr.h>
-#undef Status
+#include "host_monitor_mode_linux.h"
 #include <linux/input.h>
 #include <gdk/gdkkeysyms.h>
 #include <gdk/gdkx.h>
@@ -35,8 +33,7 @@ class DosScreen final : public Progress
     double magnified = 1; // the picture, on the screen
     SDL_AudioDeviceID speaker = 0;
     int pc_speaker = -1; guint silence = 0; // its input device, and the timer that ends the tone
-    RRCrtc screen = 0; RROutput output = 0; RRMode usual = 0, current = 0; // of the monitor
-    int asked_w = 0, asked_h = 0;
+    MonitorMode monitor;
 
 public:
     std::string error; // the last one of the installer
@@ -58,9 +55,9 @@ public:
         g_signal_connect(window, "delete-event", G_CALLBACK(+[](GtkWidget *, GdkEvent *, gpointer) -> gboolean { return TRUE; }), nullptr);
         // Nothing manages windows yet, so it takes the screen and the keyboard itself.
         GdkDisplay *display = gdk_display_get_default();
-        GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+        GdkMonitor *first = gdk_display_get_primary_monitor(display);
         GdkRectangle at{};
-        gdk_monitor_get_geometry(monitor ? monitor : gdk_display_get_monitor(display, 0), &at);
+        gdk_monitor_get_geometry(first ? first : gdk_display_get_monitor(display, 0), &at);
         gtk_window_move(GTK_WINDOW(window), at.x, at.y);
         gtk_window_set_default_size(GTK_WINDOW(window), at.width, at.height);
         gtk_widget_show_all(window);
@@ -73,7 +70,7 @@ public:
     ~DosScreen()
     {
         gtk_widget_destroy(window);
-        if (current != usual) Switch(usual);
+        monitor.Restore();
         if (silence) { g_source_remove(silence); Tone(0); }
         if (pc_speaker >= 0) close(pc_speaker);
         if (speaker) SDL_CloseAudioDevice(speaker);
@@ -84,62 +81,12 @@ public:
     DosScreen(const DosScreen &) = delete;
 
 private:
-    // Windows gets the usual mode back with the destructor.
-    // shortcut: a crash in Setup leaves the monitor in this mode until the X
-    // server ends, a watching process if that ever happens.
-    bool Switch(RRMode mode)
-    {
-        Display *display = gdk_x11_get_default_xdisplay();
-        gdk_x11_display_error_trap_push(gdk_display_get_default());
-        XRRScreenResources *all = XRRGetScreenResourcesCurrent(display, DefaultRootWindow(display));
-        XRRCrtcInfo *now = all ? XRRGetCrtcInfo(display, all, screen) : nullptr;
-        const bool done = now && XRRSetCrtcConfig(display, all, screen, CurrentTime, now->x, now->y, mode, now->rotation, now->outputs, now->noutput) == RRSetConfigSuccess;
-        if (now) XRRFreeCrtcInfo(now);
-        if (all) XRRFreeScreenResources(all);
-        XSync(display, False);
-        if (gdk_x11_display_error_trap_pop(gdk_display_get_default()) || !done) return false;
-        current = mode;
-        return true;
-    }
     void Mode(int w, int h)
     {
-        if (w == asked_w && h == asked_h) return;
-        asked_w = w; asked_h = h;
-        Display *display = gdk_x11_get_default_xdisplay();
-        gdk_x11_display_error_trap_push(gdk_display_get_default());
-        XRRScreenResources *all = XRRGetScreenResourcesCurrent(display, DefaultRootWindow(display));
-        for (int i = 0; all && !screen && i < all->noutput; ++i)
-        {
-            // The first monitor, or the primary one: that is where Windows will be.
-            const RROutput primary = XRRGetOutputPrimary(display, DefaultRootWindow(display)), candidate = primary ? primary : all->outputs[i];
-            XRROutputInfo *info = XRRGetOutputInfo(display, all, candidate);
-            if (info && info->crtc) { screen = info->crtc; output = candidate; }
-            if (info) XRRFreeOutputInfo(info);
-        }
-        XRRCrtcInfo *now = screen ? XRRGetCrtcInfo(display, all, screen) : nullptr;
-        XRROutputInfo *info = screen ? XRRGetOutputInfo(display, all, output) : nullptr;
-        // The one nearest to 60 Hz of the size, else of 640x480.
-        RRMode found = 0; int found_w = 0, found_h = 0; double off = 1e9;
-        for (const auto &[wide, high] : {std::pair{w, h}, {640, 480}})
-            for (int i = 0; !(found && found_w != wide) && now && info && now->noutput == 1 && i < info->nmode; ++i)
-                for (int k = 0; k < all->nmode; ++k)
-                {
-                    const XRRModeInfo &mode = all->modes[k];
-                    if (mode.id != info->modes[i] || int(mode.width) != wide || int(mode.height) != high) continue;
-                    const double hertz = mode.hTotal && mode.vTotal ? double(mode.dotClock) / mode.hTotal / mode.vTotal : 60;
-                    if (std::abs(hertz - 60) < off) { found = mode.id; found_w = wide; found_h = high; off = std::abs(hertz - 60); }
-                }
-        const int x = now ? now->x : 0, y = now ? now->y : 0;
-        if (now && !usual) usual = current = now->mode;
-        if (now) XRRFreeCrtcInfo(now);
-        if (info) XRRFreeOutputInfo(info);
-        if (all) XRRFreeScreenResources(all);
-        gdk_x11_display_error_trap_pop_ignored(gdk_display_get_default());
-        if (found && (found == current || Switch(found)))
-        {
-            printf("NEO98 WIZARD mode %dx%d\n", found_w, found_h); fflush(stdout);
-            gdk_window_move_resize(gtk_widget_get_window(window), x, y, found_w, found_h);
-        }
+        int x = 0, y = 0;
+        if (!monitor.Set(w, h, x, y)) return;
+        printf("NEO98 WIZARD mode %dx%d\n", w, h); fflush(stdout);
+        gdk_window_move_resize(gtk_widget_get_window(window), x, y, w, h);
     }
     // The "unavailable" pointer of Windows 98: a black ring with a stroke from
     // the upper left, 20 dots wide, with a white edge.
@@ -264,7 +211,7 @@ private:
         if (!picture || asking) return;
         // All of the monitor in its mode, else above the last line, which stays
         // that of Setup. 4 by 3 as well, whatever the dots.
-        const bool all = current != usual;
+        const bool all = monitor.Changed();
         const double tall = all ? h : high * (Lines - 1) / Lines, broad = all ? w : tall * 4 / 3;
         cairo_identity_matrix(to);
         cairo_rectangle(to, 0, 0, w, all ? h : (h - high) + tall); cairo_set_source_rgb(to, 0, 0, 0); cairo_fill(to);
@@ -594,7 +541,7 @@ public:
     {
         if (picture) g_object_unref(picture);
         picture = gdk_pixbuf_new_from_file(path.c_str(), nullptr);
-        if (picture) magnified = current != usual ? 1 : gtk_widget_get_allocated_height(area) / 480.0;
+        if (picture) magnified = monitor.Changed() ? 1 : gtk_widget_get_allocated_height(area) / 480.0;
         Pointer();
         gtk_widget_queue_draw(area);
     }

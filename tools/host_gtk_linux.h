@@ -28,6 +28,8 @@ namespace LinuxGtk
 {
 inline GtkWidget *shell = nullptr, *canvas = nullptr, *status = nullptr, *window_menu = nullptr;
 inline SDL_Window *desktop = nullptr;
+inline std::function<void(const std::vector<std::string> &)> dropped; // instead of opening them
+inline bool bare = false; // the desktop session: a window of Windows alone, without the bars
 inline bool ready = false, updating = false, seamless = false, embedded = false;
 // The shell covers the screen (GDK_WINDOW_STATE_FULLSCREEN, as the window
 // manager has made it, not as asked).
@@ -539,7 +541,7 @@ inline void Bars(bool shown)
 {
     if (!embedded || !menu_bar || !status)
         return;
-    if (shown)
+    if (shown && !bare)
     {
         gtk_widget_show(menu_bar);
         gtk_widget_show(status);
@@ -627,21 +629,35 @@ inline bool Create(SDL_Window *window)
                                     GtkSelectionData *selection, guint, guint time, gpointer) {
                          char **uris = gtk_selection_data_get_uris(selection);
                          bool opened = false;
+                         std::vector<std::string> files;
                          if (uris)
                              for (unsigned i = 0; uris[i]; ++i)
                              {
                                  char *file = g_filename_from_uri(uris[i], nullptr, nullptr);
                                  if (file)
                                  {
-                                     HostMenu::Perform("open", file);
+                                     if (dropped) files.push_back(file);
+                                     else HostMenu::Perform("open", file);
                                      opened = true;
                                      g_free(file);
                                  }
                              }
                          g_strfreev(uris);
+                         if (!files.empty()) dropped(files);
                          gtk_drag_finish(context, opened, FALSE, time);
                      }),
                      nullptr);
+    if (bare)
+    {
+        gtk_widget_set_no_show_all(menu_bar, TRUE);
+        gtk_widget_set_no_show_all(status, TRUE);
+        // The colour of the desktop until Windows draws it.
+        GtkCssProvider *teal = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(teal, "* { background: #008080; }", -1, nullptr);
+        for (GtkWidget *part : {shell, canvas})
+            gtk_style_context_add_provider(gtk_widget_get_style_context(part), GTK_STYLE_PROVIDER(teal), GTK_STYLE_PROVIDER_PRIORITY_USER);
+        g_object_unref(teal);
+    }
     gtk_widget_show_all(shell);
     Pump();
     SDL_SysWMinfo info;

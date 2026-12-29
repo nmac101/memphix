@@ -236,6 +236,7 @@ class Desktop final : public HostDevices::Desktop
     SDL_Rect area{};                         // the guest's screen on the X11 screen
     struct Client
     {
+        unsigned long still = 0;             // its picture while the screen is dimmed
         unsigned long frame = 0, parent = 0; // `frame` holds the client and carries the cut
         std::string title;
         AH_Desktop icon{};
@@ -247,6 +248,8 @@ class Desktop final : public HostDevices::Desktop
     };
     std::map<unsigned, Client> clients;
     std::vector<XRectangle> outline;         // of a drag without the contents
+    bool dimmed = false;                     // the screen, for "Shut Down Windows"
+    std::vector<XRectangle> above;           // what is in front of the dimmed picture
     bool redrawn = false;                    // it changed: every cut anew, which costs a repaint
     std::set<unsigned> stale;                // clients whose properties changed
     unsigned focused = ~0u, loose = 0;
@@ -480,6 +483,41 @@ class Desktop final : public HostDevices::Desktop
         List();
     }
     // Shows the client where USER has its proxy.
+    // A Linux window over the dimmed picture: standing still, every other dot
+    // black, as Windows' own are in it, and the mouse for Windows. The dots are
+    // in the picture: as a shape of the window they end the X server when it is
+    // maximized.
+    void Dim(unsigned long frame, unsigned long &still, int x, int y, int w, int h)
+    {
+        if (!dimmed)
+        {
+            if (still) XDestroyWindow(display, std::exchange(still, 0));
+            XShapeCombineMask(display, frame, ShapeInput, 0, 0, 0, ShapeSet);
+            return;
+        }
+        XShapeCombineRectangles(display, frame, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
+        if (!still)
+        {
+            const int screen = DefaultScreen(display);
+            const char dots[] = {2, 1};
+            const Pixmap tile = XCreateBitmapFromData(display, root, dots, 2, 2),
+                         picture = XCreatePixmap(display, root, unsigned(w), unsigned(h), unsigned(DefaultDepth(display, screen)));
+            XGCValues values{};
+            values.foreground = BlackPixel(display, screen); values.subwindow_mode = IncludeInferiors; values.stipple = tile;
+            values.ts_x_origin = (x - area.x) & 1; values.ts_y_origin = (y - area.y) & 1;
+            GC gc = XCreateGC(display, root, GCForeground | GCSubwindowMode | GCStipple | GCTileStipXOrigin | GCTileStipYOrigin, &values);
+            XCopyArea(display, root, picture, gc, x, y, unsigned(w), unsigned(h), 0, 0);
+            XSetFillStyle(display, gc, FillStippled);
+            XFillRectangle(display, picture, gc, 0, 0, unsigned(w), unsigned(h));
+            XSetWindowAttributes with{};
+            with.background_pixmap = picture; with.border_pixel = 0; with.colormap = DefaultColormap(display, screen); with.override_redirect = True;
+            still = XCreateWindow(display, frame, 0, 0, unsigned(w), unsigned(h), 0, DefaultDepth(display, screen), InputOutput, DefaultVisual(display, screen),
+                                  CWBackPixmap | CWBorderPixel | CWColormap | CWOverrideRedirect, &with);
+            XMapRaised(display, still);
+            XFreeGC(display, gc); XFreePixmap(display, picture); XFreePixmap(display, tile);
+        }
+        XShapeCombineRectangles(display, frame, ShapeBounding, -x, -y, above.data(), int(above.size()), ShapeSubtract, Unsorted);
+    }
     void Follow(unsigned id, Client &c, unsigned front, bool same_mode)
     {
         if (c.proxy && !User::IsWindow(c.proxy)) { c.proxy = 0; c.sent = false; }
@@ -515,6 +553,8 @@ class Desktop final : public HostDevices::Desktop
                 }
             }
         }
+        // The dimmed picture of the screen has grey in place of this window.
+        if (dimmed && show && c.shown) cut = c.cut;
         if (show)
         {
             if (full || !c.proxy) cut = {{0, 0, static_cast<unsigned short>(w), static_cast<unsigned short>(h)}};
@@ -524,6 +564,7 @@ class Desktop final : public HostDevices::Desktop
             // Windows draws the outline of a move or size into its own picture.
             if (!outline.empty())
                 XShapeCombineRectangles(display, c.frame, ShapeBounding, -x, -y, outline.data(), int(outline.size()), ShapeSubtract, Unsorted);
+            if (recut) Dim(c.frame, c.still, x, y, w, h);
             if (sized || moved || first)
             {
                 c.x = x; c.y = y; c.w = w; c.h = h;
@@ -571,6 +612,18 @@ class Desktop final : public HostDevices::Desktop
             edge(line.left, line.top, cx, h); edge(line.right - cx, line.top, cx, h);
         }
         redrawn = outline.size() != before.size() || (!outline.empty() && memcmp(outline.data(), before.data(), outline.size() * sizeof outline[0]));
+        // SHELL32 dims the screen with a window that has a picture of it.
+        const unsigned picture = User::FindWindow("FakeDesktopWClass", nullptr);
+        const bool dim = picture && User::IsVisible(picture);
+        const auto front_of = std::exchange(above, {});
+        if (dim)
+            for (unsigned h = User::GetTopWindow(0); h && h != picture; h = User::GetWindow(h, 2))
+            {
+                Gdi::RECT r{};
+                if (User::IsVisible(h) && User::GetWindowRect(h, &r) && r.right > r.left && r.bottom > r.top)
+                    above.push_back({short(area.x + r.left), short(area.y + r.top), static_cast<unsigned short>(r.right - r.left), static_cast<unsigned short>(r.bottom - r.top)});
+            }
+        if (std::exchange(dimmed, dim) != dim || above.size() != front_of.size() || (!above.empty() && memcmp(above.data(), front_of.data(), above.size() * sizeof above[0]))) redrawn = true;
         // A game that changed the resolution has the screen for itself, and the
         // machine menu makes the picture smaller.
         int shown_w = 0, shown_h = 0;
@@ -1546,6 +1599,33 @@ private:
         Dress(app);
         Programs();
         if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
+    }
+    // Files that a Linux program let go over Windows; MEMPHIX.EXE drops them there.
+    void Drop(X86::Application &app, const std::vector<std::string> &files)
+    {
+        Window at = 0, child = 0; int x = 0, y = 0, ignored = 0; unsigned buttons = 0;
+        XQueryPointer(display, root, &at, &child, &x, &y, &ignored, &ignored, &buttons);
+        // The program had the mouse until now, so Windows does not know where it went.
+        app.MouseButtons(x - area.x, y - area.y, 0);
+        AH_Desktop end{}; end.op = AH_DESK_DROP;
+        for (size_t i = 0; i < files.size(); ++i)
+        {
+            AH_Desktop record{}; record.op = AH_DESK_DROP_FILE;
+            if (files[i].size() < sizeof record.text) { strcpy(record.text, files[i].c_str()); Send(record); }
+            if (i % 256 == 255 || i + 1 == files.size()) Send(end);
+        }
+    }
+    // MS-DOS mode has the computer to itself. Windows asked about unsaved work
+    // before, so what is still there after five seconds is ended.
+    void CloseAll()
+    {
+        Quiet quiet(display);
+        for (const auto &[id, c] : clients) Close(id);
+        XFlush(display);
+        for (const Uint32 end = SDL_GetTicks() + 5000; !clients.empty() && !SDL_TICKS_PASSED(SDL_GetTicks(), end); SDL_Delay(20))
+            while (XPending(display)) { XEvent event; XNextEvent(display, &event); Event(event); }
+        for (const auto &[id, c] : clients) XKillClient(display, id);
+        XSync(display, False);
     }
     unsigned Exchange(AH_Desktop &record) override
     {

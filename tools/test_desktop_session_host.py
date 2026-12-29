@@ -8,13 +8,15 @@ A Linux program appears in the Start menu and leaves it when it is
 uninstalled; the Run box starts it through MEMPHIX.EXE with an environment
 without NEO98_*; its window has a frame of Windows, which moves, maximizes and
 minimizes it (Win+M), and Alt+Tab leads to it and away from it; Windows comes
-back after a crash and the program lives on; and Log Off ends the session with 0.
+back after a crash and the program lives on, but not into MS-DOS mode; a file
+dragged from a Linux program is copied to the desktop; and Log Off ends the
+session with 0.
 
     python3 tools/test_desktop_session_host.py [MACHINES_FOLDER]
 
 MACHINES_FOLDER holds Windows98 (default ~/.local/share/neo98/Machines); it is
 only read. Needs Xvfb, xterm, xdotool, wmctrl,
-xprop, xwininfo and a built neo98-host.
+xprop, xwininfo, import (ImageMagick), GTK 3 for Python and a built neo98-host.
 """
 import os
 from pathlib import Path
@@ -31,11 +33,24 @@ from win98_folder import JOURNAL_SIGNATURE, journal_walk
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'build/native-app/neo98-host'
 TITLE = 'memphix-test'
+DRAG = '''import sys, gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk
+window = Gtk.Window(title='memphix-drag')
+box = Gtk.EventBox()
+window.add(box)
+window.set_default_size(160, 80)
+box.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [Gtk.TargetEntry.new('text/uri-list', 0, 0)], Gdk.DragAction.COPY)
+box.connect('drag-data-get', lambda widget, context, data, *rest: data.set_uris(['file://' + sys.argv[1]]))
+window.connect('destroy', Gtk.main_quit)
+window.show_all()
+Gtk.main()
+'''
 
 
 def main():
     machines = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / '.local/share/neo98/Machines')
-    missing = [name for name in ('Xvfb', 'xterm', 'xdotool', 'wmctrl', 'xprop', 'xwininfo', 'dbus-run-session', 'gio') if not shutil.which(name)]
+    missing = [name for name in ('Xvfb', 'xterm', 'xdotool', 'wmctrl', 'xprop', 'xwininfo', 'import', 'dbus-run-session', 'gio') if not shutil.which(name)]
     missing += [str(path) for path in (HOST, machines / 'Windows98') if not path.exists()]
     if missing:
         print('desktop session: skipped, missing ' + ', '.join(missing))
@@ -192,6 +207,7 @@ def run(home, machines):
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
             assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name
+        assert 'Xcursor.theme:\\tMemphix' in output('xprop', '-root', 'RESOURCE_MANAGER')
         # Its icons too, and the logos of Linux programs beside them.
         icons = home / 'data/icons/Memphix-Icons'
         for name in ('32/folder', '16/edit-copy-symbolic', '22/view-refresh', '32/utilities-terminal'):
@@ -273,8 +289,35 @@ def run(home, machines):
         until('Mute all mutes Linux', muted)
         key('alt+F4')
         time.sleep(1)
+        # "Shut Down Windows" dims it like the windows of Windows: every other dot.
+        output('wmctrl', '-a', TITLE)
+        until('it is in front', lambda: 'FOCUSED' in prop('_NET_WM_STATE'))
+        def dots():
+            return subprocess.run(['import', '-window', 'root', '-crop', '2x1+900+600', '+repage', '-depth', '8', 'rgb:-'],
+                                  env=env, capture_output=True).stdout
+        assert dots() == b'\xff' * 6, dots()
+        key('super')
+        time.sleep(2)
+        key('u')
+        until('it is dimmed', lambda: sorted(dots()) == [0] * 3 + [255] * 3)
+        key('Escape')
+        until('it is itself again', lambda: dots() == b'\xff' * 6)
         key('super+m')
         until('Win+M minimizes it', minimized)
+        # A file dragged from a Linux program is copied, not opened.
+        (home / 'dragged.txt').write_text('x')
+        source = subprocess.Popen([sys.executable, '-c', DRAG, home / 'dragged.txt'], env=env, stderr=log)
+        until('the window to drag from', lambda: window('memphix-drag'))
+        time.sleep(2)
+        text = output('xwininfo', '-id', window('memphix-drag'))
+        x, y = (int(text.split(f'Absolute upper-left {axis}:')[1].split()[0]) for axis in 'XY')
+        output('xdotool', 'mousemove', str(x + 50), str(y + 40), 'sleep', '.3', 'mousedown', '1')
+        for step in range(1, 13):
+            output('xdotool', 'mousemove', str(x + 50 + (900 - x - 50) * step // 12), str(y + 40 + (600 - y - 40) * step // 12), 'sleep', '.05')
+        output('xdotool', 'sleep', '.4', 'mouseup', '1')
+        until('the dragged file is on the desktop', lambda: any((home / 'm/Windows98/WINDOWS').glob('[Dd][Ee][Ss][Kk][Tt][Oo][Pp]/dragged.txt')))
+        source.terminate()
+        source.wait()
         entry.unlink()
         until('the entry goes', lambda: not link())
         first = hosts()
@@ -282,9 +325,21 @@ def run(home, machines):
         os.kill(first[0], signal.SIGKILL)
         until('Windows comes back', lambda: hosts() and hosts() != first)
         assert window(TITLE), 'the Linux program died with Windows'
-        output('wmctrl', '-c', TITLE)
+        # MS-DOS mode closes it, and `exit` leads back to Windows.
+        until('Welcome after the crash', lambda: welcomes() == 2)
+        time.sleep(4)
+        for name in ('super', 'u', 'm', 'Return'):
+            key(name)
+            time.sleep(2)
+        key('alt+y')
+        until('MS-DOS mode', lambda: b'HOST MS-DOS mode: ' in read(home / 'log'))
+        assert not window(TITLE), 'the Linux program is still there in MS-DOS mode'
+        time.sleep(6)
+        output('xdotool', 'type', 'exit')
+        key('Return')
+        until('Windows after MS-DOS mode', lambda: b'MS-DOS mode ends' in read(home / 'log'))
         # The registry is saved when Windows ends, so Welcome is back.
-        until('Welcome again', lambda: welcomes() == 2)
+        until('Welcome again', lambda: welcomes() == 3)
         time.sleep(4)
         key('alt+w')
         time.sleep(1)

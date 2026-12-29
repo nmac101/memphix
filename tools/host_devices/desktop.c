@@ -249,9 +249,72 @@ static void switch_end(U go)
     DestroyWindow(switcher);switcher=0;
     if(go&&IsWindow(choices[chosen]))SwitchToThisWindow(choices[chosen],1);
 }
+/* Files let go over Windows by a Linux program: the same drag as from a program
+   of Windows, dropped at once, so the window below does with them what it always
+   does (Explorer copies them). They may only be copied. */
+typedef struct { U a;unsigned short b,c;unsigned char d[8]; } GUID;
+static const GUID folder_id={0x000214e6,0,0,{0xc0,0,0,0,0,0,0,0x46}},data_id={0x0000010e,0,0,{0xc0,0,0,0,0,0,0,0x46}};
+#define METHOD(object,number,...) ((I(__stdcall*)(void*,__VA_ARGS__))(*(void***)(object))[number])
+#define RELEASE(object) ((U(__stdcall*)(void*))(*(void***)(object))[2])(object)
+static char dropped[256][260];
+static U drop_count,dropping,asked;
+static I __stdcall source_query(void *self,const GUID *id,void **to){(void)id;*to=self;return 0;}
+static U __stdcall source_count(void *self){(void)self;return 1;}
+/* OLE enters the window below and asks again only for a message of the mouse,
+   which no longer moves: the drag gets one of its own each time. */
+static void nudge(void){PostThreadMessageA(GetCurrentThreadId(),0x200,0,0);}
+static I __stdcall source_continue(void *self,I escape,U keys)
+{
+    (void)self;(void)keys;
+    if(escape)return 0x40101;                                                  /* DRAGDROP_S_CANCEL */
+    if(++asked>3)return 0x40100;                                               /* DRAGDROP_S_DROP */
+    nudge();
+    return 0;
+}
+static I __stdcall source_feedback(void *self,U effect){(void)self;(void)effect;return 0;}
+static void *const source_methods[]={source_query,source_count,source_count,source_continue,source_feedback};
+static void *parse(void *folder,S name)
+{
+    unsigned short wide[260];void *item=0;
+    if(!MultiByteToWideChar(0,0,name,-1,wide,260))return 0;
+    return METHOD(folder,3,H,void*,unsigned short*,U*,void**,U*)(folder,agent,0,wide,0,&item,0)?0:item;
+}
+/* A data object holds items of one folder; the names from `from` on that share its folder. */
+static U drop_folder(void *desktop,U from)
+{
+    static void *items[256];
+    void *place=0,*folder=0,*data=0;const void *source=source_methods;
+    char *first=dropped[from];U cut=0,count=0,next=from;
+    for(U i=0;first[i];++i)if(first[i]==92)cut=i+1;
+    char path[260];copy(path,first,cut>3?cut:cut+1);
+    if((place=parse(desktop,path)))METHOD(desktop,5,void*,void*,const GUID*,void**)(desktop,place,0,&folder_id,&folder);
+    for(;next<drop_count;++next)
+    {
+        char *name=dropped[next];U i=0,last=0;
+        for(;name[i];++i)if(name[i]==92)last=i+1;
+        for(i=0;i<cut&&name[i]==first[i];++i){}
+        if(i<cut||last!=cut)break;
+        if(folder&&(items[count]=parse(folder,name+cut)))++count;
+    }
+    if(count)METHOD(folder,10,H,U,void**,const GUID*,U*,void**)(folder,agent,count,items,&data_id,0,&data);
+    if(data){U effect=0;asked=0;nudge();DoDragDrop(data,&source,1,&effect);RELEASE(data);}
+    while(count)CoTaskMemFree(items[--count]);
+    if(folder)RELEASE(folder);
+    if(place)CoTaskMemFree(place);
+    return next;
+}
+static void drop_files(void)
+{
+    static I ready;void *desktop=0;
+    if(!ready){OleInitialize(0);ready=1;}
+    dropping=1;
+    if(!SHGetDesktopFolder(&desktop)){for(U i=0;i<drop_count;)i=drop_folder(desktop,i);RELEASE(desktop);}
+    dropping=drop_count=0;
+}
 static void receive(void)
 {
-    while(1)
+    /* A drop gets the messages of this window too; what they bring waits for it. */
+    while(!dropping)
     {
         memset(&in,0,sizeof in);in.op=AH_DESK_NEXT;
         if(!exchange(&in)||!in.op)return;
@@ -262,6 +325,8 @@ static void receive(void)
         else if(in.op==AH_DESK_MENU_ITEM)add_item();
         else if(in.op==AH_DESK_SWITCH)switch_step(in.x);
         else if(in.op==AH_DESK_SWITCH_END)switch_end(in.id);
+        else if(in.op==AH_DESK_DROP_FILE){if(drop_count<256)copy(dropped[drop_count++],in.text,260);}
+        else if(in.op==AH_DESK_DROP)drop_files();
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
 }

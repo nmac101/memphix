@@ -61,9 +61,11 @@ typedef struct AH_Frame { unsigned width, height, stride, sequence, bytes; unsig
 enum AH_DesktopOp {
     /* The host to the agent. MENU_ITEM: id the item, parent its menu (0 the
        root), in order; MENU_SHOW ends the list, id is the tray icon.
-       SWITCH: Alt+Tab, x is 1 or -1; SWITCH_END: id 1 goes to the window, 0 not. */
+       SWITCH: Alt+Tab, x is 1 or -1; SWITCH_END: id 1 goes to the window, 0 not.
+       DROP_FILE: text is a file, 256 at most; DROP ends the list and lets them
+       go where the mouse is. */
     AH_DESK_NONE=0, AH_DESK_WINDOW, AH_DESK_WINDOW_GONE, AH_DESK_TRAY, AH_DESK_TRAY_GONE, AH_DESK_MENU_ITEM, AH_DESK_MENU_SHOW,
-    AH_DESK_SWITCH, AH_DESK_SWITCH_END,
+    AH_DESK_SWITCH, AH_DESK_SWITCH_END, AH_DESK_DROP_FILE, AH_DESK_DROP,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.

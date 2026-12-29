@@ -7,6 +7,7 @@
 #include "../src/registry.h"
 #include "../src/x86_app.h"
 #include <X11/Xcursor/Xcursor.h>
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/cursorfont.h>
 #include <cstdio>
@@ -103,10 +104,25 @@ inline bool Write(X86::Application &app)
     if (FILE *out = fopen((theme / "index.theme").c_str(), "w")) { fputs("[Icon Theme]\nName=Memphix\nComment=The pointers of Windows\n", out); fclose(out); }
     return arrow;
 }
+// Qt 6 loads its pointers with libxcb-cursor, which reads the theme from the
+// resources of the X server and nowhere else. The user's other lines stay.
+inline void Resource(Display *display)
+{
+    Atom type = 0; int format = 0; unsigned long count = 0, rest = 0; unsigned char *old = nullptr;
+    XGetWindowProperty(display, RootWindow(display, 0), XA_RESOURCE_MANAGER, 0, 1 << 20, False, XA_STRING, &type, &format, &count, &rest, &old);
+    std::istringstream lines(old && format == 8 ? std::string(reinterpret_cast<char *>(old), count) : std::string());
+    if (old) XFree(old);
+    std::string text;
+    for (std::string line; std::getline(lines, line);)
+        if (line.rfind("Xcursor.theme:", 0)) text += line + '\n';
+    text += "Xcursor.theme:\tMemphix\n";
+    XChangeProperty(display, RootWindow(display, 0), XA_RESOURCE_MANAGER, XA_STRING, 8, PropModeReplace, reinterpret_cast<const unsigned char *>(text.data()), int(text.size()));
+}
 // The pointer over what sets none of its own: what a program does not name it
 // has from the root window.
 inline void Root(Display *display)
 {
+    Resource(display);
     const Cursor arrow = XCreateFontCursor(display, XC_left_ptr);
     XDefineCursor(display, DefaultRootWindow(display), arrow);
     XFreeCursor(display, arrow);

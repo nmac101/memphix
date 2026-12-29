@@ -63,6 +63,10 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 - **Log Off** ends the session. **Shut Down** turns the computer off when the
   session was started from the login screen. **Restart** restarts Windows only;
   Linux programs stay open. If Windows crashes it starts again by itself.
+- **MS-DOS mode** has the computer to itself: Linux programs are closed, after
+  the question of Windows about unsaved work, and one that does not go within
+  five seconds is ended. The monitor is in the mode of the program, 720x400 for
+  text, if it has that one, else 640x480 (`tools/host_monitor_mode_linux.h`).
 
 Settings are in `~/.config/memphix/settings.ini`.
 - **Title bars.** A program that draws its own (GNOME's, Firefox with its title
@@ -99,9 +103,12 @@ Settings are in `~/.config/memphix/settings.ini`.
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
   Linux when it starts; a change made in Linux later shows at the next start.
+- **Dropped files.** What is dragged from a Linux program to Explorer, the
+  desktop or a Windows program is dropped there by OLE, always as a copy.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written
   to `~/.icons/Memphix` as an X cursor theme, and Linux programs get it through
-  `XCURSOR_THEME`. A scheme chosen in the Control Panel shows in open programs
+  `XCURSOR_THEME`, and by the resource `Xcursor.theme` of the X server, the only
+  one that Qt 6 reads. A scheme chosen in the Control Panel shows in open programs
   too, when the pointer next enters a window; animated ones move there, and pointer trails follow them.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
   scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
@@ -170,6 +177,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 |---|---|
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
+| `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
 | `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |

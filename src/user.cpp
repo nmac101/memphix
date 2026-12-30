@@ -8252,6 +8252,10 @@ bool RenderWaits()
     if(screen_held&&MessageClock()-screen_hold<500)return true;
     // Bounded too: a long paint shows as it goes, and one without its end waits once.
     if(!painting||!Find(painting))return false;
+    // The window in the user's hand does not stop for the paint of another one,
+    // which keeps its old picture meanwhile (LiftVeils): the wallpaper as a web
+    // page takes a tenth of a second.
+    if(const HWND moved=SizeMoveWindow();moved&&TopLevel(painting)!=moved)return false;
     if(!painting_waited)painting_waited=MessageClock()|1;
     return int(MessageClock()-painting_waited)<100;
 }
@@ -8262,9 +8266,10 @@ bool Render()
     // lock. Leave the request pending.
     if(ScreenLockedElsewhere(CurrentProcess(),CurrentThread()))return false;
     if(RenderWaits())return false;
+    const HWND unfinished=painting;
     painting=0;painting_waited=0;
     SettleGeometry();
-    if(veil_count)LiftVeils(painting);
+    if(veil_count)LiftVeils(unfinished);
     // USER paints in every display mode, clipped to visible regions. An
     // exclusive DirectDraw window covers the screen, leaving no visible area
     // for other windows.

@@ -1101,10 +1101,29 @@ unsigned DrawDib(BitmapIO &io, unsigned dc, int x, int y, int dw, int dh,
   // Both ends of the image are still probed, so a buffer that is too short
   // fails as before.
   const int wanted_y = (scans == ~0u ? int(format.height) : int(start + rows)) - sy - sh;
-  const bool partial = !format.rle && dw == sw && dh == sh && input_bytes >= format.stride * rows && bits;
+  const bool whole = input_bytes >= format.stride * rows;
+  const bool scaled = dw != sw || dh != sh;
+  // A stretched one looks at the rows behind what the clip region shows.
+  const bool partial = !format.rle && (!scaled || identity) && whole && bits;
   if (partial) {
-    const int first = wanted_y < 0 ? 0 : wanted_y;
-    const int last = wanted_y + sh > int(rows) ? int(rows) : wanted_y + sh;
+    int first = wanted_y, last = wanted_y + sh;
+    if (scaled) {
+      const int top = DevicePoint(context->current, x, y).y;
+      int from = dh, to = 0;
+      for (unsigned i = 0; i < context->current.clips; ++i) {
+        const auto &clip = ClipAt(context->current, i);
+        if (clip.top - top < from) from = clip.top - top;
+        if (clip.bottom - top > to) to = clip.bottom - top;
+      }
+      if (from < 0) from = 0;
+      if (to > dh) to = dh;
+      // The samples stray from the straight line by less than one step.
+      const int step = sh / dh + 2;
+      first = from < to ? wanted_y + from * sh / dh - step : last;
+      if (from < to) last = wanted_y + to * sh / dh + step;
+    }
+    if (first < 0) first = 0;
+    if (last > int(rows)) last = int(rows);
     if (!io.Probe(bits, false) || !io.Probe(bits + input_bytes - 1, false)) {
       io.Error(87);
       return 0;
@@ -1118,7 +1137,7 @@ unsigned DrawDib(BitmapIO &io, unsigned dc, int x, int y, int dw, int dh,
       }
     }
   } else {
-    memset(input.data, 0, format.rle ? input_bytes : format.stride * rows);
+    if (format.rle || !whole) memset(input.data, 0, format.rle ? input_bytes : format.stride * rows);
     if (!bits || !io.Read(bits, input.data, input_bytes)) {
       io.Error(87);
       return 0;

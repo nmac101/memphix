@@ -71,8 +71,6 @@ bool StretchThroughSource(Context &context,DibFormat &format,const DibEng::Bitma
  DibTemporary pixels,mask,samples;
  if(!pixels.Allocate(stride*unsigned(height))||(coverage&&!mask.Allocate(mask_stride*unsigned(height)))||
     !samples.Allocate(unsigned(width+height)*sizeof(int))){if(failure)*failure=8;return false;}
- memset(pixels.data,0,stride*unsigned(height));
- if(coverage)memset(mask.data,0,mask_stride*unsigned(height));
  DibEng::Bitmap scaled{pixels.data,width,height,int(stride),source.depth};
  DibEng::Bitmap scaled_mask{coverage?mask.data:nullptr,width,height,int(mask_stride),coverage?coverage->depth:1};
  const auto *target=Find(context.current.bitmap,BitmapObject);
@@ -115,21 +113,55 @@ bool StretchThroughSource(Context &context,DibFormat &format,const DibEng::Bitma
  Win98DibStretch::Request r{source.width,source.height,
   {source_area.left,source_area.top,source_area.right,source_area.bottom},
   {0,0,width,height},{0,0,width,height}};
+ // Only what the clip region shows is sampled: a window dragged over a
+ // stretched wallpaper uncovers a strip of it at each step.
+ const auto pieces=[&](auto &&each){
+  for(unsigned i=0;i<context.current.clips;++i){
+   RECT part,seen;
+   if(!Intersect(part,destination,ClipAt(context.current,i))||!Intersect(seen,part,{0,0,target->bitmap.width,target->bitmap.height}))continue;
+   RECT r{seen.left-destination.left,seen.top-destination.top,seen.right-destination.left,seen.bottom-destination.top};
+   // The blit of 16 colours looks at both pixels of a byte.
+   if(source.depth<8){r.left&=~7;r.right=(r.right+7)&~7;if(r.right>width)r.right=width;}
+   each(r);
+  }
+ };
+ const auto clear=[](DibEng::Bitmap &b,const RECT &r){
+  const int from=r.left*b.depth/8,to=(r.right*b.depth+7)/8;
+  for(int y=r.top;y<r.bottom;++y)memset(b.bits+DibEng::Offset(y)*b.stride+from,0,unsigned(to-from));
+ };
+ const auto clear_both=[&](const RECT &r){clear(scaled,r);if(coverage)clear(scaled_mask,r);};
+ // All of them first: two pieces may share a byte of a bitmap below 8 bits.
+ if(near_copy||(generic&&sw>0&&sh>0))pieces(clear_both);else clear_both({0,0,width,height});
  if(near_copy){
-  for(int y=0;y<height;++y)for(int x=0;x<width;++x){
+  pieces([&](const RECT &r){for(int y=r.top;y<r.bottom;++y)for(int x=r.left;x<r.right;++x){
    const int sx=source_area.left+(x<sw?x:sw-1),sy=source_area.top+(y<sh?y:sh-1);
    if(sx<0||sy<0||sx>=source.width||sy>=source.height)continue;
    DibEng::WritePixel(scaled,x,y,DibEng::ReadPixel(source,sx,sy));
    if(coverage)DibEng::WritePixel(scaled_mask,x,y,DibEng::ReadPixel(*coverage,sx,sy));
-  }
+  }});
  }else if(generic&&sw>0&&sh>0){
   int *columns=reinterpret_cast<int*>(samples.data),*rows=columns+width;
   GdiStretchSamples(sw,width,true,columns);GdiStretchSamples(sh,height,false,rows);
-  for(int y=0;y<height;++y)for(int x=0;x<width;++x){
-   const int sx=source_area.left+columns[x],sy=source_area.top+rows[y];
-   if(sx<0||sy<0||sx>=source.width||sy>=source.height)continue;
-   e.Pixel(x,y,sx,sy);
-  }
+  // Whole bytes that no other pixel combines with are copied by the row.
+  const bool plain=!coverage&&source.depth>=8&&(reduce_mode==3||(sw<=width&&sh<=height));
+  const auto copy_row=[&](auto pixel,const RECT &r,int y,int sy){
+   constexpr int n=sizeof pixel;
+   const auto *from=source.bits+DibEng::Offset(sy)*source.stride;auto *to=scaled.bits+DibEng::Offset(y)*scaled.stride;
+   for(int x=r.left;x<r.right;++x)
+    if(const int sx=source_area.left+columns[x];sx>=0&&sx<source.width)memcpy(to+x*n,from+sx*n,n);
+  };
+  struct Three{unsigned char bytes[3];};
+  pieces([&](const RECT &r){for(int y=r.top;y<r.bottom;++y){
+   const int sy=source_area.top+rows[y];
+   if(sy<0||sy>=source.height)continue;
+   if(plain){
+    switch(source.depth){case 8:copy_row((unsigned char)0,r,y,sy);break;case 16:copy_row((unsigned short)0,r,y,sy);break;
+                         case 24:copy_row(Three{},r,y,sy);break;default:copy_row(0u,r,y,sy);}
+    continue;
+   }
+   for(int x=r.left;x<r.right;++x)
+    if(const int sx=source_area.left+columns[x];sx>=0&&sx<source.width)e.Pixel(x,y,sx,sy);
+  }});
  }else if(!Win98DibStretch::Raster(e,r))return false;
  return BlitDib(context,format,scaled,destination,0,0,rop,nullptr,coverage?&scaled_mask:nullptr,source_is_dib);
 }

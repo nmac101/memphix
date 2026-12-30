@@ -129,7 +129,7 @@ class GlideHost final : public Glide::Host
         if (app.ApplyDisplayMode(width, height, 16, 0) != 0) return false;
         state.screen = true;
         state.scanout.assign(size_t(width) * size_t(height), 0);
-        User::SetScanout(reinterpret_cast<const unsigned char *>(state.scanout.data()), width * 2);
+        User::SetScanout(reinterpret_cast<const unsigned char *>(state.scanout.data()), width * 2, true);
         User::ScreenChanged();
         return true;
     }
@@ -166,9 +166,38 @@ class GlideHost final : public Glide::Host
         if (Setting("NEO98_GLIDE_ANTIALIAS", "NEO98_ANTIALIAS") > 0) scale *= 2;
         return scale > 8 ? 8 : scale;
     }
+    bool Show(const Gpu::Surface &front, int width, int height, float gamma) override
+    {
+        if (!state.screen || state.scanout.size() < size_t(width) * size_t(height)) return false;
+        const auto *screen = reinterpret_cast<const unsigned char *>(state.scanout.data());
+        auto *gpu = Application::gpu_backend;
+        if (!gpu->ShowAs(screen, &front, gamma, [](void *context) { static_cast<Application *>(context)->GlideReadScreen(); }, &app))
+            return false;
+        User::ClearOverlay();
+        User::SetScanout(screen, width * 2, true);
+        // A pointer or a gamma ramp of Windows is on the picture: only the
+        // copy has it.
+        if (!User::DeferScreenRead())
+        {
+            gpu->ShowAs(screen, nullptr, 1, nullptr, nullptr);
+            return false;
+        }
+        User::ScreenChanged();
+        return true;
+    }
     void Present(const unsigned *bits, int width, int height, const unsigned *full, int full_width, int full_height) override
     {
         if (!state.screen) return;
+        Fill(bits, width, height);
+        User::SetScanout(reinterpret_cast<const unsigned char *>(state.scanout.data()), width * 2, true);
+        // The picture at the resolution the driver renders at goes to the
+        // host's window as it is.
+        if (full && (full_width != width || full_height != height)) User::SetOverlay(full, full_width, full_height);
+        else User::ClearOverlay();
+        User::ScreenChanged();
+    }
+    void Fill(const unsigned *bits, int width, int height) override
+    {
         // The card shows its own front buffer; nothing GDI draws is seen
         // while the window is open, as with the pass-through of a Voodoo.
         // The 16-bit mode of the display driver is 555, as the DIB engine
@@ -180,12 +209,6 @@ class GlideHost final : public Glide::Host
             const unsigned c = bits[i];
             state.scanout[i] = (unsigned short)(((c >> 9) & 0x7c00) | ((c >> 6) & 0x03e0) | ((c >> 3) & 0x001f));
         }
-        User::SetScanout(reinterpret_cast<const unsigned char *>(state.scanout.data()), width * 2);
-        // The picture at the resolution the driver renders at goes to the
-        // host's window as it is.
-        if (full && (full_width != width || full_height != height)) User::SetOverlay(full, full_width, full_height);
-        else User::ClearOverlay();
-        User::ScreenChanged();
     }
     void Pace(unsigned periods) override { app.PaceFrame(periods); }
     unsigned long long Microseconds() override { return Application::Now(); }
@@ -206,6 +229,12 @@ class GlideHost final : public Glide::Host
     Application::GlideState &state;
 };
 
+void Application::GlideReadScreen()
+{
+    if (!glide || !glide->context) return;
+    GlideHost host(*this, *glide);
+    glide->context->ReadFront(host);
+}
 void Application::GlideRelease()
 {
     if (!glide) return;
@@ -255,6 +284,7 @@ const char *Application::GlideExportName(unsigned) { return nullptr; }
 bool Application::GlideAvailable() { return false; }
 bool Application::GlideFastEntry(unsigned) { return false; }
 void Application::GlideRelease() {}
+void Application::GlideReadScreen() {}
 unsigned Application::GlideApi(unsigned, const unsigned *) { return 0; }
 bool Application::GlideRegistryString(const char *, char *, unsigned) { return false; }
 const char *Application::GlidePageModule() { return "GLIDEPAG.DLL"; }

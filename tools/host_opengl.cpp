@@ -18,6 +18,7 @@
 #include <GL/glx.h>
 #include <array>
 #include "host_opengl_transform.h"
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <dlfcn.h>
@@ -415,12 +416,13 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         GLuint texture = 0;
         Gpu::Surface surface;
         int width = 0, height = 0;
-        bool invalid = true, dirty = false, dither = false, told = false;   // told: the textures of these bytes know they are old
+        bool invalid = true, dirty = false, dither = false, told = false, fresh = true;   // told: the textures of these bytes know they are old; fresh: the monitor has not had it yet
         int drawn[4] = {};   // left, top, right and bottom of what the bytes lack while dirty
         unsigned long long used = 0;
         void Draw(int left, int top, int right, int bottom)
         {
             if (left >= right || top >= bottom) return;
+            fresh = true;
             if (!dirty) { drawn[0] = left; drawn[1] = top; drawn[2] = right; drawn[3] = bottom; }
             drawn[0] = std::min(drawn[0], left);
             drawn[1] = std::min(drawn[1], top);
@@ -483,7 +485,11 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     int shown_width = 0, shown_height = 0;
     bool mapped = false;
     GLuint present_program = 0;
-    GLint present_levels = -1;
+    GLint present_levels = -1, present_power = -1;
+    // What the window shows, to leave a picture that is there already.
+    const unsigned char *last_shown = nullptr;
+    float last_gamma = 1;
+    std::chrono::steady_clock::time_point last_shown_at;
     XVisualInfo visual = {};
     GLXContext context = nullptr;
     GLuint framebuffer = 0, copy_framebuffer = 0, attached_color = 0, attached_depth = 0, fog_texture = 0;
@@ -669,6 +675,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         c.surface = s;
         c.invalid = false;
+        c.fresh = true;
         c.used = ++clock;
         target = &c;
         return true;
@@ -1256,11 +1263,13 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             const std::string sources[] = {
                 "#version 120\nattribute vec4 position;varying vec2 at;\n"
                 "void main(){at=position.zw;gl_Position=vec4(position.xy,0.0,1.0);}\n",
-                "#version 120\nuniform sampler2D image0;uniform float levels;varying vec2 at;\n"
-                "void main(){gl_FragColor=vec4(floor(texture2D(image0,at).rgb*levels+0.5)/levels,1.0);}\n"};
+                "#version 120\nuniform sampler2D image0;uniform float levels,power;varying vec2 at;\n"
+                "void main(){vec3 c=floor(texture2D(image0,at).rgb*levels+0.5)/levels;\n"
+                "gl_FragColor=vec4(power==1.0?c:pow(c,vec3(power)),1.0);}\n"};
             present_program = Link(sources, false);
             if (!present_program) return false;
             present_levels = gl.GetUniformLocation(present_program, "levels");
+            present_power = gl.GetUniformLocation(present_program, "power");
             last_program = nullptr;
         }
         shown = MakeWindow(parent);
@@ -1281,21 +1290,54 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         XDestroyWindow(display, gone);
         XSync(display, False);
     }
+    // The screen another picture stands for (ShowAs).
+    struct Stand
+    {
+        const unsigned char *screen = nullptr, *picture = nullptr;
+        float gamma = 1;
+        void (*read)(void *) = nullptr;
+        void *context = nullptr;
+    } stand;
+    const unsigned char *Shown(const unsigned char *bits) const { return bits && bits == stand.screen ? stand.picture : bits; }
+    bool ShowAs(const unsigned char *screen, const Gpu::Surface *picture, float gamma, void (*read)(void *), void *context) override
+    {
+        if (picture) stand = {screen, picture->bits, gamma, read, context};
+        if (picture && CanScanout(screen)) return true;
+        if (stand.screen == screen) stand = {};
+        return false;
+    }
+    void ReadScanout(const unsigned char *bits)
+    {
+        if (bits && bits == stand.screen) { stand.read(stand.context); return; }
+        CpuAccess(bits, false);
+    }
     bool CanScanout(const unsigned char *bits) const override
     {
+        bits = Shown(bits);
         for (const auto &c : colors)
             if (bits && c.surface.bits == bits)
                 return shown && !c.invalid && ((c.surface.bit_count == 16 && c.surface.g_mask != 0xf0) || (c.surface.bit_count == 32 && c.surface.r_mask == 0xff0000));
         return false;
     }
     // The picture at `bits` over the whole window, or as large as its shape
-    // allows; `whole`: at whole multiples of its size only.
-    bool Present(const unsigned char *bits, int w, int h, bool whole)
+    // allows; `whole`: at whole multiples of its size only; `again`: also when
+    // it is there already. A program is looked at many times before it draws
+    // the next picture, and each time would cost the card a whole screen.
+    bool Present(const unsigned char *bits, int w, int h, bool whole, bool again)
     {
         if (!CanScanout(bits) || w <= 0 || h <= 0) return false;
         const Current current(*this);
-        const Color *c = nullptr;
-        for (const auto &one : colors) if (one.surface.bits == bits) c = &one;
+        const float gamma = bits == stand.screen ? stand.gamma : 1;
+        bits = Shown(bits);
+        Color *c = nullptr;
+        for (auto &one : colors) if (one.surface.bits == bits) c = &one;
+        const auto now = std::chrono::steady_clock::now();
+        if (!again && mapped && !c->fresh && bits == last_shown && gamma == last_gamma && w == shown_width && h == shown_height &&
+            now - last_shown_at < std::chrono::seconds(1)) return true;
+        c->fresh = false;
+        last_shown = bits;
+        last_gamma = gamma;
+        last_shown_at = now;
         if (w != shown_width || h != shown_height) XResizeWindow(display, shown, unsigned(shown_width = w), unsigned(shown_height = h));
         if (!mapped) { XMapRaised(display, shown); mapped = true; }
         double by = std::min(double(w) / c->width, double(h) / c->height);
@@ -1311,6 +1353,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         gl.UseProgram(present_program);
         // As the readback does: a picture of 565 has 63 steps of green, but the screen itself is 555.
         gl.Uniform1f(present_levels, c->surface.bit_count == 16 && !Dithers(c->surface, c->dither) ? 31.0f : 255.0f);
+        gl.Uniform1f(present_power, 1 / gamma);
         gl.ActiveTexture(GL_TEXTURE0);
         gl.BindTexture(GL_TEXTURE_2D, c->texture);
         const GLint filter = across == c->width && down == c->height ? GL_NEAREST : GL_LINEAR;
@@ -1678,6 +1721,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     {
         auto inside = [&](const unsigned char *p) { return uintptr_t(p) >= uintptr_t(bits) && uintptr_t(p) - uintptr_t(bits) < bytes; };
         for (auto &f : full_pictures) if (inside(f.bits)) f.bits = nullptr;
+        if (inside(stand.picture)) stand = {};
         Drop([&](const Gpu::Surface &s) { return inside(s.bits); });
     }
 
@@ -1733,7 +1777,8 @@ Gpu::Backend *Install() { return Backend(); }
 bool AttachX11(unsigned long window) { return Backend() && Backend()->Attach(window); }
 void Detach() { if (Backend()) Backend()->Detach(); }
 bool CanPresent(const unsigned char *bits) { return Backend() && Backend()->CanScanout(bits); }
-bool Present(const unsigned char *bits, int width, int height, bool whole) { return Backend() && Backend()->Present(bits, width, height, whole); }
+bool Present(const unsigned char *bits, int width, int height, bool whole, bool again) { return Backend() && Backend()->Present(bits, width, height, whole, again); }
+void ReadScanout(const unsigned char *bits) { if (Backend()) Backend()->ReadScanout(bits); }
 void Hide() { if (Backend()) Backend()->Hide(); }
 bool Compiles(const unsigned *tokens, unsigned count, bool pixel, unsigned kind) { return Backend() && Backend()->Compiles(tokens, count, pixel, kind); }
 } // namespace HostOpenGL

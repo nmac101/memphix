@@ -962,7 +962,9 @@ bool ScanoutScreen();      // Scan out the application or exclusive-mode surface
 // The scanout start defaults to screen memory. A DirectDraw HAL flip selects
 // the back buffer instead, as a display card changes its start address. See
 // src/x86_ddhal.cpp.
-void SetScanout(const unsigned char *bits, int stride);
+// With flips_only nothing but the driver writes them, and it calls
+// ScreenChanged for every new picture (Glide): ScanoutScreen has nothing to do.
+void SetScanout(const unsigned char *bits, int stride, bool flips_only = false);
 void ResetScanout();
 // Restore scanout to the screen surface, copying the last displayed pixels so
 // the image remains unchanged.

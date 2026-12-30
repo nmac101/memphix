@@ -86,6 +86,7 @@ bool PublishedDirect(int width, int height, int depth)
 // An alternate scanout buffer must match the surface width, height and depth,
 // but may have its own stride.
 const unsigned char *scanout_bits = nullptr;
+bool scanout_flips_only = false;
 int scanout_stride = 0;
 void *host_scanout_context = nullptr;
 HostScanout host_scanout = nullptr;
@@ -767,14 +768,16 @@ void ScreenChanged()
 bool ScanoutScreen()
 {
     if ((!ScreenModeActive() && !exclusive_mode && !scanout_bits) || !screen_surface.bits || rendering) return false;
+    if (scanout_bits && scanout_flips_only) return false;
     PublishScreen();
     ++frame_serial;
     return true;
 }
-void SetScanout(const unsigned char *bits, int stride)
+void SetScanout(const unsigned char *bits, int stride, bool flips_only)
 {
     if (!bits || stride <= 0) { ResetScanout(); return; }
     scanout_bits = bits;
+    scanout_flips_only = flips_only;
     scanout_stride = stride;
 }
 void ResetScanout()

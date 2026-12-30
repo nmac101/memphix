@@ -11,7 +11,9 @@ Gpu::Backend *Install();
 bool AttachX11(unsigned long window);
 void Detach();
 bool CanPresent(const unsigned char *bits);
-bool Present(const unsigned char *bits, int width, int height, bool whole = false);
+bool Present(const unsigned char *bits, int width, int height, bool whole = false, bool again = false);
+// Brings the bytes of a picture of the card up to date.
+void ReadScanout(const unsigned char *bits);
 void Hide();
 // Whether the installed renderer's driver takes a Direct3D shader whose stages
 // hold textures of `kind` (0 none, 1 flat, 2 cube, 3 volume); for tests.

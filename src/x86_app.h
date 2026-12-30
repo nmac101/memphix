@@ -1847,6 +1847,7 @@ private:
     static bool GlideFastEntry(unsigned ordinal);
     unsigned GlideApi(unsigned ordinal, const unsigned *args);
     void GlideRelease();
+    void GlideReadScreen();  // writes the bytes of a picture shown without a copy
     bool GlideRegistryString(const char *value, char *out, unsigned capacity);
     // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "Glide" of the display
     // properties, a shell extension of DESK.CPL. Its entries take the route

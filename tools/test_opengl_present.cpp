@@ -6,6 +6,7 @@
 #include "host_opengl.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -144,7 +145,41 @@ int main()
         CHECK((XGetPixel(image, 10, 128) & 0xffffff) == (whole ? 0u : 0xffffffu));
         XDestroyImage(image);
     }
+    // The screen of a Glide program is another picture under a gamma; its bytes are written when somebody asks.
+    static unsigned char screen[4];
+    static unsigned reads = 0;
+    CHECK(gpu->Begin(s, nullptr));
+    gpu->Clear(1, 0xff406080, 1, 0, nullptr, 0, state);
+    gpu->End();
+    CHECK(!HostOpenGL::CanPresent(screen));
+    CHECK(gpu->ShowAs(screen, &s, 1.3f, [](void *) { ++reads; }, nullptr) && HostOpenGL::Present(screen, 256, 256));
+    XSync(display, False);
+    XImage *image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
+    CHECK(image && !reads);
+    for (unsigned shift : {0u, 8u, 16u})
+        CHECK(std::fabs(std::pow((0x406080 >> shift & 255) / 255.0, 1 / 1.3) * 255 - double(XGetPixel(image, 128, 128) >> shift & 255)) <= 1);
+    XDestroyImage(image);
+    // A picture that is there already is not drawn again, unless the window lost it.
+    Window root, parent, *children = nullptr;
+    unsigned count = 0;
+    CHECK(XQueryTree(display, window, &root, &parent, &children, &count) && count == 1);
+    XSetWindowBackground(display, children[0], 0);
+    XClearWindow(display, children[0]);
+    XSync(display, False);
+    for (const bool again : {false, true})
+    {
+        CHECK(HostOpenGL::Present(screen, 256, 256, false, again));
+        XSync(display, False);
+        image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
+        CHECK(image && ((XGetPixel(image, 128, 128) & 0xffffff) != 0) == again);
+        XDestroyImage(image);
+    }
+    XFree(children);
+    HostOpenGL::ReadScanout(screen);
+    CHECK(reads == 1 && !small[0]);
+    gpu->Release(s.bits, 40000);
+    CHECK(!HostOpenGL::CanPresent(screen));
     HostOpenGL::Hide();
     HostOpenGL::Detach();
-    puts("OPENGL PRESENT PASS: three flipped pictures of 16 and 32 bits, shown without guest memory, CPU writes taken in, drawn textures");
+    puts("OPENGL PRESENT PASS: three flipped pictures of 16 and 32 bits, shown without guest memory, CPU writes taken in, drawn textures, a screen that is another picture under a gamma");
 }

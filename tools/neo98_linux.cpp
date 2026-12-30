@@ -426,7 +426,7 @@ int main(int argc, char **argv)
     bool scanout_enabled = vulkan_desktop || opengl_desktop;
     if (opengl_desktop)
         User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
-            if (read) { Gpu::Surface s; s.bits = const_cast<unsigned char *>(bits); HostOpenGL::Install()->Sync(s, false); return true; }
+            if (read) { HostOpenGL::ReadScanout(bits); return true; }
             return *static_cast<bool *>(context) && HostOpenGL::CanPresent(bits);
         });
     if (vulkan_desktop)
@@ -2303,7 +2303,7 @@ int main(int argc, char **argv)
             {
                 int output_width = 0, output_height = 0;
                 SDL_GetWindowSize(window.get(), &output_width, &output_height);
-                gpu_shown = HostOpenGL::Present(User::ScanoutBits(), output_width, output_height, whole_monitor);
+                gpu_shown = HostOpenGL::Present(User::ScanoutBits(), output_width, output_height, whole_monitor, display_dirty || uncovered);
                 gpu_presentations += gpu_shown;
             }
             if (opengl_desktop && !gpu_shown) HostOpenGL::Hide();

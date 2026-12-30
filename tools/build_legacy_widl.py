@@ -58,7 +58,7 @@ def build(archive, out):
     # Wine 1.0 predates ARM64 host declarations. On Apple Silicon build an
     # x86_64 host tool, which runs through Rosetta, rather than pretending the
     # ARM64 compiler has x86 predefined types.
-    architecture = ['-arch', 'x86_64'] if platform.system() == 'Darwin' else []
+    architecture = []
     if platform.system() != 'Darwin' and platform.machine() not in ('x86_64', 'amd64', 'i386', 'i686'):
         raise RuntimeError('Legacy WIDL needs an x86 host compiler on this platform')
     files = sorted((source/'tools/widl').glob('*.c')) + [source/'libs/wpp/preproc.c', source/'libs/wpp/wpp.c']

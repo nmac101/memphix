@@ -8,9 +8,6 @@ all of them. A snapshot list of a fixed size was written past its end.
 """
 if __name__ == '__main__':
     import sys as _sys
-    if not _sys.platform.startswith('linux'):
-        print('SKIP: runs its fixture on the Linux command-line host')  # Linux only; skipped elsewhere
-        _sys.exit(77)
 from pathlib import Path
 import subprocess
 import sys

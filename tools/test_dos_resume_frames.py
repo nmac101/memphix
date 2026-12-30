@@ -27,8 +27,7 @@ def main():
                     str(ROOT / 'third_party/dosbox-pure/src/dbp_serialize.cpp'),
                     # Only the frame reader is linked: the linker drops the
                     # serializers of the machine parts this test does not have.
-                    *(['-Wl,-dead_strip'] if sys.platform == 'darwin' else
-                      ['-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections']),
+                    '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections',
                     '-o', str(binary)], check=True, env=environment)
     return subprocess.run([str(binary)], check=False,
                           env=dict(os.environ, ASAN_OPTIONS='halt_on_error=1',

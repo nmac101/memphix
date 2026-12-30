@@ -48,13 +48,13 @@ def main():
         __import__('test_support').skip(f'Organic Art of Plus! 98 is not installed in {args.source_drive}')
     if args.host is None:
         from native_app import build_host
-        args.host = ROOT / 'build/native-app/neo98-host' if args.no_build else build_host(vulkan=sys.platform != 'darwin')
+        args.host = ROOT / 'build/native-app/neo98-host' if args.no_build else build_host(vulkan=True)
     out = ROOT / 'build/organic-art-host'
     out.mkdir(exist_ok=True)
     drive, reg = first_logon.clone(out / 'session')
     if drive.is_symlink():
         raise SystemExit(f'{drive} is a link')
-    copy = ['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R']
+    copy = ['cp', '--reflink=auto', '-R']
     target = drive / FOLDER
     target.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([*copy, str(args.source_drive / FOLDER), str(target)], check=True)

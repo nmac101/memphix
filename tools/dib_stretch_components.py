@@ -28,7 +28,7 @@ def test(source=None):
   if result.returncode:print(result.stdout+result.stderr)
   result.check_returncode();return result.stdout.strip()
  base=['clang++','-std=c++17','-O1','-g','-I'+str(source),'-I'+str(ROOT/'src')]
- shared=['-dynamiclib']if sys.platform=='darwin'else['-shared','-fPIC']
+ shared=['-shared','-fPIC']
  sanitize=['-fsanitize=address,undefined','-fno-omit-frame-pointer'];reports={}
  for name in ('axis','raster','objects'):
   bridge=ROOT/'tools'/('dib_stretch_bridge.cpp'if name=='axis'else'dib_stretch_'+name+'_bridge.cpp')

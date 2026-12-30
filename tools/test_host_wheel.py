@@ -42,7 +42,7 @@ def main():
                    env=env, check=True)
     drive = out / 'drive-c'
     shutil.rmtree(drive, ignore_errors=True)
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.FOLDER.resolve()), str(drive)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(win98_c.FOLDER.resolve()), str(drive)], check=True)
     registry = out / 'registry.bin'
     registry.unlink(missing_ok=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
@@ -86,7 +86,7 @@ def main():
              '8:wheel=-3', '9:idle=1000', f'10:shot={shots["after"]}',
              '11:wheel=3', '12:idle=1000', f'13:shot={shots["restored"]}', '13.5:move=336,245@CabinetWClass']
     # The same way with a trackpad: nine steps of a line, which COMCTL32 adds up to three notches.
-    steps += [f'{14 + i * 0.1:.1f}:scroll=-13.4,0' + (',begin' if not i else '') for i in range(9)]
+    steps += [f'{14 + i * 0.1:.1f}:scroll=-13.4,0' + ('') for i in range(9)]
     steps += ['15.5:idle=1000', f'16.5:shot={shots["trackpad"]}', '17:wheel=3']
     # The other views of the folder (View: Details, List, Small Icons; Alt is
     # 12h) and its tree of folders (View, Explorer Bar, Folders): a picture,

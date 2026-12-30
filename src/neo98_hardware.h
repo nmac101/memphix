@@ -16,15 +16,9 @@ namespace Neo98Hardware
 constexpr char Maker[] = "Microsoft";
 // The machine Windows runs on, as the System Properties name it: the Mac
 // with Apple silicon or the Linux PC this build of the host is for.
-#if defined(__APPLE__)
-#define NEO98_HARDWARE_MODEL "ARM64 Mac"
-#define NEO98_HARDWARE_HOSTS "ARM64 Macs"
-#define NEO98_HARDWARE_GPU "Metal"
-#else
 #define NEO98_HARDWARE_MODEL "Linux PC"
 #define NEO98_HARDWARE_HOSTS "Linux PCs"
 #define NEO98_HARDWARE_GPU "3D"
-#endif
 // OEMINFO.INI is read by the original System Properties control panel.
 constexpr char OemInfo[] =
     "[General]\r\n"

@@ -28,11 +28,9 @@ struct BitmapStore
             megabytes = strtoull(given, nullptr, 10);
         if (!megabytes)
         {
-#if defined(__APPLE__) || defined(__linux__)
             const long pages = sysconf(_SC_PHYS_PAGES), page = sysconf(_SC_PAGESIZE);
             if (pages > 0 && page > 0)
                 megabytes = (unsigned long long)pages * (unsigned long long)page / 4 >> 20;
-#endif
             if (megabytes < 128) megabytes = 128;
         }
         if (megabytes > 2048) megabytes = 2048;

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gdi.h"
-#ifdef NEO98_NO_UNICORN
 namespace {
 Application::ConsoleOutput host_console_output = nullptr;
 const Application *host_console_ended[64] = {};
@@ -8,9 +7,6 @@ bool HostConsoleEnded(const Application *app)
 { for (auto *entry : host_console_ended) if (entry == app) return true; return false; }
 }
 void Application::SetConsoleOutput(ConsoleOutput output) { host_console_output = output; }
-#else
-void Application::SetConsoleOutput(ConsoleOutput) {}
-#endif
 // Native console buffers. No CONAGENT, DOS VM or 16-bit console service.
 struct Application::ConsoleState {
     unsigned references=1;
@@ -120,9 +116,7 @@ bool Application::ConsoleText(unsigned row,char *out,unsigned size) const{
     out[n]=0;return true;
 }
 void Application::FreeConsoleState(){
-#ifdef NEO98_NO_UNICORN
     for (auto *&entry : host_console_ended) if (entry == this) entry = nullptr;
-#endif
     if(console){
         for(unsigned value:console_handles)if(value){const unsigned close[]={value};ConsoleApi("CloseHandle",close);}
         if(!--console->references)delete console;
@@ -134,14 +128,10 @@ void Application::FreeConsoleState(){
 unsigned Application::ConsoleInputSpace() const { return console ? 256 - console->input_count : 256 - input_count; }
 unsigned Application::ConsoleCodePage() { InitializeNls(); return system_locale.oem; }
 void Application::EndConsoleInput() {
-#ifdef NEO98_NO_UNICORN
     for (auto *&entry : host_console_ended) if (!entry || entry == this) { entry = this; break; }
-#endif
 }
 bool Application::ConsoleReady() const {return !console||console->input_count!=0||console->pending_lf
-#ifdef NEO98_NO_UNICORN
     ||HostConsoleEnded(this)
-#endif
     ;}
 unsigned Application::ConsoleApi(ApiName name,const unsigned *a){
     const auto bad=[&](unsigned e){last_error=e;return 0u;};
@@ -283,9 +273,7 @@ unsigned Application::ConsoleApi(ApiName name,const unsigned *a){
                 }
             }
             if(text&&done&&(!(c.input_mode&2)||done==a[2])){Write32(a[3],done);return 1;}
-#ifdef NEO98_NO_UNICORN
             if (HostConsoleEnded(this) && !c.input_count) { Write32(a[3], done); return 1; }
-#endif
             threads[current_thread].block=9;Suspend(Idle);
             if(state==Exited||state==Failed||console!=&c)return bad(995);
         }
@@ -327,9 +315,7 @@ unsigned Application::ConsoleApi(ApiName name,const unsigned *a){
         if(a[2]>0x100000||!virtual_memory.Access(a[1],a[2],false)||(a[3]&&!output(a[3],4)))return bad(87);
         unsigned char buffer[1024];for(unsigned i=0;i<a[2];){unsigned n=a[2]-i;if(n>sizeof buffer)n=sizeof buffer;Read(a[1]+i,buffer,n);for(unsigned j=0;j<n;++j)s.Put(buffer[j]);
             if(log&&trace_calls){char line[2070];strcpy(line,"CONSOLE_WRITE data=");const char*hex="0123456789abcdef";unsigned offset=unsigned(strlen(line));for(unsigned j=0;j<n;++j){line[offset++]=hex[buffer[j]>>4];line[offset++]=hex[buffer[j]&15];}line[offset]=0;log(line);}
-#ifdef NEO98_NO_UNICORN
             if(host_console_output) { InitializeNls(); host_console_output(buffer,n,a[0]==standard_handles[2],system_locale.oem); }
-#endif
             i+=n;}
         if(a[3])Write32(a[3],a[2]);return 1;
     }

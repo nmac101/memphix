@@ -71,7 +71,7 @@ def writable_snapshot(directory=None, parent=None):
         temporary = parent / 'drive-d.new'
         shutil.rmtree(temporary, ignore_errors=True)
         # A clone: APFS on macOS, reflinks (Btrfs, XFS) on Linux.
-        clone = ['-Rc'] if sys.platform == 'darwin' else ['-R', '--reflink=always']
+        clone = ['-R', '--reflink=always']
         result = subprocess.run(['cp', *clone, str(source), str(temporary)],
                                 capture_output=True, text=True)
         if result.returncode:

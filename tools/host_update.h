@@ -53,29 +53,17 @@ using Values = std::map<std::string, std::string>;
 inline std::string Prefix() { return HostSettings::Parent(HostSettings::Parent(HostSettings::Executable())); }
 inline std::string ReleaseFile()
 {
-#ifdef __APPLE__
-    const std::string contents = HostSettings::BundleContents();
-    return contents.empty() ? std::string() : contents + "/Resources/release.json";
-#else
     return Prefix() + "/share/neo98/release.json";
-#endif
 }
 inline std::string Python()
 {
-#ifdef __APPLE__
-    return HostSettings::BundleContents() + "/Resources/toolkit/python/bin/python3";
-#else
     return Prefix() + "/lib/neo98/toolkit/python/bin/python3";
-#endif
 }
 inline std::string Script() { return HostSettings::Parent(ReleaseFile()) + "/setup/tools/update_app.py"; }
 // What a new version takes the place of: Neo98.app, the AppImage file, or the
 // folder of the Linux archive, which the helper leaves alone.
 inline std::string Package()
 {
-#ifdef __APPLE__
-    return HostSettings::Parent(HostSettings::BundleContents());
-#else
     // Of the AppImage this program was started from, and of no other: a
     // terminal that is an AppImage hands its own variables on.
     const std::string folder = HostSettings::Parent(Prefix());
@@ -84,7 +72,6 @@ inline std::string Package()
     if (image && *image && mount && realpath(mount, real) && folder == real && realpath(image, real))
         return real;
     return folder;
-#endif
 }
 // The version in release.json, empty for a build that is no release.
 inline const std::string &Version()
@@ -112,14 +99,12 @@ inline bool Supported()
 // --- What is known and what was chosen ------------------------------------------
 inline std::string Work()
 {
-#ifndef __APPLE__
     const char *other = getenv("NEO98_SETTINGS_DIR");
     if (!other || !*other)
     {
         const char *cache = getenv("XDG_CACHE_HOME");
         return (cache && *cache ? std::string(cache) : HostSettings::Home() + "/.cache") + "/neo98/Updates";
     }
-#endif
     return HostSettings::Directory() + "/Updates";
 }
 inline std::string ChoicesFile() { return HostSettings::Directory() + "/updates.ini"; }
@@ -271,12 +256,6 @@ inline pid_t Spawn(const char *command, const std::vector<std::string> &options 
     sigemptyset(&none);
     posix_spawnattr_setsigmask(&attributes, &none);
     short flags = POSIX_SPAWN_SETSIGMASK;
-#ifdef __APPLE__
-    // Nothing of the host's files but its output.
-    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
-    posix_spawn_file_actions_addinherit_np(&actions, 1);
-    posix_spawn_file_actions_addinherit_np(&actions, 2);
-#endif
     posix_spawnattr_setflags(&attributes, flags);
     pid_t child = 0;
     if (posix_spawn(&child, arguments[0], &actions, &attributes, arguments.data(), environ))
@@ -303,11 +282,7 @@ inline int &InUse()
 // A file every version of the package has, new with each of them.
 inline std::string LockFile()
 {
-#ifdef __APPLE__
-    return Package() + "/Contents/Info.plist";
-#else
     return HostSettings::IsDirectory(Package()) ? ReleaseFile() : Package();
-#endif
 }
 // Whether no other host runs from this package. This one holds the lock alone
 // for the moment, or for good with `keep`.
@@ -325,12 +300,6 @@ inline bool Alone(bool keep = false)
 inline void Continue(int argc, char **argv)
 {
     std::string program;
-#ifdef __APPLE__
-    // Not resolved: a game machine is the program of its launcher bundle.
-    char raw[PATH_MAX];
-    uint32_t size = sizeof raw;
-    program = _NSGetExecutablePath(raw, &size) ? HostSettings::Executable() : raw;
-#else
     program = Package();
     if (HostSettings::IsDirectory(program))
         program += "/AppRun";
@@ -340,15 +309,12 @@ inline void Continue(int argc, char **argv)
         if (const int flags = fcntl(descriptor, F_GETFD); flags != -1)
             fcntl(descriptor, F_SETFD, flags | FD_CLOEXEC);
     unsetenv(HostSingle::KeptEnv);
-#endif
     std::vector<char *> arguments = {program.data()};
-#ifndef __APPLE__
     // AppRun picks the host without a desktop by this word and takes it away.
     std::string console = "--kms";
     const std::string running = HostSettings::Executable();
     if (running.size() > 4 && !running.compare(running.size() - 4, 4, "-kms"))
         arguments.push_back(console.data());
-#endif
     for (int i = 1; i < argc; ++i)
         arguments.push_back(argv[i]);
     arguments.push_back(nullptr);

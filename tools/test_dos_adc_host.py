@@ -26,7 +26,7 @@ def main():
  subprocess.run(['nasm','-f','bin',str(ROOT/'tools/dos_programs/sb_adc.asm'),'-o',str(exe)],env=env,check=True)
  private=out/'c'
  if private.exists():shutil.rmtree(private)
- subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()),str(private)],check=True)
+ subprocess.run(['cp', '--reflink=auto', '-R',str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()),str(private)],check=True)
  shutil.copyfile(exe,private/'SBADC.COM')
  try:
   if subprocess.run(__import__('test_support').other_hosts_command(),capture_output=True).returncode==0:__import__('test_support').skip('exclusive host access is unavailable: another neo98-host is active')

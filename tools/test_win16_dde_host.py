@@ -91,7 +91,7 @@ def main():
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     drive = out / 'c'
-    copy = ['-c'] if sys.platform == 'darwin' else ['--reflink=auto']
+    copy = ['--reflink=auto']
     subprocess.run(['cp', *copy, '-R', str(pristine.resolve()), str(drive)], check=True)
     win16_fixture.assemble(ROOT / 'tools/dde_win16_fixture.asm', out / 'DDE16.EXE', 'DDE16', neo98.tool_environment())
     shutil.copyfile(out / 'DDE16.EXE', drive / 'DDE16.EXE')

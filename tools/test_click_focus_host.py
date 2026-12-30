@@ -87,8 +87,6 @@ def main():
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host()
     shutil.rmtree(WORK, ignore_errors=True)
@@ -116,7 +114,7 @@ def main():
     checks = {'both runs wrote their results without a stop': not stops and plain and dialog,
               f'both fixtures said they were done: {finished}': finished == ['plain', 'dialog']}
     for name, r in (('plain', plain), ('dialog', dialog)):
-        inside, end = (r[10:], r[:10]) if r else ((0,) * 10, (0,) * 10)
+        inside, end = (r[10:], r[:10])
         checks.update({
             f'{name}: the clicks inside arrive, two in the client area and one on the frame: {inside[1:3]}':
                 inside[1:3] == (2, 1),

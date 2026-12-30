@@ -59,7 +59,7 @@ def build_fixture(out):
 def play(host, drive, exe, out, mode):
     run = out / mode
     run.mkdir()
-    subprocess.run([*(['/bin/cp', '-c'] if sys.platform == 'darwin' else ['cp', '--reflink=auto']), '-R', str(drive), str(run / 'c')], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(drive), str(run / 'c')], check=True)
     if win98_c.journal(drive).is_file():
         shutil.copyfile(win98_c.journal(drive), run / 'c.registry')
     shutil.copyfile(exe, run / 'c/HOLD.EXE')

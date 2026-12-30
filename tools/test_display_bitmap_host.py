@@ -55,7 +55,7 @@ def main():
         assert not drive.exists() and not drive.is_symlink()
         process = None
         try:
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.use_pristine()), str(drive)], check=True)
+            subprocess.run(['cp', '--reflink=auto', '-R', str(win98_c.use_pristine()), str(drive)], check=True)
             env = dict(environment, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy',
                        NEO98_CPU=engine, NEO98_HOST_INPUT='', NEO98_HOST_MENU='',
                        NEO98_HOST_DEADLINE='40', NEO98_HOST_PASTEBOARD='unique',

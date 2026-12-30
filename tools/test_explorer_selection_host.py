@@ -79,7 +79,7 @@ def main():
     drive_c = out / 'drive-c'
     shutil.rmtree(drive_c, ignore_errors=True)
     Path(str(drive_c) + '.registry').unlink(missing_ok=True)
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.FOLDER.resolve()), str(drive_c)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(win98_c.FOLDER.resolve()), str(drive_c)], check=True)
     registry = out / 'session.registry'
     shutil.copyfile(win98_c.journal(win98_c.FOLDER), registry)
     welcome_off(registry)

@@ -41,7 +41,7 @@ def _engine_link_extra():
 
 def _native_app():
     """tools/native_app.py beside this test: the engine of the runner per
-    platform (runtime_names, engine_flags, unicorn_link)."""
+    platform."""
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -105,7 +105,7 @@ else:
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 env = neo98.tool_environment()
 env['UBSAN_OPTIONS'] = 'halt_on_error=1:print_stacktrace=1'
-FLAGS = ['-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', *_native_app().engine_flags(),
+FLAGS = ['-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', 
          *runner_windows.FLAGS]
 windows, font = runner_windows.prepare(OUT)
 env.update(windows)
@@ -139,16 +139,16 @@ run('fixture-link', ['lld-link', '/entry:mainCRTStartup', '/subsystem:console', 
                      '/nodefaultlib', '/machine:x86', '/out:' + str(exe), OUT / 'fixture.obj', *libs])
 
 tree = ast.parse((RUN / 'tools/native_app.py').read_text())
-names = next(_native_app().runtime_names(ast.literal_eval(n.value)) for n in ast.walk(tree)
+names = next(ast.literal_eval(n.value) for n in ast.walk(tree)
              if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'sources'
                                                   for t in n.targets))
-objects = [OBJECTS / (n + '.cpp.o') for n in names] + [OBJECTS / ('fiber_x86_64.S.o' if __import__('platform').machine() == 'x86_64' else 'fiber_aarch64.S.o')]
+objects = [OBJECTS / (n + '.cpp.o') for n in names] + [OBJECTS / ('fiber_x86_64.S.o')]
 for name in (['sound_mixer', 'x86_wave_out', 'x86_dsound_vxd'] if args.rebuild_affected else []):
     run(name, ['clang++', *FLAGS, '-c', RUN / 'src' / (name + '.cpp'), '-o', OBJECTS / (name + '.cpp.o')])
 
 library = ROOT / 'build/analysis-venv/lib/python3.14/site-packages/unicorn/lib/libunicorn.2.dylib'
 binary = OUT / 'test-dsound-stream'
-run('guest-link', ['clang++', *FLAGS, RUN / 'tools/test_dsound_stream_guest.cpp', *objects, *_engine_link_extra(), *_native_app().unicorn_link(library), '-o', binary])
+run('guest-link', ['clang++', *FLAGS, RUN / 'tools/test_dsound_stream_guest.cpp', *objects, *_engine_link_extra(), '-o', binary])
 if args.ring3:
     env['NEO98_DSOUND_RING3'] = '1'
 result = run('guest', [binary, exe, font, *(['measure'] if args.measure else ['ring3'] if args.ring3 else [])])

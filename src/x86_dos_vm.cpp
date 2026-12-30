@@ -865,10 +865,6 @@ bool Application::AttachProcessor()
 {
     if (HasProcessor()) return true;
     if (!dos_vm || !cpu) { Fail("x86 module in a process without a processor"); return false; }
-#if !defined(__APPLE__) && !defined(__linux__)
-    // Unicorn aborts when its code-cache allocation fails, so refuse early.
-    if (!neo98_jit_free_slots()) { Fail("No free translation cache slot for another x86 engine"); return false; }
-#endif
     Cpu *space = cpu, *processor = nullptr;
     const auto backend = ProcessCpuBackend() == CpuBackend::Native ? CpuBackend::Native : CpuBackend::Unicorn;
     if (!Check(CreateCpu(backend, processor, "dos-process-x86-module"))) return false;

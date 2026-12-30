@@ -5,15 +5,10 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
-#if defined(__APPLE__) || defined(__linux__)
 #include <dlfcn.h>
 #include <stdio.h>
-#endif
 namespace X86
 {
-#ifndef NEO98_NO_UNICORN
-unsigned CreateUnicornCpu(Cpu *&cpu);
-#endif
 Cpu::~Cpu()
 {
     while (image_data_groups)
@@ -149,14 +144,12 @@ unsigned long long counter_pause = 0;
 void SetCounterPause(unsigned long long microseconds)
 {
     __atomic_store_n(&counter_pause, microseconds, __ATOMIC_RELAXED);
-#if defined(__APPLE__) || defined(__linux__)
     // Unicorn answers RDTSC from its clock in nanoseconds; the patched engine
     // of the host takes this much off (tools/build_unicorn_host.py, "tscpause").
     // FEXCore reads CounterPause before every run (tools/host_fex_cpu.cpp).
     static const auto set = reinterpret_cast<void (*)(uint64_t)>(dlsym(RTLD_DEFAULT, "uc_neo98_tsc_pause"));
     if (set)
         set(microseconds * 1000);
-#endif
 }
 unsigned long long CounterPause() { return __atomic_load_n(&counter_pause, __ATOMIC_RELAXED); }
 namespace
@@ -190,15 +183,11 @@ CpuBackend ProcessCpuBackend()
 unsigned CreateCpu(CpuBackend backend, Cpu *&cpu, const char *purpose)
 {
     cpu = nullptr;
-#if defined(__APPLE__) || defined(__linux__)
     static const bool trace = getenv("NEO98_TRACE_CPU") != nullptr;
     if (trace)
         fprintf(stderr, "CPU engine=%s purpose=%s\n",
                 backend == CpuBackend::Native ? "native" : backend == CpuBackend::Fex ? "fex" : backend == CpuBackend::None ? "none" : "unicorn",
                 purpose ? purpose : "unnamed");
-#else
-    (void)purpose;
-#endif
     if (backend == CpuBackend::Native)
         return native_factory ? native_factory(cpu) : (unsigned)CpuError::Arch;
     if (backend == CpuBackend::Fex)
@@ -209,10 +198,6 @@ unsigned CreateCpu(CpuBackend backend, Cpu *&cpu, const char *purpose)
         return CreateAddressSpace(cpu);
     if (backend != CpuBackend::Unicorn)
         return CpuError::Arch;
-#ifdef NEO98_NO_UNICORN
     return CpuError::Arch;
-#else
-    return CreateUnicornCpu(cpu);
-#endif
 }
 } // namespace X86

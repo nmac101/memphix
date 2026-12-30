@@ -54,7 +54,7 @@ def main():
     binary = ROOT / 'build/native-app/neo98-host'
     reference = Path(os.environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c')).resolve()
     for engine in args.cpu or native_app.test_engines():
-        subprocess.run(['df', '-h', ('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/')], check=True,
+        subprocess.run(['df', '-h', ('/')], check=True,
                        stdin=subprocess.DEVNULL)
         guard()
         active = subprocess.run(__import__('test_support').other_hosts_command(), capture_output=True, text=True,
@@ -65,7 +65,7 @@ def main():
         assert not drive.exists() and not drive.is_symlink(), drive
         process = None
         try:
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(reference) + '/', str(drive)], check=True,
+            subprocess.run(['cp', '--reflink=auto', '-R', str(reference) + '/', str(drive)], check=True,
                            stdin=subprocess.DEVNULL)
             assert drive.is_dir() and not drive.is_symlink()
             guard()

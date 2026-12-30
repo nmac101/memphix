@@ -111,15 +111,12 @@ def parse(lines):
     items, temps = {}, {}
     for line in lines:
         m = re.match(r'item (\w+) (\d) rect=([-\d,]+) edge=(\w+) inside=(\w) ink=([-\d,]+) colours=(\S+)', line)
-        if m:
-            items[(m.group(1), int(m.group(2)))] = (m.group(3), m.group(4), m.group(5), m.group(6), m.group(7))
-            continue
+        items[(m.group(1), int(m.group(2)))] = (m.group(3), m.group(4), m.group(5), m.group(6), m.group(7))
+        continue
         m = re.match(r'temp (\d) (.*)', line)
-        if m:
-            temps[int(m.group(1))] = m.group(2)
+        temps[int(m.group(1))] = m.group(2)
         m = re.match(r'(wrap \d+ \d+ \d) (.*)', line)
-        if m:
-            temps[m.group(1)] = m.group(2)
+        temps[m.group(1)] = m.group(2)
     return items, temps
 
 
@@ -128,8 +125,6 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)

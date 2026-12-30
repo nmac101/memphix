@@ -37,14 +37,9 @@
 #include <limits.h>
 #include <string>
 #include <sys/stat.h>
-#ifdef __APPLE__
-#include <sys/clonefile.h>
-#endif
-#ifdef __linux__
 #include <linux/fs.h>
 #include <sys/ioctl.h>
 #include <sys/xattr.h>
-#endif
 #include "host_trash_linux.h"
 #include <mutex>
 #include <sys/resource.h>
@@ -245,12 +240,6 @@ inline bool CopyFile(const std::string &from, const std::string &to)
 {
     unlink(to.c_str());
     static const bool plain = getenv("NEO98_COPY_PLAIN") && *getenv("NEO98_COPY_PLAIN") == '1';
-#ifdef __APPLE__
-    // NEO98_COPY_PLAIN=1 leaves the clone out: the tests take the way of a
-    // medium that cannot clone as well.
-    if (!plain && !clonefile(from.c_str(), to.c_str(), 0))
-        return true;
-#endif
     struct stat info;
     const int in = ::open(from.c_str(), O_RDONLY);
     if (in < 0 || fstat(in, &info))
@@ -261,7 +250,6 @@ inline bool CopyFile(const std::string &from, const std::string &to)
     }
     const int out = ::open(to.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0644);
     bool okay = out >= 0;
-#ifdef __linux__
     if (okay && !plain && !ioctl(out, FICLONE, in))
     {
         okay = !fchmod(out, info.st_mode & 0777);
@@ -270,7 +258,6 @@ inline bool CopyFile(const std::string &from, const std::string &to)
         if (!okay) unlink(to.c_str());
         return okay;
     }
-#endif
     std::vector<char> block(1 << 20);
     for (ssize_t got; okay && (got = read(in, block.data(), block.size())) != 0;)
         okay = got > 0 && write(out, block.data(), size_t(got)) == got;
@@ -939,10 +926,8 @@ class Drive final : public Volume::Backend
             trash.Take(std::move(text));
             return 0;
         }
-#ifdef __linux__
         if (setxattr(place.parent_host.c_str(), SettingsAttribute, text.data(), text.size(), 0))
             return errno == ENOSPC || errno == ERANGE || errno == E2BIG ? 112u : 5u;
-#endif
         settings[place.parent_host] = std::move(text);
         return 0;
     }
@@ -950,9 +935,7 @@ class Drive final : public Volume::Backend
     {
         if (Info(place))
             return trash.Forget();
-#ifdef __linux__
         removexattr(place.parent_host.c_str(), SettingsAttribute);
-#endif
         settings.erase(place.parent_host);
     }
     static void Remember(Folder &folder, const std::string &name)
@@ -981,7 +964,6 @@ class Drive final : public Volume::Backend
         }
         if (writable && InBin(folder.relative))
             Remember(folder, "INFO2");
-#ifdef __linux__
         char text[65536];
         const ssize_t size = getxattr(folder.host.c_str(), SettingsAttribute, text, sizeof text);
         settings.erase(folder.host);
@@ -990,12 +972,10 @@ class Drive final : public Volume::Backend
             settings[folder.host].assign(text, size_t(size));
             Remember(folder, "desktop.ini");
         }
-#endif
     }
     // Hidden and system, and read-only of a folder, as Samba and Wine keep them.
     static void KeepAttributes(const std::string &host, U attributes)
     {
-#ifdef __linux__
         struct stat info;
         char text[64] = {};
         // Samba writes more into it than this; that stays.
@@ -1005,9 +985,6 @@ class Drive final : public Volume::Backend
         snprintf(text, sizeof text, "0x%x", kept);
         if (kept) setxattr(host.c_str(), DosAttribute, text, strlen(text), 0);
         else removexattr(host.c_str(), DosAttribute);
-#else
-        (void)host; (void)attributes;
-#endif
     }
     // Something the guest is not shown stands there: a device, a link to
     // nothing, a name that differs in its capitals alone.
@@ -1056,11 +1033,9 @@ class Drive final : public Volume::Backend
         }
         if (name[0] == '.')
             attributes |= 2;
-#ifdef __linux__
         char kept[64] = {};
         if (getxattr(path.c_str(), DosAttribute, kept, sizeof kept - 1) > 2 && kept[0] == '0' && kept[1] == 'x')
             attributes |= U(strtoul(kept, nullptr, 16)) & (S_ISDIR(info.st_mode) ? 7u : 6u);
-#endif
         return true;
     }
     // A name of Linux as one Windows can use.
@@ -1162,22 +1137,12 @@ class Drive final : public Volume::Backend
     static U Attributes(const struct stat &info)
     {
         U attributes = S_ISDIR(info.st_mode) ? 16u : ((info.st_mode & 0222) ? 32u : 33u);
-#ifdef __APPLE__
-        // macOS shows the hidden attribute of a FAT disk as this flag, and
-        // what is copied off the disk of an old PC keeps it.
-        if (info.st_flags & UF_HIDDEN)
-            attributes |= 2;
-#endif
         return attributes;
     }
     // When the entries of a host directory last changed.
     static struct timespec Changed(const struct stat &info)
     {
-#ifdef __APPLE__
-        return info.st_mtimespec;
-#else
         return info.st_mtim;
-#endif
     }
     // The last component of a guest path, as the caller spelled it.
     static std::string Leaf(const char *absolute)
@@ -2397,13 +2362,8 @@ class Layered final : public Volume::Backend
         if (stat(host.c_str(), &info) || !S_ISREG(info.st_mode))
             return;
         file.size = (unsigned long long)info.st_size;
-#ifdef __APPLE__
-        file.seconds = info.st_mtimespec.tv_sec;
-        file.nanoseconds = info.st_mtimespec.tv_nsec;
-#else
         file.seconds = info.st_mtim.tv_sec;
         file.nanoseconds = info.st_mtim.tv_nsec;
-#endif
         noticed.emplace(key, file);
     }
 

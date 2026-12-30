@@ -19,7 +19,7 @@ def serial():
     with open(lock_path, 'a') as lock:
         print('Waiting for the shared test lock', flush=True)
         fcntl.flock(lock, fcntl.LOCK_EX)
-        subprocess.run(['df', '-h', ('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/')], check=True)
+        subprocess.run(['df', '-h', ('/')], check=True)
         if shutil.disk_usage(ROOT).free < 8 * 1024**3:
             raise RuntimeError('STOP: fewer than 8 GiB free')
         active = subprocess.run(__import__('test_support').other_hosts_command(), capture_output=True, text=True)
@@ -59,7 +59,7 @@ def machine(out):
     # is never the source.
     import win98_c
     source = win98_c.use_pristine()
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(source), str(drive)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(source), str(drive)], check=True)
     (drive / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
     if win98_c.journal(source).is_file():
         shutil.copyfile(win98_c.journal(source), out / 'c.registry')
@@ -80,7 +80,7 @@ def host(out, drive, exe, steps='', seconds=30, extra=(), deadline=None):
                NEO98_SETTINGS_DIR=str(out / 'settings'), NEO98_LOG_DIR=str(out / 'logs'))
     # Linux seamless windows need the X11 window and shape providers. SDL's
     # dummy driver remains sufficient for ordinary framebuffer tests.
-    if sys.platform.startswith('linux') and '--seamless' in extra:
+    if '--seamless' in extra:
         if not os.environ.get('DISPLAY'):
             from test_support import skip
             skip('Linux seamless windows require an X11 display')

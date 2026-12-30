@@ -76,11 +76,7 @@ inline std::string Leaf(const std::string &path)
 }
 // The bundle that starts it from the Finder, and the icon in it.
 inline std::string Launcher(const std::string &folder) { return folder + "/" + Leaf(folder) +
-#ifdef __APPLE__
-    ".app";
-#else
     ".desktop";
-#endif
 }
 inline std::string LauncherIcon(const std::string &folder) { return Launcher(folder) + "/Contents/Resources/icon.icns"; }
 // The program of the bundle: a link to the host under the name of the game.
@@ -89,12 +85,7 @@ inline std::string LauncherIcon(const std::string &folder) { return Launcher(fol
 // name and with the icon of the game, however it was started.
 inline std::string LauncherProgram(const std::string &folder)
 {
-#ifndef __APPLE__
     return folder + "/neo98-host";
-#else
-    const std::string name = Leaf(folder);
-    return Launcher(folder) + "/Contents/MacOS/" + (strcasecmp(name.c_str(), "spielmaschine") ? name : std::string("spiel"));
-#endif
 }
 
 // A name a folder can have: no path separators, no control characters, no
@@ -466,7 +457,6 @@ inline std::string LauncherScript(const std::string &folder)
 }
 inline bool WriteLauncher(const std::string &folder, const std::string &executable)
 {
-#ifndef __APPLE__
     const auto quote = [](const std::string &text) {
         std::string value = "\"";
         for (char c : text) { if (c == '\\' || c == '"' || c == '`' || c == '$') value += '\\'; value += c; if (c == '%') value += '%'; }
@@ -488,43 +478,6 @@ inline bool WriteLauncher(const std::string &folder, const std::string &executab
     return WriteText(Launcher(folder), "[Desktop Entry]\nType=Application\nName=" + Leaf(folder) +
         "\nExec=/usr/bin/env -- " + quote(link) + " --game-machine " + quote(folder) +
         "\nIcon=applications-games\nTerminal=false\nCategories=Game;\n", 0755);
-#else
-    const std::string bundle = Launcher(folder), name = Leaf(folder), link = LauncherProgram(folder);
-    if (!HostSettings::MakeDirectories(bundle + "/Contents/MacOS") || !HostSettings::MakeDirectories(bundle + "/Contents/Resources"))
-        return false;
-    unlink(link.c_str());
-    if (symlink(executable.c_str(), link.c_str()))
-        return false;
-    unsigned hash = 2166136261u;
-    for (unsigned char c : folder)
-        hash = (hash ^ c) * 16777619u;
-    char identifier[96];
-    snprintf(identifier, sizeof identifier, "at.andreas-horvath.neo98.spielmaschine.%08x", hash);
-    const std::string plist =
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-        "<plist version=\"1.0\">\n<dict>\n"
-        "\t<key>CFBundleExecutable</key>\n\t<string>spielmaschine</string>\n"
-        "\t<key>CFBundleIdentifier</key>\n\t<string>" + std::string(identifier) + "</string>\n"
-        "\t<key>CFBundleName</key>\n\t<string>" + XmlEscaped(name) + "</string>\n"
-        "\t<key>CFBundleDisplayName</key>\n\t<string>" + XmlEscaped(name) + "</string>\n"
-        "\t<key>CFBundleIconFile</key>\n\t<string>icon</string>\n"
-        "\t<key>CFBundlePackageType</key>\n\t<string>APPL</string>\n"
-        "\t<key>CFBundleInfoDictionaryVersion</key>\n\t<string>6.0</string>\n"
-        "\t<key>CFBundleShortVersionString</key>\n\t<string>1.0</string>\n"
-        "\t<key>LSApplicationCategoryType</key>\n\t<string>public.app-category.games</string>\n"
-        "\t<key>NSPrincipalClass</key>\n\t<string>NSApplication</string>\n"
-        "\t<key>NSHighResolutionCapable</key>\n\t<true/>\n"
-        "</dict>\n</plist>\n";
-    if (!WriteText(bundle + "/Contents/MacOS/spielmaschine", LauncherScript(folder), 0755) ||
-        !WriteText(bundle + "/Contents/Info.plist", plist, 0644))
-        return false;
-    // The icon of NEO98 until the game's own is known.
-    const std::string icon = LauncherIcon(folder), fallback = HostSettings::Resource("Neo98.icns");
-    if (!HostSettings::Exists(icon) && HostSettings::Exists(fallback))
-        HostVolume::CopyFile(fallback, icon);
-    return true;
-#endif
 }
 // Whether the launcher of this folder starts `executable` with this folder.
 inline bool LauncherCurrent(const std::string &folder, const std::string &executable)

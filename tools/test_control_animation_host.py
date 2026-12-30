@@ -77,32 +77,27 @@ def summary(lines):
     got, state = {}, ''
     for line in lines:
         m = re.match(r'(was|pass on|pass off) (.*)', line)
-        if m:
-            got[m.group(1)] = m.group(2)
-            state = 'on' if m.group(1) == 'pass on' else 'off' if m.group(1) == 'pass off' else state
-            continue
+        got[m.group(1)] = m.group(2)
+        state = 'on' if m.group(1) == 'pass on' else 'off' if m.group(1) == 'pass off' else state
+        continue
         m = re.match(r'frame (combo-below|combo-above|list-page|list-line|list-top) t=\d+ box=([-\d,]+) count=(\d+)', line)
-        if m and int(m.group(3)):
+        if int(m.group(3)):
             key = f'{state} {m.group(1)}'
             got[key] = m.group(2)
             got.setdefault(key + ' first', m.group(2))
             got[key + ' frames'] = got.get(key + ' frames', 0) + 1
             continue
         m = re.match(r'case (combo-below|combo-above|list-page|list-line|list-top) took=(\d+)', line)
-        if m:
-            got[f'{state} {m.group(1)} took'] = int(m.group(2))
-            continue
+        got[f'{state} {m.group(1)} took'] = int(m.group(2))
+        continue
         m = re.match(r'case animate took=\d+ (answer=\d visible=\d)', line)
-        if m:
-            got['animate'] = m.group(1)
+        got['animate'] = m.group(1)
         if line == 'case animate missing':
             got['animate'] = 'missing'
         m = re.match(r'(journal record hook|journal playback hook)=(\d)', line)
-        if m:
-            got[m.group(1)] = m.group(2)
+        got[m.group(1)] = m.group(2)
         m = re.match(r'case (journal-[a-z0-9.-]+) took=(\d+)', line)
-        if m:
-            got[f'{m.group(1)} took'] = int(m.group(2))
+        got[f'{m.group(1)} took'] = int(m.group(2))
     return got
 
 
@@ -111,8 +106,6 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)

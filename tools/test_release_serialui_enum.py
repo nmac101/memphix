@@ -52,7 +52,7 @@ def main():
         case.mkdir(exist_ok=True)
         drive = case / 'c'
         if drive.exists(): raise RuntimeError('Private drive already exists')
-        subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str(args.source.resolve()),str(drive)],check=True)
+        subprocess.run(['cp', '--reflink=auto', '-R',str(args.source.resolve()),str(drive)],check=True)
         try:
             env = dict(os.environ, NEO98_CPU=engine, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy',
                 NEO98_SETTINGS_DIR=str(case/'settings'), NEO98_LOG_TO_FILE='0', NEO98_HOST_DEADLINE='60',

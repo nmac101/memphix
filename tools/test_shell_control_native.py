@@ -16,7 +16,7 @@ def _engine_link_extra():
 
 def _native_app():
     """tools/native_app.py beside this test: the engine of the runner per
-    platform (runtime_names, engine_flags, unicorn_link)."""
+    platform."""
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -66,8 +66,8 @@ def test(source_root=SOURCE,object_dir=None,app_object=None):
  def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
  inputs=[*objects,source_root/'tools/test_shell_control_native.cpp',source_root/'src/x86_app.h'];before={str(p):digest(p)for p in inputs}
  sys.path.insert(0,str(ROOT));import neo98
- package=Path(subprocess.check_output([str(neo98.analysis_python()),'-c','import unicorn;print(unicorn.__file__)'],text=True).strip()).parent;library=package/'lib'/('libunicorn.2.dylib'if sys.platform=='darwin'else'libunicorn.so.2');binary=OUT/'test-shell-control-native'
- command=['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined', *_native_app().engine_flags(),*_runner_windows().FLAGS,str(source_root/'tools/test_shell_control_native.cpp'),*map(str,objects),*_engine_link_extra(), *_native_app().unicorn_link(library),'-o',str(binary)]
+ package=Path(subprocess.check_output([str(neo98.analysis_python()),'-c','import unicorn;print(unicorn.__file__)'],text=True).strip()).parent;library=package/'lib'/('libunicorn.so.2');binary=OUT/'test-shell-control-native'
+ command=['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined', *_runner_windows().FLAGS,str(source_root/'tools/test_shell_control_native.cpp'),*map(str,objects),*_engine_link_extra(),'-o',str(binary)]
  result=subprocess.run(command,env=env,capture_output=True,text=True);(OUT/'fixture-link.log').write_text(result.stdout+result.stderr);result.check_returncode();assert before=={str(p):digest(p)for p in inputs}
  run=subprocess.run([str(binary),str(OUT/'CPLTEST.EXE'),str(OUT/'FIXTURE.CPL'),str(_runner_font())],env=env,capture_output=True,text=True);(OUT/'fixture-native.log').write_text(run.stdout+run.stderr);print(run.stdout+run.stderr,end='');run.check_returncode();report={'status':'PASS','sanitizers':['address','undefined'],'inputs_unchanged':True,'objects':len(objects),'guest_sha256':digest(OUT/'CPLTEST.EXE'),'applet_sha256':digest(OUT/'FIXTURE.CPL'),'checks':['real CPL DLL and CPlApplet callbacks','nested launch reuses cache and balances references','name/@index/default selection','STARTWPARMSA and DBLCLK fallback','INIT rejection and STOP/EXIT order','caller command unchanged','visible owner and original owner notification','final window/module cleanup']};(OUT/'fixture-results.json').write_text(json.dumps(report,indent=2)+'\n');(OUT/'linked-inputs.json').write_text(json.dumps(before,indent=2)+'\n');return report
 if __name__=='__main__':

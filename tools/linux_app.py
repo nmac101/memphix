@@ -12,7 +12,6 @@ import tarfile
 from native_app import ROOT, build_host, build_fast, build_kms_host, native_x64, with_host_media
 from build_dosbox_pure import core_dylib
 from included_soundfont import install as install_soundfont
-from mac_app import write_release
 
 SETUP_FILES = ('linux_setup.py', 'setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.py', 'win98_folder.py', 'win98_short_names.py',
                'win98_time_zone.py', 'win98_glide_driver.py', 'win98_first_boot.py', 'win98_cabs.py', 'win98_iso.py', 'win98_source.py', 'win98_boot.py',
@@ -79,6 +78,23 @@ DESKTOP_LIBRARIES = (
     'libgraphite2', 'libpng16', 'libz.so', 'libexpat', 'libffi', 'libpcre2', 'libmount', 'libblkid',
     'libselinux', 'libbrotli', 'libbz2', 'liblcms2', 'libpixman', 'libglycin', 'libseccomp', 'libuuid',
     'libudev', 'libinput', 'libgudev', 'libevdev', 'libmtdev', 'libwacom', 'libmvec')
+
+
+def published_version():
+    """The version the release workflow builds, from NEO98_RELEASE_VERSION
+    (v0.2.0 or 0.2.0); empty for every other build."""
+    version = os.environ.get('NEO98_RELEASE_VERSION', '').strip().removeprefix('v')
+    if version and not re.fullmatch(r'\d+(\.\d+){1,3}', version):
+        raise RuntimeError(f'NEO98_RELEASE_VERSION is no version number: {version}')
+    return version
+
+
+def write_release(folder, platform):
+    """release.json, by which a package knows its version and that it may
+    replace itself with a newer one (tools/host_update.h). A build from a
+    checkout has none: an update would exchange it for a release."""
+    if published_version():
+        (folder / 'release.json').write_text(json.dumps({'version': published_version(), 'platform': platform}) + '\n')
 
 
 def bundle_libraries(binaries, libraries):
@@ -154,7 +170,6 @@ def appimage(appdir, out=ROOT / 'build/Neo98-x86_64.AppImage'):
 def package(no_build=False, *, release=False, image=False):
     if release:
         os.environ['NEO98_WITH_HOST_MEDIA'] = '0'
-    if not native_x64(): raise RuntimeError('The Linux package requires Linux x86_64.')
     if not no_build:
         build_host(vulkan=os.environ.get('NEO98_WITH_VULKAN', '1') == '1')
         build_fast('neo98_cli.cpp', 'neo98-cli')

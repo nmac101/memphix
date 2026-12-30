@@ -56,7 +56,7 @@ def test(source=None):
     ):
         library = OUT / ('region.dylib' if name == 'region' else 'region-clip.dylib')
         bridge = ROOT / 'tools' / (name + '_bridge.cpp')
-        shared = ['-dynamiclib'] if sys.platform == 'darwin' else ['-shared', '-fPIC']
+        shared = ['-shared', '-fPIC']
         run(name + '-build', ['clang++', '-std=c++17', '-O1', '-g', *shared,
                              str(bridge), '-o', str(library)])
         run(name + '-original', [str(neo98.analysis_python()),

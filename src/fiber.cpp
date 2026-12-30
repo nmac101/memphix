@@ -32,15 +32,10 @@ bool Fiber::Start(Entry function, void *data, unsigned stack_bytes)
     callee.words[11] = (unsigned long long)neo98_fiber_entry;       // LR
     callee.words[12] = ((unsigned long long)stack + size) & ~15ull; // SP
     // Inherit floating-point control and status, including the host's rounding mode.
-#if defined(__x86_64__)
     // SysV function entry has an eight-byte return slot below a 16-byte boundary.
     callee.words[12] -= 8;
     asm volatile("stmxcsr %0" : "=m"(callee.words[22]));
     asm volatile("fnstcw %0" : "=m"(callee.words[23]));
-#else
-    asm volatile("mrs %0, fpcr" : "=r"(callee.words[22]));
-    asm volatile("mrs %0, fpsr" : "=r"(callee.words[23]));
-#endif
     return true;
 }
 void Fiber::Resume()

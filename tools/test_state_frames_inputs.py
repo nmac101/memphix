@@ -148,7 +148,7 @@ int main(int argc, char **) { Guest g; return Invoke(g,argc)+Tail(g,argc); }
                 self.assertEqual('names clang ' + ' and '.join(map(str, sorted(versions))) in said.getvalue(), bool(result),
                                  said.getvalue())
 
-    @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('wayland-scanner'), 'the Wayland protocols of the Linux host')
+    @unittest.skipUnless(shutil.which('wayland-scanner'), 'the Wayland protocols of the Linux host')
     def test_wayland_protocol_objects_are_of_the_host_compiler(self):
         # The media host links them; made by another clang they would name
         # a second compiler in the program (test above).

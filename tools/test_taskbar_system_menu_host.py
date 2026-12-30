@@ -79,7 +79,7 @@ def alone(out):
     binary = ROOT / 'build/native-app/neo98-host'
     drive = out / 'c'
     shutil.rmtree(drive, ignore_errors=True)
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(win98_c.use_pristine().resolve()), str(drive)], check=True)
     (drive / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
     compile_fixture(drive / 'TASKMENU.EXE')

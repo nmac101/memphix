@@ -357,10 +357,10 @@ def snapshot_pristine(folder: Path) -> Path:
     target = pristine_folder(folder)
     _remove(target)
     journal(target).unlink(missing_ok=True)
-    copy = ["cp", "-c", "-R"] if sys.platform == "darwin" else ["cp", "-a", "--reflink=auto"]
+    copy = ["cp", "-a", "--reflink=auto"]
     subprocess.run([*copy, str(folder), str(target)], check=True)
     if journal(folder).is_file():
-        copy_file = ["cp", "-c"] if sys.platform == "darwin" else ["cp", "-a", "--reflink=auto"]
+        copy_file = ["cp", "-a", "--reflink=auto"]
         subprocess.run([*copy_file, str(journal(folder)), str(journal(target))], check=True)
     _write_manifest(target, "clone of the folder at the end of setup")
     return target

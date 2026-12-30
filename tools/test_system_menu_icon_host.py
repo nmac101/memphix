@@ -67,7 +67,7 @@ def mdi(binary, pristine, out):
     """A maximized MDI child: its icon and buttons in the frame's bar, its
     system menu from the icon, Close from that menu and the double click."""
     drive = out / 'mdi-c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     (drive / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
     subprocess.run(['i686-w64-mingw32-gcc', str(ROOT / 'tools/mdi_system_icon_fixture.c'), '-O1', '-nostartfiles',
@@ -98,8 +98,8 @@ def mdi(binary, pristine, out):
         return {bytes(body[(row * width + column) * 3:(row * width + column) * 3 + 3])
                 for row in range(top, bottom) for column in range(left, right)}
 
-    icon_colours = len(colours(start, (44, 64, 62, 82))) if start else 0
-    button_colours = colours(start, MDI_BUTTONS) if start else set()
+    icon_colours = len(colours(start, (44, 64, 62, 82)))
+    button_colours = colours(start, MDI_BUTTONS)
     def black(picture, box):
         width, body = picture
         left, top, right, bottom = box
@@ -107,7 +107,7 @@ def mdi(binary, pristine, out):
                    if body[(row * width + column) * 3:(row * width + column) * 3 + 3] == b'\0\0\0')
 
     # The client of the frame is as grey as a menu: the menu shows by its text.
-    below = black(opened, (44, 84, 170, 230)) - black(start, (44, 84, 170, 230)) if start and opened else 0
+    below = black(opened, (44, 84, 170, 230)) - black(start, (44, 84, 170, 230)) if opened else 0
     close = ['frame command f060', 'child syscommand f060', 'child close']
     checks = {
         'MDI: the frame wrote what reached it when its last child had gone': len(lines) >= 8,
@@ -130,7 +130,7 @@ def main():
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     (drive / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
     subprocess.run(['i686-w64-mingw32-gcc', str(ROOT / 'tools/system_menu_icon_fixture.c'), '-O1', '-nostartfiles',

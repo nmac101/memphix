@@ -99,9 +99,6 @@ def main():
     parser.add_argument('--runner', type=Path,
                         help='AppRun of an existing package (default: build the current one)')
     args = parser.parse_args()
-    if args.runner is None and not (sys.platform.startswith('linux') and platform.machine() == 'x86_64'):
-        print('SKIP: the Linux package is built only on Linux x86_64')
-        return 77
     root = win98_c.use_pristine()
     out = ROOT / 'build/native-linux/setup-ui'
     out.mkdir(parents=True, exist_ok=True)

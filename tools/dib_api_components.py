@@ -46,7 +46,7 @@ def test(source=None):
         return result.stdout.strip()
 
     base = ['clang++', '-std=c++17', '-O1', '-g', '-I' + str(source), '-I' + str(ROOT / 'src')]
-    shared = ['-dynamiclib'] if sys.platform == 'darwin' else ['-shared', '-fPIC']
+    shared = ['-shared', '-fPIC']
     sanitize = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
     raster = [source / 'gdi.cpp', ROOT / 'src/dibeng.cpp', ROOT / 'src/dib_text.cpp',
               ROOT / 'src/win98_rect.cpp', ROOT / 'tools/gdi_truetype_none.cpp']

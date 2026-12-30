@@ -13,7 +13,7 @@ def test(source=None):
   p=subprocess.run(list(map(str,args)),cwd=ROOT,env=env,capture_output=True,text=True);(OUT/(name+'.log')).write_text(p.stdout+p.stderr)
   if p.returncode:print(p.stdout+p.stderr)
   p.check_returncode();return p.stdout.strip()
- shared=['-dynamiclib']if sys.platform=='darwin'else['-shared','-fPIC']
+ shared=['-shared','-fPIC']
  run('original-build',['clang++','-std=c++17','-O1',*shared,'-I'+str(source),ROOT/'tools/scroll_family_bridge.cpp','-o',OUT/'scroll.dylib'])
  for name in ('state','owner','wrappers','draw'):run(name+'-original',[neo98.analysis_python(),ROOT/('tools/test_scroll_family_'+name+'.py')])
  run('replay-build',['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined','-I'+str(source),ROOT/'tools/test_scroll_family_replay.cpp','-o',OUT/'replay-asan'])

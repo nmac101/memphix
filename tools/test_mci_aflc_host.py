@@ -48,7 +48,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='private-', dir=out) as temporary:
             drive = Path(temporary) / 'c'
             source = (__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(source), str(drive)], check=True)
+            subprocess.run(['cp', '--reflink=auto', '-R', str(source), str(drive)], check=True)
             assert not drive.is_symlink() and drive.resolve() != source
             shutil.copyfile(args.film, drive / 'TITUS.AVI')
             shutil.copyfile(exe, drive / 'PROBE.EXE')

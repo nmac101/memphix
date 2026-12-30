@@ -52,7 +52,7 @@ def main():
             shutil.rmtree(path)
     drive_d.mkdir()
     shutil.copy(exe, drive_d / 'RBFOLDER.EXE')
-    subprocess.run(['cp', '-R', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), str(source),
+    subprocess.run(['cp', '-R', '--reflink=auto', str(source),
                     str(drive)], check=True)
     env.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_CPU=args.cpu,
                NEO98_HOST_INPUT='', NEO98_HOST_MENU='60:quit', NEO98_HOST_DEADLINE='90',

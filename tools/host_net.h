@@ -32,10 +32,6 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
-#if defined(__APPLE__)
-#include <net/route.h>
-#include <sys/sysctl.h>
-#endif
 #include <unistd.h>
 #include <atomic>
 #include <chrono>
@@ -44,12 +40,7 @@
 #include <string>
 #include <thread>
 #include <vector>
-#if defined(__linux__)
 #include <linux/if_link.h>
-#endif
-#if defined(__APPLE__)
-#include <net/if_dl.h>
-#endif
 
 namespace HostNet
 {
@@ -149,14 +140,12 @@ class PosixSockets : public NetHost::Sockets
         const int flags = fcntl(fd, F_GETFL, 0);
         fcntl(fd, F_SETFL, flags | O_NONBLOCK);
         fcntl(fd, F_SETFD, FD_CLOEXEC);
-#if defined(__linux__)
         // The ping socket of Linux answers the ICMP message alone; Receive
         // puts the IP header in front, with the TTL and destination of the
         // datagram.
         const int one = 1;
         setsockopt(fd, IPPROTO_IP, IP_RECVTTL, &one, sizeof one);
         setsockopt(fd, IPPROTO_IP, IP_PKTINFO, &one, sizeof one);
-#endif
         const int id = Keep(fd);
         if (id >= 0) held[id].icmp = true;
         return id;
@@ -233,12 +222,10 @@ class PosixSockets : public NetHost::Sockets
     int SendTo(int id, const void *data, U bytes, int flags, U address, U port) override
     {
         if (!online && !Local(address)) return (int)bytes;   // lost on the wire
-#if defined(__linux__)
         // Linux writes its own identifier into an echo request of a ping
         // socket; the answer gets the guest's back (Receive).
         if (id >= 0 && (size_t)id < held.size() && held[id].icmp && bytes >= 8)
             held[id].icmp_id = (unsigned short)(((const unsigned char *)data)[4] << 8 | ((const unsigned char *)data)[5]);
-#endif
         const sockaddr_in in = Address(address, port);
         const ssize_t sent = ::sendto(Fd(id), data, bytes, SendFlags(flags), (const sockaddr *)&in, sizeof in);
         return sent < 0 ? -Map(errno) : (int)sent;
@@ -253,10 +240,8 @@ class PosixSockets : public NetHost::Sockets
         int host_flags = 0;
         if (flags & NetHost::ReceiveOutOfBand) host_flags |= MSG_OOB;
         if (flags & NetHost::ReceivePeek) host_flags |= MSG_PEEK;
-#if defined(__linux__)
         if (id >= 0 && (size_t)id < held.size() && held[id].icmp)
             return ReceiveIcmp(id, static_cast<unsigned char *>(data), bytes, host_flags, address, port);
-#endif
         const ssize_t got = ::recvfrom(Fd(id), data, bytes, host_flags, (sockaddr *)&in, &length);
         if (got < 0) return -Map(errno);
         if (address && port)
@@ -506,28 +491,6 @@ class PosixSockets : public NetHost::Sockets
             entry.loopback = (p->ifa_flags & IFF_LOOPBACK) != 0;
             strncpy(entry.name, p->ifa_name, sizeof entry.name - 1);
         }
-#if defined(__APPLE__)
-        for (ifaddrs *p = list; p; p = p->ifa_next)
-        {
-            if (!p->ifa_addr || p->ifa_addr->sa_family != AF_LINK) continue;
-            const auto *link = (const sockaddr_dl *)p->ifa_addr;
-            if (link->sdl_alen != 6) continue;
-            const auto *data = (const if_data *)p->ifa_data;
-            for (U i = 0; i < count; ++i)
-            {
-                if (strcmp(out[i].name, p->ifa_name)) continue;
-                memcpy(out[i].hardware, LLADDR(link), 6);
-                if (!data) continue;
-                auto &e = out[i];
-                e.in_octets = U(data->ifi_ibytes); e.out_octets = U(data->ifi_obytes);
-                e.in_other = U(data->ifi_imcasts); e.out_other = U(data->ifi_omcasts);
-                e.in_unicast = U(data->ifi_ipackets - data->ifi_imcasts);
-                e.out_unicast = U(data->ifi_opackets - data->ifi_omcasts);
-                e.in_errors = U(data->ifi_ierrors); e.out_errors = U(data->ifi_oerrors);
-                e.in_discards = U(data->ifi_iqdrops); e.in_unknown = U(data->ifi_noproto);
-            }
-        }
-#elif defined(__linux__)
         for (ifaddrs *p = list; p; p = p->ifa_next)
         {
             if (!p->ifa_addr || p->ifa_addr->sa_family != AF_PACKET || !p->ifa_data) continue;
@@ -543,43 +506,7 @@ class PosixSockets : public NetHost::Sockets
                 e.in_discards = data->rx_dropped; e.out_discards = data->tx_dropped;
             }
         }
-#endif
         freeifaddrs(list);
-#if defined(__APPLE__)
-        // The default gateway: the IPv4 route to 0.0.0.0/0 with a gateway, out
-        // of the routing table (sysctl NET_RT_FLAGS, RTF_GATEWAY).
-        int mib[6] = {CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_GATEWAY};
-        size_t length = 0;
-        if (!sysctl(mib, 6, nullptr, &length, nullptr, 0) && length)
-        {
-            std::vector<char> table(length);
-            if (!sysctl(mib, 6, table.data(), &length, nullptr, 0))
-            {
-                auto round = [](size_t a) { return a > 0 ? 1 + ((a - 1) | (sizeof(uint32_t) - 1)) : sizeof(uint32_t); };
-                for (size_t at = 0; at + sizeof(rt_msghdr) <= length;)
-                {
-                    const auto *message = (const rt_msghdr *)(table.data() + at);
-                    if (!message->rtm_msglen) break;
-                    at += message->rtm_msglen;
-                    if ((message->rtm_addrs & (RTA_DST | RTA_GATEWAY)) != (RTA_DST | RTA_GATEWAY)) continue;
-                    const auto *destination = (const sockaddr *)(message + 1);
-                    const auto *gateway = (const sockaddr *)((const char *)destination + round(destination->sa_len));
-                    if (destination->sa_family != AF_INET || gateway->sa_family != AF_INET) continue;
-                    if (((const sockaddr_in *)destination)->sin_addr.s_addr != 0) continue;
-                    if (message->rtm_addrs & RTA_NETMASK)
-                    {
-                        const auto *mask = (const sockaddr *)((const char *)gateway + round(gateway->sa_len));
-                        if (mask->sa_len >= 8 && ((const sockaddr_in *)mask)->sin_addr.s_addr != 0) continue;
-                    }
-                    char name[IF_NAMESIZE] = {};
-                    if (!if_indextoname(message->rtm_index, name)) continue;
-                    const U next = ntohl(((const sockaddr_in *)gateway)->sin_addr.s_addr);
-                    for (U i = 0; i < count; ++i)
-                        if (!strcmp(out[i].name, name) && !out[i].gateway) out[i].gateway = next;
-                }
-            }
-        }
-#endif
         return count;
     }
     bool HostName(char *name, U size) override
@@ -663,7 +590,6 @@ class PosixSockets : public NetHost::Sockets
     };
     std::vector<Held> held;
     const Held &Held_(int id) const { return held[id]; }
-#if defined(__linux__)
     // The whole IP datagram of an answer on a ping socket, as the ICMP socket
     // of macOS and the raw socket of Win98 give it: a 20-byte IPv4 header in
     // front of the ICMP message, and the guest's identifier in an echo reply.
@@ -727,7 +653,6 @@ class PosixSockets : public NetHost::Sockets
         }
         return (int)(head + rest);
     }
-#endif
     bool Local(U address)
     {
         if ((address >> 24) == 127 || address == 0) return true;
@@ -779,9 +704,6 @@ class PosixSockets : public NetHost::Sockets
     static sockaddr_in Address(U address, U port)
     {
         sockaddr_in in{};
-#if defined(__APPLE__)
-        in.sin_len = sizeof in;
-#endif
         in.sin_family = AF_INET;
         in.sin_addr.s_addr = htonl(address);
         in.sin_port = htons((unsigned short)port);

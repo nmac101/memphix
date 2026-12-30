@@ -47,7 +47,7 @@ def main():
     before = {str(f): digest(f) for f in inputs if f.exists()}
     drive = out/'c'
     assert not drive.exists(), 'Scratch C: already exists; choose a new --out'
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str(source),str(drive)],check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R',str(source),str(drive)],check=True)
     shutil.copyfile(registry,out/'c.registry')
     (out/'settings').mkdir(exist_ok=True)
     text = settings.read_text()

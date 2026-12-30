@@ -75,7 +75,7 @@ def main():
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     drive = out / 'c'
-    copy = ['-c'] if sys.platform == 'darwin' else ['--reflink=auto']
+    copy = ['--reflink=auto']
     subprocess.run(['cp', *copy, '-R', str(pristine.resolve()), str(drive)], check=True)
     folder = drive / 'PAIR'
     folder.mkdir()

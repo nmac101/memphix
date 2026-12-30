@@ -85,11 +85,11 @@ def build(out, sources, binary, *, replaced=None, flags=()):
     names = [native_app.fiber_source().name + '.o'] + [
         f'{name}.cpp.o' for name in native_app.runtime_sources() if name not in replaced]
     root = Path(__file__).resolve().parents[1]
-    command = [*native_app.FLAGS, '-fno-omit-frame-pointer', *native_app.engine_flags(), *FLAGS, *flags,
+    command = [*native_app.FLAGS, '-fno-omit-frame-pointer', *FLAGS, *flags,
                '-I' + str(root / 'src'), *map(str, sources), str(root / 'tools/runner_windows_fonts.cpp'),
                *[str(path) for path in replaced.values() if path],
                *[str(objects / name) for name in names], *map(str, native_app.engine_link_extra()),
-               *native_app.unicorn_link(native_app.unicorn_library()), '-o', str(binary)]
+               '-o', str(binary)]
     result = subprocess.run(['clang++', *command], capture_output=True, text=True,
                             env=native_app.neo98.tool_environment())
     (Path(out) / 'runner-build.log').write_text(result.stdout + result.stderr)

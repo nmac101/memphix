@@ -12,7 +12,7 @@ from native_app import ROOT, linux_gtk_flags
 
 
 def main():
-    if not sys.platform.startswith('linux') or not shutil.which('dbus-run-session'):
+    if not shutil.which('dbus-run-session'):
         print('SKIP: needs Linux and dbus-run-session')
         return 77
     out = ROOT / 'build/linux-setup-portal'

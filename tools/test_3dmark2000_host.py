@@ -38,12 +38,12 @@ def main():
         # The host of this checkout. 3DMark needs Direct3D, which the Linux
         # host has through its Vulkan backend (tools/host_gpu.h).
         from native_app import build_host
-        args.host=ROOT/'build/native-app/neo98-host' if args.no_build else build_host(vulkan=sys.platform!='darwin')
+        args.host=ROOT/'build/native-app/neo98-host' if args.no_build else build_host(vulkan=True)
     out=ROOT/('build/3dmark2000-close' if args.close_only else 'build/3dmark2000-host');out.mkdir(exist_ok=True)
     drive,reg=first_logon.clone(out/'session')
     target=drive/relative;target.parent.mkdir(parents=True,exist_ok=True)
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str(args.source_drive/relative),str(target)],check=True)
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str(args.source_drive/'WINDOWS/SYSTEM')+'/.',str(drive/'WINDOWS/SYSTEM')],check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R',str(args.source_drive/relative),str(target)],check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R',str(args.source_drive/'WINDOWS/SYSTEM')+'/.',str(drive/'WINDOWS/SYSTEM')],check=True)
     shutil.copyfile(args.source_registry,reg)
     steps=['3:wait=#32770|3DMark2000','5:click=480,370',f'8:shot={out}/project.ppm',
            '9:keydown=12','9:key=73','9:keyup=12']

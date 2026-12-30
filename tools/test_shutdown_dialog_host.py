@@ -129,7 +129,7 @@ def main():
 
     drive_c = out / 'drive-c'
     shutil.rmtree(drive_c, ignore_errors=True)
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.FOLDER.resolve()), str(drive_c)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(win98_c.FOLDER.resolve()), str(drive_c)], check=True)
     # Windows 95's dialog: 347 pixels wide, centred on the 800 x 600 screen
     # (226 to 573), 201 high without the choice of another user (top 199)
     # and 222 with it (top 189); its caption covers row 205 in both. Its

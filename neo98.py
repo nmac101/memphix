@@ -57,7 +57,7 @@ def generated_assets(name, regenerate, message, headers=()):
 def analysis_python():
     environment = BUILD / "analysis-venv"
     python = environment / "bin/python"
-    modules = "pefile, unicorn, capstone, PIL" + (", dmgbuild" if sys.platform == "darwin" else "")
+    modules = "pefile, unicorn, capstone, PIL" + ("")
     probe = subprocess.run([str(python), "-c", "import " + modules],
                            capture_output=True) if python.exists() else None
     if not probe or probe.returncode:
@@ -300,7 +300,7 @@ def output_directory(name):
 
 
 def shared_library_flags():
-    return ['-dynamiclib'] if sys.platform == 'darwin' else ['-shared', '-fPIC']
+    return ['-shared', '-fPIC']
 
 
 def source_revision(short=False):
@@ -400,8 +400,6 @@ def host_command(args, build_only=False):
 
 def cli_command(args):
     from tools import native_app
-    if not (native_app.native_x64() or sys.platform == "darwin"):
-        raise RuntimeError("cli and build-cli require Linux x86_64 or macOS")
     binary = ROOT / "build/native-app/neo98-cli"
     if not args.no_build:
         # Asset generators import pefile and capstone. Build in the same
@@ -522,7 +520,7 @@ def main():
         required = internal_commands.get(args.command)
         if required and not (ROOT / "tools" / required).is_file():
             parser.error(f"{args.command} is unavailable in the public release; it requires internal comparison tools")
-        if args.command in HOST_COMMANDS or (args.command == "app" and sys.platform.startswith("linux")):
+        if args.command in HOST_COMMANDS or (args.command == "app"):
             configure(args.target, args.gpu, cli=args.command in ("cli", "build-cli"))
         elif args.target != "auto" or args.gpu != "auto":
             parser.error("--target and --gpu apply to build, run, host, build-cli, cli and the Linux app")
@@ -531,7 +529,7 @@ def main():
             # steps a newer setup adds (tools/setup_win98.py, complete).
             from tools import native_app
             from tools.setup_win98 import setup
-            if args.iso and not args.qemu and (native_app.native_x64() or sys.platform == "darwin"):
+            if args.iso and not args.qemu:
                 # The setup without QEMU runs Windows' Setup engine in neo98-cli (tools/direct_setup.py).
                 try:
                     built = subprocess.run([str(analysis_python()), "-c",
@@ -562,13 +560,8 @@ def main():
             # The host suite builds what it needs itself and never boots QEMU.
             from tools.test_host import main as test_host
             return test_host([])
-        if args.command in ("app", "dmg"):
-            if sys.platform.startswith("linux"):
-                if args.command == "dmg": raise RuntimeError("DMG is a macOS format. On Linux, use neo98.py app.")
-                return subprocess.call([str(analysis_python()), str(ROOT / "tools/linux_app.py"),
-                                        *(["--no-build"] if args.no_build else [])])
-            # Runtime resources are imported only when the user runs setup.
-            return subprocess.call([str(analysis_python()), str(ROOT / "tools/mac_app.py"), args.command,
+        if args.command == "app":
+            return subprocess.call([str(analysis_python()), str(ROOT / "tools/linux_app.py"),
                                     *(["--no-build"] if args.no_build else [])])
         if args.command in HOST_COMMANDS:
             # build: the host runtime and build/native-app/neo98-host; run and

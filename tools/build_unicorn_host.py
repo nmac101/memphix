@@ -33,7 +33,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'third_party/unicorn'
 OUT = ROOT / 'build/unicorn-host'
-LIBRARY_NAME = 'libunicorn.2.dylib' if sys.platform == 'darwin' else 'libunicorn.so.2'
+LIBRARY_NAME = 'libunicorn.so.2'
 CMAKE_ARGUMENTS = ['-DCMAKE_BUILD_TYPE=Release', '-DUNICORN_ARCH=x86', '-DBUILD_SHARED_LIBS=ON',
                    '-DUNICORN_BUILD_TESTS=OFF', '-DUNICORN_INSTALL=OFF',
                    f'-DCMAKE_C_FLAGS=-ffile-prefix-map={ROOT}=.',
@@ -835,12 +835,6 @@ def library(force=False, without=()):
     subprocess.run(['cmake', '--build', str(build), '--parallel', jobs], check=True, env=environment, cwd=ROOT)
     result.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(build / LIBRARY_NAME, result)
-    if sys.platform == 'darwin':
-        # The runners link with -rpath on this directory, so the library has to
-        # name itself the way the loader will look it up.
-        subprocess.run(['install_name_tool', '-id', '@rpath/' + LIBRARY_NAME, str(result)], check=True)
-        subprocess.run(['codesign', '--force', '--sign', '-', str(result)], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     stamp_path.write_text(json.dumps({'identity': want, 'version': json.loads(
         (SOURCE / 'neo98-import.json').read_text())['version'], 'patched': sorted(patched),
         'without': sorted(without)}, indent=1) + '\n')

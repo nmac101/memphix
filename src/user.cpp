@@ -886,14 +886,8 @@ static void ExposeFrame(Window &w, const Gdi::RECT *exposed, unsigned count, con
 Gdi::POINT Origin(const Window &w,unsigned depth=0);
 void FreeWindowDCs(Window &w);
 // Paint tracing is enabled with NEO98_TRACE_PAINT.
-#if defined(__APPLE__) || defined(__linux__)
 static const bool trace_paint = getenv("NEO98_TRACE_PAINT") != nullptr;
 #define USER_TRACE(...) do { if (trace_paint) fprintf(stderr, __VA_ARGS__); } while (0)
-#else
-// DrawingChanged asks the flag by name.
-static const bool trace_paint = false;
-#define USER_TRACE(...) do { } while (0)
-#endif
 void InvalidateOne(HWND h, const Gdi::RECT *rect, bool erase);
 #include "user_window_region.inc"
 #include "user_redraw_window.inc"

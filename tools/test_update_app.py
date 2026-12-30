@@ -47,8 +47,7 @@ import make_update_feed  # noqa: E402
 import update_app  # noqa: E402
 from native_app import FLAGS, ROOT  # noqa: E402
 
-MACOS = sys.platform == 'darwin'
-PLATFORM = 'macos-arm64' if MACOS else 'linux-x64'
+PLATFORM = 'linux-x64'
 PACKAGE = update_app.PACKAGES[PLATFORM]
 ENGINES = {'dos': 'dos-3-core', 'windows': 'windows-1', 'dos-ui': 'dos-ui-1'}
 # The start of an AppImage: it goes on in the program of its mounted folder.
@@ -90,9 +89,8 @@ class Packages:
     def helper(self, folder):
         """update_app.py, on the Mac with a signer the stand-in app can have."""
         folder.mkdir(parents=True)
-        if not MACOS:
-            shutil.copy2(ROOT / 'tools/update_app.py', folder)
-            return
+        shutil.copy2(ROOT / 'tools/update_app.py', folder)
+        return
         shutil.copy2(ROOT / 'tools/update_app.py', folder / 'real_update_app.py')
         (folder / 'update_app.py').write_text(
             'import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).parent))\n'
@@ -109,23 +107,6 @@ class Packages:
             return self.made[version, runs]
         folder = self.work / f'package-{version}{"" if runs else "-broken"}'
         release = json.dumps({'version': version, 'platform': PLATFORM})
-        if MACOS:
-            app = folder / 'Neo98.app'
-            contents = app / 'Contents'
-            (contents / 'MacOS').mkdir(parents=True)
-            # Not copy2: macOS protects its own programs with a flag nobody may set.
-            shutil.copy(self.host if runs else '/usr/bin/false', contents / 'MacOS/Neo98')
-            with (contents / 'Info.plist').open('wb') as stream:
-                plistlib.dump({'CFBundleIdentifier': update_app.IDENTIFIER, 'CFBundleShortVersionString': version,
-                               'CFBundleExecutable': 'Neo98', 'CFBundlePackageType': 'APPL'}, stream)
-            self.python(contents / 'Resources/toolkit/python/bin/python3')
-            self.helper(contents / 'Resources/setup/tools')
-            (contents / 'Resources/release.json').write_text(release)
-            subprocess.run(['codesign', '--force', '--sign', '-', str(app)], check=True, capture_output=True)
-            package = folder / PACKAGE
-            self.image(app, package)
-            self.made[version, runs] = package, app
-            return package, app
         mount = folder / 'mount'
         (mount / 'usr/bin').mkdir(parents=True)
         shutil.copy2(self.host if runs else '/bin/false', mount / 'usr/bin/neo98-host')
@@ -222,15 +203,12 @@ class Case(unittest.TestCase):
     def put(self, version):
         installed = PACKAGES.make(version)[1]
         app = self.place / installed.name
-        if MACOS:
-            subprocess.run(['ditto', str(installed), str(app)], check=True)
-        else:
-            shutil.copy2(installed, app)
+        shutil.copy2(installed, app)
         return app
 
     def version(self):
         """The version of the package that is in place now, from itself."""
-        program = self.app / 'Contents/MacOS/Neo98' if MACOS else self.app
+        program = self.app
         return subprocess.run([str(program), '--version'], capture_output=True, text=True, check=True).stdout.strip()
 
     def left(self):
@@ -243,10 +221,6 @@ class Case(unittest.TestCase):
 class Helper(Case):
     def setUp(self):
         super().setUp()
-        if MACOS:
-            for name, value in (('team', lambda app: 'TESTTESTTE'), ('requirement', lambda app: Packages.requirement())):
-                self.addCleanup(setattr, update_app, name, getattr(update_app, name))
-                setattr(update_app, name, value)
 
     def run_helper(self, command='check', *options, running='0.2.9', code=0):
         release = self.folder / 'release.json'
@@ -299,7 +273,7 @@ class Helper(Case):
         self.assertEqual(self.app.stat().st_mode, mode)
         previous = Path(status['previous'])
         self.assertTrue(previous.exists())
-        program = previous / 'Contents/MacOS/Neo98' if MACOS else previous
+        program = previous
         self.assertEqual(subprocess.run([str(program), '--version'], capture_output=True, text=True).stdout, 'Neo98 0.2.9\n')
         # The new version removes the old one, and keeps nothing else.
         self.assertNotIn('previous', self.run_helper('clean', running='0.2.10'))
@@ -437,7 +411,7 @@ class Helper(Case):
     def test_prepared_package_changed(self):
         self.server.publish(PACKAGES.make('0.2.10')[0], '0.2.10')
         new = Path(self.run_helper()['file'])
-        with (new / 'Contents/Resources/release.json' if MACOS else new).open('ab') as stream:
+        with (new).open('ab') as stream:
             stream.write(b' ')
         status = self.run_helper('install', code=1)
         self.assertEqual((status['state'], status['failed']), ('available', '0.2.10'))
@@ -560,7 +534,7 @@ class Host(Case):
                       'TEST_MACHINE': str(self.folder / 'machine')} | more
 
     def command(self, *arguments):
-        return [str(self.app / 'Contents/MacOS/Neo98' if MACOS else self.app), *arguments]
+        return [str(self.app), *arguments]
 
     def start(self, *arguments, **more):
         result = subprocess.run(self.command(*arguments), env=self.environment(**more), capture_output=True, text=True, timeout=120)
@@ -737,7 +711,7 @@ class Host(Case):
         self.publish()
         self.look()
         new = Path(update_app.read_status(self.work)['file'])
-        with (new / 'Contents/Resources/release.json' if MACOS else new).open('ab') as stream:
+        with (new).open('ab') as stream:
             stream.write(b' ')
         said = self.start()
         self.assertIn('NEO98 HOST update 0.2.10 failed: The ', said)

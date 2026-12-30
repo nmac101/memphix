@@ -188,12 +188,7 @@ def host(out, name, steps, program, kodi, drive=None, command=None, seconds=40, 
     # Other host tests build the default runner without media support.
     # Keep this feature-specific runner for every part of this test.
     line = [str(ROOT / 'build/native-app/neo98-media-host')]
-    if sys.platform == 'darwin':
-        # Positional arguments select the development CLI instead of the app wizard.
-        line += ['-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'), '--system-tree', str(drive)]
-        env.update(NEO98_HOST_DEADLINE=str(seconds), NEO98_SETTINGS_DIR=str(run / 'settings'))
-    else:
-        line += ['--time-limit', str(seconds)]
+    line += ['--time-limit', str(seconds)]
     if program:
         line += ['--exe', program]
     line += ['--drive-c', str(drive), '--registry', str(drive) + '.registry', *options]
@@ -352,10 +347,7 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--only', nargs='+', choices=PARTS)
     args = parser.parse_args()
-    mac = sys.platform == 'darwin'
-    if not mac and not native_app.native_x64():
-        raise SystemExit('This test drives the Linux x64 host under X11 or the Mac host.')
-    if not mac and not os.environ.get('DISPLAY'):
+    if not os.environ.get('DISPLAY'):
         # Every part runs the GUI host with its X11 window (the host's default
         # driver); without a display it cannot start.
         print('SKIP: the Linux host runs under X11 here, and DISPLAY is not set', flush=True)
@@ -368,7 +360,7 @@ def main():
     global OWN_C
     OWN_C = out / 'own-c'
     shutil.rmtree(OWN_C, ignore_errors=True)
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(pristine), str(OWN_C)] if mac else ['cp', '-a', '--reflink=auto', str(pristine), str(OWN_C)], check=True)
+    subprocess.run(['cp', '-a', '--reflink=auto', str(pristine), str(OWN_C)], check=True)
     shutil.copy(win98_c.journal(pristine), str(OWN_C) + '.registry')
     results, failed = {}, []
 
@@ -383,8 +375,8 @@ def main():
     # its first question to the provider. The screen part needs X11; shortcut
     # starts Media Center 98 through START.EXE, and the Mac host does not end when
     # START.EXE does.
-    program_open = (lambda text: 'NEO98 HOST media ' in text) if mac else (lambda text: f'NEO98 Linux input wait={CLASS}' in text)
-    for part in args.only or [p for p in PARTS if not (mac and p in ('screen', 'shortcut', 'compositor', 'state')) and not (not mac and p == 'window')]:
+    program_open = lambda text: f'NEO98 Linux input wait={CLASS}' in text
+    for part in args.only or [p for p in PARTS if not (p == 'window')]:
         if part == 'catalog':
             code, text, calls, run = host(out, part, [wait, '4:shot={out}/top.png', '5:menu=quit'], r'C:\WINDOWS\MEDIACTR.EXE', 'netflix')
             check('catalog: the window of Media Center 98 opens', program_open(text))
@@ -430,7 +422,7 @@ def main():
         elif part == 'shortcut':
             drive = out / 'shortcut-c'
             shutil.rmtree(drive, ignore_errors=True)
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(pristine), str(drive)] if mac else ['cp', '-a', '--reflink=auto', str(pristine), str(drive)], check=True)
+            subprocess.run(['cp', '-a', '--reflink=auto', str(pristine), str(drive)], check=True)
             shutil.copy(win98_c.journal(pristine), str(drive) + '.registry')
             # What an earlier build left: NETFLIX.EXE.
             (drive / 'WINDOWS/NETFLIX.EXE').write_bytes(b'MZ')
@@ -569,7 +561,7 @@ def main():
         elif part == 'nokodi':
             code, text, calls, run = host(out, part, [wait, '4:menu=quit'], r'C:\WINDOWS\MEDIACTR.EXE', 'none')
             check('nokodi: the program opens and the host says Kodi is missing',
-                  program_open(text) and 'NEO98 HOST media state=1 Kodi is not installed on this ' + ('Mac.' if mac else 'computer.') in text)
+                  program_open(text) and 'NEO98 HOST media state=1 Kodi is not installed on this ' + ('computer.') in text)
     assert not win98_c.pristine_problems(pristine), 'The test changed the pristine C:'
     (out / 'results.json').write_text(json.dumps(results, indent=1) + '\n')
     if failed:

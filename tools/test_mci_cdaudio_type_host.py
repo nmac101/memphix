@@ -59,7 +59,7 @@ def main():
                                 'FILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n'
                                 '  TRACK 03 AUDIO\n    INDEX 01 00:04:00\n')
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     shutil.copyfile(out / 'MCICD.EXE', drive / 'MCICD.EXE')
     runtime = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_HOST_DEADLINE='30',

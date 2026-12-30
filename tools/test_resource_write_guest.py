@@ -52,7 +52,7 @@ def main():
     # Keep the original C: out of every host command, even with --ram-drive.
     temporary = tempfile.TemporaryDirectory(prefix='private-c-', dir=out)
     drive = Path(temporary.name) / 'c'
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()), str(drive)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()), str(drive)], check=True)
     assert not drive.is_symlink()
     try:
         results = []

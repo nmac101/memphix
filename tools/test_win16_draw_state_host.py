@@ -41,7 +41,7 @@ def main():
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(pristine.resolve()), str(drive)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(pristine.resolve()), str(drive)], check=True)
     win16_fixture.assemble(ROOT / 'tools/draw_state_win16_fixture.asm', out / 'DS16.EXE', 'DS16',
                            neo98.tool_environment())
     shutil.copyfile(out / 'DS16.EXE', drive / 'DS16.EXE')

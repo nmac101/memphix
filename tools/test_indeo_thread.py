@@ -26,11 +26,11 @@ def main():
         'CloseHandle':4,'IsBadReadPtr':8}, 'MSVFW32':{'ICOpen':12,'ICClose':4}})
     digest=hashlib.sha256(exe.read_bytes()).hexdigest();results=[]
     for cpu in native_app.test_engines():
-        if shutil.disk_usage('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/').free < 8 * 1024**3:
+        if shutil.disk_usage('/').free < 8 * 1024**3:
             raise SystemExit('STOP: fewer than 8 GiB free before host run')
         with tempfile.TemporaryDirectory(prefix='private-c-',dir=out) as temporary:
             drive=Path(temporary)/'c'
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()),str(drive)],check=True)
+            subprocess.run(['cp', '--reflink=auto', '-R',str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()),str(drive)],check=True)
             assert not drive.is_symlink()
             path=out/(cpu+('-before' if args.baseline else '-after')+'.log')
             env=dict(os.environ,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',NEO98_CPU=cpu,

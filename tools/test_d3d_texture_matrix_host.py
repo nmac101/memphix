@@ -50,10 +50,9 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     binary = args.binary or (ROOT / 'build/native-app/neo98-host' if args.no_build
-                             else build_host() if sys.platform == 'darwin'
                              else build_host(name='neo98-host-vulkan', vulkan=True))
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     f'{tree.resolve()}/', str(drive)], check=True)
     plain_fixture.build('d3d_texture_matrix_fixture.c', drive / 'TEXMAT.EXE', ('kernel32', 'user32', 'dxguid'))
     lines, log = plain_fixture.run(out, binary, drive, r'C:\TEXMAT.EXE', r'C:\TEXMAT.TXT', seconds=60)

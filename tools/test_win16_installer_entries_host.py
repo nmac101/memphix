@@ -68,7 +68,7 @@ def main():
     win16_fixture.assemble(ROOT / 'tools/installer_entries_win16_fixture.asm', out / 'INSTENT.EXE', 'INSTENT',
                            neo98.tool_environment(), stack=0x2000)
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     if drive.is_symlink():
         raise SystemExit(f'{drive} is a link')

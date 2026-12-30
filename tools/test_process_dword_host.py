@@ -54,7 +54,7 @@ def main():
     for engine in args.engine or native_app.test_engines():
         drive = out / ('c-' + engine)
         try:
-            subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+            subprocess.run(['cp', '--reflink=auto', '-R',
                             str(win98_c.use_pristine()), str(drive)], check=True)
             env = dict(environment, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', NEO98_CPU=engine,
                        NEO98_HOST_INPUT='', NEO98_HOST_MENU='', NEO98_HOST_DEADLINE='40',

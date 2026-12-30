@@ -147,8 +147,6 @@ def main():
     parser.add_argument('--rounds', type=int, default=50)
     parser.add_argument('modes', nargs='*', choices=[*MODES, []], default=[])
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)

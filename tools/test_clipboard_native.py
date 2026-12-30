@@ -18,7 +18,7 @@ def _engine_link_extra():
 
 def _native_app():
     """tools/native_app.py beside this test: the engine of the runner per
-    platform (runtime_names, engine_flags, unicorn_link)."""
+    platform."""
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -74,9 +74,9 @@ def main():
         subprocess.run(['clang','--target=i686-pc-windows-msvc','-O1','-ffreestanding','-fno-stack-protector','-c',str(source),'-o',str(obj)],env=environment,check=True)
     exe=OUT/'CLIPBOARD.EXE';subprocess.run(['lld-link','/machine:x86','/entry:mainCRTStartup','/subsystem:console,4.0','/nodefaultlib','/fixed','/safeseh:no','/timestamp:0',*[str(x)for x in objs+libs],'/out:'+str(exe)],env=environment,check=True)
     tree=ast.parse((ROOT/'tools/native_app.py').read_text());assignment=next(n for n in ast.walk(tree) if isinstance(n,ast.Assign)and any(isinstance(t,ast.Name)and t.id=='sources'for t in n.targets))
-    sources=[s for s in dict.fromkeys(_native_app().runtime_names(ast.literal_eval(assignment.value)))if s!='x86_clipboard' and (runtime/'src'/f'{s}.cpp').exists()]
-    package=Path(unicorn.__file__).resolve().parent;lib=package/'lib'/('libunicorn.2.dylib' if sys.platform=='darwin' else 'libunicorn.so.2');binary=OUT/'clipboard-native-asan'
-    command=['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined', *_native_app().engine_flags(),*_runner_windows().FLAGS,'-fno-omit-frame-pointer',str(ROOT/'tools/test_clipboard_native.cpp'),str(runtime/('src/fiber_x86_64.S' if __import__('platform').machine() == 'x86_64' else 'src/fiber_aarch64.S')),*[str(runtime/'src'/f'{s}.cpp')for s in sources],*_engine_link_extra(), *_native_app().unicorn_link(lib),'-o',str(binary)]
+    sources=[s for s in dict.fromkeys(ast.literal_eval(assignment.value))if s!='x86_clipboard' and (runtime/'src'/f'{s}.cpp').exists()]
+    package=Path(unicorn.__file__).resolve().parent;lib=package/'lib'/('libunicorn.so.2');binary=OUT/'clipboard-native-asan'
+    command=['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined', *_runner_windows().FLAGS,'-fno-omit-frame-pointer',str(ROOT/'tools/test_clipboard_native.cpp'),str(runtime/('src/fiber_x86_64.S')),*[str(runtime/'src'/f'{s}.cpp')for s in sources],*_engine_link_extra(),'-o',str(binary)]
     r=subprocess.run(command,env=environment,capture_output=True,text=True);(OUT/'build.log').write_text(r.stdout+r.stderr)
     if r.returncode:print(r.stdout+r.stderr)
     r.check_returncode();r=subprocess.run([str(binary),str(exe),str(_runner_font())],env=environment,capture_output=True,text=True);(OUT/'test.log').write_text(r.stdout+r.stderr);print(r.stdout+r.stderr,end='');r.check_returncode()

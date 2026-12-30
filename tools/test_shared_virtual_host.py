@@ -20,7 +20,7 @@ from native_app import ENGINE_NAMES, test_engines
 
 
 def guard():
-    subprocess.run(['df', '-h', ('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/')], check=True, stdin=subprocess.DEVNULL)
+    subprocess.run(['df', '-h', ('/')], check=True, stdin=subprocess.DEVNULL)
     if shutil.disk_usage(ROOT).free < 8 * 1024**3:
         raise RuntimeError('STOP: fewer than 8 GiB free')
 
@@ -46,13 +46,11 @@ def main():
         active.check_returncode()
         hosts = [row for row in active.stdout.splitlines() if row.split() and Path(row.split()[-1]).name in ('neo98-host', 'sweep-before-b6276')]
         # Only Hypervisor.framework on the Mac allows one host at a time.
-        if hosts and sys.platform == 'darwin':
-            __import__('test_support').skip('exclusive host access is unavailable: another neo98-host is active: ' + '; '.join(hosts))
         drive = out / f'c-{engine}'
         assert not drive.exists() and not drive.is_symlink()
         process = None
         try:
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()) + '/',
+            subprocess.run(['cp', '--reflink=auto', '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()) + '/',
                             str(drive)], check=True, stdin=subprocess.DEVNULL)
             assert drive.is_dir() and not drive.is_symlink()
             guard()

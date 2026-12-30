@@ -101,10 +101,6 @@ def listening(port):
 
 
 def kodi_program():
-    if sys.platform == 'darwin':
-        for app in (Path('/Applications/Kodi.app'), Path.home() / 'Applications/Kodi.app'):
-            if (app / 'Contents/MacOS/Kodi').exists():
-                return str(app / 'Contents/MacOS/Kodi')
     return shutil.which('kodi')
 
 
@@ -119,9 +115,9 @@ def main():
     if any(listening(p) for p in (RPC, HELPER)):
         raise SystemExit(f'Port {RPC} or {HELPER} is taken: is a test Kodi still running?')
     if not args.no_build:
-        native_app.build_host(vulkan=sys.platform != 'darwin', host_media=True)
+        native_app.build_host(vulkan=True, host_media=True)
     home = OUT / 'home'
-    profile = home / ('Library/Application Support/Kodi' if sys.platform == 'darwin' else '.kodi')
+    profile = home / ('.kodi')
     (profile / 'userdata').mkdir(parents=True, exist_ok=True)
     if not (profile / 'userdata/guisettings.xml').exists():
         (profile / 'userdata/guisettings.xml').write_text(SETTINGS)
@@ -163,12 +159,9 @@ def main():
         # A C: of its own, so the run never goes to the user's running NEO98.
         pristine = win98_c.use_pristine()
         own = run / 'c'
-        subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(pristine), str(own)] if sys.platform == 'darwin' else ['cp', '-a', '--reflink=auto', str(pristine), str(own)], check=True)
+        subprocess.run(['cp', '-a', '--reflink=auto', str(pristine), str(own)], check=True)
         shutil.copy(win98_c.journal(pristine), str(own) + '.registry')
         line = [str(ROOT / 'build/native-app/neo98-host')]
-        if sys.platform == 'darwin':
-            line += ['-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'), '--system-tree', str(own)]
-            env.update(NEO98_HOST_DEADLINE='150', NEO98_SETTINGS_DIR=str(run / 'settings'))
         line += ['--exe', r'C:\WINDOWS\MEDIACTR.EXE', '--drive-c', str(own), '--registry', str(own) + '.registry']
         with (run / 'log.txt').open('w') as log:
             try:

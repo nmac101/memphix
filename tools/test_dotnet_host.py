@@ -67,7 +67,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     drive = out / 'c'
-    copy = ['cp', '-c', '-R', '-p'] if sys.platform == 'darwin' else ['cp', '-a', '--reflink=auto']
+    copy = ['cp', '-a', '--reflink=auto']
     subprocess.run([*copy, str(source), str(drive)], check=True)
     if win98_c.journal(source).is_file():
         shutil.copy2(win98_c.journal(source), win98_c.journal(drive))

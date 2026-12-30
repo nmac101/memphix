@@ -5,9 +5,6 @@
 #include "../src/linux_shared_memory.h"
 #include "direct_bridge.h"
 #include "../src/render_profile.h"
-#if !defined(__linux__) || !defined(__x86_64__)
-#error The native CPU requires Linux x86_64
-#endif
 #include <asm/ldt.h>
 #include <algorithm>
 #include <atomic>

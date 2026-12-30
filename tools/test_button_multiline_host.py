@@ -131,7 +131,7 @@ def run(binary, pristine, out, name, fixture, dpi=None, setting=False):
     drive = folder / 'c'
     if drive.is_symlink():
         raise SystemExit(f'{drive} is a link')
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     (drive / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
     journal = folder / 'c.registry'

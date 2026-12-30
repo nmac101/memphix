@@ -42,29 +42,19 @@ unsigned char *CriticalChunk(unsigned index, bool create)
         // aligned for Unicorn, host-page aligned for FEXCore, whose host pages
         // are 16 KiB. A chunk is 64 KiB aligned in the
         // guest, so is its host copy.
-#if defined(__APPLE__) || defined(__linux__)
         // A block of its own alignment: a saved state follows a pointer to
         // the start of a block and not one into its middle
         // (src/x86_state_fields.h).
         void *block = nullptr;
-#if defined(__linux__) && defined(__x86_64__)
         if (ProcessCpuBackend() == CpuBackend::Native)
         {
             block = LinuxSharedMemory::Allocate(Application::CriticalChunkBytes);
             if (!block) return nullptr;
         }
         else
-#endif
         if (posix_memalign(&block, Application::CriticalChunkBytes, Application::CriticalChunkBytes)) return nullptr;
         memset(block, 0, Application::CriticalChunkBytes);
         critical_chunks[index] = static_cast<unsigned char *>(block);
-#else
-        auto *storage = new unsigned char[2 * Application::CriticalChunkBytes]();
-        if (!storage) return nullptr;
-        const auto aligned = ((unsigned long long)(size_t)storage + Application::CriticalChunkBytes - 1) &
-                             ~(unsigned long long)(Application::CriticalChunkBytes - 1);
-        critical_chunks[index] = storage + (aligned - (unsigned long long)(size_t)storage);
-#endif
     }
     return critical_chunks[index];
 }

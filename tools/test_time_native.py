@@ -24,7 +24,7 @@ def _engine_link_extra():
 
 def _native_app():
     """tools/native_app.py beside this test: the engine of the runner per
-    platform (runtime_names, engine_flags, unicorn_link)."""
+    platform."""
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -87,15 +87,15 @@ def main():
     subprocess.run(['lld-link','/entry:mainCRTStartup','/subsystem:console','/nodefaultlib','/machine:x86','/out:'+str(OUT/'TIME.EXE'),str(OUT/'time.obj'),str(OUT/'kernel.lib')],check=True)
     tree=ast.parse((directory/'tools/native_app.py').read_text())
     assignment=next(n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='sources' for t in n.targets))
-    sources=list(dict.fromkeys(_native_app().runtime_names(ast.literal_eval(assignment.value))))
-    pkg=Path(unicorn.__file__).resolve().parent;lib=pkg/'lib'/('libunicorn.2.dylib' if sys.platform=='darwin' else 'libunicorn.so.2')
+    sources=list(dict.fromkeys(ast.literal_eval(assignment.value)))
+    pkg=Path(unicorn.__file__).resolve().parent;lib=pkg/'lib'/('libunicorn.so.2')
     # Compile separately so clang does not create a large dSYM at link time.
     from native_build import compile_objects
-    flags=['-std=c++17','-O1','-g','-fsanitize=address,undefined', *_native_app().engine_flags(),*_runner_windows().FLAGS,'-fno-sanitize-recover=all']
-    paths=[directory/'tools/test_time_native.cpp',directory/('src/fiber_x86_64.S' if __import__('platform').machine() == 'x86_64' else 'src/fiber_aarch64.S'),
+    flags=['-std=c++17','-O1','-g','-fsanitize=address,undefined', *_runner_windows().FLAGS,'-fno-sanitize-recover=all']
+    paths=[directory/'tools/test_time_native.cpp',directory/('src/fiber_x86_64.S'),
            *[directory/'src'/f'{name}.cpp' for name in sources]]
     objects=compile_objects(directory,paths,flags,environment,OUT/'object-cache')
-    command=['clang++',*flags,*map(str,objects),*_engine_link_extra(),*_native_app().unicorn_link(lib),'-o',str(OUT/'test-time-native')]
+    command=['clang++',*flags,*map(str,objects),*_engine_link_extra(),'-o',str(OUT/'test-time-native')]
     run=subprocess.run(command,capture_output=True,text=True);(OUT/'build.log').write_text(run.stdout+run.stderr)
     if run.returncode:print(run.stdout+run.stderr)
     run.check_returncode()

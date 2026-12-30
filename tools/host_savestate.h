@@ -75,13 +75,8 @@ inline bool Present(const std::string &path)
 }
 inline void ModifiedTime(const struct stat &info, long long &seconds, long &nanoseconds)
 {
-#ifdef __APPLE__
-    seconds = info.st_mtimespec.tv_sec;
-    nanoseconds = info.st_mtimespec.tv_nsec;
-#else
     seconds = info.st_mtim.tv_sec;
     nanoseconds = info.st_mtim.tv_nsec;
-#endif
 }
 // The times of `from` on `to`: a copy of the bytes has the time of the copy
 // otherwise, and the write time of a file of the layer is the one the game
@@ -89,13 +84,8 @@ inline void ModifiedTime(const struct stat &info, long long &seconds, long &nano
 inline void CopyTimes(const struct stat &from, const std::string &to)
 {
     struct timespec times[2];
-#ifdef __APPLE__
-    times[0] = from.st_atimespec;
-    times[1] = from.st_mtimespec;
-#else
     times[0] = from.st_atim;
     times[1] = from.st_mtim;
-#endif
     utimensat(AT_FDCWD, to.c_str(), times, AT_SYMLINK_NOFOLLOW);
 }
 inline bool RemoveTree(const std::string &path)

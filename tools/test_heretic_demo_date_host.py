@@ -52,7 +52,7 @@ def main():
     run('lld-link', '/entry:mainCRTStartup', '/subsystem:windows,4.0', '/nodefaultlib',
         '/machine:x86', '/timestamp:0', '/out:' + str(exe), obj, library)
     for engine in native_app.test_engines():
-        run('df', '-h', ('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/'))
+        run('df', '-h', ('/'))
         guard()
         if subprocess.run(__import__('test_support').other_hosts_command(), capture_output=True).returncode == 0:
             __import__('test_support').skip('exclusive host access is unavailable: another neo98-host is active')
@@ -60,7 +60,7 @@ def main():
         assert not drive.exists() and not drive.is_symlink()
         process = None
         try:
-            run('cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()) + '/', drive)
+            run('cp', '--reflink=auto', '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()) + '/', drive)
             assert not drive.is_symlink()
             runtime = dict(os.environ, NEO98_CPU=engine, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy',
                            NEO98_HOST_INPUT='', NEO98_HOST_MENU='', NEO98_HOST_DEADLINE='30',

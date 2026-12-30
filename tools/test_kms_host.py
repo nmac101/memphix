@@ -65,8 +65,6 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--only', nargs='+', choices=PARTS)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host()
     pristine = win98_c.use_pristine()

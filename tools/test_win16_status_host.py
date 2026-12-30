@@ -74,8 +74,6 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host()
     shutil.rmtree(WORK, ignore_errors=True)
@@ -109,27 +107,26 @@ def main():
     checks = {'the fixture wrote its answers, both runs without a stop': w is not None and not stops,
               'the fixture said it was done, both pictures waited for a quiet machine':
                   'NEO98 KMS input wait=Status16|Status16 done' in log and log.count('NEO98 KMS input idle=500 reached') == 2}
-    if w:
-        text = data[12:28].split(b'\0')[0]
-        rect = [v - 65536 if v & 0x8000 else v for v in w[20:24]]
-        origin = (w[28], w[29])
-        checks.update({
-            f'fixture: SB_SETPARTS and both SB_SETTEXT succeed: {w[1:4]}': w[1:4] == (1, 1, 1),
-            f'fixture: SB_GETTEXT answers the length and the text of part 1: {w[4]}, {text!r}':
-                (w[4], w[5]) == (11, 0) and text == b'Second part',
-            f'fixture: SB_GETTEXTLENGTH of part 0: {w[14]}': w[14] == 10,
-            f'fixture: SB_GETPARTS answers the parts as 16-bit ints: {w[15]}, {w[16:18]}':
-                w[15] == 2 and w[16:18] == (150, 0xffff),
-            f'fixture: nothing is written behind them: {w[18]:04x}': w[18] == 0xaaaa,
-            f'fixture: SB_GETRECT of part 0 in words: {rect}': w[19] == 1 and 100 < rect[2] <= 152 and
-                rect[1] >= 0 and 0 < rect[3] - rect[1] < 40,
-            f'fixture: SB_GETBORDERS in three words: {w[25:28]}': w[24] == 1 and all(v < 16 for v in w[25:28]),
-        })
-        if fixture:
-            first = (origin[0] + 4, origin[1] + 2, origin[0] + 140, origin[1] + 18)
-            second = (origin[0] + 160, origin[1] + 2, origin[0] + 300, origin[1] + 18)
-            checks[f'fixture: each part shows its text: {dark(fixture, first)}, {dark(fixture, second)}'] = \
-                dark(fixture, first) > 30 and dark(fixture, second) > 30
+    text = data[12:28].split(b'\0')[0]
+    rect = [v - 65536 if v & 0x8000 else v for v in w[20:24]]
+    origin = (w[28], w[29])
+    checks.update({
+        f'fixture: SB_SETPARTS and both SB_SETTEXT succeed: {w[1:4]}': w[1:4] == (1, 1, 1),
+        f'fixture: SB_GETTEXT answers the length and the text of part 1: {w[4]}, {text!r}':
+            (w[4], w[5]) == (11, 0) and text == b'Second part',
+        f'fixture: SB_GETTEXTLENGTH of part 0: {w[14]}': w[14] == 10,
+        f'fixture: SB_GETPARTS answers the parts as 16-bit ints: {w[15]}, {w[16:18]}':
+            w[15] == 2 and w[16:18] == (150, 0xffff),
+        f'fixture: nothing is written behind them: {w[18]:04x}': w[18] == 0xaaaa,
+        f'fixture: SB_GETRECT of part 0 in words: {rect}': w[19] == 1 and 100 < rect[2] <= 152 and
+            rect[1] >= 0 and 0 < rect[3] - rect[1] < 40,
+        f'fixture: SB_GETBORDERS in three words: {w[25:28]}': w[24] == 1 and all(v < 16 for v in w[25:28]),
+    })
+    if fixture:
+        first = (origin[0] + 4, origin[1] + 2, origin[0] + 140, origin[1] + 18)
+        second = (origin[0] + 160, origin[1] + 2, origin[0] + 300, origin[1] + 18)
+        checks[f'fixture: each part shows its text: {dark(fixture, first)}, {dark(fixture, second)}'] = \
+            dark(fixture, first) > 30 and dark(fixture, second) > 30
     if winfile:
         left, right = dark(winfile, WINFILE_LEFT), dark(winfile, WINFILE_RIGHT)
         checks[f'winfile: the status bar shows text in both parts: {left}, {right}'] = left > 60 and right > 60
@@ -138,7 +135,7 @@ def main():
         print(('ok  ' if passed else 'FAIL'), name, flush=True)
     if stops:
         print('    stop:', stops[0])
-    if w and failed:
+    if failed:
         print('    words:', [hex(v) for v in w])
     print(f'Pictures and log in {WORK}', flush=True)
     if failed:

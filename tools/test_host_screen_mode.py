@@ -51,7 +51,6 @@ import win98_c  # noqa: E402
 from test_support import skip  # noqa: E402
 win98_c.use_pristine()  # tests start from setup's C:, never the user's
 
-MAC = sys.platform == 'darwin'
 
 
 def private_screen(width, height):
@@ -79,13 +78,10 @@ def private_screen(width, height):
 def run(binary, out, name, steps, display=None):
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HOST_INPUT=';'.join(steps),
                NEO98_SETTINGS_DIR=str(out / 'settings'), NEO98_LOG_DIR=str(out / 'logs'))
-    if MAC:
-        env.update(SDL_VIDEODRIVER='dummy', NEO98_HOST_SCREEN='1470x956')
-    else:
-        # The screen is the X server's, not one NEO98_HOST_SCREEN names.
-        env.update(SDL_VIDEODRIVER='x11', GDK_BACKEND='x11', DISPLAY=display)
-        env.pop('NEO98_HOST_SCREEN', None)
-        env.pop('WAYLAND_DISPLAY', None)
+    # The screen is the X server's, not one NEO98_HOST_SCREEN names.
+    env.update(SDL_VIDEODRIVER='x11', GDK_BACKEND='x11', DISPLAY=display)
+    env.pop('NEO98_HOST_SCREEN', None)
+    env.pop('WAYLAND_DISPLAY', None)
     for key in ('NEO98_HOST_ATTACHED', 'NEO98_HOST_MENU'):
         env.pop(key, None)
     command = [str(binary), '-', 'C:\\WINDOWS\\FONTS\\VGAFIX.FON', '--system-tree', '--exe', 'C:\\HSMODE.EXE',
@@ -99,13 +95,13 @@ def run(binary, out, name, steps, display=None):
 
 
 def main():
-    if not MAC and not shutil.which('Xvfb'):
+    if not shutil.which('Xvfb'):
         skip('needs Xvfb for a screen of its own size')
     out = neo98.output_directory('host-screen-mode')
     for name in ('drive-c', 'settings', 'reports'):
         shutil.rmtree(out / name, ignore_errors=True)
     (out / 'registry').unlink(missing_ok=True)
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(win98_c.FOLDER.resolve()), str(out / 'drive-c')], check=True)
     subprocess.run(['i686-w64-mingw32-gcc', str(ROOT / 'tools/host_screen_mode_fixture.c'), '-O1', '-ffreestanding',
                     '-fno-builtin', '-nostdlib', '-nostartfiles', '-Wl,-e,_mainCRTStartup', '-mwindows',
@@ -114,7 +110,7 @@ def main():
     binary = ROOT / 'build/native-app/neo98-host'
     if '--no-build' not in sys.argv:
         binary = build_host()
-    server, display = (None, None) if MAC else private_screen(1470, 956)
+    server, display = private_screen(1470, 956)
     try:
         first_code, first = run(binary, out, 'host-1', ['0:wait=|offered 1 scaled 1 small 0 stored 0 1470x956', '0:idle=500',
                                                         '1:menu=fullscreen', '2:idle=500', '3:menu=quit'], display)
@@ -134,7 +130,7 @@ def main():
         "the host's canvas follows": re.search(r'^NEO98 HOST canvas 1470x956 ', first, re.M) is not None,
         'the registry holds Resolution 1470,956': b'1470,956' in registry,
         'in full screen the picture fills the window, centred, nothing kept free at the top':
-            (view is not None and view.groups() == ('1024', '768', '0', '51', '1024', '665')) if MAC else None,
+            None,
         'the first start ended': first_code == 0,
         'the restart has the desktop in 1470x956 from the start':
             'input wait=|screen 1470x956 reached' in second

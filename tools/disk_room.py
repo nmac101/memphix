@@ -19,7 +19,7 @@ from pathlib import Path
 LOG_CAP = 4 << 20
 
 
-def free_gib(path='/System/Volumes/Data' if sys.platform == 'darwin' else '/'):
+def free_gib(path='/'):
     try:
         return shutil.disk_usage(path).free / (1 << 30)
     except OSError:

@@ -176,7 +176,7 @@ def carry_out(iso, folder, work_root, key, record, progress):
     import setup_win98
     missing = [name for name in COMMANDS if not shutil.which(name)]
     if missing:
-        raise RuntimeError('Missing ' + ', '.join(missing) + '. Install: ' + ('sudo apt' if sys.platform.startswith('linux') else 'brew') + ' install ' + ' '.join(missing))
+        raise RuntimeError('Missing ' + ', '.join(missing) + '. Install: ' + ('sudo apt') + ' install ' + ' '.join(missing))
     # Absolute: the steps run with the work folder as their own.
     iso, folder, work_root = Path(iso).resolve(), Path(folder).absolute(), Path(work_root).absolute()
     work = work_root / ('direct-' + record['sha256'][:16])

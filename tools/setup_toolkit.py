@@ -59,7 +59,6 @@ QEMU_FIRMWARE = ('bios-256k.bin', 'vgabios-cirrus.bin', 'vgabios-stdvga.bin', 'k
 # Libraries every Linux desktop has; bundling them would break the package.
 LINUX_SYSTEM = ('linux-vdso', 'ld-linux', 'libc.so', 'libm.so', 'libdl.so', 'libpthread.so', 'librt.so',
                 'libresolv.so', 'libutil.so')
-MACOS = sys.platform == 'darwin'
 
 
 def jobs():
@@ -136,7 +135,7 @@ def unpack(name):
 
 
 # Room in the Mach-O header for the install names and rpaths set when bundling.
-HEADERPAD = ['-Wl,-headerpad_max_install_names'] if MACOS else []
+HEADERPAD = []
 
 
 def build_autotools(name, binary, configure=()):
@@ -149,7 +148,7 @@ def build_autotools(name, binary, configure=()):
 
 
 def python_pin():
-    return 'python-macos-arm64' if MACOS else 'python-linux-x64'
+    return 'python-linux-x64'
 
 
 
@@ -174,9 +173,6 @@ def build_qemu():
 
 def tesseract_data():
     candidates = [os.environ.get('TESSDATA_PREFIX', '')]
-    if MACOS:
-        brew = subprocess.run(['brew', '--prefix'], capture_output=True, text=True).stdout.strip() or '/opt/homebrew'
-        candidates += [f'{brew}/share/tessdata', f'{brew}/opt/tesseract/share/tessdata']
     candidates += ['/usr/share/tesseract-ocr/5/tessdata', '/usr/share/tesseract-ocr/4.00/tessdata',
                    '/usr/share/tessdata']
     for candidate in candidates:
@@ -289,11 +285,8 @@ def build(out=OUT):
     for program in (staging / 'bin').iterdir():
         if not program.is_symlink():
             program.chmod(0o755)  # Homebrew installs its programs read-only
-            subprocess.run(['strip', *(['-S', '-x'] if MACOS else ['--strip-unneeded']), str(program)], check=True)
-    if MACOS:
-        macos_bundle(staging)
-    else:
-        linux_bundle(staging)
+            subprocess.run(['strip', '--strip-unneeded', str(program)], check=True)
+    linux_bundle(staging)
     # The assistant's Python, unpacked as distributed. The archive is pinned
     # by its checksum (fetch). The filter 'tar' keeps every member inside the
     # folder; 'data' would also judge the links, and Python 3.10 does that
@@ -361,13 +354,12 @@ def check(toolkit):
         if result.returncode != 0 or (command[1] == '--list-langs' and 'eng' not in result.stdout):
             raise RuntimeError(f'{Path(command[0]).name} does not run from the toolkit: {" ".join(text[-3:])}')
         print(f'  ok  {Path(command[0]).name}: {text[0] if text else ""}')
-    if not MACOS:
-        for binary in [*(toolkit / 'bin').iterdir(), *(toolkit / 'lib').iterdir()]:
-            if binary.is_symlink() or not is_elf(binary):
-                continue
-            listing = subprocess.run(['ldd', str(binary)], capture_output=True, text=True, env=env).stdout
-            if 'not found' in listing:
-                raise RuntimeError(f'{binary.name}: unresolved libraries\n{listing}')
+    for binary in [*(toolkit / 'bin').iterdir(), *(toolkit / 'lib').iterdir()]:
+        if binary.is_symlink() or not is_elf(binary):
+            continue
+        listing = subprocess.run(['ldd', str(binary)], capture_output=True, text=True, env=env).stdout
+        if 'not found' in listing:
+            raise RuntimeError(f'{binary.name}: unresolved libraries\n{listing}')
 
 
 def main():

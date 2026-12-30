@@ -53,7 +53,7 @@ def main():
     source = win98_c.use_pristine()
     if drive.exists():
         shutil.rmtree(drive)
-    subprocess.run(['cp', '-R', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), str(source), str(drive)], check=True)
+    subprocess.run(['cp', '-R', '--reflink=auto', str(source), str(drive)], check=True)
     env.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_CPU=args.cpu,
                NEO98_HOST_INPUT='', NEO98_HOST_MENU='25:quit', NEO98_HOST_DEADLINE='30',
                NEO98_SETTINGS_DIR=str(out / 'settings'), NEO98_LOG_DIR=str(out / 'logs'))

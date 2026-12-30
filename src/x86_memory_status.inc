@@ -2,14 +2,7 @@
 namespace {
 bool PlatformMemoryPages(unsigned&physical,unsigned&free){
  unsigned long long total=0,available=0;
-#if defined(__APPLE__)
- size_t size=sizeof total;if(sysctlbyname("hw.memsize",&total,&size,nullptr,0))return false;
- mach_port_t host=mach_host_self();vm_size_t page=0;vm_statistics64_data_t statistics{};mach_msg_type_number_t count=HOST_VM_INFO64_COUNT;
- const bool okay=host_page_size(host,&page)==KERN_SUCCESS&&host_statistics64(host,HOST_VM_INFO64,reinterpret_cast<host_info64_t>(&statistics),&count)==KERN_SUCCESS;
- mach_port_deallocate(mach_task_self(),host);if(!okay)return false;available=static_cast<unsigned long long>(statistics.free_count)*page;
-#elif defined(__linux__)
  struct sysinfo info{};if(sysinfo(&info))return false;total=static_cast<unsigned long long>(info.totalram)*info.mem_unit;available=static_cast<unsigned long long>(info.freeram)*info.mem_unit;
-#endif
  if(available>total)available=total;total>>=12;available>>=12;if(!total||total>0xffffffffull)return false;
  physical=unsigned(total);free=unsigned(available);return true;
 }

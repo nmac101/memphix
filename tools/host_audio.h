@@ -20,10 +20,6 @@
 // it at once (PulseAudio, PipeWire or ALSA through SDL). Defining
 // NEO98_MICROPHONE_WITHOUT_PERMISSION compiles the Linux path on a Mac, for a
 // check of the branch that the Mac never runs.
-#if defined(__APPLE__) && !defined(NEO98_MICROPHONE_WITHOUT_PERMISSION)
-#define NEO98_MICROPHONE_PERMISSION 1
-#include "host_microphone_mac.h"
-#endif
 
 namespace HostAudio
 {

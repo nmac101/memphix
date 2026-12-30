@@ -21,14 +21,14 @@ def main():
  exe=fixture(out/'fixture',ROOT/'tools/scanout_cpu_fixture.c',names)
  private=out/'c'
  if private.exists():shutil.rmtree(private)
- subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()),str(private)],check=True)
+ subprocess.run(['cp', '--reflink=auto', '-R',str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()),str(private)],check=True)
  shutil.copyfile(exe,private/'SCANCPU.EXE')
  try:
   if subprocess.run(__import__('test_support').other_hosts_command(),capture_output=True).returncode==0:__import__('test_support').skip('exclusive host access is unavailable: another neo98-host is active')
   samples=[]
   for n in range(3):
    log=out/f'{a.name}-{n}.log'
-   env=dict(neo98.tool_environment(),SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',NEO98_HOST_DEADLINE='45',NEO98_CPU='fex' if sys.platform == 'darwin' else 'native',NEO98_SETTINGS_DIR=str(out/'settings'),NEO98_LOG_DIR=str(out/'logs'))
+   env=dict(neo98.tool_environment(),SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',NEO98_HOST_DEADLINE='45',NEO98_CPU='native',NEO98_SETTINGS_DIR=str(out/'settings'),NEO98_LOG_DIR=str(out/'logs'))
    with log.open('w') as stream:
     before=resource.getrusage(resource.RUSAGE_CHILDREN);started=time.monotonic()
     proc=subprocess.Popen([a.host,'-',ROOT/'build/generated/notepad-fixedsys.fnt','--exe','C:\\SCANCPU.EXE','--system-tree',private,'--drive-c',private,'--no-registry-file','--quiet'],stdout=stream,stderr=subprocess.STDOUT,env=env)

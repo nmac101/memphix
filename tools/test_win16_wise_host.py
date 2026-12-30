@@ -135,7 +135,7 @@ def main():
         drive, registry = first_logon.clone(out / 'unwise')
         if drive.is_symlink():
             raise SystemExit(f'{drive} is a link')
-        copy = ['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R']
+        copy = ['cp', '--reflink=auto', '-R']
         (drive / WONDERLAND).parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([*copy, str(source / WONDERLAND), str(drive / WONDERLAND)], check=True)
         before = digest(drive / WONDERLAND)

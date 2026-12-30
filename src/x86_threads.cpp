@@ -14,11 +14,7 @@
 #include <errno.h>
 #include <strings.h>
 #include <new>
-#if defined(__APPLE__) || defined(__linux__)
 #include <time.h>
-#else
-extern "C" unsigned long long neo98_clock_us();
-#endif
 namespace X86
 {
 Fiber *Application::NewThreadFiber()
@@ -36,15 +32,9 @@ void Application::FreeThreadFiber(Fiber *fiber)
 // wall clock (src/x86_time.cpp) reads it; everything else reads Now.
 unsigned long long Application::HostNow()
 {
-#if defined(__APPLE__)
-    return HostClock::Microseconds();
-#elif defined(__linux__)
     timespec time = {};
     clock_gettime(CLOCK_MONOTONIC, &time);
     return (unsigned long long)time.tv_sec * 1000000 + time.tv_nsec / 1000;
-#else
-    return neo98_clock_us();
-#endif
 }
 // The turns of the threads are measured on every API call (DirectGate, Step,
 // Slice). On Linux x64 the processor traps RDTSC while guest code runs on the
@@ -55,13 +45,9 @@ unsigned long long Application::HostNow()
 // a turn of 4 ms ends within a tick of its time, as on a busy host anyway.
 unsigned long long Application::TurnNow()
 {
-#if defined(__linux__) && !defined(__APPLE__)
     timespec time = {};
     clock_gettime(CLOCK_MONOTONIC_COARSE, &time);
     return (unsigned long long)time.tv_sec * 1000000 + time.tv_nsec / 1000;
-#else
-    return HostNow();
-#endif
 }
 // The pause of the whole machine. pause_began is the host
 // time at which the machine stopped, zero while it runs; pause_total is the

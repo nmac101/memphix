@@ -27,10 +27,10 @@ def test(out=None):
     names = [native_app.fiber_source().name + '.o'] + [f'{s}.cpp.o' for s in native_app.runtime_sources()]
     binary = out / 'native-owner-zorder'
     command = ['clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined',
-               '-fno-omit-frame-pointer', *native_app.engine_flags(), *runner_windows.FLAGS,
+               '-fno-omit-frame-pointer', *runner_windows.FLAGS,
                '-I' + str(ROOT / 'src'), str(ROOT / 'tools/test_native_owner_zorder.cpp')]
     command += [str(objects / n) for n in names]
-    command += [*map(str, native_app.engine_link_extra()), *native_app.unicorn_link(native_app.unicorn_library()),
+    command += [*map(str, native_app.engine_link_extra()),
                 '-o', str(binary)]
     for stage, cmd in (('build', command), ('run', [str(binary)])):
         result = subprocess.run(cmd, capture_output=True, text=True, env=environment)

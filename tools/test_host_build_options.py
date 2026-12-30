@@ -32,11 +32,6 @@ class HostBuildOptions(unittest.TestCase):
         self.assertEqual(options.configure(), ('linux-x64', 'vulkan'))
         self.assertEqual(os.environ['NEO98_WITH_VULKAN'], '1')
 
-    def test_mac_defaults(self):
-        self.host('darwin', 'arm64')
-        self.assertEqual(options.configure(), ('macos-arm64', 'metal'))
-        self.assertNotIn('NEO98_WITH_VULKAN', os.environ)
-
     def test_explicit_gpu_overrides_environment(self):
         self.host('linux', 'x86_64')
         os.environ['NEO98_GPU'] = 'vulkan'
@@ -50,24 +45,15 @@ class HostBuildOptions(unittest.TestCase):
 
     def test_cross_target_rejected(self):
         self.host('linux', 'x86_64')
-        with self.assertRaisesRegex(RuntimeError, 'cross compilation'):
-            options.configure('macos-arm64')
+        with self.assertRaisesRegex(RuntimeError, 'Unknown host target'):
+            options.configure('windows-x64')
         self.assertNotIn('NEO98_GPU', os.environ)
-
-    def test_gpu_for_wrong_target_rejected(self):
-        self.host('darwin', 'arm64')
-        with self.assertRaisesRegex(RuntimeError, 'unavailable for macos-arm64'):
-            options.resolve(gpu='vulkan')
 
     def test_cli_ignores_gpu_environment(self):
         self.host('linux', 'x86_64')
         os.environ['NEO98_GPU'] = 'vulkan'
         self.assertEqual(options.configure(cli=True), ('linux-x64', 'none'))
         self.assertEqual(os.environ['NEO98_WITH_VULKAN'], '0')
-
-    def test_cli_on_mac(self):
-        self.host('darwin', 'arm64')
-        self.assertEqual(options.configure(cli=True), ('macos-arm64', 'none'))
 
     def test_cli_explicit_gpu_rejected(self):
         self.host('linux', 'x86_64')
@@ -76,7 +62,7 @@ class HostBuildOptions(unittest.TestCase):
 
     def test_unsupported_architecture_rejected(self):
         self.host('linux', 'aarch64')
-        with self.assertRaisesRegex(RuntimeError, 'macOS ARM64 or Linux x86_64'):
+        with self.assertRaisesRegex(RuntimeError, 'requires Linux x86_64'):
             options.resolve()
 
     def test_build_only_forwards_options(self):

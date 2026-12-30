@@ -170,7 +170,6 @@ class DirectSetupTest(unittest.TestCase):
     def test_runner_is_built_here_and_writes_a_hive(self):
         """neo98-cli on Linux x64 and on macOS; --write-hive needs no drive C:, so this runs without Windows."""
         import native_app
-        if not (native_app.native_x64() or sys.platform == 'darwin'): self.skipTest('no neo98-cli on this platform')
         binary = native_app.ROOT / 'build/native-app/neo98-cli'
         if not binary.exists():
             (native_app.ROOT / 'build').mkdir(exist_ok=True)   # a checkout nothing was built in yet

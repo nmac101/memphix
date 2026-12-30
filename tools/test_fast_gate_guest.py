@@ -54,7 +54,7 @@ sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 env = neo98.tool_environment()
 env['UBSAN_OPTIONS'] = 'halt_on_error=1:print_stacktrace=1'
 env.update(windows)
-FLAGS = ['-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', *native_app.engine_flags(),
+FLAGS = ['-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', 
          *runner_windows.FLAGS]
 
 IMPORTS = {
@@ -112,14 +112,14 @@ if args.runner:
     binary = args.runner
 else:
     tree = ast.parse((RUN / 'tools/native_app.py').read_text())
-    names = next(native_app.runtime_names(ast.literal_eval(n.value)) for n in ast.walk(tree)
+    names = next(ast.literal_eval(n.value) for n in ast.walk(tree)
                  if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'sources'
                                                       for t in n.targets))
-    objects = [OBJECTS / (n + '.cpp.o') for n in names] + [OBJECTS / ('fiber_x86_64.S.o' if __import__('platform').machine() == 'x86_64' else 'fiber_aarch64.S.o')]
+    objects = [OBJECTS / (n + '.cpp.o') for n in names] + [OBJECTS / ('fiber_x86_64.S.o')]
     library = ROOT / 'build/analysis-venv/lib/python3.14/site-packages/unicorn/lib/libunicorn.2.dylib'
     binary = OUT / 'test-fast-gate'
     run('guest-link', ['clang++', *FLAGS, RUN / 'tools/test_fast_gate_guest.cpp', *objects, *native_app.engine_link_extra(),
-                       *native_app.unicorn_link(library), '-o', binary])
+                       '-o', binary])
 
 FIELDS = ('id', 'value', 'esp', 'ebx', 'esi', 'edi', 'ebp', 'lasterror')
 VOLATILE = 0x80000000
@@ -152,8 +152,6 @@ for counters in (fast_counters, slow_counters):
 # so the two sides did the same work.
 if int(slow_counters['guest']) != 0:
     problems.append('the run without the fast gates ran ' + slow_counters['guest'] + ' calls in guest code')
-if int(fast_counters['guest']) == 0 and not native_app.native_x64():
-    problems.append('the run with the fast gates ran no critical section in guest code')
 fast_total = sum(int(fast_counters[name]) for name in ('fast', 'slow', 'guest'))
 slow_total = int(slow_counters['slow'])
 totals_match = fast_total < slow_total
@@ -176,10 +174,7 @@ if problems:
     print('\n'.join('FAIL ' + p for p in problems))
     raise SystemExit(1)
 result = f"FASTGATE {len(fast_records)} records identical on both ways, {fast_counters['fast']} fast host entries"
-if native_app.native_x64():
-    result += f", {slow_total - fast_total} calls execute in guest bodies without a host entry"
-else:
-    result += f", {fast_counters['guest']} entries use guest bodies"
+result += f", {slow_total - fast_total} calls execute in guest bodies without a host entry"
 print(result)
 (OUT / 'results.json').write_text(json.dumps({
     'status': 'PASS', 'result': result, 'fast': fast_counters, 'slow': slow_counters,

@@ -9,16 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if defined(__APPLE__) || defined(__linux__)
 #include <sys/mman.h>
-#endif
-#ifdef __linux__
 #include "../tools/linux_state_platform.h"
-#endif
-#if defined(__APPLE__)
-#include <mach-o/dyld.h>
-#include <mach-o/loader.h>
-#endif
 namespace MachineState
 {
 // ---- Streams over a file of the host ------------------------------------------
@@ -163,36 +155,15 @@ bool GetPages(Source &source, unsigned char *bytes, unsigned long long count, bo
 }
 void *ReserveWindow(const char *name, unsigned long long bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     void *reserved = mmap(nullptr, bytes, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
     if (reserved == MAP_FAILED)
         return nullptr;
     Region(name, reserved, bytes);
     return reserved;
-#else
-    (void)name;
-    (void)bytes;
-    return nullptr;
-#endif
 }
 bool BuildIdentity(unsigned char out[16])
 {
-#if defined(__APPLE__)
-    const auto *image = reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(0));
-    const auto *command = reinterpret_cast<const load_command *>(image + 1);
-    for (unsigned i = 0; i < image->ncmds; ++i)
-    {
-        if (command->cmd == LC_UUID)
-        {
-            memcpy(out, reinterpret_cast<const uuid_command *>(command)->uuid, 16);
-            return true;
-        }
-        command = reinterpret_cast<const load_command *>(reinterpret_cast<const char *>(command) + command->cmdsize);
-    }
-#endif
-#ifdef __linux__
     if (LinuxStatePlatform::Identity(out)) return true;
-#endif
     memset(out, 0, 16);
     return false;
 }

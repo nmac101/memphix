@@ -23,7 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#if defined(__linux__) && defined(__x86_64__) && !defined(NEO98_SHARED_MEMORY_POSIX)
+#if !defined(NEO98_SHARED_MEMORY_POSIX)
 #include "linux_shared_memory.h"
 #define NEO98_SHARED_MEMORY_FILE 1
 #endif

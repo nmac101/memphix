@@ -22,7 +22,7 @@ from native_app import ENGINE_NAMES, test_engines
 
 
 def guard(minimum=8):
-    subprocess.run(['df', '-h', ('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/')], check=True, stdin=subprocess.DEVNULL)
+    subprocess.run(['df', '-h', ('/')], check=True, stdin=subprocess.DEVNULL)
     if shutil.disk_usage(ROOT).free < minimum * 1024**3:
         raise RuntimeError(f'STOP: fewer than {minimum} GiB free')
 
@@ -40,7 +40,7 @@ def main():
     runtime_tree = dx9_tree.tree()
     if runtime_tree is None:
         __import__('test_support').skip(dx9_tree.skip_reason())
-    if sys.platform == 'linux' and args.host == ROOT / 'build/native-app/neo98-host':
+    if args.host == ROOT / 'build/native-app/neo98-host':
         # The HAL needs a rasterizer. The ordinary Linux host build omits it.
         from native_app import build_host
         args.host = build_host(name='neo98-host-vulkan', vulkan=True)
@@ -60,14 +60,12 @@ def main():
         active.check_returncode()
         hosts = [row for row in active.stdout.splitlines() if row.split() and Path(row.split()[-1]).name in ('neo98-host', 'sweep-before-b6276')]
         # Only Hypervisor.framework on the Mac allows one host at a time.
-        if hosts and sys.platform == 'darwin':
-            __import__('test_support').skip('exclusive host access is unavailable: another neo98-host is active: ' + '; '.join(hosts))
         drive = out / f'c-{engine}'
         assert not drive.exists() and not drive.is_symlink()
         (out / 'EXECUTE.BIN').unlink(missing_ok=True)
         process = None
         try:
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(runtime_tree.resolve()) + '/',
+            subprocess.run(['cp', '--reflink=auto', '-R', str(runtime_tree.resolve()) + '/',
                             str(drive)], check=True, stdin=subprocess.DEVNULL)
             assert drive.is_dir() and not drive.is_symlink()
             guard()

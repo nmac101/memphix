@@ -77,7 +77,7 @@ class RepertoireTests(unittest.TestCase):
             def copy_or_pgrep(command, **kwargs):
                 if command[0]=='pgrep':
                     return subprocess.CompletedProcess(command,1,stdout='')
-                self.assertEqual(command[:3],['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R'])
+                self.assertEqual(command[:3],['cp', '--reflink=auto', '-R'])
                 shutil.copytree(command[-2],command[-1])
                 return subprocess.CompletedProcess(command,0)
             def host(command, **kwargs):

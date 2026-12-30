@@ -56,9 +56,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h> // strcasecmp
-#if defined(__linux__)
 #include <malloc.h> // malloc_trim
-#endif
 #include "../sdk/lib/neo98_touch_abi.h"
 
 namespace X86
@@ -2165,7 +2163,6 @@ unsigned Application::AllocateThreadIdentity()
 // allocator (tools/host_state_alloc_linux.cpp) and saves a process object
 // with every live child, and a loaded state gives such an object back as a
 // block of the allocator, which the end of the process then frees as any.
-#if defined(__linux__)
 static constexpr size_t ProcessBytes = (sizeof(Application) + 4095) & ~size_t(4095);
 void *Application::ProcessStorage()
 {
@@ -2204,11 +2201,6 @@ void Application::ReturnZeroPages(Application &process)
         }
     }
 }
-#else
-void *Application::ProcessStorage() { return malloc(sizeof(Application)); }
-void Application::FreeProcessStorage(void *storage) { free(storage); }
-void Application::ReturnZeroPages(Application &) {}
-#endif
 Application::Application(Logger logger) : log(logger)
 {
     process_id=next_process_identity++;
@@ -2357,14 +2349,8 @@ Application::~Application()
     // among it must not keep its bits in this process.
     Gdi::DetachDibLeases(this);
     delete cpu;
-#if defined(__linux__) && defined(__x86_64__)
     if (system_vm_shared) LinuxSharedMemory::Free(system_vm_storage);
     else free(system_vm_storage);
-#elif defined(__APPLE__) || defined(__linux__)
-    free(system_vm_storage);
-#else
-    delete[] system_vm_storage;
-#endif
     delete vga;
     // The DIB sections of the session lose this process; their bits stay
     // with the objects (src/x86_gdi.cpp).
@@ -3811,14 +3797,6 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
     Files::SetClock(&Application::FileClock);
     if (!ConfigureMemory())
         return false;
-#if !defined(__APPLE__) && !defined(__linux__)
-    // Unicorn aborts when its code-cache allocation fails, so refuse early.
-    if (!neo98_jit_free_slots())
-    {
-        Fail("No free translation cache slot for another x86 engine");
-        return false;
-    }
-#endif
     if (arm64)
     {
         if (CreateCpu(CpuBackend::Arm64, cpu, "arm64-process") != CpuError::Ok || !cpu)

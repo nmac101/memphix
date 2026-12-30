@@ -21,7 +21,7 @@ def main():
             arguments = programs_drive.writable_snapshot(source, parent)
         except RuntimeError as error:
             # Clones need APFS or a file system with reflinks (Btrfs, XFS).
-            if 'no full-copy fallback' in str(error) and sys.platform != 'darwin':
+            if 'no full-copy fallback' in str(error):
                 print('SKIP: the file system of the temporary folder cannot clone files')
                 return 77
             raise

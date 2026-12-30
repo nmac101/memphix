@@ -42,7 +42,7 @@ def main():
             raise SystemExit('STOP: fewer than 6 GiB free')
         private = out / ('c-'+cpu)
         if private.exists(): shutil.rmtree(private)
-        subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(Path(os.environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c')).resolve()), str(private)], check=True)
+        subprocess.run(['cp', '--reflink=auto', '-R', str(Path(os.environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c')).resolve()), str(private)], check=True)
         shutil.copyfile(program, private/'WALLTEST.EXE')
         with (out/(cpu+'.log')).open('w') as log:
             p = subprocess.Popen([host, '-', ROOT/'build/generated/notepad-fixedsys.fnt',

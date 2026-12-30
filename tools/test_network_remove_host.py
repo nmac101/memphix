@@ -91,8 +91,6 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host()
     pristine = win98_c.use_pristine()
@@ -133,7 +131,7 @@ def main():
         f'every dialog and quiet moment came: {timed_out}': not timed_out,
         f'the list shows the six components of setup: {start}': len([n for n in start if n]) == 6,
         f'remove: TCP/IP -> Dial-Up Adapter leaves the list: {removed}':
-            start and removed == start[:4] + start[5:] + [0],
+            removed == start[:4] + start[5:] + [0],
         'apply: OK copies the files and asks to restart': pictures['restart'] is not None
             and f'NEO98 KMS input pixel {RESTART_BOX[0]},{RESTART_BOX[1]} is c0c0c0' in log,
         'apply: the run goes on without a stop': not stops,

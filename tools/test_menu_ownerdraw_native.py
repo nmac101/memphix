@@ -17,7 +17,7 @@ def _engine_link_extra():
 
 def _native_app():
     """tools/native_app.py beside this test: the engine of the runner per
-    platform (runtime_names, engine_flags, unicorn_link)."""
+    platform."""
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -46,19 +46,19 @@ def test(source_root=ROOT):
   (source_root/'tools').mkdir(exist_ok=True);shutil.copyfile(source,source_root/'tools'/source.name)
   source=source_root/'tools'/source.name
  tree=ast.parse((ROOT/'tools/native_app.py').read_text())
- sources=next(_native_app().runtime_names(ast.literal_eval(n.value))for n in ast.walk(tree)
+ sources=next(ast.literal_eval(n.value)for n in ast.walk(tree)
               if isinstance(n,ast.Assign)and any(isinstance(t,ast.Name)and t.id=='sources'for t in n.targets))
  if (source_root/'native-sources.json').exists():sources=json.loads((source_root/'native-sources.json').read_text())
  sources=[s for s in sources if s!='user']
  package=Path(subprocess.check_output([str(neo98.analysis_python()),'-c','import unicorn;print(unicorn.__file__)'],text=True).strip()).parent
- library=package/'lib'/('libunicorn.2.dylib'if sys.platform=='darwin'else'libunicorn.so.2')
+ library=package/'lib'/('libunicorn.so.2')
  binary=OUT/'test-menu-ownerdraw-native'
  # The tables of src/ come from setup's drive C: when the runner starts, as
  # in the hosts (tools/runner_windows.py).
  windows,font=runner_windows.prepare(OUT)
- compiled=subprocess.run(['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined', *_native_app().engine_flags(),*runner_windows.FLAGS,str(source),
-                          str(source_root/('src/fiber_x86_64.S' if __import__('platform').machine() == 'x86_64' else 'src/fiber_aarch64.S')),
-                          *[str(source_root/'src'/f'{s}.cpp')for s in sources],*_engine_link_extra(), *_native_app().unicorn_link(library),'-o',str(binary)],
+ compiled=subprocess.run(['clang++','-std=c++17','-O1','-g','-fsanitize=address,undefined', *runner_windows.FLAGS,str(source),
+                          str(source_root/('src/fiber_x86_64.S')),
+                          *[str(source_root/'src'/f'{s}.cpp')for s in sources],*_engine_link_extra(),'-o',str(binary)],
                          env=env,capture_output=True,text=True)
  (OUT/'native-build.log').write_text(compiled.stdout+compiled.stderr)
  if compiled.returncode:print(compiled.stdout+compiled.stderr)

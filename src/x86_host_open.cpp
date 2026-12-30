@@ -9,27 +9,22 @@
 #include "user.h"
 #include <stdio.h>
 #include <string.h>
-#if defined(__APPLE__) || defined(__linux__)
 #include <strings.h>
 #include <string>
 #include <vector>
-#endif
 
 namespace X86
 {
 namespace
 {
-#if defined(__APPLE__) || defined(__linux__)
 struct OpenRequest { std::string path, program; }; // in this program, or that of its type
 std::vector<OpenRequest> open_requests;
 struct SettingsRequest { std::string path; unsigned owner, process; };
 std::vector<SettingsRequest> settings_requests;
-#endif
 void *dos_failure_context = nullptr; // of the host (src/state_rules/state.rules)
 void (*dos_failure_hook)(void *, const char *, const char *) = nullptr;
 }
 
-#if defined(__APPLE__) || defined(__linux__)
 void Application::RequestOpen(const char *guest_path, const char *program)
 {
     if (!guest_path || !*guest_path)
@@ -55,10 +50,6 @@ void Application::RequestOpen(const char *guest_path, const char *program)
         for (unsigned i = 0; i < count; ++i)
             if (User::IsWindow(windows[i])) User::PostMessage(windows[i], 0, 0, 0);
 }
-#else
-// Unsupported hosts do not receive desktop file requests.
-void Application::RequestOpen(const char *, const char *) {}
-#endif
 
 void Application::SetDosFailureHook(void *context, DosFailureHook hook)
 {
@@ -69,7 +60,6 @@ void Application::ReportDosFailure(const char *path, const char *error)
 {
     if (dos_failure_hook) dos_failure_hook(dos_failure_context, path, error);
 }
-#if defined(__APPLE__) || defined(__linux__)
 void Application::RequestDosSettings(const char *path, unsigned owner)
 {
     if (!path || !*path) return;
@@ -181,10 +171,4 @@ void Application::ServeOpenRequests(bool recorded)
             return;
     }
 }
-#else
-void Application::RequestDosSettings(const char *, unsigned) {}
-unsigned Application::OpenRequests() { return 0; }
-bool Application::HasDosSettingsRequests() const { return false; }
-void Application::ServeOpenRequests(bool) {}
-#endif
 } // namespace X86

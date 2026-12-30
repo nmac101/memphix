@@ -62,8 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import state_layout  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-LIST = ROOT / ('src/state_rules/frames.linux.calls' if sys.platform.startswith('linux')
-               else 'src/state_rules/frames.calls')
+LIST = ROOT / ('src/state_rules/frames.linux.calls')
 CACHE = ROOT / 'build/native-app/state-frames-cache'
 KINDS = ('loop', 'entry', 'resumable', 'restart', 'transient')
 STEP = 'X86::Application::Step'

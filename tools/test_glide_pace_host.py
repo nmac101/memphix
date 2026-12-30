@@ -40,7 +40,6 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     binary = args.binary or (ROOT / 'build/native-app/neo98-host' if args.no_build
-                             else build_host() if sys.platform == 'darwin'
                              else build_host(name='neo98-host-vulkan', vulkan=True))
     drive = plain_fixture.drive_for(out)
     plain_fixture.build('glide_pace_fixture.c', drive / 'PACE.EXE')

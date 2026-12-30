@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <new>
 #include <stdlib.h>
-#if defined(__APPLE__) || defined(__linux__)
 #include <unistd.h>
-#endif
 #include "gdi_state.h"
 #include "gdi_truetype.h"
 #include <stdint.h>

@@ -183,8 +183,8 @@ def main():
         command.append('--seamless')
     if args.no_seamless:
         command.append('--no-seamless')
-    platform = 'Linux x64' if sys.platform.startswith('linux') else 'macOS'
-    menu_hint = 'Ctrl+Shift+M opens the machine menu.' if sys.platform.startswith('linux') else 'Use the Machine menu for restart, media and reports.'
+    platform = 'Linux x64'
+    menu_hint = 'Ctrl+Shift+M opens the machine menu.'
     print(hint if args.exe else
           f"Windows 98 {entry['window']} in a {platform} host window. {menu_hint} Close the window to exit.", flush=True)
     if not args.ram_drive and machine_runs(args.drive_c or folder):

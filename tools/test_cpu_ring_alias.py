@@ -55,32 +55,25 @@ def build(name, sources, flags, link):
 
 def runs():
     """(label, binary, environment) for each engine and way of this host."""
-    if sys.platform == 'linux' and platform.machine() in ('x86_64', 'AMD64'):
-        native = ['src/jit_memory.cpp', 'tools/host_native_cpu.cpp', 'tools/direct_bridge.S']
-        library = python_unicorn()
-        # Unicorn's headers come with the tree the macOS and ARM64 builds
-        # fetch; a Linux x64 checkout may have the Python package without them.
-        if not library or not (ROOT / 'third_party/unicorn/include/unicorn/unicorn.h').is_file():
-            binary = build('ring-alias-native', [*CORE, *native], ['-DNEO98_NO_UNICORN'], ['-ldl', '-pthread'])
-            return [(f'native {mode}', binary, {'NEO98_NATIVE_MODE': mode}) for mode in ('ptrace', 'direct')]
-        link = [str(library), '-Wl,-rpath,' + str(library.parent), '-ldl', '-pthread']
-        sources = [*CORE, *native, 'src/x86_cpu_unicorn.cpp']
-        binary = build('ring-alias', sources, [], link)
-        posix = build('ring-alias-posix', sources, ['-DNEO98_SHARED_MEMORY_POSIX'], link)
-        return [*((f'native {mode}', binary, {'NEO98_NATIVE_MODE': mode}) for mode in ('ptrace', 'direct')),
-                ('unicorn, memory file', binary, {'NEO98_CPU': 'unicorn'}),
-                ('unicorn, allocator', posix, {'NEO98_CPU': 'unicorn'})]
+    native = ['src/jit_memory.cpp', 'tools/host_native_cpu.cpp', 'tools/direct_bridge.S']
+    library = python_unicorn()
+    # Unicorn's headers come with the tree the macOS and ARM64 builds
+    # fetch; a Linux x64 checkout may have the Python package without them.
+    if not library or not (ROOT / 'third_party/unicorn/include/unicorn/unicorn.h').is_file():
+        binary = build('ring-alias-native', [*CORE, *native], [], ['-ldl', '-pthread'])
+        return [(f'native {mode}', binary, {'NEO98_NATIVE_MODE': mode}) for mode in ('ptrace', 'direct')]
+    link = [str(library), '-Wl,-rpath,' + str(library.parent), '-ldl', '-pthread']
+    sources = [*CORE, *native, 'src/x86_cpu_unicorn.cpp']
+    binary = build('ring-alias', sources, [], link)
+    posix = build('ring-alias-posix', sources, ['-DNEO98_SHARED_MEMORY_POSIX'], link)
+    return [*((f'native {mode}', binary, {'NEO98_NATIVE_MODE': mode}) for mode in ('ptrace', 'direct')),
+            ('unicorn, memory file', binary, {'NEO98_CPU': 'unicorn'}),
+            ('unicorn, allocator', posix, {'NEO98_CPU': 'unicorn'})]
     import native_app
     library = native_app.unicorn_library()
     link = [str(library), '-Wl,-rpath,' + str(Path(library).parent)]
     result = [('unicorn', build('ring-alias', [*CORE, 'src/x86_cpu_unicorn.cpp', 'src/jit_memory.cpp'], [], link),
                {'NEO98_CPU': 'unicorn'})]
-    if sys.platform == 'darwin' and os.environ.get('NEO98_WITH_FEX') != '0':
-        import build_fex_host
-        sources = [*CORE, 'src/x86_cpu_unicorn.cpp', 'src/jit_memory.cpp', 'tools/host_fex_cpu.cpp']
-        extra = [str(p) for p in build_fex_host.libraries()]
-        result.append(('fex', build('ring-alias-fex', sources, build_fex_host.compile_flags(), [*extra, *link]),
-                       {'NEO98_CPU': 'fex'}))
     return result
 
 

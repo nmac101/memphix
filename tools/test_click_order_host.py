@@ -60,7 +60,7 @@ def play(host, drive, exe, out, mode):
     run = out / mode
     run.mkdir()
     copy = run / 'c'
-    subprocess.run([*(['/bin/cp', '-c'] if sys.platform == 'darwin' else ['cp', '--reflink=auto']), '-R', str(drive), str(copy)], check=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(drive), str(copy)], check=True)
     if win98_c.journal(drive).is_file():
         shutil.copyfile(win98_c.journal(drive), run / 'c.registry')
     shutil.copyfile(exe, copy / 'ORDER.EXE')

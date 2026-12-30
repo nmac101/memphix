@@ -388,8 +388,6 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
@@ -424,7 +422,7 @@ def main():
     (WORK / 'TXTMET.TXT').write_text('\n'.join(lines) + '\n')
     def key(line):
         m = re.match(r'tm (.+?) (-?\d+) ', line)
-        return (m.group(1), int(m.group(2))) if m else None
+        return (m.group(1), int(m.group(2)))
     got = {key(line): line for line in lines if line.startswith('tm ')}
     want = expected(windows95)
     checks = {f'the host ran: {result.returncode}': result.returncode == 0 and 'done' in lines}

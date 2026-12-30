@@ -12,9 +12,6 @@ and the issue form look for it. The print jobs belong beside drive C:.
 from __future__ import annotations
 if __name__ == '__main__':
     import shutil as _shutil, sys as _sys
-    if not _sys.platform.startswith('linux'):
-        print('SKIP: tests the folders of the Linux app')  # Linux only; skipped elsewhere
-        _sys.exit(77)
     if not _shutil.which('i686-w64-mingw32-gcc'):  # the fixture is built with it; docs/BUILDING.md
         print('SKIP: needs i686-w64-mingw32-gcc')
         _sys.exit(77)

@@ -16,7 +16,7 @@ def test(source=None):
   p=subprocess.run(list(map(str,command)),cwd=ROOT,env=env,capture_output=True,text=True);(OUT/(name+'.log')).write_text(p.stdout+p.stderr)
   if p.returncode:print(p.stdout+p.stderr)
   p.check_returncode();return p.stdout.strip()
- base=['clang++','-std=c++17','-O1','-g','-I'+str(source),'-I'+str(ROOT/'src')];shared=['-dynamiclib']if sys.platform=='darwin'else['-shared','-fPIC'];sanitize=['-fsanitize=address,undefined','-fno-omit-frame-pointer'];reports={}
+ base=['clang++','-std=c++17','-O1','-g','-I'+str(source),'-I'+str(ROOT/'src')];shared=['-shared','-fPIC'];sanitize=['-fsanitize=address,undefined','-fno-omit-frame-pointer'];reports={}
  for family in ('objects','state','lifetime','query','raster'):
   bridge=ROOT/'tools'/('pen_line_'+family+'_bridge.cpp');run(family+'-compile',base+shared+[bridge,'-o',OUT/(family+'.dylib')]);run(family+'-original',[neo98.analysis_python(),ROOT/'tools'/('test_pen_line_'+family+'.py')]);reports[family]=json.loads((OUT/(family+'-results.json')).read_text());print('Pen '+family+': PASS',flush=True)
  bridges=[ROOT/'tools'/('pen_line_'+family+'_bridge.cpp')for family in ('objects','state','lifetime','query')]

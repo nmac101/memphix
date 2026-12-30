@@ -53,7 +53,7 @@ def main():
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     win16_fixture.assemble(ROOT / 'tools/services_win16_fixture.asm', out / 'SVC16.EXE', 'SVC16',
                            neo98.tool_environment(), ('KERNEL', 'USER', 'GDI'))

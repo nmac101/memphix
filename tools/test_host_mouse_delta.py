@@ -42,11 +42,11 @@ def main():
     host=ROOT/'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     for scale in (1,2):
         drive=out/f'drive-c-{scale}'
-        if not drive.exists():subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R',str(win98_c.FOLDER.resolve()),str(drive)],check=True)
+        if not drive.exists():subprocess.run(['cp', '--reflink=auto', '-R',str(win98_c.FOLDER.resolve()),str(drive)],check=True)
         steps=['0:wait=HOST_MOUSE_DELTA|delta ready','0:idle=1200']
         # Old absolute positions at four edges, but the hand moved only one
         # canvas pixel; zero-motion focus-entry samples must add nothing.
-        points=sys.platform!='darwin'  # the Linux host: the distance in points of the window
+        points=True  # the Linux host: the distance in points of the window
         for x,y,dx,dy in [(0,250,-1,0),(250,0,0,-1),(799*scale,250,1,0),(250,599*scale,0,1),(0,0,0,0)]:
             ex,ey=(dx*scale,dy*scale) if points else (dx,dy)
             steps+=['0:key=5a','0:wait=HOST_MOUSE_DELTA|delta ready',

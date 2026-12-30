@@ -48,19 +48,6 @@ def main():
             assert not (foreign / win98_c.SIDECAR).exists()
         # Off a FAT disk a Mac locks the read-only files: the copy is not locked,
         # its files are read-only for Windows, and the source stays as it is.
-        if sys.platform == 'darwin':
-            locked = work / 'locked'; shutil.copytree(original, locked)
-            names = [locked / 'WINDOWS/SYSTEM.DAT', locked / 'WINDOWS/FONTS/VGAFIX.FON']
-            (names[1].parent / win98_c.SIDECAR).write_text('')
-            for path in names: os.chflags(path, stat.UF_IMMUTABLE | stat.UF_HIDDEN)
-            try:
-                import_machine(locked, work / 'unlocked')
-                found = [(work / 'unlocked' / path.relative_to(locked)).stat() for path in names]
-                assert [info.st_flags for info in found] == [stat.UF_HIDDEN] * 2
-                assert [bool(info.st_mode & 0o222) for info in found] == [False, True]
-                assert all(path.stat().st_flags & stat.UF_IMMUTABLE for path in names)
-            finally:
-                for path in names: os.chflags(path, 0)
         archive = work / 'win98.zip'
         with zipfile.ZipFile(archive, 'w') as stream:
             for file in original.rglob('*'):

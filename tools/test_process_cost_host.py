@@ -236,8 +236,6 @@ def main():
     parser.add_argument('--table', nargs='+', choices=list(SCENARIOS), help='print these scenarios instead of testing')
     parser.add_argument('--detail', action='store_true', help='with --table: the memory files by name and the largest mappings')
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host(vulkan=False)
     drive = WORK / 'c'

@@ -62,8 +62,7 @@ NEEDS_WINDOWS = re.compile(r'No Windows 98 installation at|Run setup first|'
 def platform_key():
     machine = platform.machine().lower()
     machine = {'x86_64': 'x64', 'amd64': 'x64', 'aarch64': 'arm64'}.get(machine, machine)
-    system = {'darwin': 'macos'}.get(sys.platform, 'linux' if sys.platform.startswith('linux') else sys.platform)
-    return f'{system}-{machine}'
+    return f'linux-{machine}'
 
 
 def scripts():
@@ -139,12 +138,11 @@ def run(python, script, objects, out_root, timeout, no_windows):
         try:
             output, _ = process.communicate(timeout=60)
         except subprocess.TimeoutExpired:
-            if sys.platform.startswith('linux'):
-                os.killpg(process.pid, signal.SIGKILL)
-                try:
-                    output, _ = process.communicate(timeout=30)
-                except subprocess.TimeoutExpired:
-                    pass
+            os.killpg(process.pid, signal.SIGKILL)
+            try:
+                output, _ = process.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
             process.stdout.close()
         output = (output or '') + f'\nTimed out after {timeout} s'
         code = None

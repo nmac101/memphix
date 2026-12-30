@@ -22,12 +22,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if defined(__APPLE__) || defined(__linux__)
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
-#endif
 // Of the process, not of the machine (src/state_rules/state.rules): a state
 // saved while it was set would stop its threads at every call for ever.
 bool X86::Application::state_point_wanted = false;
@@ -128,7 +126,6 @@ struct Machine
         }
         return Verdict::Busy;
     }
-#if defined(__APPLE__) || defined(__linux__)
     // The host functions each waiting thread of a process stands in, read
     // off the frame pointers of its fiber.
     static void Chain(Application &a, FILE *out, FrameVisitor visitor = nullptr, void *context = nullptr)
@@ -186,7 +183,6 @@ struct Machine
             if (out) fprintf(out, "\n");
         }
     }
-#endif
     // Whether the frames of the host a thread has can be built again
     // (src/x86_state_resume.cpp): every callback is the last thing its
     // caller does or the caller is a record, every modal loop has a caller
@@ -482,7 +478,6 @@ struct Machine
         return verdict;
     }
 
-#if defined(__APPLE__) || defined(__linux__)
     // ---- The parts of the stream ---------------------------------------------------
     // A state is a head and parts. Each part has a name of eight characters
     // and its length, so a reader passes over a part it does not know, and a
@@ -940,9 +935,7 @@ struct Machine
     static X86::Cpu *NewProcessor(const char *purpose, X86::CpuBackend engine, bool pair)
     {
         X86::Cpu *cpu = nullptr;
-#ifdef __linux__
         if (engine == X86::CpuBackend::Fex || engine == X86::CpuBackend::Unicorn) engine = X86::CpuBackend::Native;
-#endif
         if (X86::CreateCpu(engine, cpu, purpose) != X86::CpuError::Ok || !cpu)
             return nullptr;
         if (pair && !cpu->Runs16Bit())
@@ -1303,7 +1296,6 @@ struct Machine
         Text(error, error_bytes, "");
         return host.first;
     }
-#endif
 };
 
 void WantSavePoint(bool wanted)
@@ -1312,29 +1304,19 @@ void WantSavePoint(bool wanted)
 }
 void Chains(X86::Application &first, void *file)
 {
-#if defined(__APPLE__) || defined(__linux__)
     FILE *out = static_cast<FILE *>(file);
     X86::Application *processes[ProcessCapacity];
     const unsigned count = Machine::Processes(first, processes, ProcessCapacity);
     for (unsigned p = 0; p < count; ++p)
         Machine::Chain(*processes[p], out);
-#else
-    (void)first;
-    (void)file;
-#endif
 }
 void BlockedFrames(X86::Application &first, FrameVisitor visitor, void *context)
 {
-#if defined(__APPLE__) || defined(__linux__)
     X86::Application *processes[ProcessCapacity];
     const unsigned count = Machine::Processes(first, processes, ProcessCapacity);
     for (unsigned p = 0; p < count; ++p)
         Machine::Chain(*processes[p], nullptr, visitor, context);
-#else
-    (void)first; (void)visitor; (void)context;
-#endif
 }
-#if defined(__APPLE__) || defined(__linux__)
 namespace
 {
 // What the test keeps in containers: numbers, structures that point at each
@@ -1428,7 +1410,6 @@ int TestContainers()
                     b.boundary_neighbour = first + 16;
                 }
         }
-#if __has_feature(address_sanitizer) || defined(__linux__)
         // Linux malloc keeps metadata between blocks, so user buffers are
         // not adjacent. Verify their end pointers with separate allocations.
         if (!b.boundary_neighbour)
@@ -1436,7 +1417,6 @@ int TestContainers()
             b.boundary_buffer = reinterpret_cast<TestBoundaryItem *>(b.boundary_spare[0]);
             b.boundary_neighbour = b.boundary_spare[1];
         }
-#endif
         if (b.boundary_buffer)
         {
             b.boundary_end = b.boundary_buffer + 4;
@@ -1458,7 +1438,6 @@ int TestContainers()
                     b.buffer_end = b.buffer + 16;
                 }
         }
-#if __has_feature(address_sanitizer) || defined(__linux__)
         // ASan red zones and Linux malloc metadata separate allocations.
         // Exercise the end rule there too; other allocators require adjacency.
         if (!b.neighbour)
@@ -1467,7 +1446,6 @@ int TestContainers()
             b.buffer_end = b.buffer + 16;
             b.neighbour = b.spare[1];
         }
-#endif
         return 0;
     }
     if (b.binary != test_binary || memcmp(b.binary, test_binary, sizeof test_binary) ||
@@ -1539,12 +1517,6 @@ int TestContainers()
              b.by_id.size() == 67 && b.first.use_count() == 1 && b.text.size() == 71;
     return usable ? 1 : -1;
 }
-#else
-int TestContainers()
-{
-    return -1;
-}
-#endif
 bool Available(const char **why)
 {
     if (why)
@@ -1553,7 +1525,6 @@ bool Available(const char **why)
 }
 unsigned ScanPointers(X86::Application &first, void *file, bool verbose)
 {
-#if defined(__APPLE__) || defined(__linux__)
     // NEO98_STATE_TEST_LEAK: a variable of the port that holds an address of
     // the host, which the guards have to find (tools/test_state_host.py).
     // "pointer": as a pointer, which refuses the save. "number": as a
@@ -1599,12 +1570,6 @@ unsigned ScanPointers(X86::Application &first, void *file, bool verbose)
             fprintf(static_cast<FILE *>(context), "NEO98 STATE %s %s\n", counts ? "suspect" : "weak", place);
         },
         out, verbose);
-#else
-    (void)first;
-    (void)file;
-    (void)verbose;
-    return 0;
-#endif
 }
 Verdict CanSave(X86::Application &first)
 {
@@ -1612,33 +1577,15 @@ Verdict CanSave(X86::Application &first)
 }
 SaveNumbers LastSave()
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::last_save;
-#else
-    return {};
-#endif
 }
 bool Save(X86::Application &first, Sink &sink, char *error, size_t error_bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::Save(first, sink, error, error_bytes);
-#else
-    (void)first;
-    (void)sink;
-    Text(error, error_bytes, "this build keeps no states");
-    return false;
-#endif
 }
 X86::Application *Load(Source &source, const Host &host, char *error, size_t error_bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::Load(source, host, error, error_bytes);
-#else
-    (void)source;
-    (void)host;
-    Text(error, error_bytes, "this build keeps no states");
-    return nullptr;
-#endif
 }
 Verdict CanSaveDosUi(X86::Application &first)
 {
@@ -1646,36 +1593,20 @@ Verdict CanSaveDosUi(X86::Application &first)
 }
 bool SaveDosUi(X86::Application &first, Sink &sink, char *error, size_t bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::Save(first, sink, error, bytes, true);
-#else
-    (void)first; (void)sink; Text(error, bytes, "this build keeps no combined states"); return false;
-#endif
 }
 X86::Application *LoadDosUi(Source &source, const Host &host, char *error, size_t bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::Load(source, host, error, bytes, true);
-#else
-    (void)source; (void)host; Text(error, bytes, "this build keeps no combined states"); return nullptr;
-#endif
 }
 
 bool ValidateDosUi(Source &source, char *error, size_t bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::ValidateDosUi(source, error, bytes);
-#else
-    (void)source; Text(error, bytes, "this build keeps no combined states"); return false;
-#endif
 }
 
 bool ValidateDosUiLaunch(Source &source, const DosVm::Launch &launch, char *error, size_t bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     return Machine::ValidateDosUi(source, error, bytes, &launch);
-#else
-    (void)source; (void)launch; Text(error, bytes, "this build keeps no combined states"); return false;
-#endif
 }
 } // namespace MachineState

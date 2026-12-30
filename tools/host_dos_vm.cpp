@@ -27,10 +27,6 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <copyfile.h>
-#include <mach-o/dyld.h>
-#endif
 #include <filesystem>
 #include <atomic>
 #include <chrono>
@@ -128,24 +124,6 @@ bool LoadDosCore(unsigned slot, Core &core, char *error, unsigned capacity)
     if (core.handle) return true;
     const char *library = getenv("NEO98_DOSBOX_CORE");
     std::string packaged;
-#ifdef __APPLE__
-    if (!library || !*library) {
-        char executable[4096] = {}; uint32_t size = sizeof executable;
-        if (!_NSGetExecutablePath(executable, &size)) {
-            // A game-machine restart executes its launcher symlink. Resolve it
-            // before looking beside the host or inside the app bundle.
-            std::error_code path_error;
-            const auto resolved = std::filesystem::canonical(executable, path_error);
-            const auto base = (path_error ? std::filesystem::path(executable) : resolved).parent_path();
-            for (const char *relative : {"../Frameworks/libdosbox-pure.dylib",
-                                         "../dosbox-pure-host/lib/libdosbox-pure.dylib"}) {
-                const auto candidate = base / relative;
-                if (std::filesystem::is_regular_file(candidate)) { packaged = candidate.string(); break; }
-            }
-        }
-    }
-#endif
-#ifdef __linux__
     if (!library || !*library)
     {
         char executable[4096] = {};
@@ -162,7 +140,6 @@ bool LoadDosCore(unsigned slot, Core &core, char *error, unsigned capacity)
             }
         }
     }
-#endif
     if (!library || !*library) library = packaged.empty() ? NEO98_DOSBOX_CORE : packaged.c_str();
     const char *temporary = getenv("TMPDIR");
     char copy[1024];
@@ -170,19 +147,11 @@ bool LoadDosCore(unsigned slot, Core &core, char *error, unsigned capacity)
     for (char *p = copy; *p; ++p)
         if (p[0] == '/' && p[1] == '/') memmove(p, p + 1, strlen(p));
     unlink(copy);
-#ifdef __APPLE__
-    const bool copied = !copyfile(library, copy, nullptr, COPYFILE_DATA);
-#else
     std::error_code copy_error;
     const bool copied = std::filesystem::copy_file(library, copy, std::filesystem::copy_options::overwrite_existing, copy_error);
-#endif
     if (!copied)
     {
-#ifdef __APPLE__
-        const std::string reason = strerror(errno);
-#else
         const std::string reason = copy_error.message();
-#endif
         snprintf(error, capacity, "the DOS machine %s could not be copied to %s: %s", library, copy, reason.c_str());
         return false;
     }

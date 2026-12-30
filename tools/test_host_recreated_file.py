@@ -54,7 +54,7 @@ CASE_NAMES = {1: 'a name asked for in vain', 2: 'a file the guest wrote and dele
 
 
 def copy_tree(source, target):
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(Path(source).resolve()), str(target)], check=True)
 
 

@@ -66,7 +66,7 @@ def count(path, colour, box=None):
 def run(binary, out, name, exe, steps, registry=None):
     drive = out / 'drive-c'
     shutil.rmtree(drive, ignore_errors=True)
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(win98_c.FOLDER.resolve()), str(drive)], check=True)
     if exe.exists():
         shutil.copyfile(exe, drive / exe.name)

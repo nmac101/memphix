@@ -59,7 +59,7 @@ def run(binary, pristine, out, name, argument, log_name, steps=STEPS):
     folder = out / name
     folder.mkdir(parents=True)
     drive = folder / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     (drive / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
     shutil.copyfile(out / 'SHEETKEY.EXE', drive / 'SHEETKEY.EXE')

@@ -15,7 +15,7 @@ import neo98
 
 def _native_app():
     """tools/native_app.py beside this test: the engine of the runner per
-    platform (runtime_names, engine_flags, unicorn_link)."""
+    platform."""
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -79,9 +79,9 @@ def main():
         text=True).strip()).parent
     unicorn = package / 'lib' / 'libunicorn.2.dylib'
     runner = OUT / 'test-window-context-help'
-    run(['clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', *_native_app().engine_flags(),*_runner_windows().FLAGS,
+    run(['clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', *_runner_windows().FLAGS,
          str(ROOT / 'tools/test_window_context_help_guest.cpp'), *map(str, runtime),
-         *map(str, engine_link_extra()), *_native_app().unicorn_link(unicorn), '-o', runner])
+         *map(str, engine_link_extra()), '-o', runner])
     result = subprocess.run([runner, executable, _runner_font()],
                             cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     print(result.stdout, end='')

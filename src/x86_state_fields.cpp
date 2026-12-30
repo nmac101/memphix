@@ -7,20 +7,11 @@
 #include "gdi_state.h"
 #include <stdio.h>
 #include <string.h>
-#if defined(__APPLE__) || defined(__linux__)
 #include <cxxabi.h>
 #include <dlfcn.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#include <mach-o/loader.h>
-#include <mach/mach.h>
-#include <mach/mach_vm.h>
-#include <malloc/malloc.h>
-#else
 #include "../tools/linux_state_platform.h"
 #define malloc_size LinuxStatePlatform::AllocationSize
 #define malloc_good_size LinuxStatePlatform::GoodSize
-#endif
 #include <sys/mman.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -245,7 +236,6 @@ struct In
 uint64_t &Word(uint64_t address) { return *reinterpret_cast<uint64_t *>(address); }
 namespace Tree
 {
-#ifdef __linux__
 constexpr uint64_t Left = 16, Right = 24, Parent = 8, Black = 0;
 constexpr uint64_t Begin = 24, End = 8, Size = 40;
 uint64_t Next(uint64_t node)
@@ -255,23 +245,6 @@ uint64_t Next(uint64_t node)
     while (node == Word(parent+Right)) { node = parent; parent = Word(parent+Parent); }
     return Word(node+Right) != parent ? parent : node;
 }
-#else
-constexpr uint64_t Left = 0, Right = 8, Parent = 16, Black = 24; // of a node
-constexpr uint64_t Begin = 0, End = 8, Size = 16;                // of the map; the end node is its left link alone
-uint64_t Next(uint64_t node)
-{
-    if (Word(node + Right))
-    {
-        node = Word(node + Right);
-        while (Word(node + Left))
-            node = Word(node + Left);
-        return node;
-    }
-    while (node != Word(Word(node + Parent) + Left))
-        node = Word(node + Parent);
-    return Word(node + Parent);
-}
-#endif
 // A balanced tree over nodes in their order. Every level but the last is
 // full, so the nodes of the last level are red and all others black, unless
 // the tree is full to the last node.
@@ -294,13 +267,9 @@ void Make(uint64_t map, const std::vector<uint64_t> &nodes)
         ++levels;
     const bool full = (((size_t)1 << levels) - 1) == nodes.size();
     const uint64_t root = Build(nodes, 0, nodes.size(), map + End, 1, full ? 0 : levels);
-#ifdef __linux__
     *reinterpret_cast<unsigned *>(map + End) = 0;
     Word(map + 16) = root;
     Word(map + 32) = nodes.empty() ? map + End : nodes.back();
-#else
-    Word(map + End) = root;
-#endif
     Word(map + Begin) = nodes.empty() ? map + End : nodes.front();
     Word(map + Size) = nodes.size();
 }
@@ -308,7 +277,6 @@ void Make(uint64_t map, const std::vector<uint64_t> &nodes)
 // The count of a shared_ptr an object of a loaded state hangs on. The one
 // the saving process had belonged to its library; this one keeps the object
 // for good, so an object that was shared is never destroyed after a load.
-#ifdef __linux__
 using SharedCount = std::_Sp_counted_base<__gnu_cxx::_S_atomic>;
 struct Kept final : SharedCount
 {
@@ -316,15 +284,6 @@ struct Kept final : SharedCount
     void _M_destroy() noexcept override {}
     void *_M_get_deleter(const std::type_info &) noexcept override { return nullptr; }
 };
-#else
-using SharedCount = std::__shared_weak_count;
-struct Kept final : std::__shared_weak_count
-{
-    void __on_zero_shared() noexcept override {}
-    void __on_zero_shared_weak() noexcept override {}
-};
-
-#endif
 // ---- Paths --------------------------------------------------------------------------
 // Where inside a value of a type an offset lies, in names: ".threads[3].id".
 // A pointer to the start of something is the empty path of that something.
@@ -1054,18 +1013,8 @@ struct Writer
     // smallest request the allocator answers with a block of this size.
     static uint64_t Slack(uint64_t block)
     {
-#ifdef __linux__
         // The Linux registry records requested bytes, without allocator padding.
         return 0;
-#else
-        uint64_t low = block / 2, high = block;
-        while (low + 1 < high)
-        {
-            const uint64_t middle = (low + high) / 2;
-            (malloc_good_size(middle) >= block ? high : low) = middle;
-        }
-        return block - high;
-#endif
     }
     void Scan(uint64_t address, uint64_t bytes)
     {
@@ -1307,29 +1256,9 @@ bool SetLayout(const void *bytes, size_t size, char *error, size_t error_bytes)
         if (made->types[i].kind == Void)
             made->void_type = i;
     }
-#ifdef __APPLE__
-    made->slide = (uint64_t)_dyld_get_image_vmaddr_slide(0);
-    const auto *image = reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(0));
-    made->image_begin = reinterpret_cast<uint64_t>(image);
-    const auto *command = reinterpret_cast<const load_command *>(image + 1);
-    for (unsigned i = 0; i < image->ncmds; ++i)
-    {
-        if (command->cmd == LC_SEGMENT_64)
-        {
-            const auto *segment = reinterpret_cast<const segment_command_64 *>(command);
-            const uint64_t begin = segment->vmaddr + made->slide, end = begin + segment->vmsize;
-            if (strcmp(segment->segname, "__PAGEZERO") && strcmp(segment->segname, "__LINKEDIT") && end > made->image_end)
-                made->image_end = end;
-            if (!strcmp(segment->segname, "__DATA"))
-                made->writable_begin = begin;
-        }
-        command = reinterpret_cast<const load_command *>(reinterpret_cast<const char *>(command) + command->cmdsize);
-    }
-#else
     const auto image = LinuxStatePlatform::MainImage();
     made->slide = image.slide; made->image_begin = image.begin;
     made->image_end = image.end; made->writable_begin = image.writable;
-#endif
     for (uint32_t i = 0; i < header->variables; ++i)
     {
         made->by_address.push_back(i);
@@ -1453,29 +1382,9 @@ bool SaveRegions(Sink &sink)
             if (!put(0)) return false;
             continue;
         }
-#ifdef __linux__
         for (const auto &run : LinuxStatePlatform::WritableRuns(region.base, region.bytes))
         {
             const uint64_t from = run.begin, to = run.end;
-#else
-        mach_vm_address_t address = region.base;
-        while (address < region.base + region.bytes)
-        {
-            mach_vm_size_t size = 0;
-            vm_region_basic_info_data_64_t info;
-            mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
-            mach_port_t object = MACH_PORT_NULL;
-            if (mach_vm_region(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
-                               reinterpret_cast<vm_region_info_t>(&info), &count, &object) != KERN_SUCCESS ||
-                address >= region.base + region.bytes)
-                break;
-            uint64_t from = address < region.base ? region.base : address, to = address + size;
-            if (to > region.base + region.bytes)
-                to = region.base + region.bytes;
-            address += size;
-            if ((info.protection & (VM_PROT_READ | VM_PROT_WRITE)) != (VM_PROT_READ | VM_PROT_WRITE))
-                continue;
-#endif
             // The run is open; its pages go out in pieces without the empty ones.
             if (!put(1) || !put(from - region.base) || !put(to - from))
                 return false;
@@ -1530,13 +1439,8 @@ bool LoadRegions(Source &source, char *error, size_t error_bytes)
         if (!region)
         {
             // This process has not reserved it yet.
-#ifdef __linux__
             void *reserved = LinuxSharedMemory::Allocate(bytes, nullptr, PROT_NONE);
             if (reserved)
-#else
-            void *reserved = mmap(nullptr, bytes, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-            if (reserved != MAP_FAILED)
-#endif
             {
                 Region(name, reserved, bytes);
                 region = RegionAt(reinterpret_cast<uint64_t>(reserved));
@@ -2040,16 +1944,12 @@ struct FieldReader
             // gives a block of the very size for it; a block that is larger
             // than its object would be another object when saved again.
             void *block = nullptr;
-#ifdef __linux__
             if (!(bytes & 4095)) block = LinuxSharedMemory::AllocateAligned(bytes, o.aligned);
             else
-#endif
             if (posix_memalign(&block, (size_t)1 << (o.aligned > 16 ? 16 : o.aligned), bytes)) block = nullptr;
             if (block && malloc_size(block) != bytes)
             {
-#ifdef __linux__
                 if (!LinuxSharedMemory::Free(block))
-#endif
                 free(block);
                 block = nullptr;
             }
@@ -2325,11 +2225,7 @@ struct FieldReader
                         else
                             {
                             count = found->second;
-#ifdef __linux__
                             count->_M_add_ref_copy();
-#else
-                            count->__add_shared();
-#endif
                         }
                     }
                     Word(to + 8) = reinterpret_cast<uint64_t>(count);
@@ -2997,28 +2893,3 @@ bool FinishFields(FieldReader *reader, char *error, size_t error_bytes)
     return okay;
 }
 } // namespace MachineState
-#else
-namespace MachineState
-{
-bool SetLayout(const void *, size_t, char *, size_t) { return false; }
-bool HaveLayout() { return false; }
-void Region(const char *, void *, unsigned long long) {}
-void ImportedRegion(const char *, const void *, unsigned long long) {}
-bool HaveImportedRegion(const char *, unsigned long long) { return false; }
-FieldNumbers LastFields() { return {}; }
-unsigned EndPointers() { return 0; }
-const char *SymbolOf(unsigned long long) { return nullptr; }
-unsigned Suspects(void (*)(void *, const char *, bool), void *, bool) { return 0; }
-void CollectRefusals(bool) {}
-unsigned Refusals(void (*)(void *, const char *), void *) { return 0; }
-bool SaveRegions(Sink &) { return false; }
-bool LoadRegions(Source &, char *, size_t) { return false; }
-bool SaveFields(Sink &, const void *, const Outside &, char *, size_t) { return false; }
-bool SavePointer(Sink &, const void *, unsigned long long, unsigned long long &, char *, size_t) { return false; }
-FieldReader *LoadFields(Source &, void *, const Outside &, char *, size_t, bool) { return nullptr; }
-bool ValidateFields(Source &, char *, size_t, unsigned *) { return false; }
-bool ValidateDosUiFields(Source &, const DosVm::Launch &, char *, size_t, unsigned *) { return false; }
-bool LoadPointer(FieldReader *, Source &, void *&, char *, size_t) { return false; }
-bool FinishFields(FieldReader *, char *, size_t) { return false; }
-} // namespace MachineState
-#endif

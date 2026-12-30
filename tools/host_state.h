@@ -31,9 +31,6 @@
 #include "../src/x86_state.h"
 #include "../src/x86_state_fields.h"
 #include <execinfo.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
 #include <signal.h>
 #include <vector>
 #include <chrono>
@@ -59,18 +56,10 @@ inline bool Layout()
     if (tried) return MachineState::HaveLayout();
     tried = true;
     char path[4096];
-#ifdef __APPLE__
-    uint32_t size = sizeof path;
-    if (_NSGetExecutablePath(path, &size)) return false;
-#else
     const ssize_t count = readlink("/proc/self/exe", path, sizeof path - 1);
     if (count <= 0) return false;
     path[count] = 0;
-#endif
     char real[4096];
-#ifdef __APPLE__
-    if (!realpath(path, real)) return false;
-#else
     // procfs already gives an absolute resolved path. An unlinked executable
     // remains mapped, with this suffix, and still needs its own field table.
     std::string image_path = path;
@@ -79,7 +68,6 @@ inline bool Layout()
         image_path.compare(image_path.size() - deleted.size(), deleted.size(), deleted) == 0)
         image_path.resize(image_path.size() - deleted.size());
     snprintf(real, sizeof real, "%s", image_path.c_str());
-#endif
     // Beside the program, or in the Resources of its bundle (tools/mac_app.py).
     std::string name = std::string(real) + ".layout";
     // A rebuild can replace the pathname before this process first saves.

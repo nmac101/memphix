@@ -21,7 +21,7 @@ import struct
 
 
 def guard():
-    subprocess.run(['df', '-h', ('/System/Volumes/Data' if __import__('sys').platform == 'darwin' else '/')], check=True, stdin=subprocess.DEVNULL)
+    subprocess.run(['df', '-h', ('/')], check=True, stdin=subprocess.DEVNULL)
     if shutil.disk_usage(ROOT).free < 8 * 1024**3:
         raise RuntimeError('STOP: fewer than 8 GiB free')
 
@@ -46,14 +46,12 @@ def main():
                                 text=True, stdin=subprocess.DEVNULL)
         active.check_returncode()
         hosts = [row for row in active.stdout.splitlines() if row.split() and Path(row.split()[-1]).name in ('neo98-host', 'sweep-before-b6276')]
-        if __import__('sys').platform == 'darwin' and hosts:
-            __import__('test_support').skip('exclusive host access is unavailable: another neo98-host is active: ' + '; '.join(hosts))
         drive = out / f'c-{engine}'
         assert not drive.exists() and not drive.is_symlink()
         (out / 'EXECUTE.BIN').unlink(missing_ok=True)
         process = None
         try:
-            subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()) + '/',
+            subprocess.run(['cp', '--reflink=auto', '-R', str((__import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or __import__('pathlib').Path(__import__('os').environ.get('NEO98_WIN98_ROOT') or ROOT / 'build/win98-c'))).resolve()) + '/',
                             str(drive)], check=True, stdin=subprocess.DEVNULL)
             assert drive.is_dir() and not drive.is_symlink()
             guard()

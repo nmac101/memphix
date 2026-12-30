@@ -54,7 +54,7 @@ def main():
     out = neo98.output_directory('queue-cursor-host')
     for name in ('drive-c', 'settings', 'reports'):
         shutil.rmtree(out / name, ignore_errors=True)
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(win98_c.FOLDER.resolve()), str(out / 'drive-c')], check=True)
     subprocess.run(['i686-w64-mingw32-gcc', str(ROOT / 'tools/queue_cursor_fixture.c'), '-O1', '-ffreestanding',
                     '-fno-builtin', '-nostdlib', '-nostartfiles', '-Wl,-e,_mainCRTStartup', '-mwindows',

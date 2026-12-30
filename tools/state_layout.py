@@ -734,9 +734,7 @@ RULE_CODES = {'none': 0, 'host': 1, 'skip': 2, 'auto': 3, 'count': 4, 'bytes': 5
 def read_rules():
     rules = {'field': {}, 'var': {}, 'type': {}, 'symbol': {}}
     for path in sorted(RULES.glob('*.rules')):
-        if path.name.endswith('.linux.rules') and not sys.platform.startswith('linux'):
-            continue
-        if path.name.endswith('.macos.rules') and sys.platform != 'darwin':
+        if path.name.endswith('.macos.rules'):
             continue
         for number, line in enumerate(path.read_text().splitlines(), 1):
             text = line.split('#', 1)[0].strip()
@@ -901,7 +899,7 @@ def check_and_write(binary, output, types, variables, rules, quiet=False):
             continue
         # The names keep the leading underscore of Mach-O on every platform;
         # c++filt of macOS drops it by itself, GNU c++filt when asked to.
-        demangle = ['c++filt'] if sys.platform == 'darwin' else ['c++filt', '--strip-underscore']
+        demangle = ['c++filt', '--strip-underscore']
         readable = subprocess.run([*demangle, name], capture_output=True, text=True, check=True).stdout.strip() or name
         writable.append({'name': readable, 'symbol': name, 'source': '', 'address': address, 'type': key,
                          'section': '__DATA,__data', 'guard': 0, 'guards': 0,
@@ -1017,17 +1015,12 @@ def check_and_write(binary, output, types, variables, rules, quiet=False):
     # How far a symbol of data reaches, where the debug information says: a
     # pointer behind its end names nothing (an unnamed constant).
     sized = {v['address']: types.get(v['type'], {}).get('size', 0) for v in variables}
-    if sys.platform.startswith('linux'):
-        sized = {**sanitizer_global_sizes(binary), **sized}
+    sized = {**sanitizer_global_sizes(binary), **sized}
     symbol_records = [struct.pack('<QIIII', address, text(name), text(obj), sized.get(address, 0), 0)
                       for address, name, obj in sorted(program_symbols(binary))]
     header = struct.pack('<8sIIIII', b'A98LAY04', len(type_records), len(field_records), len(variable_records),
                          len(symbol_records), len(strings))
-    if sys.platform.startswith('linux'):
-        uuid = build_identity(binary)
-    else:
-        identity = subprocess.run(['dwarfdump', '--uuid', str(binary)], capture_output=True, text=True, check=True).stdout.split()
-        uuid = bytes.fromhex(identity[1].replace('-', '')) if len(identity) > 1 else b'\0' * 16
+    uuid = build_identity(binary)
     if output:
         Path(output).write_bytes(header + uuid + b'\0\0\0\0' + b''.join(type_records) + b''.join(field_records) +
                                  b''.join(variable_records) + b''.join(symbol_records) + bytes(strings))
@@ -1163,9 +1156,8 @@ def main():
     return 1 if problems else 0
 
 
-if sys.platform.startswith('linux'):
-    from state_layout_elf import install
-    install(sys.modules[__name__])
+from state_layout_elf import install
+install(sys.modules[__name__])
 
 if __name__ == '__main__':
     sys.exit(main())

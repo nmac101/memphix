@@ -38,9 +38,7 @@ inline std::string Engine()
     const char *test = getenv("NEO98_WINDOWS_STATE_ENGINE");
     if (test && *test) return test;
     return "windows-" + std::to_string(MachineState::FormatVersion) +
-#ifdef __linux__
         "-linux-native"
-#endif
         "-z" + std::to_string(Packing);
 }
 

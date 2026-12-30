@@ -59,7 +59,7 @@ def require_commands():
     use_toolkit()
     missing = [name for name in TOOLS if not shutil.which(name)]
     if missing:
-        install = "sudo apt install qemu-system-x86 mtools cabextract tesseract-ocr" if sys.platform.startswith("linux") else BREW_LINE
+        install = "sudo apt install qemu-system-x86 mtools cabextract tesseract-ocr"
         raise RuntimeError("Missing " + ", ".join(missing) + ". Install: " + install)
 
 
@@ -1117,10 +1117,7 @@ BREW_LINE = "brew install qemu mtools cabextract tesseract"
 
 def preserve_failure_logs(work):
     """Keep diagnostic logs outside the installation before removing its disk."""
-    if sys.platform == 'darwin':
-        root = Path.home() / 'Library/Logs/Neo98'
-    else:
-        root = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'neo98/logs'
+    root = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'neo98/logs'
     logs = [work / name for name in ('qemu.log', 'serial.log') if (work / name).is_file()]
     if not logs:
         return {}

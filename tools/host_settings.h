@@ -50,9 +50,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -120,27 +117,17 @@ inline std::string Directory()
     const char *other = getenv("NEO98_SETTINGS_DIR");
     if (other && *other) return other;
     (void)DefaultMachine();
-#ifdef __APPLE__
-    return LegacyData::MigrateDirectory(Home() + "/Library/Application Support/" + LegacyData::Brand(),
-                                        Home() + "/Library/Application Support/Neo98");
-#else
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const std::string base = xdg && *xdg ? std::string(xdg) : Home() + "/.config";
     return LegacyData::MigrateDirectory(base + "/" + LegacyData::Brand(true), base + "/neo98");
-#endif
 }
 inline std::string LogDirectory()
 {
     const char *other = getenv("NEO98_LOG_DIR");
     if (other && *other) return other;
-#ifdef __APPLE__
-    return LegacyData::MigrateDirectory(Home() + "/Library/Logs/" + LegacyData::Brand(),
-                                        Home() + "/Library/Logs/Neo98");
-#else
     const char *xdg = getenv("XDG_STATE_HOME");
     const std::string base = xdg && *xdg ? std::string(xdg) : Home() + "/.local/state";
     return LegacyData::MigrateDirectory(base + "/" + LegacyData::Brand(true), base + "/neo98");
-#endif
 }
 // The settings.ini of a game machine, read and written in place of the app's.
 inline std::string &FileOverride()
@@ -375,15 +362,9 @@ inline bool Save(const Settings &settings)
 inline std::string Executable()
 {
     char raw[PATH_MAX];
-#ifdef __APPLE__
-    uint32_t size = sizeof raw;
-    if (_NSGetExecutablePath(raw, &size))
-        return std::string();
-#else
     const ssize_t size = readlink("/proc/self/exe", raw, sizeof raw - 1);
     if (size < 0) return {};
     raw[size] = 0;
-#endif
     char real[PATH_MAX];
     return realpath(raw, real) ? real : raw;
 }

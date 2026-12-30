@@ -278,7 +278,6 @@ class Ports
     void ConnectDevice(Port &p)
     {
         std::string path = p.endpoint;
-#if defined(__linux__)
         if (path == "usb")
         {
             // The first adapter that is plugged in now.
@@ -287,7 +286,6 @@ class Ports
             if (!glob("/dev/ttyUSB*", 0, nullptr, &found) || !glob("/dev/ttyACM*", 0, nullptr, &found)) path = found.gl_pathv[0];
             globfree(&found);
         }
-#endif
         const int fd = open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) return;
         p.fd = fd;

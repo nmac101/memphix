@@ -6,9 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-if not sys.platform.startswith('linux'):
-    print('SKIP: the Linux media picture decoder uses GTK libraries')
-    raise SystemExit(77)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

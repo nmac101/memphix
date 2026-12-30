@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Host selection for the existing Gpu::Backend contract.
 #pragma once
-#include "host_metal.h"
 #include <cstdlib>
 #include <cstring>
 #ifdef NEO98_WITH_VULKAN
@@ -16,9 +15,7 @@ inline Gpu::Backend *Install()
 {
     const char *wanted = getenv("NEO98_GPU");
     if (wanted && !strcmp(wanted, "none")) return nullptr;
-#if defined(__APPLE__)
-    return HostMetal::Install();
-#elif defined(NEO98_WITH_VULKAN)
+#if defined(NEO98_WITH_VULKAN)
     if (wanted && !strcmp(wanted, "opengl")) return HostOpenGL::Install();
     if (wanted && strcmp(wanted, "auto") && strcmp(wanted, "vulkan")) return nullptr;
     // A graphics card before the processor (llvmpipe), Vulkan before OpenGL.

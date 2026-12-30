@@ -63,7 +63,7 @@ def main():
     shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/SUB/CHILD.EXE')
     shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/CHILD.EXE')
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     runtime = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_HOST_DEADLINE='30',
                    NEO98_SETTINGS_DIR=str(out / 'settings'), NEO98_LOG_DIR=str(out / 'logs'))

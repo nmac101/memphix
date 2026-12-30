@@ -83,9 +83,8 @@ def unlock(root):
 def copy_folder(source, target):
     """Copy the drive with its times. On a Mac `cp -c` clones each file where
     the volume can and copies it elsewhere: seconds instead of minutes."""
-    if sys.platform != 'darwin':
-        shutil.copytree(source, target)
-        return
+    shutil.copytree(source, target)
+    return
     result = subprocess.run(['/bin/cp', '-cRp', str(source), str(target)], capture_output=True, text=True,
                             errors='replace')
     if result.returncode:

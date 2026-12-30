@@ -111,7 +111,7 @@ def source_assets(output):
 def update_part(output, platform, program):
     """What latest.json says of this platform, beyond the file itself: the
     engines of the saved states, asked from the very program in the package."""
-    from mac_app import published_version
+    from linux_app import published_version
     from update_app import PACKAGES
     if not published_version():
         return
@@ -175,7 +175,7 @@ def main():
             setup_toolkit.build()
         else:
             setup_toolkit.check(setup_toolkit.OUT)
-    if not args.sources_only and sys.platform.startswith('linux'):
+    if not args.sources_only:
         from linux_app import package
         from check_release_bundle import check as check_bundle, smoke_qemu
         appdir = package(release=True)
@@ -188,31 +188,6 @@ def main():
         shutil.copy2(ROOT / 'build/Neo98-linux-x64.tar.gz', args.output / 'Neo98-linux-x64.tar.gz')
         shutil.copy2(ROOT / 'build/Neo98-x86_64.AppImage', args.output / 'Neo98-x86_64.AppImage')
         update_part(args.output, 'linux-x64', appdir / 'AppRun')
-    elif not args.sources_only:
-        if sys.platform != 'darwin': parser.error('Binary packaging requires macOS arm64 or Linux x64')
-        from mac_app import build_app, build_dmg, signing_identity
-        if args.notarize and signing_identity() == '-':
-            parser.error('--notarize needs NEO98_SIGN_IDENTITY set to a Developer ID Application certificate')
-        app = build_app()
-        from check_release_embedded import check_dependencies
-        manifest = ROOT / 'build/native-app/neo98-host.dependencies.json'
-        problems = check_dependencies(json.loads(manifest.read_text()))
-        if problems: raise RuntimeError('Forbidden release dependencies: ' + ', '.join(problems))
-        from check_release_bundle import check as check_bundle, smoke_qemu
-        violations = check_bundle(app)
-        if violations: raise RuntimeError('Release bundle check failed: ' + ', '.join(violations))
-        smoke_qemu(app / 'Contents/Resources/toolkit')
-        if not (app / 'Contents/Resources/Neo98.layout').is_file():
-            # Known on macOS (GitHub issue): the frame list does not match the
-            # debug information of the current LLVM. The app runs, without
-            # saved states of Windows programs.
-            print('warning: the release app has no state layout and saves no Windows programs; '
-                  'see build/native-app/neo98-host.layout-problems', file=sys.stderr)
-        frameworks = app / 'Contents/Frameworks'
-        allowed = {'libSDL2-2.0.0.dylib', 'libSDL3.dylib', 'libunicorn.2.dylib', 'libdosbox-pure.dylib'}
-        unexpected = {p.name for p in frameworks.iterdir()} - allowed
-        if unexpected: raise RuntimeError('Review licenses/source coverage for bundled libraries: ' + ', '.join(sorted(unexpected)))
-        update_part(args.output, 'macos-arm64', app / 'Contents/MacOS/Neo98')
         if args.notarize:
             notarize(app, args.notarize)
         dmg = build_dmg(build=False, app=app)

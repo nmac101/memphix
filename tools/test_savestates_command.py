@@ -20,11 +20,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import win98_c  # noqa: E402
 import disk_room  # noqa: E402
 from native_app import ROOT, build_host  # noqa: E402
-from test_mac_app_host import clone_machine  # noqa: E402
 
 GAME = 'C:\\WINDOWS\\CALC.EXE'
+
+
+def clone_machine(machine):
+    """A machine folder with a writable clone of the pristine drive C:."""
+    pristine = win98_c.use_pristine()
+    shutil.rmtree(machine, ignore_errors=True)
+    machine.mkdir(parents=True)
+    subprocess.run(['cp', '--reflink=auto', '-R', str(pristine) + '/', str(machine / 'C')], check=True)
+    (machine / 'C' / win98_c.PRISTINE_MANIFEST).unlink(missing_ok=True)
+    if win98_c.journal(pristine).is_file():
+        subprocess.run(['cp', '--reflink=auto', str(win98_c.journal(pristine)), str(machine / 'C.registry')], check=True)
+    return machine
 
 
 def checksums(path):

@@ -67,7 +67,6 @@ INTERVAL = 20 * 3600
 # How long an install waits for a look that a Neo98 left behind when it ended.
 PATIENCE = 5
 LARGEST = 1 << 30
-MACOS = sys.platform == 'darwin'
 # What stays known when a prepared package is dropped.
 KEPT = ('checked', 'failed', 'why', 'previous')
 # Where the certificate authorities are when the bundled OpenSSL, built for
@@ -410,9 +409,6 @@ def starts(new, platform, version):
 def forget(work, status):
     """Drop a prepared package, but not what else is known."""
     mount = work / 'new/image'
-    if MACOS and mount.is_dir() and os.path.ismount(mount):
-        # A check that was cut off left it.
-        tool('/usr/bin/hdiutil', 'detach', '-force', mount)
     remove(work / 'new')
     return {name: value for name, value in status.items() if name in KEPT} | {'state': 'none'}
 

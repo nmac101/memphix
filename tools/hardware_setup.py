@@ -61,14 +61,14 @@ MARKS = 'System\\CurrentControlSet\\Control\\ASD\\Prob'
 LITERAL = r'"(?:[^"\\]|\\.)*"'
 
 
-def macros(text, darwin=sys.platform == 'darwin'):
+def macros(text):
     """The strings of #define in the branch of src/neo98_hardware.h that the
     host of this platform is built with (#if defined(__APPLE__) or #else)."""
     out, taken = {}, []
     for line in text.splitlines():
         line = line.strip()
         if line.startswith('#if'):
-            taken.append(darwin if 'defined(__APPLE__)' in line else True)
+            taken.append('defined(__APPLE__)' not in line)
         elif line.startswith('#else') and taken:
             taken[-1] = not taken[-1]
         elif line.startswith('#endif') and taken:
@@ -80,11 +80,11 @@ def macros(text, darwin=sys.platform == 'darwin'):
     return out
 
 
-def names(darwin=sys.platform == 'darwin'):
+def names():
     """The constants of src/neo98_hardware.h of one line as {name: text}: string
     literals and the macros of the platform's branch, joined as C joins them."""
     text = (ROOT / 'src/neo98_hardware.h').read_text()
-    strings = macros(text, darwin)
+    strings = macros(text)
     out = {}
     for name, value in re.findall(r'constexpr char (\w+)\[\] = ((?:' + LITERAL + r'|\w+)(?:[ \t]+(?:' + LITERAL + r'|\w+))*);', text):
         parts = re.findall(LITERAL + r'|\w+', value)

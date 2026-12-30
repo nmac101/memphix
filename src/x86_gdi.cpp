@@ -884,9 +884,7 @@ bool AnySessionDibHolder(const SessionDib &b)
 }
 void EraseSessionDib(SessionDib *b)
 {
-#if defined(__linux__) && defined(__x86_64__)
     if (!LinuxSharedMemory::Free(b->storage))
-#endif
     free(b->storage);
     if (b->dead) --session_dib_dead;
     const unsigned index = unsigned(b - session_dibs);
@@ -997,14 +995,12 @@ bool Application::AllocateSessionDib(unsigned bytes, Gdi::DibLease &lease)
     // The host bytes lie in their host page as the guest bytes do in theirs.
     void *storage = nullptr;
     unsigned char *host = nullptr;
-#if defined(__linux__) && defined(__x86_64__)
     if (ProcessCpuBackend() == CpuBackend::Native)
     {
         storage = LinuxSharedMemory::Allocate(size);
         host = static_cast<unsigned char *>(storage);
     }
     else
-#endif
     {
         host = SessionDibMemory::Allocate(size, storage);
     }
@@ -1035,9 +1031,7 @@ bool Application::AllocateSessionDib(unsigned bytes, Gdi::DibLease &lease)
         }
         if (i < session_dib_count) at = session_dibs[i].base + session_dibs[i].size;
     }
-#if defined(__linux__) && defined(__x86_64__)
     if (!LinuxSharedMemory::Free(storage))
-#endif
     free(storage);
     return false;
 }

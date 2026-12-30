@@ -172,9 +172,7 @@ def clone(source, target):
     if Path(target).exists():
         raise RuntimeError(f'Refusing to overwrite {target}')
     Path(target).parent.mkdir(parents=True, exist_ok=True)
-    if sys.platform == 'darwin':
-        subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(source), str(target)], check=True)
-    elif Path(source).is_dir():
+    if Path(source).is_dir():
         shutil.copytree(source, target)
     else:
         shutil.copy2(source, target)

@@ -101,7 +101,7 @@ def main():
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
     drive = out / 'c'
-    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
+    subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
     # Built as for the real Windows under QEMU: no SSE, subsystem 4.0.
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/start_errors_fixture.c'), '-ffreestanding',

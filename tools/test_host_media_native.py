@@ -66,8 +66,6 @@ def fixture(out, env):
 
 
 def runner():
-    if not native_app.native_x64():
-        raise SystemExit('The runner is built for Linux x64; on the Mac the provider runs in the host (tools/test_media_center_host.py).')
     from native_build import compile_objects
     from unicorn_dependencies import ensure
     ensure('stb')  # picture_linux.cpp decodes with stb_image.h

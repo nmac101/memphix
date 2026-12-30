@@ -9,9 +9,7 @@
 #include "../../src/x86_app.h"
 #include "../../src/registry.h"
 #include "../../src/cd_audio.h"
-#ifdef __linux__
 #include "../host_cd_device.h"
-#endif
 #include <condition_variable>
 #include <chrono>
 #include <cstdio>
@@ -116,7 +114,6 @@ class Service final: public HostDevices::Provider
     unsigned floppy_used=0,floppy_failed=0;
     static inline Service *floppy_of=nullptr;
     bool of_linux=false;
-#ifdef __linux__
     bool WakeFloppy()
     {
         if(floppy){floppy_used=SDL_GetTicks();return true;}
@@ -143,7 +140,6 @@ class Service final: public HostDevices::Provider
         floppy.reset();
         floppy_out=std::thread([]{std::string path;Floppy(false,path);});
     }
-#endif
     unsigned observed_generation=0;
     std::map<unsigned,Attached> attached;
     std::map<SDL_JoystickID,SDL_Joystick *> joysticks;
@@ -296,9 +292,7 @@ class Service final: public HostDevices::Provider
     void Gone(unsigned id)
     {
         const auto found=images.find(id);if(found==images.end())return;
-#ifdef __linux__
         std::string path=" ";if(!found->second.device.empty())LoopDisk(false,"",found->second.device,path);
-#endif
         std::lock_guard<std::mutex> guard(lock);images.erase(found);++status.generation;
     }
     static char Letter(unsigned flags)
@@ -321,21 +315,16 @@ public:
         {std::lock_guard<std::mutex> guard(lock);stopping=true;if(platform)platform->Cancel();for(auto &r:requests)std::fill(std::begin(r.password),std::end(r.password),0);}
         wake.notify_all();if(worker.joinable())worker.join();
         for(auto &j:joysticks)SDL_JoystickClose(j.second);
-#ifdef __linux__
         if(floppy_of==this){Volume::Wake=nullptr;floppy_of=nullptr;}
         if(floppy_out.joinable())floppy_out.join();
         if(floppy){floppy->Flush();std::string path;Floppy(false,path);}
-#endif
     }
     // The desktop session: what is put in belongs to Linux too.
     void OfLinux()
     {
         of_linux=true;
-#ifdef __linux__
         floppy_of=this;Volume::Wake=[](char letter){return letter=='A'&&floppy_of->WakeFloppy();};
-#endif
     }
-#ifdef __linux__
     static bool IsImage(const std::string &path)
     {
         const char *name=HostCdImage::Extension(path);
@@ -391,7 +380,6 @@ public:
         }
         return files;
     }
-#endif
     unsigned Eject(char letter)override
     {
         AH_Request request{};request.version=AH_VERSION;request.action=AH_EJECT;
@@ -532,9 +520,7 @@ public:
         }
         // Without a controller only to see one plugged in.
         if(int(now-next_input)>=0){next_input=now+(joysticks.empty()?500:16);Inputs();CaptureInput();}
-#ifdef __linux__
         RestFloppy();
-#endif
         // Publish the initial inventory without inventing a hotplug during
         // DLL initialization. Subsequent arrivals/removals notify Windows.
         const bool camera_ready=camera_inventory_ready.load();
@@ -579,9 +565,7 @@ public:
             const bool writable=(p.request.flags&1)&&!(p.medium.flags&AH_MEDIA_READONLY);
             const bool optical=p.medium.flags&AH_MEDIA_OPTICAL,audio=!p.medium.disc.empty()&&p.medium.path==p.medium.disc;
             std::shared_ptr<Volume::Backend> volume;std::shared_ptr<CdAudio::Disc> disc;
-#ifdef __linux__
             if(!p.medium.disc.empty())if(auto cd=std::make_shared<HostCdDevice::Disc>();cd->Open(p.medium.disc)){disc=cd;if(audio)volume=cd;}
-#endif
             if(!audio)
             {
                 auto folder=std::make_shared<HostVolume::Drive>();if(of_linux)folder->Shared(false);

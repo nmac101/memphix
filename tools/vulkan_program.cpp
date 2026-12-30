@@ -6,10 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
-#ifdef __linux__
 #include <unistd.h>
 #include <filesystem>
-#endif
 #include <memory>
 #include <regex>
 #ifndef NEO98_VULKAN_SHADERS_HEADER
@@ -48,7 +46,6 @@ struct Compiler
     {
         const char *path = getenv("NEO98_SHADERC_LIBRARY");
         std::string packaged;
-#ifdef __linux__
         if (!path)
         {
             char executable[4096] = {};
@@ -58,7 +55,6 @@ struct Compiler
                 if (std::filesystem::is_regular_file(candidate)) { packaged = candidate.string(); path = packaged.c_str(); }
             }
         }
-#endif
         library = dlopen(path ? path : "libshaderc.so.1", RTLD_NOW | RTLD_LOCAL);
         if (!library && !path)
             library =

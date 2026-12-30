@@ -14,15 +14,12 @@
 #include "x86_app.h"
 #include "x86_state_parts.h"
 #include "linux_shared_memory.h"
-#if defined(__APPLE__) || defined(__linux__)
 #include <string.h>
 #include <sys/mman.h>
-#endif
 namespace X86
 {
 namespace
 {
-#if defined(__APPLE__) || defined(__linux__)
 // On a host with an MMU the host bytes of a block lie in one reserved window
 // at the offset of the block's guest address. Two blocks next to each other in
 // the guest are then next to each other in the host too, and an engine whose
@@ -40,9 +37,7 @@ unsigned char *WindowStorage(unsigned address, unsigned size)
         // A saved state knows the window by its name (src/x86_state.cpp).
         void *reserved = MachineState::ReserveWindow("session arena", 1ull << 32);
         if (!reserved) return nullptr;
-#if defined(__linux__) && defined(__x86_64__)
         if (ProcessCpuBackend() == CpuBackend::Native && !LinuxSharedMemory::Allocate(1ull << 32, reserved, PROT_NONE)) return nullptr;
-#endif
         session_window = static_cast<unsigned char *>(reserved);
     }
     const unsigned long long first = address & ~0xffffull,
@@ -53,7 +48,6 @@ unsigned char *WindowStorage(unsigned address, unsigned size)
 }
 // The offset of a block's bytes in that window.
 unsigned WindowOffset(const unsigned char *host) { return unsigned(host - session_window); }
-#endif
 using Win98SessionArena::Granularity;
 using Win98SessionArena::InSharedArena;
 using Win98SessionArena::KindHeap;
@@ -365,7 +359,6 @@ bool Application::HoldsSessionBlock(const SessionBlock &block) const
 // of them in one host page do not contradict each other. ~0 without room.
 unsigned Application::SessionImageWindow(unsigned base, unsigned bytes)
 {
-#if defined(__APPLE__) || defined(__linux__)
     const unsigned size = (bytes + (Granularity - 1)) & ~(Granularity - 1);
     if (!size || size > Win98SessionArena::SharedArena) return ~0u;
     // The end of the block in the way, zero when there is none.
@@ -389,10 +382,6 @@ unsigned Application::SessionImageWindow(unsigned base, unsigned bytes)
         first = end;
     }
     return ~0u;
-#else
-    (void)bytes;
-    return base;
-#endif
 }
 // `window` is the place of the bytes in the window of the host, the address of
 // the block for everything but the section of an image that had to move there.
@@ -415,19 +404,8 @@ Application::SessionBlock *Application::CreateSessionBlock(unsigned kind, unsign
         // guest address does, with a granule to spare on both sides: a host
         // with larger pages than the guest's 4 KiB (FEXCore on Apple silicon) shares whole host pages, and each of them then
         // maps the right bytes to the right guest addresses.
-#if defined(__APPLE__) || defined(__linux__)
         unsigned char *storage = nullptr, *host = WindowStorage(window ? window : address, size);
         if (!host) return nullptr;
-#else
-        (void)window;
-        const unsigned padded = size + 3 * Granularity;
-        auto *storage = new unsigned char[padded];
-        if (!storage) return nullptr;
-        for (unsigned i = 0; i < padded; ++i) storage[i] = 0;
-        auto *host = storage + Granularity;
-        const unsigned long long value = (unsigned long long)(__SIZE_TYPE__)host;
-        host += (unsigned)((address - value) & (Granularity - 1));
-#endif
         auto *committed = new unsigned char[size >> 12];
         if (!committed) { delete[] storage; return nullptr; }
         for (unsigned i = 0; i < (size >> 12); ++i) committed[i] = 0;
@@ -836,7 +814,6 @@ void Application::ShareImageSections(unsigned module)
     // Where the image lies in the window of the host: with the sections of it
     // the session already has.
     unsigned window = InSharedArena(base) ? base : ~0u;
-#if defined(__APPLE__) || defined(__linux__)
     for (unsigned i = 0; i < count && window == ~0u; ++i)
     {
         char name[NameBytes];
@@ -844,7 +821,6 @@ void Application::ShareImageSections(unsigned module)
         const auto *block = FindSessionSection(base + sections[i].rva, RoundPages(sections[i].size), name, stamp);
         if (block) window = WindowOffset(block->host) - sections[i].rva;
     }
-#endif
     if (window == ~0u) window = SessionImageWindow(base, m.pe->SizeOfImage());
     for (unsigned i = 0; i < count; ++i)
     {

@@ -47,7 +47,7 @@ def main():
             raise SystemExit('STOP: fewer than 6 GiB free')
         private = out / ('c-'+case)
         if private.exists(): shutil.rmtree(private)
-        subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(pristine.resolve()), str(private)], check=True)
+        subprocess.run(['cp', '--reflink=auto', '-R', str(pristine.resolve()), str(private)], check=True)
         shutil.copyfile(program, private/'TAPITEST.EXE')
         if empty:
             ini = private/'WINDOWS/TELEPHON.INI'

@@ -3352,6 +3352,15 @@ unsigned Application::NewImport(const char *dll, const char *name, unsigned argc
         hole.route = RouteUnbound;
     }
     auto &item = imports[slot];
+    // An import that is bound already stays as it is: a program may ask
+    // wglGetProcAddress for a function again. Its gate can carry the return of
+    // the fast way (ArmFastGate), which finds no handler without the route.
+    if (slot < import_count && item.route != RouteUnbound && item.argc == argc && !strcmp(item.dll, dll) &&
+        !strcmp(item.name, name))
+    {
+        item.header_only = false;
+        return Gates + 16 * slot;
+    }
     Copy(item.dll, dll, sizeof item.dll);
     Copy(item.name, name, sizeof item.name);
     item.argc = argc;

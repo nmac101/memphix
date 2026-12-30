@@ -1164,10 +1164,14 @@ unsigned Application::ApplyDisplayMode(int width, int height, int depth, unsigne
 // border units times SM_CXBORDER and SM_CYBORDER); one that covered the old
 // work area follows the work area's edges. The changed ones move in one
 // DeferWindowPos batch with SWP_NOZORDER|SWP_NOACTIVATE.
-// Not built: the state bit 40h of byte +2Fh (mode 2, edges follow the
-// monitor) is a mark of USER's own full-screen tracking that NEO98
-// has no counterpart of, so every window starts in mode 0; the monitor
-// handle at +54h does not exist here.
+// A window that covers its monitor is a full-screen one, and its edges follow
+// the monitor: Descent 3 opens a popup of the size of the desktop, changes
+// the mode for its OpenGL and never sizes the window itself. USER marks such
+// a window in bit 40h of byte +2Fh whenever a window is placed (9:2CCA, not
+// for child and tool windows); here the rectangle before the change answers.
+// A window as large as the new screen or larger stays (R::MonitorOf).
+// Not built: the mark of a window that shrank since, from the whole monitor
+// to no less than the work area; the monitor handle at +54h does not exist here.
 void Application::RepositionTopLevel(const Win98DisplayReposition::Rect &old_monitor,
                                      const Win98DisplayReposition::Rect &old_work, bool full_screen)
 {
@@ -1214,6 +1218,8 @@ void Application::RepositionTopLevel(const Win98DisplayReposition::Rect &old_mon
         if ((style & 0x01000000) && R::W(old_work.right - old_work.left) <= R::W(window.right - window.left) &&
             R::W(old_work.bottom - old_work.top) <= R::W(window.bottom - window.top))
             mode = R::MoveWithWork;
+        else if (!(style & 0x01000000) && R::Covers(window, old_monitor))
+            mode = R::MoveWithMonitor;
         const R::Rect placed = R::Place(window, old_monitor, old_work, new_monitor, new_work, full_screen, mode, style);
         if (R::Equal(placed, window)) continue;
         unsigned *p = positions[moves++];

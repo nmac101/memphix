@@ -11,7 +11,6 @@ import unittest
 from unittest.mock import patch
 
 import included_soundfont as included
-import setup_toolkit
 
 
 def archive(data):
@@ -37,7 +36,7 @@ class IncludedSoundFont(unittest.TestCase):
             if self.sent is None:
                 raise RuntimeError('cannot be downloaded')
             path.write_bytes(self.sent)
-        for change in (patch.object(included, 'PIN', pin), patch.object(setup_toolkit, 'download', download),
+        for change in (patch.object(included, 'PIN', pin), patch.object(included, 'download', download),
                        patch.object(included.fetch, '__defaults__', (self.out,)),
                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())):
             change.__enter__()
@@ -45,11 +44,11 @@ class IncludedSoundFont(unittest.TestCase):
 
     def test_downloaded_once(self):
         for _ in range(2):
-            included.install(self.folder / 'package', release=True)
+            included.install(self.folder / 'package')
         self.assertEqual((self.folder / 'package/soundfonts' / included.NAME).read_bytes(), b'sounds')
         self.assertEqual(self.asked, [included.PIN['url']])
         self.out.write_bytes(b'cut')
-        included.install(self.folder / 'package', release=True)
+        included.install(self.folder / 'package')
         self.assertEqual(len(self.asked), 2)
 
     def test_another_file(self):
@@ -62,11 +61,9 @@ class IncludedSoundFont(unittest.TestCase):
         self.sent = None
         included.install(self.folder / 'package')
         self.assertFalse((self.folder / 'package').exists())
-        with self.assertRaises(RuntimeError):
-            included.install(self.folder / 'package', release=True)
 
     def test_mirrors(self):
-        self.assertEqual(len(setup_toolkit.sources(included.PIN['url'])), 3)
+        self.assertEqual(len(included.sources(included.PIN['url'])), 3)
 
 
 if __name__ == '__main__':

@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build a relocatable Linux AppDir, its tar archive and its AppImage without original Windows files."""
+"""Build build/Neo98.AppDir, the program folder of the package (tools/memphix_deb.py), without original Windows files."""
 import argparse
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
-import tarfile
 from native_app import ROOT, build_host, build_fast
 from build_dosbox_pure import core_dylib
 from included_soundfont import install as install_soundfont
 
 SETUP_FILES = ('linux_setup.py', 'setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.py', 'win98_folder.py', 'win98_short_names.py',
                'win98_time_zone.py', 'win98_glide_driver.py', 'win98_first_boot.py', 'win98_cabs.py', 'win98_iso.py', 'win98_source.py', 'win98_boot.py',
-               'import_registry.py', 'provenance.py', 'win98_isos.json', 'update_app.py')
+               'import_registry.py', 'provenance.py', 'win98_isos.json')
 LAUNCHER = r'''#!/bin/sh
 set -eu
 neo98_bundle=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -29,9 +27,6 @@ if [ -d "$neo98_bundle/usr/lib/neo98/toolkit/bin" ]; then
     export NEO98_TOOLKIT="$neo98_bundle/usr/lib/neo98/toolkit"
     export PATH="$NEO98_TOOLKIT/bin:$NEO98_TOOLKIT/python/bin:$PATH"
     export PYTHONDONTWRITEBYTECODE=1
-fi
-if [ "${1-}" = --install-launcher ]; then
-    exec python3 "$neo98_bundle/usr/share/neo98/linux_desktop_install.py" "$neo98_bundle"
 fi
 if [ -f "$neo98_bundle/usr/lib/neo98/libshaderc.so.1" ]; then
     export NEO98_SHADERC_LIBRARY="$neo98_bundle/usr/lib/neo98/libshaderc.so.1"
@@ -53,16 +48,6 @@ if [ "${1-}" = --cli ]; then
 fi
 exec "$neo98_bundle/usr/bin/neo98-host" "$@"
 '''
-ICON = '''<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-<rect x="12" y="12" width="232" height="232" rx="32" fill="#008888"/>
-<path d="M48 64h160v128H48z" fill="#c0c0c0" stroke="#222" stroke-width="5"/>
-<path d="M56 72h144v26H56z" fill="#000080"/>
-<path d="M185 77h10v16h-10z" fill="#c0c0c0"/>
-<text x="128" y="168" text-anchor="middle" font-family="sans-serif" font-size="66" font-weight="bold" fill="#222">98</text>
-</svg>
-'''
-
-
 # Libraries every desktop Linux provides. Bundling them would tie the package to
 # the build machine's graphics stack (libstdc++ and the Mesa drivers, for one).
 DESKTOP_LIBRARIES = (
@@ -74,23 +59,6 @@ DESKTOP_LIBRARIES = (
     'libgraphite2', 'libpng16', 'libz.so', 'libexpat', 'libffi', 'libpcre2', 'libmount', 'libblkid',
     'libselinux', 'libbrotli', 'libbz2', 'liblcms2', 'libpixman', 'libglycin', 'libseccomp', 'libuuid',
     'libudev', 'libinput', 'libgudev', 'libevdev', 'libmtdev', 'libwacom', 'libmvec')
-
-
-def published_version():
-    """The version the release workflow builds, from NEO98_RELEASE_VERSION
-    (v0.2.0 or 0.2.0); empty for every other build."""
-    version = os.environ.get('NEO98_RELEASE_VERSION', '').strip().removeprefix('v')
-    if version and not re.fullmatch(r'\d+(\.\d+){1,3}', version):
-        raise RuntimeError(f'NEO98_RELEASE_VERSION is no version number: {version}')
-    return version
-
-
-def write_release(folder, platform):
-    """release.json, by which a package knows its version and that it may
-    replace itself with a newer one (tools/host_update.h). A build from a
-    checkout has none: an update would exchange it for a release."""
-    if published_version():
-        (folder / 'release.json').write_text(json.dumps({'version': published_version(), 'platform': platform}) + '\n')
 
 
 def bundle_libraries(binaries, libraries):
@@ -123,47 +91,7 @@ def bundle_libraries(binaries, libraries):
         subprocess.run(['patchelf', '--set-rpath', rpath, str(binary)], check=True)
 
 
-# The program at the head of an AppImage: it mounts the package that follows
-# it in the file and starts AppRun (https://github.com/AppImage/type2-runtime,
-# MIT). It is linked statically and brings its own FUSE and squashfs code, so
-# the file starts on a system that has only fusermount.
-APPIMAGE_RUNTIME = {
-    'url': 'https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64',
-    'sha256': '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d',
-    'revision': 'dd6cebedcbddde9c82f89b011e8e1d40b6e43868',
-}
-
-
-def appimage(appdir, out=ROOT / 'build/Neo98-x86_64.AppImage'):
-    """The AppDir as one file to download and start: the runtime, then the
-    folder as a squashfs image. The same input gives the same bytes."""
-    import hashlib, urllib.request
-    if not shutil.which('mksquashfs'): raise RuntimeError('The AppImage needs mksquashfs (squashfs-tools).')
-    cache = ROOT / 'build/release-downloads' / (APPIMAGE_RUNTIME['sha256'] + '.appimage-runtime')
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    if not cache.exists():
-        with urllib.request.urlopen(APPIMAGE_RUNTIME['url'], timeout=120) as response: data = response.read()
-        if hashlib.sha256(data).hexdigest() != APPIMAGE_RUNTIME['sha256']:
-            raise RuntimeError('AppImage runtime checksum mismatch')
-        temporary = cache.with_name(cache.name + f'.{os.getpid()}')
-        temporary.write_bytes(data); temporary.replace(cache)
-    runtime = cache.read_bytes()
-    if hashlib.sha256(runtime).hexdigest() != APPIMAGE_RUNTIME['sha256']:
-        raise RuntimeError('Cached AppImage runtime checksum mismatch')
-    image = ROOT / f'build/.Neo98-{os.getpid()}.squashfs'
-    try:
-        subprocess.run(['mksquashfs', str(appdir), str(image), '-root-owned', '-noappend', '-no-xattrs',
-                        '-comp', 'zstd', '-Xcompression-level', '19', '-b', '1M',
-                        '-mkfs-time', '0', '-all-time', '0', '-quiet', '-no-progress'], check=True)
-        temporary = out.with_name(out.name + f'.{os.getpid()}')
-        temporary.write_bytes(runtime + image.read_bytes()); temporary.chmod(0o755); temporary.replace(out)
-    finally:
-        image.unlink(missing_ok=True)
-    print(f'AppImage: {out}')
-    return out
-
-
-def package(no_build=False, *, release=False, image=False):
+def package(no_build=False):
     if not no_build:
         build_host(vulkan=os.environ.get('NEO98_WITH_VULKAN', '1') == '1')
         build_fast('neo98_cli.cpp', 'neo98-cli')
@@ -198,7 +126,6 @@ def package(no_build=False, *, release=False, image=False):
                       libraries / 'libdosbox-pure.so'], libraries)
     toolkit = ROOT / 'build/setup-toolkit'
     if not (toolkit / 'manifest.json').is_file():
-        if release: raise RuntimeError('build/setup-toolkit is missing; run python3 tools/setup_toolkit.py')
         print('warning: no setup toolkit (tools/setup_toolkit.py); ISO setup needs the tools installed', file=sys.stderr)
     else:
         shutil.copytree(toolkit, libraries / 'toolkit', symlinks=True)
@@ -212,8 +139,6 @@ def package(no_build=False, *, release=False, image=False):
         candidates.insert(0, Path(os.environ['NEO98_SYSROOT']) / 'usr/lib/x86_64-linux-gnu/libshaderc.so.1')
     shaderc = next((p for p in candidates if p.is_file()), None)
     if shaderc: shutil.copy2(shaderc, libraries / 'libshaderc.so.1')
-    elif release:
-        raise RuntimeError('libshaderc.so.1 is missing: install libshaderc-dev or run python3 tools/build_shaderc.py')
 
     for name in SETUP_FILES: shutil.copy2(ROOT / 'tools' / name, scripts / name)
     shutil.copytree(ROOT / 'tools/freedos_boot', scripts / 'freedos_boot')
@@ -222,58 +147,24 @@ def package(no_build=False, *, release=False, image=False):
         shutil.copy2(ROOT / 'build/host-devices' / name, staging / 'usr/share/neo98' / name)
     # The desktop session (docs/DESKTOP-SESSION.md).
     shutil.copytree(ROOT / 'tools/memphix', staging / 'usr/share/memphix')
-    install_soundfont(staging / 'usr/share/neo98', release)
-    write_release(staging / 'usr/share/neo98', 'linux-x64')
-    shutil.copy2(ROOT / 'tools/linux_desktop_install.py', staging / 'usr/share/neo98/linux_desktop_install.py')
+    install_soundfont(staging / 'usr/share/neo98')
     launcher = staging / 'AppRun'; launcher.write_text(LAUNCHER); launcher.chmod(0o755)
-    (staging / 'neo98.svg').write_text(ICON)
-    # The icon a file manager shows for the AppImage.
-    (staging / '.DirIcon').symlink_to('neo98.svg')
-    (staging / 'neo98.desktop').write_text('[Desktop Entry]\nType=Application\nName=NEO98\n'
-        'Comment=Windows 98 applications on Linux\nExec=AppRun\nIcon=neo98\nTerminal=false\nCategories=Game;Emulator;\n')
-    (staging / 'README.txt').write_text('Neo98 for Linux x86_64\n\n'
-        'Run ./AppRun and select your Windows 98 folder, ZIP archive or ISO.\n'
-        'Started as Neo98-x86_64.AppImage, give the options below to that file instead of ./AppRun.\n'
-        'Use ./AppRun --setup-linux to reopen setup, or ./AppRun --cli for the terminal host.\n'
-        'Use ./AppRun --install-launcher to install a launcher and register Neo98 for Open With.\n'
-        'For double-click launching, select Neo98 as the default application in your file manager.\n'
-        'Neo98-x86_64.AppImage looks for new versions on GitHub and installs them when it next starts;\n'
-        'Help > Install updates automatically turns that off. This folder only tells you about them.\n'
-        'This package contains no Windows files.\n'
-        'This package is distributed under the GNU GPL version 3 (LICENSES/GPL-3.0.txt),\n'
-        'because it includes shaderc (Apache 2.0). Neo98 itself is licensed under the\n'
-        'GPL version 2 or later (COPYING). The separate programs of the setup toolkit and the\n'
-        'SoundFont keep their own licenses. THIRD_PARTY.md lists all components.\n\n'
-        'The graphical host needs a desktop with GTK 3 and X11 or XWayland, and a Vulkan driver for 3D.\n'
-        'Wayland sessions use XWayland by default.\n'
-        'Everything else is in this package: SDL 2, and for installing Windows from your ISO\n'
-        'QEMU, mtools, cabextract, tesseract and Python (usr/lib/neo98/toolkit).\n'
-        'Binaries require the glibc version used by the build machine; the release is\n'
-        'built on Ubuntu 22.04 (glibc 2.35).\n')
     shutil.copy2(ROOT / 'COPYING', staging / 'COPYING')
     shutil.copy2(ROOT / 'THIRD_PARTY.md', staging / 'THIRD_PARTY.md')
     shutil.copytree(ROOT / 'LICENSES', staging / 'LICENSES')
     shutil.copy2(ROOT / 'docs/FREEDOS-BOOT.md', staging / 'FREEDOS-BOOT.md')
     shutil.copy2(ROOT / 'third_party/dosbox-pure/LICENSE', staging / 'DOSBox-Pure-LICENSE')
-    subprocess.run(['desktop-file-validate', str(staging / 'neo98.desktop')], check=True)
     if out.exists(): shutil.rmtree(out)
     staging.rename(out)
-    archive = ROOT / 'build/Neo98-linux-x64.tar.gz'
-    with tarfile.open(archive, 'w:gz') as stream: stream.add(out, arcname='NEO98.AppDir')
-    print(f'Linux app: {out}\nPackage: {archive}')
-    if release or image: appimage(out)
+    print(f'Linux app: {out}')
     return out
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--release', action='store_true',
-                        help='make the complete package of a release')
-    parser.add_argument('--appimage', action='store_true',
-                        help='also write build/Neo98-x86_64.AppImage (a release always does)')
     args = parser.parse_args()
-    package(args.no_build, release=args.release, image=args.appimage)
+    package(args.no_build)
     return 0
 
 if __name__ == '__main__': raise SystemExit(main())

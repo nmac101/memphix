@@ -5,16 +5,16 @@ projects.
 
 The exact versions, download addresses and checksums are pinned in
 `fex/dependencies.json` and `unicorn/dependencies.json`. The license texts are in [LICENSES](LICENSES), and
-the app carries a copy of them in `Neo98.app/Contents/Resources`.
+the package carries a copy of them.
 
 ## Inside the app
 
 | Project | What Neo98 uses it for | License |
 | --- | --- | --- |
-| [FEX](https://github.com/FEX-Emu/FEX) | Translating x86 code to ARM64 | MIT |
-| [Unicorn](https://github.com/unicorn-engine/unicorn), based on [QEMU](https://www.qemu.org) | Running 16-bit code, and as a second CPU backend | GPL-2.0, with parts under LGPL-2.1, BSD and MIT |
+| [FEX](https://github.com/FEX-Emu/FEX) | Translating x86 code to ARM64 (not in the x86-64 package) | MIT |
+| [Unicorn](https://github.com/unicorn-engine/unicorn), based on [QEMU](https://www.qemu.org) | Running 16-bit code, and as a second CPU backend, on ARM64 (not in the x86-64 package) | GPL-2.0, with parts under LGPL-2.1, BSD and MIT |
 | [DOSBox Pure](https://github.com/schellingb/dosbox-pure) | DOS programs; its TinySoundFont (MIT) plays SoundFonts | GPL-2.0-or-later |
-| [SDL](https://www.libsdl.org) (SDL 3 with sdl2-compat on the Mac, SDL 2.30 in the Linux package) | Window, input, sound and game controllers | zlib |
+| [SDL](https://www.libsdl.org) 2 | Window, input, sound and game controllers | zlib |
 | [FreeDOS](https://github.com/FDOS/kernel) boot sector | Starting Windows Setup from CDs that can't boot on their own | GPL-2.0-or-later |
 | [TimGM6mb](https://packages.debian.org/source/sid/timgm6mb-soundfont) by Tim Brechbill | The included SoundFont, a separate file with the instruments for MIDI music | GPL-2.0 |
 
@@ -51,37 +51,7 @@ linked into Neo98 and keep their own licenses (copies in `toolkit/licenses`).
 The libraries these programs need (GLib, pixman, and on Linux the libraries
 of Tesseract) are copied from the build machine with their licenses.
 
-## AppImage
-
-`Neo98-x86_64.AppImage` begins with the unchanged runtime of the
-[AppImage project](https://github.com/AppImage/type2-runtime) (MIT), the
-small program that mounts the package and starts it. It is linked statically
-with [squashfuse](https://github.com/vasi/squashfuse) (BSD-2-Clause),
-[libfuse](https://github.com/libfuse/libfuse) (LGPL-2.1),
-[zstd](https://github.com/facebook/zstd) (BSD-3-Clause),
-[zlib](https://zlib.net) (zlib), [mimalloc](https://github.com/microsoft/mimalloc)
-(MIT) and [musl](https://musl.libc.org) (MIT).
-`tools/linux_app.py` pins its release, checksum and source revision; the
-source code and the build recipe are in that repository at that revision.
-`Neo98-linux-x64.tar.gz` is the same package without the runtime.
-
-## Source code for the GPL parts
-
-Unicorn, DOSBox Pure and the FreeDOS boot sector are licensed under the GPL,
-like Neo98 itself. That's why every release on GitHub links to their
-complete source code, at exactly the versions used for that release and
-including Neo98's changes: `unicorn-source.tar.gz`,
-`dosbox-pure-source.tar.gz` and `freedos-boot-source.tar.gz`. The unchanged
-source archives of QEMU, mtools and cabextract from the setup toolkit are
-there as well. They are published in a release of their own, "Third-party
-sources", in this repository; releases built from the same versions and
-changes share it. Neo98's own source code is the source archive of each
-release.
-
-## In the Linux version
-
-The Linux version runs x86 code directly on the processor and contains
-neither FEX nor Unicorn. For 3D graphics it adds:
+## 3D graphics
 
 | Project | What Neo98 uses it for | License |
 | --- | --- | --- |

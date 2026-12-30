@@ -10,13 +10,16 @@ carry it as a file of its own (install); the host finds it with
 HostSoundFont::Included (tools/host_soundfont.cpp).
 """
 import hashlib
+import http.client
 import os
 from pathlib import Path
+import shutil
 import sys
 import tarfile
+import time
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
 
 NAME = 'TimGM6mb.sf2'
 PIN = {
@@ -25,7 +28,35 @@ PIN = {
     'member': 'timgm6mb-soundfont_1.3/' + NAME,
     'file_sha256': 'c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854',
 }
+# Where the same archive is when that server does not answer.
+MIRRORS = {'https://deb.debian.org/debian/pool/main/': (
+    'https://archive.ubuntu.com/ubuntu/pool/universe/',
+    'https://snapshot.debian.org/archive/debian/20240101T000000Z/pool/main/')}
 OUT = ROOT / 'build/soundfonts' / NAME
+
+
+def sources(url):
+    """The address of an archive and those of its mirrors."""
+    return [url] + [mirror + url[len(own):] for own, mirrors in MIRRORS.items() if url.startswith(own)
+                    for mirror in mirrors]
+
+
+def download(url, path, rounds=3, pause=10):
+    """One archive from its own server or a mirror; a server that is down for a moment gets another try."""
+    for attempt in range(rounds):
+        for source in sources(url):
+            try:
+                with urllib.request.urlopen(source, timeout=60) as response, path.open('wb') as out:
+                    shutil.copyfileobj(response, out)
+                    size = response.headers.get('Content-Length')
+                    if size and out.tell() != int(size):
+                        raise OSError(f'{out.tell()} of {size} bytes')
+                return source
+            except (OSError, http.client.HTTPException) as error:
+                print(f'{source}: {error}', flush=True)
+        if attempt + 1 < rounds:
+            time.sleep(pause)
+    raise RuntimeError(f'{url} cannot be downloaded, nor from a mirror')
 
 
 def digest(data):
@@ -34,7 +65,6 @@ def digest(data):
 
 def fetch(out=OUT):
     """The pinned file, downloaded once and checked every time."""
-    from setup_toolkit import download
     if out.is_file() and digest(out.read_bytes()) == PIN['file_sha256']:
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -56,14 +86,11 @@ def fetch(out=OUT):
     return out
 
 
-def install(folder, release=False):
-    """Copy it into `folder`/soundfonts of a package. Only a release needs it:
-    without a network a package of one's own leaves the menu item out."""
+def install(folder):
+    """Copy it into `folder`/soundfonts of a package. Without a network a package of one's own leaves the menu item out."""
     try:
         source = fetch()
     except (OSError, RuntimeError) as error:
-        if release:
-            raise
         print(f'warning: no included SoundFont: {error}', file=sys.stderr)
         return
     target = Path(folder) / 'soundfonts' / NAME

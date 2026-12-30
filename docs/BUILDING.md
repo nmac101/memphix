@@ -1,35 +1,15 @@
-# Building Neo98
+# Building Memphix
 
 Everything goes through one script, `neo98.py`, in the top folder of the
 repository. It fetches the dependencies, builds the app and runs it.
 
-## macOS
+## Installing Windows from the command line
 
-You need a Mac with Apple Silicon, the Xcode Command Line Tools
-(`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
-
-```sh
-brew install llvm lld cmake ninja pkg-config sdl2
-```
-
-Then, from the repository folder:
+The session has its own Setup. The same installation runs from the command line
+with:
 
 ```sh
-python3 neo98.py app    # build/Neo98.app
-python3 neo98.py dmg    # build/Neo98.dmg, the disk image for the releases
-```
-
-The first build downloads FEX, Unicorn, DOSBox Pure and a few smaller
-libraries at pinned versions, checks their hashes and compiles them. That
-takes a while. Later builds only recompile what changed.
-
-## Installing Windows without the app
-
-The app has its setup assistant. When you work from the command line, the
-same installation runs with:
-
-```sh
-brew install qemu mtools cabextract tesseract nasm
+sudo apt install cabextract nasm
 python3 neo98.py setup --iso '/path/to/Windows 98 Second Edition.iso'
 ```
 
@@ -43,23 +23,15 @@ somewhere else, set `NEO98_WIN98_ROOT` to it.
 python3 neo98.py run                                # the Windows desktop
 python3 neo98.py run --app mspaint                  # Paint
 python3 neo98.py run --exe 'C:\WINDOWS\NOTEPAD.EXE' # any program by its Windows path
-python3 neo98.py run --seamless                     # every program in its own Mac window
+python3 neo98.py run --seamless                     # every program in its own window
 python3 neo98.py run --drive 'D=/path/to/folder' --cdrom /path/to/game.iso
 ```
 
 `run` builds first when something changed; add `--no-build` to skip that.
-Windows programs run on FEX by default. `NEO98_CPU=unicorn` switches to the
-Unicorn backend, which is slower but handy for comparing behavior. 16-bit
-programs always use Unicorn.
-
 The keys type what the layout of your keyboard says: Neo98 takes German, US
 English, Spanish, Latin American or Norwegian from your desktop session or
 the system's keyboard settings. Set `NEO98_KEYMAP=DE`, `US`, `ES`, `LA` or `NO`
 to choose one yourself. [KEYBOARD-MAP.md](KEYBOARD-MAP.md) explains the details.
-
-The menu bar and the setup assistant on the Mac are in Spanish when Spanish is the first language of
-the Mac, else in English. `NEO98_LANGUAGE=en` or `es` chooses one yourself.
-The texts are in `tools/host_text_mac.h`.
 
 Programs that write to drive C: really change it. When you experiment, point
 `--drive-c` at a copy.
@@ -81,7 +53,7 @@ python3 tools/test_release_smoke.py --source build/win98-c --program NOTEPAD.EXE
 
 `python3 tools/test_public.py` runs every test that needs no Windows
 installation, a few at a time, and prints one table. This is what CI runs on
-Linux x64 and macOS. Tests that need drive C: are listed as NEEDS-WIN98
+Linux x64. Tests that need drive C: are listed as NEEDS-WIN98
 instead of failing. `tools/public_tests.json` lists the tests known to fail on
 each platform; the run fails only on other failures.
 
@@ -128,15 +100,14 @@ same way: it mounts drive C:, reads the tables out of it and starts the
 registry from its hives, as the hosts do.
 
 A few tests build their Windows or DOS fixtures with the MinGW cross compiler
-(`i686-w64-mingw32-gcc`) or with `nasm`, and skip without them. On macOS:
-`brew install mingw-w64 nasm`; on Ubuntu: `sudo apt install gcc-mingw-w64-i686 nasm`.
+(`i686-w64-mingw32-gcc`) or with `nasm`, and skip without them:
+`sudo apt install gcc-mingw-w64-i686 nasm`.
 
 ## Checks before every commit
 
 `tools/check_release.py` checks that every tracked file may be published:
 no product keys, issue numbers, addresses or other provenance notes about
-Windows binaries, private tools or evidence files, broken document links or
-untranslated prose. CI runs it on every push and pull request. Run it before
+Windows binaries, build products or unlisted binaries, broken document links. CI runs it on every push and pull request. Run it before
 each commit with the hook in `.githooks`, once per checkout:
 
 ```sh
@@ -149,7 +120,7 @@ matched text.
 
 ## Linux
 
-The Linux version is experimental. It runs the x86 code of Windows programs
+Memphix runs the x86 code of Windows programs
 directly on the processor, so it needs a 64-bit x86 PC and a kernel with
 Syscall User Dispatch (Linux 5.11 or newer). It has been tested on Ubuntu
 24.04.
@@ -158,14 +129,13 @@ On Ubuntu:
 
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
-    cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract tesseract-ocr nasm
+    cmake ninja-build python3-venv pkg-config zlib1g-dev patchelf cabextract nasm
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
 python3 neo98.py setup --iso '/path/to/Windows 98 Second Edition.iso'
 python3 neo98.py run --gpu none
 ```
 
-The window uses GTK and SDL 2 under X11 or XWayland.
+The window uses GTK and SDL 2 under X11.
 
 `--gpu none` leaves out 3D graphics. For 3D, install the Vulkan packages as
 well and drop `--gpu none`; Vulkan is the default on Linux:
@@ -181,72 +151,11 @@ compile shaders while a game runs. A graphics card without a Vulkan driver
 is used through OpenGL 2.1 with framebuffer objects instead, with the
 vertex and pixel shaders of Direct3D 8 and 9 (1.0 to 2.0). `NEO98_GPU=vulkan`, `opengl` or `none` in the
 environment chooses one, and `NEO98_OPENGL=2.1` leaves out what cards of 2005
-lack. Start it with `build/Neo98.AppDir/AppRun`,
-or run `AppRun --install-launcher` once to add Neo98 to your desktop's app
-list. The package needs the same or a newer glibc than the machine that
-built it.
-
-The release is built on Ubuntu 22.04, so that it starts there and on
-everything newer. That Ubuntu has no shaderc package and an SDL older than
-the hosts need: `python3 tools/build_shaderc.py` and
-`python3 tools/build_sdl2.py` build both from their pinned sources into
-`build/toolchain/usr`, and the build uses that SDL when
-`build/toolchain/usr/bin` is first on `PATH`
-(`.github/workflows/release.yml` has the packages to install).
+lack. `python3 tools/memphix_deb.py` makes the .deb of it
+([DESKTOP-SESSION.md](DESKTOP-SESSION.md)). It needs the same or a newer glibc
+than the machine that built it.
 
 shaderc is licensed under Apache 2.0, which works with the GPL version 3 but
-not with version 2. The Linux version contains no Unicorn, the only part of
-Neo98 that is limited to the GPL version 2, so a Linux package with shaderc
-is distributed under the GPL version 3. The Mac app contains Unicorn and
-stays under version 2. Neo98's own license, GPL-2.0-or-later, allows both.
-
-## Making a release
-
-`python3 tools/export_release.py DESTINATION` copies the public source tree
-into an empty folder and refuses to finish if it finds private paths,
-product keys or files that don't belong in the repository.
-
-`python3 tools/make_release_assets.py` builds everything that goes on a
-GitHub release: `Neo98.dmg`, the Neo98 source archive, the source archives
-of the GPL components in the app (Unicorn, DOSBox Pure and the FreeDOS boot
-sector) and `SHA256SUMS`. The GitHub workflow in `.github/workflows` does
-the same when a `v*` tag is pushed.
-
-The Mac app names the oldest macOS it starts on by its own files
-(`tools/mac_app.py`, `app_minimum`): the libraries of Homebrew are made for
-the macOS of the machine that builds it, so an app you build yourself needs
-your macOS or a newer one. A release is only built if that is the version in
-`README.md` (`tools/test_mac_app_minimum_host.py`).
-
-The workflow sets `NEO98_RELEASE_VERSION` to the tag. With it the packages
-know their version and update themselves ([UPDATES.md](UPDATES.md)), and the
-release gets a `latest.json`, by which installed copies find it. They do so
-from the moment the draft is published. Without the variable a package never
-looks for updates. To try an update before a release, start the workflow by
-hand twice, with the versions 0.0.1 and 0.0.2: it signs and notarizes both
-and publishes nothing.
-
-Releases carry a setup toolkit, built by `python3 tools/setup_toolkit.py`:
-QEMU (only `qemu-system-i386`), mtools, cabextract, NASM, Tesseract and Python,
-with every library they need. With it a downloaded release installs Windows
-from an ISO without Homebrew, apt or the Xcode tools. Building the toolkit
-needs `ninja`, `pkg-config`, GLib, pixman and Tesseract (macOS: `brew install
-ninja pkg-config glib pixman tesseract`; Ubuntu: `sudo apt install ninja-build
-pkg-config libglib2.0-dev libpixman-1-dev tesseract-ocr patchelf`).
-
-For a Linux release, run `python3 tools/make_release_assets.py --no-sources`,
-or `python3 tools/linux_app.py --release` for the package alone.
-
-Without further settings the app is signed ad hoc, which is enough on your
-own Mac. A release for other people is signed with a Developer ID
-certificate and notarized by Apple:
-
-```sh
-xcrun notarytool store-credentials neo98-notary   # once, with an App Store Connect API key
-NEO98_SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)' \
-    python3 tools/make_release_assets.py --notarize neo98-notary
-```
-
-The script signs the app with the hardened runtime and the entitlements in
-`tools/arm64_hypervisor.entitlements` (Hypervisor.framework, the camera and
-the microphone), has Apple notarize it, and does the same for the disk image.
+not with version 2. The x86-64 version contains no Unicorn, the only part
+that is limited to the GPL version 2, so a package with shaderc
+is distributed under the GPL version 3. Neo98's own license, GPL-2.0-or-later, allows both.

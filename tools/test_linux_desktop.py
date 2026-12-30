@@ -154,24 +154,6 @@ def main():
             p.wait(timeout=15);assert p.returncode==0
             reports['dock']={'desktop_valid':True,'class_matches':True,'activate_restores':True,'quit':True}
         finally:stop(p,log)
-        # Installing handlers advertises Open With support without changing defaults.
-        bundle=folder/'NEO98.AppDir';bundle.mkdir();(bundle/'AppRun').write_text('#!/bin/sh\nexit 0\n');(bundle/'AppRun').chmod(0o755)
-        subprocess.run(['python3',str(ROOT/'tools/linux_desktop_install.py'),str(bundle)],env=env,check=True)
-        entry=folder/'data/applications/neo98.desktop'
-        subprocess.run(['desktop-file-validate',str(entry)],check=True)
-        assert '--open %f' in entry.read_text() and 'MimeType=' in entry.read_text()
-        batch=folder/'test.bat';batch.write_bytes(b'@echo off\r\n')
-        pif=folder/'test.pif';pif.write_bytes(bytes(545))
-        samples=[copied,source/'WINDOWS/WINVER.EXE',source/'WINDOWS/COMMAND.COM',batch,pif]
-        types=[]
-        for sample in samples:
-            if not sample.exists():continue
-            mime=subprocess.check_output(['xdg-mime','query','filetype',str(sample)],env=env,text=True).strip()
-            supported=Gio.DesktopAppInfo.new_from_filename(str(entry)).get_supported_types()
-            assert any(Gio.content_type_is_a(mime,declared) for declared in supported),(sample,mime,supported)
-            types.append(mime)
-        reports['mime_types']=types
-        reports['file_associations']=True
     assert not win98_c.pristine_problems(source)
     (out/'results.json').write_text(json.dumps(reports,indent=2)+'\n')
     print('LINUX DESKTOP PASS: file handlers, opening decisions, remembered choices, dock activate/quit')

@@ -20,7 +20,7 @@ jobs:
       - name: Check every tracked file
         run: python3 tools/check_release.py
       - name: Test the checks
-        run: python3 -m unittest tools/test_release_check.py tools/test_release_export.py
+        run: python3 -m unittest tools/test_release_check.py
 
   linux-x64:
     name: Build and test (Linux x64)

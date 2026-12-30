@@ -76,8 +76,6 @@ inline bool Perform(const char *name, const char *path)
     else if (action == "soundfont" || action == "soundfont-none") request.action = Action::SoundFont;
     else if (action == "soundfont-included") { request.action = Action::SoundFont; path = HostSoundFont::IncludedName; }
     else if (action == "extra-soundfont" || action == "extra-soundfont-none") request.action = Action::ExtraSoundFont;
-    else if (action == "update") request.action = Action::Update;
-    else if (action == "update-automatic") { request.action = Action::UpdateAutomatic; request.value = !linux_state.update_automatic; }
     else if (action == "ctrl-alt-delete") request.action = Action::CtrlAltDelete;
     else if (action == "ctrl-break") request.action = Action::CtrlBreak;
     else if (action == "seamless") request.action = Action::Seamless;

@@ -41,7 +41,6 @@ inline bool full_screen = false;
 inline bool menu_updated = false;
 inline bool redraw = false;
 inline bool persistent_settings = true;
-inline std::string version; // of a release (tools/host_update.h), for the About box
 inline std::map<std::string, GtkWidget *> checks;
 inline HostMenu::State current;
 
@@ -274,7 +273,7 @@ inline void Activate(const std::string &action)
         ComDialog(unsigned(action[3] - '0'));
     else if (action == "about")
         Notice((std::string("About ") + Name()).c_str(),
-               ((version.empty() ? std::string(Name()) : Name() + (" " + version)) +
+               (std::string(Name()) +
                 (bare ? "\nWindows 98 as the desktop of Linux, based on Neo98."
                       : "\nWindows 98 programs on your Linux desktop.\n\nCtrl+Shift+M opens the "
                         "machine menu.\nCtrl+Shift+S toggles seamless mode.\nF11 toggles fullscreen.")).c_str());
@@ -298,7 +297,7 @@ inline GtkWidget *Item(GtkWidget *menu, const char *label, const std::string &ac
     if (check)
         checks[action] = item;
     if (action == "state-save" || action == "state-load" || action == "states" || action == "dos-settings" ||
-        action == "update" || action == "reboot" || action == "cdrom") checks[action] = item;
+        action == "reboot" || action == "cdrom") checks[action] = item;
     return item;
 }
 inline void Separator(GtkWidget *menu)
@@ -428,9 +427,6 @@ inline GtkWidget *MenuBar()
     Item(window_menu, "_Minimize", "minimize");
     Item(window_menu, "_Start menu", "start-menu");
     menu = Submenu(bar, "_Help");
-    // Hidden in a build that does not update itself (Update).
-    for (GtkWidget *item : {Item(menu, "", "update"), Item(menu, "_Install updates automatically", "update-automatic", true)})
-        gtk_widget_set_no_show_all(item, TRUE);
     Item(menu, (std::string("_About ") + Name()).c_str(), "about");
     return bar;
 }
@@ -498,7 +494,7 @@ inline void Update(const HostMenu::State &state)
         return std::tie(s.dos_program, s.states, s.states_last, s.states_blocked, s.paused,
                         s.pause_unfocused, s.online, s.net_listen, s.seamless, s.seamless_taskbar,
                         s.seamless_windows, s.seamless_icons, s.seamless_dock, s.wheel_focus,
-                        s.fullscreen, s.scale, s.soundfont, s.soundfont_included, s.extra_soundfont, s.refresh, s.monitor_refresh, s.guest_windows, s.update, s.update_automatic, s.update_busy);
+                        s.fullscreen, s.scale, s.soundfont, s.soundfont_included, s.extra_soundfont, s.refresh, s.monitor_refresh, s.guest_windows);
     };
     const bool changed = !menu_updated || controls(current) != controls(state);
     const bool windows_changed = current.guest_windows != state.guest_windows;
@@ -551,14 +547,6 @@ inline void Update(const HostMenu::State &state)
     Check("scale1", state.scale == 1);
     Check("scale2", state.scale == 2);
     UpdateRefresh(state.refresh, state.monitor_refresh);
-    if (auto found = checks.find("update"); found != checks.end())
-    {
-        gtk_menu_item_set_label(GTK_MENU_ITEM(found->second), state.update.c_str());
-        gtk_widget_set_sensitive(found->second, !state.update_busy);
-    }
-    Check("update-automatic", state.update_automatic);
-    for (const char *name : {"update", "update-automatic"})
-        if (checks.count(name)) gtk_widget_set_visible(checks[name], !state.update.empty());
     if (status)
         gtk_label_set_text(GTK_LABEL(status), state.paused   ? "Paused"
                                               : state.online ? "Ready · Network connected"

@@ -25,7 +25,6 @@
 #include "host_setup_linux.h"
 #include "host_soundfont.h"
 #include "host_machine_state.h"
-#include "host_update.h"
 #include "host_devices/service.h"
 #include "host_hang.h"
 #include "host_pacing.h"
@@ -199,31 +198,12 @@ SDL_Rect FullscreenArea(SDL_Window *window)
 }
 } // namespace
 
-// The machine a start without a game machine would boot, whose game machines
-// have the saved states an update may take away (tools/host_update.h). The
-// start itself finds it later, step by step.
-static std::string NormalMachine(int argc, char **argv)
-{
-    for (int i = 1; i + 1 < argc; ++i)
-        if (!strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--drive-c")) return argv[i + 1];
-    if (const char *root = getenv("NEO98_WIN98_ROOT"); root && *root) return root;
-    std::string root;
-    std::ifstream file(HostSettings::Directory() + "/machine-path");
-    if (std::getline(file, root) && LinuxSetup::Valid(root)) return root;
-    return LinuxHost::MachineFolder();
-}
-
 int main(int argc, char **argv)
 {
-    if (const int code = HostUpdate::Command(argc, argv, HostMachineState::Engines()); code >= 0) return code;
     // The game machines and their states from the command line, as on
     // macOS; no machine runs for these.
     if (const int code = LinuxHost::GameMachineCommand(argc, argv); code >= 0) return code;
     if (const int code = LinuxHost::GameMachineStateCommand(argc, argv); code >= 0) return code;
-    // A prepared update goes in before anything of this version runs.
-    if (argc < 2 || (strcmp(argv[1], "--help") && strcmp(argv[1], "-h")))
-        HostUpdate::AtStart(argc, argv, HostMachineState::Engines(), NormalMachine(argc, argv));
-    LinuxGtk::version = HostUpdate::Version();
     LinuxHost::UseSettingsMachine(argc, argv);
     if (!LinuxSetup::FirstRun(argc, argv)) return 1;
     LinuxHost::Options options;
@@ -1354,11 +1334,6 @@ int main(int argc, char **argv)
     User::PixelsSize(width, height);
     if (!follow_canvas())
         return 1;
-    // New versions of Neo98.
-    HostUpdate::Watch updates;
-    // A Neo98 release has no desktop session.
-    if (!options.desktop_session) updates.Begin(HostMachineState::Engines(), preferences.Game().empty() ? roots['C'] : preferences.SourceMachine(),
-                  !preferences.Game().empty());
     while (running && !interrupted && !quit_requested && !session.Finished())
     {
         if (deadline && *deadline &&
@@ -1534,13 +1509,6 @@ int main(int argc, char **argv)
             menu.states_blocked = states.Blocked();
             menu.states_last = menu.states && !states.NeedsRun() && !states.Last().empty();
             next_state_menu = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-        }
-        updates.Turn();
-        updates.Fill(menu);
-        if (updates.Restart())
-        {
-            reboot = true;
-            running = false;
         }
         HostMenu::Update(menu);
         HostMenu::Pump();
@@ -1798,8 +1766,6 @@ int main(int argc, char **argv)
                         request.value, request.path.c_str());
             if (request.action == Action::Quit)
                 running = false;
-            else if (request.action == Action::Update) updates.Chosen();
-            else if (request.action == Action::UpdateAutomatic) updates.SetAutomatic(request.value);
             else if (request.action == Action::StateSave) states.Save(request.path);
             else if (request.action == Action::StateLoad) states.Load(request.path);
             else if (request.action == Action::StateList) states.Open();
@@ -2810,7 +2776,7 @@ int main(int argc, char **argv)
         for (auto &argument : arguments)
             again.push_back(argument.data());
         again.push_back(nullptr);
-        printf("NEO98 HOST restart reason=%s\n", state_restart.empty() ? (getenv("NEO98_LINUX_STATE_ERROR") ? "state not loaded" : exitwindows_reboot ? "exitwindows" : dos_mode_end ? "ms-dos mode" : updates.Restart() ? "update" : safe_mode_next ? "safe mode" : "menu") : "load state");
+        printf("NEO98 HOST restart reason=%s\n", state_restart.empty() ? (getenv("NEO98_LINUX_STATE_ERROR") ? "state not loaded" : exitwindows_reboot ? "exitwindows" : dos_mode_end ? "ms-dos mode" : safe_mode_next ? "safe mode" : "menu") : "load state");
         fflush(stdout);
         // The new image starts from the drive and the registry's journal:
         // what Windows wrote goes there first, as on macOS. exec runs no

@@ -98,8 +98,8 @@ def mdi(binary, pristine, out):
         return {bytes(body[(row * width + column) * 3:(row * width + column) * 3 + 3])
                 for row in range(top, bottom) for column in range(left, right)}
 
-    icon_colours = len(colours(start, (44, 64, 62, 82)))
-    button_colours = colours(start, MDI_BUTTONS)
+    icon_colours = len(colours(start, (44, 64, 62, 82))) if start else 0
+    button_colours = colours(start, MDI_BUTTONS) if start else set()
     def black(picture, box):
         width, body = picture
         left, top, right, bottom = box
@@ -107,7 +107,7 @@ def mdi(binary, pristine, out):
                    if body[(row * width + column) * 3:(row * width + column) * 3 + 3] == b'\0\0\0')
 
     # The client of the frame is as grey as a menu: the menu shows by its text.
-    below = black(opened, (44, 84, 170, 230)) - black(start, (44, 84, 170, 230)) if opened else 0
+    below = black(opened, (44, 84, 170, 230)) - black(start, (44, 84, 170, 230)) if start and opened else 0
     close = ['frame command f060', 'child syscommand f060', 'child close']
     checks = {
         'MDI: the frame wrote what reached it when its last child had gone': len(lines) >= 8,

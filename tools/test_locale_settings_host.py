@@ -10,7 +10,7 @@ so after choosing a 24-hour style LOCALE_ITIME still said 12 hours, and
 Date/Time of the Control Panel, which asks for it, went on showing AM and
 PM. It also took LOCALE_ITIMEMARKPOSN for the format of negative numbers.
 
-tools/locale_settings_fixture.c in sessions of neo98-kms over one private
+tools/locale_settings_fixture.c in sessions of neo98-headless over one private
 copy of drive C:
 
   HH:mm:ss and dd.MM.yyyy: 24 hours, a leading zero, no marker first, the day
@@ -56,7 +56,7 @@ A new locale (Locale of HKCU\\Control Panel\\International and
 InvalidateNLSCache, as Regional Settings does it) answers its own values:
 German (Germany) begins the week on Monday (0).
 
-    build/analysis-venv/bin/python tools/test_locale_settings_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_locale_settings_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -80,7 +80,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/locale-settings'
 # The lists of English (United States) and the time formats of German
 # (Germany) in LOCALE.NLS, in its order.
@@ -155,10 +155,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -176,13 +176,13 @@ def main():
     logs = []
 
     def session(command):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480')
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
             env.pop(variable, None)
         written = win98_c.path('C:\\LOCSET.TXT', drive)
         if written:
             written.unlink()
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480',
                                  '--exe', 'C:\\LOCSET.EXE', '--command', 'LOCSET.EXE ' + command,
                                  '--time-limit', '60'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=120)

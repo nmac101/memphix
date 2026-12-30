@@ -195,13 +195,6 @@ def stamp_flags(flags):
     return [f'-DNEO98_REVISION="{revision}"', '-DNEO98_BUILD_FLAGS="' + ' '.join(flags) + '"']
 
 
-def with_host_media(host_media=None):
-    """Host media (Kodi on the host, Media Center 98, the add-on service.neo98)
-    is a gimmick for the phone and the tablet and stays out of the usual
-    build: NEO98_WITH_HOST_MEDIA=1 (or host_media=True) builds it in."""
-    return host_media if host_media is not None else os.environ.get('NEO98_WITH_HOST_MEDIA') == '1'
-
-
 def cpu_objects(flags, cache):
     """The engine that runs x86 code on the processor itself."""
     from native_build import compile_objects
@@ -391,7 +384,7 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
     content: read the tables of drive C: when it starts, as the desktop does.
     """
     replaced = replaced or {}
-    product = source in ('neo98_linux.cpp', 'neo98_cli.cpp', 'neo98_kms.cpp')
+    product = source in ('neo98_linux.cpp', 'neo98_cli.cpp', 'neo98_headless.cpp')
     # The headless probe of the tests and the runner of the session's cursor
     # bounds are built as the hosts are too: they read the tables of drive C:
     # when they start (tools/probe_application.cpp, tools/linux_session.h), so
@@ -454,24 +447,14 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
     return binary
 
 
-def build_host(name='neo98-host', replaced=None, *, vulkan=None, host_media=None):
+def build_host(name='neo98-host', replaced=None, *, vulkan=None):
     """Build the desktop host, tools/neo98_linux.cpp, optimised.
 
-    host_media: build host media in (with_host_media); by default
-    NEO98_WITH_HOST_MEDIA=1 decides.
     replaced: {name of a source of src/: a changed copy of it}, for a host
     that differs from the usual one the way a later one would.
     """
     from build_host_devices import build as build_hardware_manager
     build_hardware_manager()
-    host_media = with_host_media(host_media)
-    media_flags = ['-DNEO98_WITH_HOST_MEDIA'] if host_media else []
-    if host_media:
-        from build_host_media import build as build_media_center
-        build_media_center()
-    if host_media:
-        from unicorn_dependencies import ensure
-        ensure('stb')
     cflags = subprocess.check_output(['sdl2-config', '--cflags'], text=True).split()
     libs = subprocess.check_output(['sdl2-config', '--libs'], text=True).split()
     gtk_flags, gtk_libs = linux_gtk_flags()
@@ -487,97 +470,37 @@ def build_host(name='neo98-host', replaced=None, *, vulkan=None, host_media=None
         cflags += ['-DNEO98_WITH_VULKAN']
         libs += ['-lvulkan']
     from native_build import compile_objects
-    extra += compile_objects(ROOT, [ROOT / 'tools/host_devices/linux.cpp',
-                                    *([ROOT / 'tools/host_media/picture_linux.cpp'] if host_media else [])], [*FAST_FLAGS, *gtk_flags],
+    extra += compile_objects(ROOT, [ROOT / 'tools/host_devices/linux.cpp'], [*FAST_FLAGS, *gtk_flags],
                              neo98.tool_environment(), ROOT / 'build/native-app/object-cache-fast')
-    cflags += media_flags
-    if host_media:
-        # Kodi draws into a Wayland compositor of the host, and the GPU
-        # copies its picture (tools/host_wayland).
-        drm_flags = subprocess.check_output(['pkg-config', '--cflags', 'libdrm'], text=True).split()
-        protocols, protocol_objects, _ = wayland_protocols()
-        extra += compile_objects(ROOT, [ROOT / 'tools/host_wayland/compositor.cpp', ROOT / 'tools/host_wayland/video.cpp'],
-                                 [*FAST_FLAGS, *drm_flags, '-I' + str(protocols)], neo98.tool_environment(),
-                                 ROOT / 'build/native-app/object-cache-fast')
-        extra += [str(o) for o in protocol_objects]
-        cflags += drm_flags
-        libs += ['-lwayland-server', '-lEGL', '-lGLESv2', '-lgbm', '-ldrm']
     extra += dos_vm_objects(FAST_FLAGS, ROOT / 'build/native-app/object-cache-fast')
     cflags += ['-DNEO98_WITH_DOSBOX']
     return build_fast('neo98_linux.cpp', name, compile_flags=cflags, link_flags=['-lz', *libs], extra_inputs=extra,
                       replaced=replaced)
 
 
-def wayland_protocols():
-    """The server side of xdg-shell and linux-dmabuf for the compositor of
-    the KMS host (tools/host_wayland), and the client side for the test
-    client: (include folder, server objects, client objects)."""
-    from native_build import compile_objects
-    out = ROOT / 'build/generated/wayland'
-    out.mkdir(parents=True, exist_ok=True)
-    env = neo98.tool_environment()
-    codes = []
-    for xml in sorted((ROOT / 'tools/host_wayland/protocols').glob('*.xml')):
-        stem = xml.stem
-        for kind, header in (('server', f'{stem}-server-protocol.h'), ('client', f'{stem}-client-protocol.h')):
-            target = out / header
-            if not target.exists() or target.stat().st_mtime < xml.stat().st_mtime:
-                subprocess.run(['wayland-scanner', f'{kind}-header', str(xml), str(target)], check=True)
-        code = out / f'{stem}-protocol.c'
-        if not code.exists() or code.stat().st_mtime < xml.stat().st_mtime:
-            subprocess.run(['wayland-scanner', 'private-code', str(xml), str(code)], check=True)
-        codes.append(code)
-    # Compiled as C by the clang of every other object of the host, in its
-    # cache: an object of another compiler (one left from before the
-    # compiler changed) would name a second clang in the program, and the
-    # guard of the saved states could no longer tell which of the reviewed
-    # counts of tools/state_frames.py apply.
-    objects = [Path(o) for o in compile_objects(ROOT, codes, ['-x', 'c', '-O2', '-fPIC'], env,
-                                                ROOT / 'build/native-app/object-cache-fast')]
-    return out, objects, list(objects)
+def build_headless_host(*, vulkan=None):
+    """neo98-headless, Windows without a window, which the tests drive
+    (tools/neo98_headless.cpp). Not part of any package.
 
-
-def build_kms_host(*, vulkan=None, host_media=None):
-    """neo98-kms, the Linux host without X11 or GTK: DRM/KMS, libinput and
-    SDL for sound only (tools/neo98_kms.cpp).
-
-    host_media: build host media in (with_host_media), as build_host does.
     vulkan: as build_host, Vulkan unless NEO98_WITH_VULKAN=0."""
     if vulkan is None:
         vulkan = os.environ.get('NEO98_WITH_VULKAN', '1') == '1'
     from build_host_devices import build as build_hardware_manager
     from native_build import compile_objects
     build_hardware_manager()
-    host_media = with_host_media(host_media)
-    if host_media:
-        from build_host_media import build as build_media_center
-        build_media_center()
-    if host_media:
-        from unicorn_dependencies import ensure
-        ensure('stb')
-    sdl_flags = subprocess.check_output(['sdl2-config', '--cflags'], text=True).split()
-    sdl_libs = subprocess.check_output(['sdl2-config', '--libs'], text=True).split()
+    cflags = subprocess.check_output(['sdl2-config', '--cflags'], text=True).split()
+    libs = subprocess.check_output(['sdl2-config', '--libs'], text=True).split()
     gtk_flags, _ = linux_gtk_flags()
-    drm_flags = subprocess.check_output(['pkg-config', '--cflags', 'libdrm', 'libinput', 'libudev'], text=True).split()
-    protocols, protocol_objects, _ = wayland_protocols()
-    cflags = [*sdl_flags, *drm_flags]
-    libs = [*sdl_libs, '-ldrm', '-linput', '-ludev', '-lwayland-server', '-lEGL', '-lGLESv2', '-lgbm', '-l:libgdk_pixbuf-2.0.so.0', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0']
+    libs += ['-l:libgdk_pixbuf-2.0.so.0', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0']
     cache = ROOT / 'build/native-app/object-cache-fast'
-    if host_media:
-        cflags += ['-DNEO98_WITH_HOST_MEDIA']
-    extra = compile_objects(ROOT, [ROOT / 'tools/host_devices/linux.cpp', *([ROOT / 'tools/host_media/picture_linux.cpp'] if host_media else [])],
-                            [*FAST_FLAGS, *gtk_flags], neo98.tool_environment(), cache)
-    extra += compile_objects(ROOT, [ROOT / 'tools/host_wayland/compositor.cpp', ROOT / 'tools/host_wayland/video.cpp'],
-                             [*FAST_FLAGS, *drm_flags, '-I' + str(protocols)],
-                             neo98.tool_environment(), cache)
-    extra += [str(o) for o in protocol_objects]
+    extra = compile_objects(ROOT, [ROOT / 'tools/host_devices/linux.cpp'], [*FAST_FLAGS, *gtk_flags], neo98.tool_environment(), cache)
     if vulkan:
         extra += vulkan_objects()
         cflags += ['-DNEO98_WITH_VULKAN']
         libs += ['-lvulkan', '-lX11']
     extra += dos_vm_objects(FAST_FLAGS, cache)
     cflags += ['-DNEO98_WITH_DOSBOX']
-    return build_fast('neo98_kms.cpp', 'neo98-kms', compile_flags=cflags, link_flags=['-lz', *libs], extra_inputs=extra)
+    return build_fast('neo98_headless.cpp', 'neo98-headless', compile_flags=cflags, link_flags=['-lz', *libs], extra_inputs=extra)
 
 
 def linux_gtk_flags():

@@ -116,7 +116,7 @@ after the restart's logo (`GetTickCount` 38 s when the first program
 started).
 
 Neo98 needed about 38 seconds of its processor for the same jobs (20 s in
-the process, 18 s in the kernel) and showed the taskbar of `neo98-kms`
+the process, 18 s in the kernel) and showed the taskbar of `neo98-headless`
 after 75 seconds. The jobs made 3.05 million calls into the 16-bit KERNEL
 and USER, nearly all of SETUPX: `lstrcmpi` 1.20 million, `lstrcpy` 1.16
 million, `AnsiUpper` 0.50 million, `lstrcpyn` 86,000. Each was a trip

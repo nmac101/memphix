@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""StickyKeys acts on the keys, on neo98-kms.
+"""StickyKeys acts on the keys, on neo98-headless.
 
 SPI_SETSTICKYKEYS kept the settings of StickyKeys without acting on input.
 tools/sticky_keys_fixture.c starts with StickyKeys off, its hot key active
@@ -16,7 +16,7 @@ and three states (SKF_TRISTATE), and keeps the characters it gets:
 
 Before, every letter came small and the hot key did nothing.
 
-    build/analysis-venv/bin/python tools/test_sticky_keys_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_sticky_keys_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -39,7 +39,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/sticky-keys'
 SHIFT, CONTROL, A, C, ESCAPE = '10', '11', '41', '43', '1b'
 
@@ -47,10 +47,10 @@ SHIFT, CONTROL, A, C, ESCAPE = '10', '11', '41', '43', '1b'
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -65,12 +65,12 @@ def main():
     # Esc writes the answer and ends the fixture, and with it the host: no
     # step quits at a time the fixture may not have reached on a busy machine.
     steps = ['0:wait=StickyTest'] + [f'{1 + i * 0.2:.1f}:key={key}' for i, key in enumerate(keys)]
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
                                  'C:\\STICKY.EXE', '--time-limit', '90'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=150)
         answer = win98_c.path('C:\\STICKY.TXT', drive)

@@ -7,11 +7,11 @@ whose layout is 5-5-5, and draws eight colours in nine ways: straight, from
 a compatible bitmap, from DIB sections of 5-5-5, 5-6-5 (BI_BITFIELDS) and 24
 bits, with SetDIBitsToDevice and StretchDIBits, and with StretchBlt from the
 5-6-5 section. It also copies the compatible bitmap into a 5-6-5 section and
-reads the words. neo98-kms runs it over a private copy of drive C: with the
+reads the words. neo98-headless runs it over a private copy of drive C: with the
 picture in memory; the test checks the program's GetPixel rows and the middle
 of every square on the screen, each component within 12 of the colour.
 
-    build/analysis-venv/bin/python tools/test_depth16_colours_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_depth16_colours_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -36,7 +36,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import neo98  # noqa: E402
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 
 WORK = ROOT / 'build/depth16-colours-test'
 SIZE = 40
@@ -53,10 +53,10 @@ def near(a, b):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=ROOT / 'build/native-app/neo98-kms')
+    parser.add_argument('--headless', type=Path, default=ROOT / 'build/native-app/neo98-headless')
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     exe = WORK / 'DEPTH16.EXE'
@@ -71,12 +71,12 @@ def main():
         shutil.copy2(win98_c.journal(pristine), win98_c.journal(drive))
     shutil.copyfile(exe, drive / 'DEPTH16.EXE')
     shot = WORK / 'screen.png'
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:800x600',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:800x600',
                NEO98_HOST_INPUT=f'0:wait=Depth16Colours;3:shot={shot}')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--exe', 'C:\\DEPTH16.EXE',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--exe', 'C:\\DEPTH16.EXE',
                                  '--time-limit', '40'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=100)
         (WORK / 'log.txt').write_text(result.stdout + result.stderr)

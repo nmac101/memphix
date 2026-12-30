@@ -7,7 +7,7 @@ void main()
 {
     // Match the guest format's encode and USER's integer decode exactly.
     // canvas.zw: the size of the picture on the screen, for the host whose
-    // CPU copy counts whole pixels (HostKms::Draw).
+    // CPU copy counts whole pixels (HostHeadless::Draw).
     ivec2 logical = format.canvas.z > 0u ? ivec2(uv * vec2(format.canvas.zw)) * ivec2(format.canvas.xy) / ivec2(format.canvas.zw)
                                          : ivec2(uv * vec2(format.canvas.xy));
     ivec2 source = logical * textureSize(picture, 0) / ivec2(format.canvas.xy);

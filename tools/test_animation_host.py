@@ -16,7 +16,7 @@ Display, Effects):
     mask is on, and appears at once when it is off.
 
 tools/animation_fixture.c samples the screen from a second thread while
-both run, in neo98-kms at 800 by 600.
+both run, in neo98-headless at 800 by 600.
 
     build/analysis-venv/bin/python tools/test_animation_host.py [--no-build]
 """
@@ -42,7 +42,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/animation'
 FIRST_CAPTION = (154, 124, 445, 141)   # inside the border of 150,120-450,320, eighteen rows
 FULL_MENU = (310, 210, 453, 351)
@@ -69,10 +69,10 @@ def parse(lines):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -84,11 +84,11 @@ def main():
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/animation_fixture.c'), '-nostartfiles',
                     '-nostdlib', '-Wl,-e,_mainCRTStartup', '-mwindows', '-luser32', '-lkernel32', '-lgdi32',
                     '-o', str(drive / 'ANIMATE.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:800x600')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:800x600')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600', '--exe',
                                  'C:\\ANIMATE.EXE', '--time-limit', '90'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=150)
         (WORK / 'log.txt').write_text(result.stdout + result.stderr)

@@ -11,7 +11,7 @@ ever sounded, and MessageBeep was the beep of the speaker whatever the
 scheme said. The events of the menu and of minimize, maximize and restore
 were not raised at all.
 
-tools/event_sound_fixture.c on neo98-kms over one private copy of drive C:,
+tools/event_sound_fixture.c on neo98-headless over one private copy of drive C:,
 each session with the samples the device plays recorded (NEO98_AUDIO_TAP):
 
   assigned in one session, played in the next: MessageBeep(MB_ICONASTERISK)
@@ -45,7 +45,7 @@ closed with Enter by the input script:
   the box of KERNEL32 that ends a program after a fault plays AppGPFault
   (neo98-host, the host that shows that box)
 
-    build/analysis-venv/bin/python tools/test_event_sounds_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_event_sounds_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -74,7 +74,7 @@ import neo98  # noqa: E402
 import win16_fixture  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 HOST = ROOT / 'build/native-app/neo98-host'
 WORK = ROOT / 'build/event-sounds'
 RATE = 44100
@@ -105,11 +105,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     parser.add_argument('--host', type=Path, default=HOST, help='the windowed host, for the fault box')
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
         native_app.build_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
@@ -146,11 +146,11 @@ def main():
         """One run; the seconds of sound it played and its log."""
         count[0] += 1
         tap = WORK / f'tap{count[0]}.raw'
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480',
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480',
                    NEO98_AUDIO_TAP=str(tap), NEO98_HOST_INPUT=';'.join(steps))
-        # GTK of the windowed host needs the display; neo98-kms runs without.
+        # GTK of the windowed host needs the display; neo98-headless runs without.
         for variable in (() if windowed else ('DISPLAY', 'WAYLAND_DISPLAY')) + \
-                ('NEO98_KMS_CARD', 'NEO98_HOST_MENU', 'NEO98_CPU'):
+                ('NEO98_HOST_MENU', 'NEO98_CPU'):
             env.pop(variable, None)
         line = (exe + ' ' + command).strip()
         if windowed:
@@ -163,7 +163,7 @@ def main():
                             '--system-tree', '--exe', 'C:\\' + exe, '--command', line, '--drive-c', str(drive),
                             '--crash-report-dir', str(WORK / 'reports')]
         else:
-            command_line = [str(args.kms), '--drive-c', str(drive), '--desktop', '640x480',
+            command_line = [str(args.headless), '--drive-c', str(drive), '--desktop', '640x480',
                             '--exe', 'C:\\' + exe, '--command', line, '--time-limit', '60']
         result = subprocess.run(command_line, cwd=ROOT, env=env, capture_output=True, text=True,
                                 stdin=subprocess.DEVNULL, timeout=150)

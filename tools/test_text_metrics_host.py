@@ -45,7 +45,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/text-metrics'
 EXPECTED = '''
 tm Arial -6 h=6 a=5 d=1 il=0 el=0 av=3 mx=16 H=1,4 g=5 A=0 base=-4 box=0,5 ggo=4,4 ink=7d82e33e
@@ -386,10 +386,10 @@ def expected(windows95):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -405,11 +405,11 @@ def main():
                     '-fno-builtin', '-nostartfiles', '-nostdlib', '-Wl,-e,_mainCRTStartup', '-mwindows',
                     '-march=pentium', '-mno-sse', '-mno-mmx', '-Wl,--major-subsystem-version,4',
                     '-luser32', '-lkernel32', '-lgdi32', '-o', str(drive / 'TXTMET.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:640x480')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:640x480')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
                                  'C:\\TXTMET.EXE', '--time-limit', '240'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=300)
         (WORK / 'log.txt').write_text(result.stdout + result.stderr)
@@ -422,7 +422,7 @@ def main():
     (WORK / 'TXTMET.TXT').write_text('\n'.join(lines) + '\n')
     def key(line):
         m = re.match(r'tm (.+?) (-?\d+) ', line)
-        return (m.group(1), int(m.group(2)))
+        return (m.group(1), int(m.group(2))) if m else None
     got = {key(line): line for line in lines if line.startswith('tm ')}
     want = expected(windows95)
     checks = {f'the host ran: {result.returncode}': result.returncode == 0 and 'done' in lines}

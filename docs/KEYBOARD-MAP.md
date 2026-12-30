@@ -44,7 +44,7 @@ host. The host decides once, when the machine starts
    are German, `us` is US English, `es` Spanish, `latam` Latin American
    (console `la-latin1`) and `no` Norwegian (console `no-latin1`); a variant that
    changes only the dead keys (`nodeadkeys`, `intl`) keeps the layout,
-   another one (`neo`, `dvorak`) does not. This is what the console host (`neo98-kms`) goes by, and the
+   another one (`neo`, `dvorak`) does not. This is what `neo98-headless` goes by, and the
    window host when SDL has no keyboard of its own (the `dummy` driver of the
    tests).
 4. The layout installed in Windows, `HKCU\Keyboard Layout\Preload\1`.

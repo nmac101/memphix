@@ -11,7 +11,7 @@ has no such number; there the bits are global memory and the machine's
 memory is the bound. The bound now follows the host: a quarter of its
 memory, between 128 MiB and 2 GiB, or the megabytes of NEO98_BITMAP_MEMORY.
 
-tools/bitmap_memory_fixture.c on neo98-kms over a private copy of drive C:
+tools/bitmap_memory_fixture.c on neo98-headless over a private copy of drive C:
 creates compatible bitmaps of 1024 x 1024 until one fails, checks that an
 earlier one still takes a pixel, deletes them all and creates them again:
 
@@ -20,7 +20,7 @@ earlier one still takes a pixel, deletes them all and creates them again:
   with a bound of 320 MiB: 39 of them (15 before, whatever the bound)
   with the bound of the host (it needs 1 GiB of memory): all 24 asked for
 
-    build/analysis-venv/bin/python tools/test_bitmap_memory_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_bitmap_memory_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -43,7 +43,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/bitmap-memory'
 
 
@@ -51,10 +51,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -68,15 +68,15 @@ def main():
     logs = []
 
     def session(count, megabytes):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT', 'NEO98_BITMAP_MEMORY'):
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480')
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT', 'NEO98_BITMAP_MEMORY'):
             env.pop(variable, None)
         if megabytes:
             env['NEO98_BITMAP_MEMORY'] = str(megabytes)
         written = win98_c.path('C:\\BMPMEM.TXT', drive)
         if written:
             written.unlink()
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480',
                                  '--exe', 'C:\\BMPMEM.EXE', '--command', f'BMPMEM.EXE {count}',
                                  '--time-limit', '240'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=300)

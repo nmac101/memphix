@@ -10,7 +10,7 @@ table for every block, one for every 64 KiB of a block larger than that. What
 a close gives back has to be gone: a selector that is free names no
 descriptor any more, and the next block takes its place in the table.
 
-tools/reopen_fixture.c on neo98-kms over a private copy of drive C:, fifty
+tools/reopen_fixture.c on neo98-headless over a private copy of drive C:, fifty
 rounds each of
 
   avi    a film through MCI (uncompressed frames larger than 64 KiB with PCM
@@ -67,7 +67,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/reopen'
 MODES = ('avi', 'cvid', 'wave', 'sound', 'exec', 'thread', 'thread16')
 THREADS = 70000
@@ -143,12 +143,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     parser.add_argument('--rounds', type=int, default=50)
     parser.add_argument('modes', nargs='*', choices=[*MODES, []], default=[])
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -167,15 +167,15 @@ def main():
     logs, checks = [], {}
 
     def session(mode, rounds):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480')
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
             env.pop(variable, None)
         for stale in drive.glob('REOPEN.[TMG]*'):
             stale.unlink()
         name = 'avi' if mode == 'cvid' else mode
         memory = {}
         with (WORK / f'{mode}.log').open('w') as log:
-            process = subprocess.Popen([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480',
+            process = subprocess.Popen([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480',
                                         '--exe', 'C:\\REOPEN.EXE', '--command',
                                         f'REOPEN.EXE {name} {targets[mode]} {rounds}', '--time-limit', '560'],
                                        cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)

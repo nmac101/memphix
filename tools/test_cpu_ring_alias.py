@@ -40,6 +40,8 @@ def python_unicorn():
         import unicorn
     except ImportError:
         return None
+    if not unicorn.__file__:  # the folder unicorn/ of this repository
+        return None
     library = Path(unicorn.__file__).parent / 'lib/libunicorn.so.2'
     return library if library.is_file() else None
 
@@ -57,8 +59,7 @@ def runs():
     """(label, binary, environment) for each engine and way of this host."""
     native = ['src/jit_memory.cpp', 'tools/host_native_cpu.cpp', 'tools/direct_bridge.S']
     library = python_unicorn()
-    # Unicorn's headers come with the tree the macOS and ARM64 builds
-    # fetch; a Linux x64 checkout may have the Python package without them.
+    # A checkout may have the Python package of Unicorn without its headers.
     if not library or not (ROOT / 'third_party/unicorn/include/unicorn/unicorn.h').is_file():
         binary = build('ring-alias-native', [*CORE, *native], [], ['-ldl', '-pthread'])
         return [(f'native {mode}', binary, {'NEO98_NATIVE_MODE': mode}) for mode in ('ptrace', 'direct')]
@@ -69,12 +70,6 @@ def runs():
     return [*((f'native {mode}', binary, {'NEO98_NATIVE_MODE': mode}) for mode in ('ptrace', 'direct')),
             ('unicorn, memory file', binary, {'NEO98_CPU': 'unicorn'}),
             ('unicorn, allocator', posix, {'NEO98_CPU': 'unicorn'})]
-    import native_app
-    library = native_app.unicorn_library()
-    link = [str(library), '-Wl,-rpath,' + str(Path(library).parent)]
-    result = [('unicorn', build('ring-alias', [*CORE, 'src/x86_cpu_unicorn.cpp', 'src/jit_memory.cpp'], [], link),
-               {'NEO98_CPU': 'unicorn'})]
-    return result
 
 
 def main():

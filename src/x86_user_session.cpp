@@ -1044,7 +1044,7 @@ bool Application::WriteRegistryDisplayMode(int width, int height, int depth)
     char resolution[32], bits[16];
     const unsigned r = unsigned(snprintf(resolution, sizeof resolution, "%d,%d", width, height)) + 1;
     const unsigned b = unsigned(snprintf(bits, sizeof bits, "%d", depth)) + 1;
-    // The size the host gives the desktop (the seamless view, neo98-kms
+    // The size the host gives the desktop (the seamless view,
     // --desktop) is the host's and is not stored; another size is the
     // guest's own choice, and the host's screen gives way to it. Choosing the
     // host's size again gives the desktop back to the host: a desktop set to

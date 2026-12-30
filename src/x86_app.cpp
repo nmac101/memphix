@@ -8997,6 +8997,9 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     }
     API(GetForegroundWindow)
     {
+        // A click on the button of the active window minimizes it: Explorer 4.72 does so only when
+        // the taskbar is in front by then. How USER gets there is not measured, so only that click sees it.
+        if (task_button_release && User::WindowThread(task_button_release) == ThreadId()) return User::FindWindow("Shell_TrayWnd", nullptr);
         // While a request for the window of another queue waits in that
         // queue, that queue is the foreground and its active window the
         // answer: none for a window it never activated (measured in Windows
@@ -9451,6 +9454,15 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     {
         User::Message m = {};
         Read(a[0], &m, sizeof m);
+        bool task_button = false;
+        if (char control[16] = {}; m.message == 0x202 && User::GetClassName(m.hwnd, control, sizeof control) && !strcmp(control, "SysTabControl32"))
+        {
+            unsigned root = m.hwnd;
+            while (const unsigned parent = User::Parent(root)) root = parent;
+            task_button = root == User::FindWindow("Shell_TrayWnd", nullptr);
+        }
+        struct Release { unsigned &at, before; ~Release() { at = before; } } release{task_button_release, task_button_release};
+        if (task_button) task_button_release = m.hwnd;
         if(m.message==0x118&&m.lparam==User::MouseHoverTimerProcedure){
             User::DispatchMouseHoverTimer(m.hwnd,m.wparam);return 0;
         }

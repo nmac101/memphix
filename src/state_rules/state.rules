@@ -176,7 +176,6 @@ field X86::Application::DialogSet::records count count # only the live dialog po
 field User::(anonymous namespace)::Window@user.cpp::host_bits bytes host_bytes # complete top-level image owned by the window
 
 var HostDevices::current host # live battery, network and device provider of this host
-var HostMedia::current host # native media service installed by this host; a fresh process keeps its own provider
 
 field X86::Application::host_desktop_mask bytes host_desktop_bytes # cached original desktop icon coverage
 

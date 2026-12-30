@@ -48,7 +48,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/control-animation'
 # What Windows 98 SE wrote: the answers of the switches, and with them off
 # the one change each case makes on the screen (the box of what differs).
@@ -77,37 +77,42 @@ def summary(lines):
     got, state = {}, ''
     for line in lines:
         m = re.match(r'(was|pass on|pass off) (.*)', line)
-        got[m.group(1)] = m.group(2)
-        state = 'on' if m.group(1) == 'pass on' else 'off' if m.group(1) == 'pass off' else state
-        continue
+        if m:
+            got[m.group(1)] = m.group(2)
+            state = 'on' if m.group(1) == 'pass on' else 'off' if m.group(1) == 'pass off' else state
+            continue
         m = re.match(r'frame (combo-below|combo-above|list-page|list-line|list-top) t=\d+ box=([-\d,]+) count=(\d+)', line)
-        if int(m.group(3)):
+        if m and int(m.group(3)):
             key = f'{state} {m.group(1)}'
             got[key] = m.group(2)
             got.setdefault(key + ' first', m.group(2))
             got[key + ' frames'] = got.get(key + ' frames', 0) + 1
             continue
         m = re.match(r'case (combo-below|combo-above|list-page|list-line|list-top) took=(\d+)', line)
-        got[f'{state} {m.group(1)} took'] = int(m.group(2))
-        continue
+        if m:
+            got[f'{state} {m.group(1)} took'] = int(m.group(2))
+            continue
         m = re.match(r'case animate took=\d+ (answer=\d visible=\d)', line)
-        got['animate'] = m.group(1)
+        if m:
+            got['animate'] = m.group(1)
         if line == 'case animate missing':
             got['animate'] = 'missing'
         m = re.match(r'(journal record hook|journal playback hook)=(\d)', line)
-        got[m.group(1)] = m.group(2)
+        if m:
+            got[m.group(1)] = m.group(2)
         m = re.match(r'case (journal-[a-z0-9.-]+) took=(\d+)', line)
-        got[f'{m.group(1)} took'] = int(m.group(2))
+        if m:
+            got[f'{m.group(1)} took'] = int(m.group(2))
     return got
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -123,11 +128,11 @@ def main():
                     '-ffreestanding', '-fno-builtin', '-nostartfiles', '-nostdlib', '-Wl,-e,_mainCRTStartup',
                     '-mwindows', '-march=pentium', '-mno-sse', '-mno-mmx', '-Wl,--major-subsystem-version,4',
                     '-luser32', '-lkernel32', '-lgdi32', '-o', str(drive / 'CTLANIM.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:640x480')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:640x480')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
                                  'C:\\CTLANIM.EXE', '--time-limit', '120'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=180)
         (WORK / 'log.txt').write_text(result.stdout + result.stderr)

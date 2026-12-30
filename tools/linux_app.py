@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
-from native_app import ROOT, build_host, build_fast, build_kms_host, native_x64, with_host_media
+from native_app import ROOT, build_host, build_fast, native_x64
 from build_dosbox_pure import core_dylib
 from included_soundfont import install as install_soundfont
 
@@ -40,11 +40,6 @@ if [ "${1-}" = --open ]; then
     if [ "$#" -gt 0 ]; then
         exec "$neo98_bundle/usr/bin/neo98-host" --open-host "$1"
     fi
-fi
-if [ "${1-}" = --kms ]; then
-    # Without X11 or Wayland: start from a text console (Ctrl+Alt+F3).
-    shift
-    exec "$neo98_bundle/usr/bin/neo98-kms" "$@"
 fi
 if [ "${1-}" = --cli ]; then
     shift
@@ -168,14 +163,11 @@ def appimage(appdir, out=ROOT / 'build/Neo98-x86_64.AppImage'):
 
 
 def package(no_build=False, *, release=False, image=False):
-    if release:
-        os.environ['NEO98_WITH_HOST_MEDIA'] = '0'
     if not no_build:
         build_host(vulkan=os.environ.get('NEO98_WITH_VULKAN', '1') == '1')
         build_fast('neo98_cli.cpp', 'neo98-cli')
-        build_kms_host(vulkan=os.environ.get('NEO98_WITH_VULKAN', '1') == '1')
     from check_release_embedded import check_dependencies
-    for name in ('neo98-host', 'neo98-cli', 'neo98-kms'):
+    for name in ('neo98-host', 'neo98-cli'):
         binary = ROOT / 'build/native-app' / name
         if b'uc_open' in binary.read_bytes():
             # The package may carry Apache-2.0 shaderc only because nothing in
@@ -191,7 +183,7 @@ def package(no_build=False, *, release=False, image=False):
     binaries = staging / 'usr/bin'; libraries = staging / 'usr/lib/neo98'
     scripts = staging / 'usr/share/neo98/setup/tools'
     for folder in (binaries, libraries, scripts): folder.mkdir(parents=True)
-    for name in ('neo98-host', 'neo98-cli', 'neo98-kms'):
+    for name in ('neo98-host', 'neo98-cli'):
         shutil.copy2(ROOT / 'build/native-app' / name, binaries / name)
         subprocess.run(['strip', '--strip-unneeded', str(binaries / name)], check=True)
     # Without the table of saved states the app keeps no Windows states (tools/native_app.py, state_problems).
@@ -201,7 +193,7 @@ def package(no_build=False, *, release=False, image=False):
     else:
         print(f'warning: {layout} is missing; this app saves no states of Windows programs', file=sys.stderr)
     shutil.copy2(core_dylib(), libraries / 'libdosbox-pure.so')
-    bundle_libraries([binaries / 'neo98-host', binaries / 'neo98-cli', binaries / 'neo98-kms',
+    bundle_libraries([binaries / 'neo98-host', binaries / 'neo98-cli',
                       libraries / 'libdosbox-pure.so'], libraries)
     toolkit = ROOT / 'build/setup-toolkit'
     if not (toolkit / 'manifest.json').is_file():
@@ -227,9 +219,6 @@ def package(no_build=False, *, release=False, image=False):
     shutil.copytree(ROOT / 'tools/direct_setup', scripts / 'direct_setup', ignore=shutil.ignore_patterns('__pycache__'))
     for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE'):
         shutil.copy2(ROOT / 'build/host-devices' / name, staging / 'usr/share/neo98' / name)
-    for name in (('MEDIACTR.EXE', 'MEDIACTR.LNK', 'service.neo98')
-                 if with_host_media() else ()):
-        (shutil.copytree if name == 'service.neo98' else shutil.copy2)(ROOT / 'build/host-media' / name, staging / 'usr/share/neo98' / name)
     # The desktop session (docs/DESKTOP-SESSION.md).
     shutil.copytree(ROOT / 'tools/memphix', staging / 'usr/share/memphix')
     install_soundfont(staging / 'usr/share/neo98', release)
@@ -245,10 +234,6 @@ def package(no_build=False, *, release=False, image=False):
         'Run ./AppRun and select your Windows 98 folder, ZIP archive or ISO.\n'
         'Started as Neo98-x86_64.AppImage, give the options below to that file instead of ./AppRun.\n'
         'Use ./AppRun --setup-linux to reopen setup, or ./AppRun --cli for the terminal host.\n'
-        'Without a desktop, run ./AppRun --kms from a text console (Ctrl+Alt+F3): Windows then\n'
-        'fills the screen through DRM/KMS, with keyboard and mouse through libinput;\n'
-        'Ctrl+Alt+Backspace ends it. It needs Mesa (libgbm, libEGL) and libinput, and your\n'
-        'user in the groups video and input.\n'
         'Use ./AppRun --install-launcher to install a launcher and register Neo98 for Open With.\n'
         'For double-click launching, select Neo98 as the default application in your file manager.\n'
         'Neo98-x86_64.AppImage looks for new versions on GitHub and installs them when it next starts;\n'
@@ -260,7 +245,6 @@ def package(no_build=False, *, release=False, image=False):
         'SoundFont keep their own licenses. THIRD_PARTY.md lists all components.\n\n'
         'The graphical host needs a desktop with GTK 3 and X11 or XWayland, and a Vulkan driver for 3D.\n'
         'Wayland sessions use XWayland by default.\n'
-        'The legacy native Wayland output requires SDL_VIDEODRIVER=wayland.\n'
         'Everything else is in this package: SDL 2, and for installing Windows from your ISO\n'
         'QEMU, mtools, cabextract, tesseract and Python (usr/lib/neo98/toolkit).\n'
         'Binaries require the glibc version used by the build machine; the release is\n'
@@ -271,10 +255,6 @@ def package(no_build=False, *, release=False, image=False):
     shutil.copy2(ROOT / 'docs/FREEDOS-BOOT.md', staging / 'FREEDOS-BOOT.md')
     shutil.copy2(ROOT / 'third_party/dosbox-pure/LICENSE', staging / 'DOSBox-Pure-LICENSE')
     subprocess.run(['desktop-file-validate', str(staging / 'neo98.desktop')], check=True)
-    if release:
-        from check_release_bundle import check_host_media
-        problems = check_host_media(staging)
-        if problems: raise RuntimeError('Release bundle check failed: ' + ', '.join(problems))
     if out.exists(): shutil.rmtree(out)
     staging.rename(out)
     archive = ROOT / 'build/Neo98-linux-x64.tar.gz'
@@ -288,7 +268,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--release', action='store_true',
-                        help='exclude Media Center regardless of NEO98_WITH_HOST_MEDIA and check the package')
+                        help='make the complete package of a release')
     parser.add_argument('--appimage', action='store_true',
                         help='also write build/Neo98-x86_64.AppImage (a release always does)')
     args = parser.parse_args()

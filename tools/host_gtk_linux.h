@@ -14,7 +14,6 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <gdk/gdkx.h>
-#include <gdk/gdkwayland.h>
 #include <gtk/gtk.h>
 #include <map>
 #include <functional>
@@ -41,10 +40,6 @@ inline bool persistent_settings = true;
 inline std::string version; // of a release (tools/host_update.h), for the About box
 inline std::map<std::string, GtkWidget *> checks;
 inline HostMenu::State current;
-}
-#include "host_canvas_wayland.h"
-namespace LinuxGtk
-{
 
 inline bool Init()
 {
@@ -57,11 +52,6 @@ inline bool Init()
     {
         setenv("GDK_BACKEND", "x11", 1);
         gdk_set_allowed_backends("x11");
-    }
-    else if (SDL_GetCurrentVideoDriver() && !strcmp(SDL_GetCurrentVideoDriver(), "wayland"))
-    {
-        setenv("GDK_BACKEND", "wayland", 1);
-        gdk_set_allowed_backends("wayland");
     }
     ready = gtk_init_check(nullptr, nullptr);
     // GTK takes the locale of the environment. The runtime formats and
@@ -517,8 +507,6 @@ inline void Update(const HostMenu::State &state)
     Check("seamless-taskbar", state.seamless_taskbar);
     Check("seamless-windows", state.seamless_windows);
     Check("seamless-icons", state.seamless_icons);
-    for (const char *name : {"seamless-windows", "seamless-icons"})
-        if (checks.count(name)) gtk_widget_set_sensitive(checks[name], !wayland_canvas);
     Check("seamless-dock", state.seamless_dock);
     Check("wheel-focus", state.wheel_focus);
     Check("fullscreen", state.fullscreen);
@@ -562,7 +550,6 @@ inline void FocusCanvas()
 {
     if (!embedded || seamless || !gtk_widget_get_visible(shell))
         return;
-    if (wayland_canvas) { gtk_widget_grab_focus(canvas); return; }
     SDL_SysWMinfo info;
     SDL_VERSION(&info.version);
     if (SDL_GetWindowWMInfo(desktop, &info) && info.subsystem == SDL_SYSWM_X11)
@@ -761,8 +748,6 @@ inline bool Create(SDL_Window *window)
         SDL_SetWindowSize(window, allocation.width * factor, allocation.height * factor);
         FocusCanvas();
     }
-    else if (wm && info.subsystem == SDL_SYSWM_WAYLAND && GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default()))
-        InstallWaylandCanvas();
     else
     {
         SDL_ShowWindow(window);
@@ -830,78 +815,6 @@ inline void Fullscreen(bool value)
     else if (desktop)
         SDL_SetWindowFullscreen(desktop, value ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
-// Kodi's own window to the front through the window manager (EWMH), when
-// one is on the screen. It has the class "Kodi".
-inline void ActivateKodi(Display *display)
-{
-    const Window root = DefaultRootWindow(display);
-    const Atom list = XInternAtom(display, "_NET_CLIENT_LIST", True), active = XInternAtom(display, "_NET_ACTIVE_WINDOW", False);
-    if (!list)
-        return;
-    Atom type;
-    int format;
-    unsigned long count = 0, after = 0;
-    unsigned char *data = nullptr;
-    if (XGetWindowProperty(display, root, list, 0, 4096, False, XA_WINDOW, &type, &format, &count, &after, &data) != Success || !data)
-        return;
-    const Window *windows = reinterpret_cast<const Window *>(data);
-    for (unsigned long i = 0; i < count; ++i)
-    {
-        XClassHint hint{};
-        if (!XGetClassHint(display, windows[i], &hint))
-            continue;
-        const bool kodi = (hint.res_class && !strcasecmp(hint.res_class, "Kodi")) || (hint.res_name && !strcasecmp(hint.res_name, "kodi"));
-        if (hint.res_name)
-            XFree(hint.res_name);
-        if (hint.res_class)
-            XFree(hint.res_class);
-        if (!kodi)
-            continue;
-        XEvent event{};
-        event.xclient.type = ClientMessage;
-        event.xclient.window = windows[i];
-        event.xclient.message_type = active;
-        event.xclient.format = 32;
-        event.xclient.data.l[0] = 2;  // from a pager: the user's own wish
-        event.xclient.data.l[1] = CurrentTime;
-        XSendEvent(display, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
-        XFlush(display);
-        break;
-    }
-    XFree(data);
-}
-// Kodi plays a video (tools/host_media/service.h): the NEO98 window leaves
-// the screen to Kodi's window, and comes back on top afterwards.
-inline void Yield(bool away)
-{
-    if (seamless)
-        return;
-    if (embedded && shell)
-    {
-        if (away)
-            gtk_widget_hide(shell);
-        else
-        {
-            Show();
-            FocusCanvas();
-        }
-    }
-    else if (desktop)
-    {
-        if (away)
-            SDL_HideWindow(desktop);
-        else
-        {
-            SDL_ShowWindow(desktop);
-            SDL_RaiseWindow(desktop);
-        }
-    }
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (away && desktop && SDL_GetWindowWMInfo(desktop, &info) && info.subsystem == SDL_SYSWM_X11)
-        ActivateKodi(info.info.x11.display);
-    Pump();
-}
 inline bool Active()
 {
     return shell && gtk_window_is_active(GTK_WINDOW(shell));
@@ -922,8 +835,7 @@ inline void Close()
         }
     }
     desktop = nullptr;
-    embedded = wayland_canvas = canvas_pointer = false;
-    canvas_pixels.clear(); canvas_keys.fill(false);
+    embedded = false;
     if (shell)
         gtk_widget_destroy(shell);
     shell = canvas = status = window_menu = nullptr;

@@ -41,10 +41,8 @@ import neo98  # noqa: E402
 EXPECTATIONS = TOOLS / 'public_tests.json'
 WINDOWS_DATA = 'Runtime objects need generated Windows data'
 PRIVATE_TOOLS = 'needs internal comparison tools unavailable in the public release'
-# The runner itself and the stand-in server.
-EXCLUDED = {'test_public.py',
-            # The stand-in Kodi server the media tests start; it serves until told to quit.
-            'test_kodi_server.py'}
+# The runner itself.
+EXCLUDED = {'test_public.py'}
 # Tests whose required --source is the Windows folder itself.
 NEEDS_FOLDER = {'test_release_data_host.py', 'test_seamless_exposure_host.py', 'test_release_smoke.py',
                 'test_release_serialui_enum.py'}

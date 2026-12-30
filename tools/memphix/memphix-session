@@ -4,13 +4,44 @@
 # desktop and the window manager.
 #   --login   started by the display manager: Shut Down turns the computer off
 #             and Restart restarts it, not only Windows
+#   --window[=WIDTHxHEIGHT]
+#             in a window of another desktop, on an X server of its own
 set -u
 here=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
-login=
-[ "${1-}" = --login ] && { login=1; shift; }
+login= window=
+case ${1-} in
+    --login) login=1; shift ;;
+    --window) window=1024x768; shift ;;
+    --window=[1-9]*x[1-9]*) window=${1#--window=}; shift ;;
+    --window=*) echo 'memphix-session: --window=WIDTHxHEIGHT, as --window=1024x768' >&2; exit 2 ;;
+esac
 
 [ -n "${DISPLAY-}" ] || { echo 'memphix-session needs an X11 display (startx, or a login screen).' >&2; exit 1; }
+# In a window it has a bus of its own: the one of the desktop around it starts
+# programs, and shows file dialogs and tray icons, on that desktop.
+if [ -n "$window" ] && [ -z "${MEMPHIX_WINDOW-}" ]; then
+    command -v Xephyr >/dev/null && command -v xauth >/dev/null || { echo 'memphix-session: --window needs Xephyr and xauth (xserver-xephyr and xauth in Debian and Ubuntu).' >&2; exit 1; }
+    MEMPHIX_WINDOW=1 exec dbus-run-session -- "$0" "--window=$window" "$@"
+fi
 [ -n "${DBUS_SESSION_BUS_ADDRESS-}" ] || exec dbus-run-session -- "$0" ${login:+--login} "$@"
+
+unset MEMPHIX_WINDOW
+[ -z "$window" ] || export MEMPHIX_WINDOWED=1
+
+server= private=
+if [ -n "$window" ]; then
+    private=$(mktemp -d) || exit 1
+    trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$private"' EXIT
+    # Only who has the cookie may use the server.
+    cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    xauth -q -f "$private/auth" add :0 . "$cookie"
+    mkfifo "$private/display"
+    Xephyr -displayfd 3 -auth "$private/auth" -screen "$window" -title Memphix -nolisten tcp 3>"$private/display" &
+    server=$!
+    read -r number < "$private/display" || { echo 'memphix-session: Xephyr did not start.' >&2; exit 1; }
+    xauth -q -f "$private/auth" add ":$number" . "$cookie"
+    export DISPLAY=":$number" XAUTHORITY="$private/auth"
+fi
 
 export XDG_CURRENT_DESKTOP=Memphix XDG_SESSION_DESKTOP=memphix XDG_SESSION_TYPE=x11 DESKTOP_SESSION=memphix
 export GDK_BACKEND=x11 SDL_VIDEODRIVER=x11
@@ -38,7 +69,7 @@ if [ -e /usr/share/xdg-desktop-portal/portals/memphix.portal ] && [ -e /usr/shar
     export GTK_USE_PORTAL=1 GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"
 fi
 # Its settings are apart from those of Neo98 in a window; drive C: is the same.
-config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix
+config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix${window:+-window}
 mkdir -p "$config"
 export MEMPHIX_LOOK="$here/gtk.css" MEMPHIX_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
 # shortcut: a kdeglobals of the user in ~/.config comes before this one; when
@@ -78,7 +109,7 @@ if command -v xembedsniproxy >/dev/null; then xembedsniproxy & started=$!; fi
 [ -n "$login" ] && export MEMPHIX_AUTOSTART=1
 host=
 # Windows saves its registry on TERM, so it goes first and gets the time for it.
-trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }; [ -z "$started" ] || kill "$started" 2>/dev/null' EXIT
+trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }; [ -z "$started" ] || kill "$started" 2>/dev/null; [ -z "$server" ] || { kill "$server" 2>/dev/null; rm -rf "$private"; }' EXIT
 trap 'exit 143' TERM INT HUP
 
 # If Windows crashes the Linux programs live on, and Windows starts again:
@@ -92,6 +123,8 @@ while :; do
     wait "$host"
     code=$?
     host=
+    # The window of --window was closed.
+    [ -z "$server" ] || kill -0 "$server" 2>/dev/null || break
     case $code in
         0|10|130|143) break ;;
         11) [ -z "$login" ] || break; failures=0; continue ;;

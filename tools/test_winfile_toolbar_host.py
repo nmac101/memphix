@@ -9,7 +9,7 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ToolbarState,
 value "Settings". Options > Customize Toolbar runs the dialog of COMMCTRL,
 which talks to File Manager with the WM_COMMAND notifications of the 16-bit
 toolbar (TBN_ADJUSTINFO for the buttons it offers, TBN_QUERYINSERT,
-TBN_QUERYDELETE, TBN_TOOLBARCHANGE, TBN_RESET). Three sessions on neo98-kms
+TBN_QUERYDELETE, TBN_TOOLBARCHANGE, TBN_RESET). Three sessions on neo98-headless
 over one private copy of drive C:, with the picture of a 1024x768 desktop in
 memory:
 
@@ -40,7 +40,7 @@ the toolbar answered that it neither saved nor restored.
 The steps wait for the menu, for the dialog and, before every picture, for
 a quiet machine; a loaded machine only makes the sessions longer.
 
-    build/analysis-venv/bin/python tools/test_winfile_toolbar_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_winfile_toolbar_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -58,9 +58,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/winfile-toolbar'
 # The buttons of File Manager's toolbar on 1024x768, right of its drive box,
 # the place of the Customize Toolbar dialog over it and a point of its
@@ -102,12 +102,12 @@ def right_end(picture):
     return 0
 
 
-def session(kms, drive, steps, limit):
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+def session(headless, drive, steps, limit):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
-    result = subprocess.run([str(kms), '--drive-c', str(drive), '--desktop', '1024x768',
+    result = subprocess.run([str(headless), '--drive-c', str(drive), '--desktop', '1024x768',
                              '--exe', 'C:\\WINDOWS\\WINFILE.EXE', '--time-limit', str(limit)], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=limit + 60)
     return result.stdout + result.stderr
@@ -208,10 +208,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -221,22 +221,22 @@ def main():
         shutil.copy2(win98_c.journal(pristine), win98_c.journal(drive))
     start = ['wait=WFS_Frame', 'idle=500']
     try:
-        log = session(args.kms, drive, script(*start, *shot('start'), *CUSTOMIZE, *shot('dialog'), click(MOVE),
+        log = session(args.headless, drive, script(*start, *shot('start'), *CUSTOMIZE, *shot('dialog'), click(MOVE),
                                               'idle=300', click(ADD), *shot('added'), click(SORT_BY_TYPE),
                                               'idle=300', click(REMOVE), *shot('removed'), click(SORT_BY_SIZE),
                                               'idle=300', click(MOVE_UP), *shot('moved'), click(CLOSE),
                                               *shot('closed'), 'quit=1'), 150)
         journal = win98_c.journal(drive)
         saved = journal.read_bytes() if journal.is_file() else b''
-        log += session(args.kms, drive, script(*start, *shot('restored'), *CUSTOMIZE, click(RESET), *shot('reset'),
+        log += session(args.headless, drive, script(*start, *shot('restored'), *CUSTOMIZE, click(RESET), *shot('reset'),
                                                click(CLOSE), *shot('reset-closed'), 'quit=1'), 120)
-        log += session(args.kms, drive, script(*start, *shot('standard'), 'quit=1'), 90)
+        log += session(args.headless, drive, script(*start, *shot('standard'), 'quit=1'), 90)
         # The drag into the toolbar's list is held for a picture of the
         # pointer before it goes down there.
         held = [f'down={MOVE[0]},{MOVE[1]}', *[f'move={MOVE[0] + (SORT_BY_NAME[0] - MOVE[0]) * i // 4},'
                                                f'{MOVE[1] + (SORT_BY_NAME[1] - MOVE[1]) * i // 4}' for i in (1, 2, 3, 4)],
                 *shot('dragging'), f'up={SORT_BY_NAME[0]},{SORT_BY_NAME[1]}']
-        log += session(args.kms, drive, script(*start, *CUSTOMIZE, *held, *shot('dragged'),
+        log += session(args.headless, drive, script(*start, *CUSTOMIZE, *held, *shot('dragged'),
                                                drag(SORT_BY_NAME, AVAILABLE), *shot('dragged-back'), click(CLOSE),
                                                'idle=300', 'quit=1'), 120)
         comctl32 = win98_c.path('C:\\WINDOWS\\SYSTEM\\COMCTL32.DLL', drive)

@@ -17,7 +17,7 @@ page asked for a restart. Three parts:
            under QEMU (by the Windows on the drive)
   module   tools/display_module_win16_fixture.asm: the file of the DISPLAY
            module is FRAMEBUF.DRV, the driver of the port's adapter
-  registry tools/display_registry_mode_fixture.c on neo98-kms with the
+  registry tools/display_registry_mode_fixture.c on neo98-headless with the
            host's size: CDS_RESET without a size keeps the host's size until
            the program writes "Resolution" itself, takes 800 by 600 then, and
            the host's size again once the program writes that back
@@ -84,9 +84,9 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
-    kms = ROOT / 'build/native-app/neo98-kms'
+    headless = ROOT / 'build/native-app/neo98-headless'
     if '--no-build' not in sys.argv:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     drive = out / 'c'
     subprocess.run(['cp', '--reflink=auto', '-R',
                     str(pristine.resolve()), str(drive)], check=True)
@@ -101,11 +101,11 @@ def main():
     try:
         host(binary, drive, out, 'C:\\CDSFLAGS.EXE', 'flags')
         host(binary, drive, out, 'C:\\DISPMOD.EXE', 'module')
-        kms_env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:1024x768')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
-            kms_env.pop(variable, None)
-        result = subprocess.run([str(kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', 'C:\\REGMODE.EXE',
-                                 '--time-limit', '60'], cwd=ROOT, env=kms_env, capture_output=True, text=True,
+        headless_env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:1024x768')
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
+            headless_env.pop(variable, None)
+        result = subprocess.run([str(headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', 'C:\\REGMODE.EXE',
+                                 '--time-limit', '60'], cwd=ROOT, env=headless_env, capture_output=True, text=True,
                                 timeout=120)
         (out / 'registry.log').write_text(result.stdout + result.stderr)
         flags = values(win98_c.path('C:\\CDSFLAGS.TXT', drive))

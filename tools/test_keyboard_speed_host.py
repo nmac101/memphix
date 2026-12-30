@@ -8,12 +8,12 @@ driver can set the typematic rate. KERNEL32's 16-bit module API handed out
 no KEYBOARD, and the applet said "You cannot change the speed for your
 keyboard because your keyboard driver does not support this feature."
 
-On neo98-kms over a private copy of drive C:, with the picture of a 1024x768
+On neo98-headless over a private copy of drive C:, with the picture of a 1024x768
 desktop in memory: Keyboard Properties opens without that message, Apply
 takes the speed, and the sheet closes with OK. The steps wait for the sheet
 and for a quiet machine, not for a time.
 
-    build/analysis-venv/bin/python tools/test_keyboard_speed_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_keyboard_speed_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -31,7 +31,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/keyboard-speed'
 
 
@@ -39,10 +39,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -56,12 +56,12 @@ def main():
     steps = ['0:wait=#32770|Keyboard Properties', '0:idle=1000', '0:shot={out}/speed.png', '0.3:key=09',
              '0.6:key=09', '0.9:key=23', '0.9:idle=500', '1.2:alt=41', '1.2:idle=1000', '1.2:shot={out}/applied.png',
              '1.5:key=0d']
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768',
                                  '--exe', 'C:\\WINDOWS\\RUNDLL32.EXE',
                                  '--command', 'rundll32.exe shell32.dll,Control_RunDLL main.cpl,@1',
                                  '--time-limit', '120'], cwd=ROOT, env=env, capture_output=True, text=True,

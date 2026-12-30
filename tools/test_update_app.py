@@ -87,19 +87,8 @@ class Packages:
         path.chmod(0o755)
 
     def helper(self, folder):
-        """update_app.py, on the Mac with a signer the stand-in app can have."""
         folder.mkdir(parents=True)
         shutil.copy2(ROOT / 'tools/update_app.py', folder)
-        return
-        shutil.copy2(ROOT / 'tools/update_app.py', folder / 'real_update_app.py')
-        (folder / 'update_app.py').write_text(
-            'import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).parent))\n'
-            'import real_update_app as real\nreal.team = lambda app: "TESTTESTTE"\n'
-            f'real.requirement = lambda app: {self.requirement()!r}\nsys.exit(real.main())\n')
-
-    @staticmethod
-    def requirement():
-        return f'identifier "{update_app.IDENTIFIER}"'
 
     def make(self, version, runs=True):
         """(package to publish, package as it is installed) of a version."""
@@ -121,25 +110,6 @@ class Packages:
             stream.write(b'AI\x02')
         self.made[version, runs] = package, package
         return package, package
-
-    @staticmethod
-    def image(app, package):
-        """A disk image with this app; hdiutil is busy at times on a runner.
-        As in a release the app in it has the Finder's flag for a hidden
-        ".app". The app itself does not keep it: nothing signs it then."""
-        flag = 'com.apple.FinderInfo'
-        subprocess.run(['xattr', '-wx', flag, '00' * 8 + '0010' + '00' * 22, str(app)], check=True)
-        try:
-            for attempt in range(5):
-                made = subprocess.run(['hdiutil', 'create', '-quiet', '-ov', '-volname', 'Neo98', '-srcfolder', str(app.parent),
-                                       '-format', 'UDZO', str(package.with_suffix('.new.dmg'))], capture_output=True, text=True)
-                if not made.returncode:
-                    package.with_suffix('.new.dmg').replace(package)
-                    return
-                time.sleep(2)
-        finally:
-            subprocess.run(['xattr', '-d', flag, str(app)], check=True)
-        raise RuntimeError('hdiutil create: ' + made.stderr)
 
 
 class Server(http.server.ThreadingHTTPServer):

@@ -72,8 +72,7 @@ Direct3D shaders translated to the Metal shading language
 
 A picture the GPU drew stays there as long as no program reads its bytes. For
 a full-screen program on Linux it then goes to the screen without a copy
-through memory (`tools/vulkan_present.h`): into the X11 window, or, in
-`neo98-kms`, as a buffer the display shows as it is. Where the pointer, a gamma
+through memory (`tools/vulkan_present.h`): into the X11 window. Where the pointer, a gamma
 ramp or an overlay lies over it, and where the display does not take the
 buffer, the picture is read back and drawn by the CPU.
 `NEO98_VULKAN_PRESENT=copy` always does that.

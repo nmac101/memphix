@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""FilterKeys acts on the keys, on neo98-kms.
+"""FilterKeys acts on the keys, on neo98-headless.
 
 SPI_SETFILTERKEYS kept the settings of FilterKeys without acting on input.
 tools/filter_keys_fixture.c turns FilterKeys on and keeps the characters it
-gets; the input script of neo98-kms holds each key down and lets it go up
+gets; the input script of neo98-headless holds each key down and lets it go up
 (keydown=VK, keyup=VK):
 
   bounce  BounceKeys of 1.5 s: A, A again 150 ms after it went up, B, and A
@@ -17,7 +17,7 @@ host a second either way, so a loaded machine does not change the answer.
 Esc, held as long as SlowKeys asks, writes C:\\FILTER.TXT and ends the
 fixture, and with it the host: no step quits at a fixed time.
 
-    build/analysis-venv/bin/python tools/test_filter_keys_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_filter_keys_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -40,7 +40,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/filter-keys'
 
 
@@ -58,10 +58,10 @@ SESSIONS = {
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -75,14 +75,14 @@ def main():
     typed, codes = {}, {}
     try:
         for mode, steps in SESSIONS.items():
-            env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+            env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                        NEO98_HOST_INPUT=';'.join(['0:wait=FilterTest', *steps]))
-            for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+            for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
                 env.pop(variable, None)
             result = win98_c.path('C:\\FILTER.TXT', drive)
             if result:
                 result.unlink()
-            run = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
+            run = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
                                   'C:\\FILTER.EXE', '--command', f'C:\\FILTER.EXE {mode}', '--time-limit', '90'],
                                  cwd=ROOT, env=env, capture_output=True, text=True, timeout=150)
             (WORK / f'{mode}.txt').write_text(run.stdout + run.stderr)

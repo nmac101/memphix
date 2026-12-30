@@ -12,7 +12,7 @@ what is left below a pixel for the next movement
 (src/win98_mouse_acceleration.h). The port moved the pointer by the mickeys
 alone.
 
-tools/mouse_acceleration_fixture.c in neo98-kms writes the lines the same
+tools/mouse_acceleration_fixture.c in neo98-headless writes the lines the same
 program wrote in Windows 98 SE and 95 OSR2 under QEMU at 640 by 480; they
 must be the same, the absolute movement to the middle of the screen at the
 middle of the port's 800 by 600. A movement of more than 127 pixels after
@@ -47,7 +47,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/mouse-acceleration'
 # What Windows 98 SE wrote; Windows 95 OSR2 wrote the first 30 lines (it has
 # no pointer speed) and the same ones.
@@ -137,10 +137,10 @@ def same(port, measured):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -153,11 +153,11 @@ def main():
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/mouse_acceleration_fixture.c'), '-nostartfiles',
                     '-nostdlib', '-Wl,-e,_mainCRTStartup', '-mwindows', '-luser32', '-lkernel32',
                     '-o', str(drive / 'ACCEL.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:800x600')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:800x600')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600', '--exe',
                                  'C:\\ACCEL.EXE', '--time-limit', '60'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=120)
         (WORK / 'log.txt').write_text(result.stdout + result.stderr)

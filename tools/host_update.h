@@ -310,11 +310,6 @@ inline void Continue(int argc, char **argv)
             fcntl(descriptor, F_SETFD, flags | FD_CLOEXEC);
     unsetenv(HostSingle::KeptEnv);
     std::vector<char *> arguments = {program.data()};
-    // AppRun picks the host without a desktop by this word and takes it away.
-    std::string console = "--kms";
-    const std::string running = HostSettings::Executable();
-    if (running.size() > 4 && !running.compare(running.size() - 4, 4, "-kms"))
-        arguments.push_back(console.data());
     for (int i = 1; i < argc; ++i)
         arguments.push_back(argv[i]);
     arguments.push_back(nullptr);

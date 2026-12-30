@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Network applet of Windows 98 removes a protocol, on neo98-kms.
+"""The Network applet of Windows 98 removes a protocol, on neo98-headless.
 
 Over a copy of setup's drive C: the Network applet (NETCPL.CPL) lists
 Client for Microsoft Networks, Microsoft Family Logon, the Dial-Up Adapter,
@@ -22,7 +22,7 @@ the network card and TCP/IP bound to each adapter:
            again, and the list showed the client and Family Logon twice and
            the removed protocol again.
 
-    build/analysis-venv/bin/python tools/test_network_remove_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_network_remove_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -39,10 +39,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/network-remove'
 # In the Network sheet, relative to it: the fifth line of its list (TCP/IP
 # -> Dial-Up Adapter), Remove and OK; the sheet opens where USER places the
@@ -53,12 +53,12 @@ RESTART_BOX, NO = (560, 430), (551, 420)
 LINES = 7
 
 
-def run(kms, drive, steps, limit):
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+def run(headless, drive, steps, limit):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
-    result = subprocess.run([str(kms), '--drive-c', str(drive), '--desktop', '1024x768',
+    result = subprocess.run([str(headless), '--drive-c', str(drive), '--desktop', '1024x768',
                              '--exe', 'C:\\WINDOWS\\RUNDLL32.EXE',
                              '--command', 'RUNDLL32.EXE SHELL32.DLL,Control_RunDLL NETCPL.CPL',
                              '--time-limit', str(limit)], cwd=ROOT, env=env, capture_output=True, text=True,
@@ -89,10 +89,10 @@ def lines(picture):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     pristine = win98_c.use_pristine()
     # The protocol removed here; a drive of Windows 95 set up without the
     # network has neither it nor the list of six.
@@ -109,13 +109,13 @@ def main():
     try:
         # Each click and picture once the machine is quiet, not at a time.
         # The pointer leaves the corner of the screen, where the sheet opens.
-        log = run(args.kms, drive, ['0:wait=#32770', '0:move=1000,700', '0:idle=500', '0:shot={out}/start.png',
+        log = run(args.headless, drive, ['0:wait=#32770', '0:move=1000,700', '0:idle=500', '0:shot={out}/start.png',
                                     click(0.5, FIFTH),
                                     '0.5:idle=300', click(1, REMOVE), '1:idle=500', '1:shot={out}/removed.png',
                                     click(1.5, OK), f'1.5:wait={RESTART_BOX[0]},{RESTART_BOX[1]},c0c0c0',
                                     '1.5:idle=300', '1.5:shot={out}/restart.png', click(2, NO), '2:idle=500',
                                     '2.5:quit=1'], 180)
-        log += run(args.kms, drive, ['0:wait=#32770', '0:move=1000,700', '0:idle=500', '0:shot={out}/restarted.png',
+        log += run(args.headless, drive, ['0:wait=#32770', '0:move=1000,700', '0:idle=500', '0:shot={out}/restarted.png',
                                      '0.5:quit=1'], 120)
     finally:
         shutil.rmtree(drive, ignore_errors=True)
@@ -133,7 +133,7 @@ def main():
         f'remove: TCP/IP -> Dial-Up Adapter leaves the list: {removed}':
             removed == start[:4] + start[5:] + [0],
         'apply: OK copies the files and asks to restart': pictures['restart'] is not None
-            and f'NEO98 KMS input pixel {RESTART_BOX[0]},{RESTART_BOX[1]} is c0c0c0' in log,
+            and f'NEO98 HEADLESS input pixel {RESTART_BOX[0]},{RESTART_BOX[1]} is c0c0c0' in log,
         'apply: the run goes on without a stop': not stops,
         f'restart: the list is the one OK applied: {restarted}': removed and restarted == removed,
     }

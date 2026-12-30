@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Included by host_vulkan.cpp. Where the picture of the guest goes without a
 // readback: an X11 window (Desktop) or buffers the screen shows as they are
-// (Buffers, neo98-kms). Both share the renderer's queue and command fence. A
+// (Buffers). Both share the renderer's queue and command fence. A
 // semaphore per swapchain image stays alive until reacquire.
 #pragma once
 #include <X11/Xlib.h>

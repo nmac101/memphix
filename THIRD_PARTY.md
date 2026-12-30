@@ -15,7 +15,6 @@ the app carries a copy of them in `Neo98.app/Contents/Resources`.
 | [Unicorn](https://github.com/unicorn-engine/unicorn), based on [QEMU](https://www.qemu.org) | Running 16-bit code, and as a second CPU backend | GPL-2.0, with parts under LGPL-2.1, BSD and MIT |
 | [DOSBox Pure](https://github.com/schellingb/dosbox-pure) | DOS programs; its TinySoundFont (MIT) plays SoundFonts | GPL-2.0-or-later |
 | [SDL](https://www.libsdl.org) (SDL 3 with sdl2-compat on the Mac, SDL 2.30 in the Linux package) | Window, input, sound and game controllers | zlib |
-| [stb](https://github.com/nothings/stb) | TrueType text in DOS windows and Linux media pictures | MIT |
 | [FreeDOS](https://github.com/FDOS/kernel) boot sector | Starting Windows Setup from CDs that can't boot on their own | GPL-2.0-or-later |
 | [TimGM6mb](https://packages.debian.org/source/sid/timgm6mb-soundfont) by Tim Brechbill | The included SoundFont, a separate file with the instruments for MIDI music | GPL-2.0 |
 
@@ -31,10 +30,6 @@ FEX brings a few libraries of its own:
 
 Neo98 uses patched builds of Unicorn and DOSBox Pure. The patches are part of
 the Neo98 source code.
-
-Media Center is only included in builds made with `NEO98_WITH_HOST_MEDIA=1`,
-not in releases. It plays music and videos through [Kodi](https://kodi.tv)
-when Kodi is installed on the Mac. Kodi itself isn't part of Neo98.
 
 ## Setup toolkit
 
@@ -106,9 +101,6 @@ Build and test scripts download these, but they never end up in the app:
 
 - Tests from [Wine](https://www.winehq.org) and [ReactOS](https://reactos.org) (LGPL and GPL), to compare Neo98 with Windows
 - The SDL test suite (LGPL)
-
-The Wayland protocol files in `tools/host_wayland/protocols` come from the
-Wayland project and are licensed under MIT.
 
 ## Microsoft software
 

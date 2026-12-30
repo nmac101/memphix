@@ -39,12 +39,22 @@ for Windows Setup, if it has these modes, and in its usual one again afterwards.
 Keys that do nothing beep as well. Sticks and disks have to be
 mounted already. F3 leaves Setup and ends the session.
 
-To try it without installing, in a window of another desktop:
+## In a window
+
+**Memphix in a window** in the menu of another desktop, or
 
 ```sh
-Xephyr :5 -screen 1024x768 &
-DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
+/opt/memphix/usr/share/memphix/memphix-session --window            # 1024x768
+/opt/memphix/usr/share/memphix/memphix-session --window=1280x960
 ```
+
+(from `build/Neo98.AppDir` without installing). It is the same session on a small
+X server of its own, Xephyr (packages `xserver-xephyr` and `xauth`), so Linux
+programs started in it stay in the window. Ctrl+Shift gives the window all keys,
+also Alt+Tab and the Windows key, and takes them back. Shut Down or closing the
+window ends only this session. A game in a smaller mode fills the window, smoothly
+enlarged. Its settings are in `~/.config/memphix-window`; drive C: is the one of the
+login session, so use only one of them at a time. 3D is drawn by the processor.
 
 ## What works how
 
@@ -52,7 +62,8 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   `linux firefox` in the Run box starts one by the name of its entry. The
   list follows what is installed while the session runs.
 - **Windows.** A Linux window sits in a real window of Windows, with its title
-  bar, system menu, borders and taskbar button. Cascade, Tile and Minimize All
+  bar, system menu, borders and taskbar button. A click on the taskbar button of
+  the active window minimizes it, the next one restores it. Cascade, Tile and Minimize All
   include it. Full screen covers everything until another window is in front.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Older XEmbed icons
@@ -111,9 +122,14 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
 - **MS-DOS mode** has the computer to itself: Linux programs are closed, after
   the question of Windows about unsaved work, and one that does not go within
   five seconds is ended. The monitor is in the mode of the program, 720x400 for
-  text, if it has that one, else 640x480 (`tools/host_monitor_mode_linux.h`).
+  text and 640x400 for pictures, if it has those, else 640x480
+  (`tools/host_monitor_mode_linux.h`). Games
+  and screen savers get the mode they ask for. Nothing is stretched: a picture
+  smaller than the monitor's mode is shown in whole multiples, with black around it.
 
-Settings are in `~/.config/memphix/settings.ini`.
+Settings are in `~/.config/memphix/settings.ini`. The registry is written every ten
+seconds when it changed, and when the X server goes away, so a crash or a power cut
+loses little.
 - **Title bars.** A program that draws its own (GNOME's, Firefox with its title
   bar hidden) or wants none says so in `_MOTIF_WM_HINTS`, and its window has no
   frame of Windows then. The taskbar, Alt+Tab and the system menu (Alt+Space)

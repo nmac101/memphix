@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Reject Media Center and private build paths in release bundles."""
+"""Reject private build paths in release bundles."""
 from pathlib import Path
 import argparse
 import re
@@ -17,21 +17,6 @@ PATTERNS = [re.compile(pattern) for pattern in (
 # Fixed example text inside bundled third-party code, not a path of a machine:
 # the docstring of ntpath.splitroot in Python's standard library.
 HARMLESS = (b"/User" b"s/Barney') == ('C:', '/', 'User" b"s/Barney')",)
-MEDIA_FILES = {'mediactr.exe', 'mediactr.lnk', 'service.neo98'}
-# Runtime log text from host_media/service.h, compiled only with host media.
-# Unlike symbols, this string survives stripping on macOS and Linux.
-HOST_MEDIA_MARKER = b'NEO98 HOST media '
-
-
-def check_host_media(bundle):
-    errors = []
-    for path in sorted(bundle.rglob('*')):
-        relative = path.relative_to(bundle).as_posix()
-        if path.name.casefold() in MEDIA_FILES:
-            errors.append(relative + ': Media Center resource in release')
-        if path.is_file() and HOST_MEDIA_MARKER in path.read_bytes():
-            errors.append(relative + ': host-media code in release')
-    return errors
 
 
 def smoke_qemu(toolkit, seconds=3):
@@ -62,7 +47,7 @@ def smoke_qemu(toolkit, seconds=3):
 
 
 def check(bundle):
-    errors = check_host_media(bundle)
+    errors = []
     for path in sorted(bundle.rglob('*')):
         if path.is_file():
             data = path.read_bytes()

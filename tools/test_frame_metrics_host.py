@@ -12,7 +12,7 @@ the sizes: a window that was open stayed as it was laid out, with the old
 caption and the old client area, and only a window made later had the new
 frame.
 
-tools/frame_metrics_fixture.c in sessions of neo98-kms over one private copy
+tools/frame_metrics_fixture.c in sessions of neo98-headless over one private copy
 of drive C::
 
   frames  with the sizing border 3 units wider, the caption 10 and the menu
@@ -48,7 +48,7 @@ of drive C::
           MinWidth, MinHorzGap, MinVertGap and MinArrange of
           HKCU\\Control Panel\\Desktop\\WindowMetrics at its start
 
-    build/analysis-venv/bin/python tools/test_frame_metrics_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_frame_metrics_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -71,7 +71,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/frame-metrics'
 MESSAGES = {'WM_WINDOWPOSCHANGING': 1, 'WM_NCCALCSIZE': 1, 'WM_WINDOWPOSCHANGED': 1, 'SWP_FRAMECHANGED': 1,
             'WM_SIZE': 0, 'WM_SETICON 2': 1, 'WM_SETTINGCHANGE': 0, 'client wider': 0, 'client higher': 0,
@@ -102,10 +102,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -119,13 +119,13 @@ def main():
     logs = []
 
     def session(command):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600')
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
             env.pop(variable, None)
         written = win98_c.path('C:\\FRAMES.TXT', drive)
         if written:
             written.unlink()
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600',
                                  '--exe', 'C:\\FRAMES.EXE', '--command', ('FRAMES.EXE ' + command).strip(),
                                  '--time-limit', '60'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=120)

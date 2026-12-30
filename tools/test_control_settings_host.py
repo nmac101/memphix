@@ -11,7 +11,7 @@ SPIF_UPDATEINIFILE USER stores each as a string under HKEY_CURRENT_USER
 next start; the caret time and the colours are stored by the applets and
 read by USER (Control Panel\\Desktop "CursorBlinkRate", Control Panel\\Colors).
 
-tools/control_settings_fixture.c in three sessions of neo98-kms over one
+tools/control_settings_fixture.c in three sessions of neo98-headless over one
 private copy of drive C:, with the picture of the desktop in memory:
 
   set    every set action answers TRUE, the first one broadcasts
@@ -28,7 +28,7 @@ private copy of drive C:, with the picture of the desktop in memory:
          HKCU\\Control Panel\\Desktop, where Display Properties reads it
          back, and in [Desktop] of WIN.INI; a new session finds both
 
-    build/analysis-venv/bin/python tools/test_control_settings_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_control_settings_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -51,7 +51,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/control-settings'
 
 # What "set" sets, as "get" names it.
@@ -104,10 +104,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -121,11 +121,11 @@ def main():
     logs = []
 
     def session(command, steps=()):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                    NEO98_HOST_INPUT=';'.join(steps))
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(variable, None)
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768',
                                  '--exe', 'C:\\CTLSET.EXE', '--command', 'CTLSET.EXE ' + command,
                                  '--time-limit', '60'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=120)
@@ -202,7 +202,7 @@ def main():
             found.get('key downs', 0) > 1 and found.get('repeats') == found.get('key downs') - 1)
     late = [line for line in menu_log.splitlines() if 'timed out after' in line]
     checks[f'a popup menu is painted in the colours SetSysColors set for it: {late}'] = (
-        not late and menu_log.count('NEO98 KMS input wait=') == 3)
+        not late and menu_log.count('NEO98 HEADLESS input wait=') == 3)
     failed = [name for name, passed in checks.items() if not passed]
     for name, passed in checks.items():
         print(('ok  ' if passed else 'FAIL'), name, flush=True)

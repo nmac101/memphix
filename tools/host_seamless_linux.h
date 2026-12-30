@@ -15,14 +15,11 @@
 #undef None
 #undef Below
 #undef Above
-#include "host_seamless_wayland.h"
 
 namespace LinuxHost
 {
 class Seamless
 {
-    WaylandSeamless wayland;
-    bool IsWayland() const { return LinuxGtk::wayland_canvas; }
     struct Native
     {
         SDL_Window *window = nullptr;
@@ -276,7 +273,6 @@ class Seamless
     }
 
   public:
-    bool Input(const std::string &action,const std::string &value) { return IsWayland() && wayland.Input(action,value); }
     ~Seamless()
     {
         Close();
@@ -285,7 +281,6 @@ class Seamless
     }
     bool Supported(SDL_Window *anchor)
     {
-        if (IsWayland()) return true;
         SDL_SysWMinfo info;
         int event = 0, error = 0;
         return Info(anchor, info) && XShapeQueryExtension(info.info.x11.display, &event, &error);
@@ -299,7 +294,6 @@ class Seamless
     }
     void Close()
     {
-        wayland.Close();
         trail.clear();
         trail_serial = ~0u;
         windows.clear();
@@ -312,7 +306,6 @@ class Seamless
     }
     bool Contains(unsigned sdl_id) const
     {
-        if (IsWayland()) return wayland.Contains(sdl_id);
         for (const auto &entry : windows)
             if (SDL_GetWindowID(entry.second->window) == sdl_id)
                 return true;
@@ -320,7 +313,6 @@ class Seamless
     }
     bool Translate(unsigned sdl_id, int &x, int &y, unsigned &guest) const
     {
-        if (IsWayland()) return wayland.Translate(sdl_id,x,y,guest);
         for (const auto &entry : windows)
             if (SDL_GetWindowID(entry.second->window) == sdl_id)
             {
@@ -333,7 +325,6 @@ class Seamless
     }
     unsigned Guest(unsigned sdl_id) const
     {
-        if (IsWayland()) return wayland.Guest(sdl_id);
         int x = 0, y = 0;
         unsigned guest = 0;
         Translate(sdl_id, x, y, guest);
@@ -341,13 +332,11 @@ class Seamless
     }
     bool HasFocus() const
     {
-        if (IsWayland()) return wayland.HasFocus();
         SDL_Window *window = SDL_GetKeyboardFocus();
         return window && Contains(SDL_GetWindowID(window));
     }
     void Warp(int x, int y)
     {
-        if (IsWayland()) { wayland.Warp(x,y); return; }
         if (active)
             SDL_WarpMouseGlobal(area.x + x, area.y + y);
     }
@@ -415,7 +404,6 @@ class Seamless
     }
     void Present(SDL_Window *anchor, const HostMenu::State &state, const unsigned char *pixels, bool changed)
     {
-        if (IsWayland()) { wayland.Present(anchor,state,pixels,changed); return; }
         active = true;
         Collect(state, pixels);
         if (!state.seamless_windows)
@@ -575,7 +563,6 @@ class Seamless
     }
     bool Raise(unsigned guest = 0)
     {
-        if (IsWayland()) return wayland.Raise(guest);
         if (!guest)
             guest = User::GetForegroundWindow();
         auto found = windows.find(guest);
@@ -604,7 +591,6 @@ class Seamless
     }
     void Describe(const char *path) const
     {
-        if (IsWayland()) { wayland.Describe(path); return; }
         FILE *file = fopen(path, "w");
         if (!file)
             return;

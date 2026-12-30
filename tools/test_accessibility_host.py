@@ -9,7 +9,7 @@ of the control panel showed every feature greyed. Windows 98 keeps them
 under HKEY_CURRENT_USER\\Control Panel\\Accessibility, one string value per
 flag, and sends WM_SETTINGCHANGE for SPIF_SENDCHANGE.
 
-tools/accessibility_fixture.c and Accessibility Options, on neo98-kms over one
+tools/accessibility_fixture.c and Accessibility Options, on neo98-headless over one
 private copy of drive C: with the picture of a 1024x768 desktop in memory:
 
   get      every structure answers with SKF_AVAILABLE and the like and the
@@ -30,7 +30,7 @@ private copy of drive C: with the picture of a 1024x768 desktop in memory:
 The fixture ends the host when it has written its answers, and the picture
 of the panel waits until the machine is quiet: no step waits for a time.
 
-    build/analysis-venv/bin/python tools/test_accessibility_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_accessibility_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -53,10 +53,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/accessibility'
 # "Use StickyKeys", "Use FilterKeys" and "Use ToggleKeys" on the page
 # Keyboard, relative to the sheet, which opens where USER places the window of
@@ -79,12 +79,12 @@ def count(picture, box, colour):
                if tuple(data[(y * width + x) * 3:(y * width + x) * 3 + 3]) == colour)
 
 
-def session(kms, drive, program, command, steps, limit):
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+def session(headless, drive, program, command, steps, limit):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
-    line = [str(kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', program,
+    line = [str(headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', program,
             '--time-limit', str(limit)]
     if command:
         line += ['--command', command]
@@ -101,10 +101,10 @@ def answers(drive, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -117,12 +117,12 @@ def main():
                     '-o', str(drive / 'ACCESS.EXE')], check=True)
     try:
         # The panel first, as Setup left the settings, then the fixture twice.
-        log = session(args.kms, drive, 'C:\\WINDOWS\\RUNDLL32.EXE', 'rundll32.exe shell32.dll,Control_RunDLL access.cpl',
+        log = session(args.headless, drive, 'C:\\WINDOWS\\RUNDLL32.EXE', 'rundll32.exe shell32.dll,Control_RunDLL access.cpl',
                       ['0:wait=#32770', '0:move=1000,700', '0:idle=500', '0:shot={out}/panel.png', '0.5:quit=1'],
                       90)
-        log += session(args.kms, drive, 'C:\\ACCESS.EXE', None, [], 90)
+        log += session(args.headless, drive, 'C:\\ACCESS.EXE', None, [], 90)
         first = answers(drive, 'C:\\ACCESS.TXT')
-        log += session(args.kms, drive, 'C:\\ACCESS.EXE', 'ACCESS.EXE again', [], 90)
+        log += session(args.headless, drive, 'C:\\ACCESS.EXE', 'ACCESS.EXE again', [], 90)
         second = answers(drive, 'C:\\ACCESS2.TXT')
     finally:
         shutil.rmtree(drive, ignore_errors=True)
@@ -138,7 +138,7 @@ def main():
     checks = {
         'the fixture ran twice without a stop': first is not None and second is not None and not stops,
         f'the panel was quiet for its picture, the fixture ended its runs itself: {ends}':
-            'NEO98 KMS input idle=500 reached' in log and ends == ['0', '0', '0'],
+            'NEO98 HEADLESS input idle=500 reached' in log and ends == ['0', '0', '0'],
         f'get: every structure answers and its feature is available: {flags}':
             all(value >= 0 for value in flags.values()) and
             all(flags[name] & 2 for name in names if name != 'ACCESSTIMEOUT'),

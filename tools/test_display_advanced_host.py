@@ -13,7 +13,7 @@ answered no pages and the sheet had only General and Color Management.
 The MS-DOS program pages of PIFMGR take the same thunk and keep their own
 path (tools/msdos_properties_fixture.c opens them for COMMAND.COM).
 
-On neo98-kms over a private copy of drive C:, with the picture of a 1024x768
+On neo98-headless over a private copy of drive C:, with the picture of a 1024x768
 desktop in memory:
 
   pages    the adapter's sheet has General, Adapter, Monitor, Performance and
@@ -24,7 +24,7 @@ desktop in memory:
 
 The steps wait for each sheet and for a quiet machine, not for a time.
 
-    build/analysis-venv/bin/python tools/test_display_advanced_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_display_advanced_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -46,10 +46,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/display-advanced'
 # The page area of the sheet of the adapter that opens over Display
 # Properties, relative to that sheet. The sheets open where USER places the
@@ -71,12 +71,12 @@ def area(picture, box):
     return [bytes(data[(y * width + left) * 3:(y * width + right) * 3]) for y in range(top, bottom)]
 
 
-def session(kms, drive, program, command, steps, limit):
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+def session(headless, drive, program, command, steps, limit):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
-    line = [str(kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', program,
+    line = [str(headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', program,
             '--time-limit', str(limit)]
     if command:
         line += ['--command', command]
@@ -113,10 +113,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -129,13 +129,13 @@ def main():
                     '-o', str(drive / 'PROPS.EXE')], check=True)
     try:
         # Each step waits for its sheet or for a quiet machine.
-        text = session(args.kms, drive, 'C:\\WINDOWS\\RUNDLL32.EXE',
+        text = session(args.headless, drive, 'C:\\WINDOWS\\RUNDLL32.EXE',
                        'rundll32.exe shell32.dll,Control_RunDLL desk.cpl,,3',
                        ['0:wait=#32770|Display Properties', '0:idle=1000',
                         '0:key=09', '0:key=09', '0:idle=500', '0:key=0d',
                         '0:wait=#32770|Standard PCI Graphics Adapter (VGA) Properties', *walk('page', PAGES)], 120)
         # The pointer leaves the corner of the screen, where the sheet opens.
-        msdos = session(args.kms, drive, 'C:\\PROPS.EXE', None, ['0:wait=#32770', '0:move=1000,700', *walk('msdos', 3)],
+        msdos = session(args.headless, drive, 'C:\\PROPS.EXE', None, ['0:wait=#32770', '0:move=1000,700', *walk('msdos', 3)],
                         120)
     finally:
         if not args.keep:

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The host's own size as the stored display mode.
 
-   The host gives the desktop its size (neo98-kms --desktop 1024x700, or
+   The host gives the desktop its size (neo98-headless --desktop 1024x700, or
    seamless mode). The child process stores 800x600 with
    ChangeDisplaySettings(CDS_UPDATEREGISTRY) and then the host's size again,
    the way the Settings page of DESK.CPL applies one mode and then another,

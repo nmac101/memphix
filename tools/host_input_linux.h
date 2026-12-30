@@ -14,7 +14,6 @@
 #include <sys/stat.h>
 namespace LinuxHost
 {
-inline std::function<bool(const std::string &,const std::string &)> native_input;
 // wheel=UP[,RIGHT] in notches (fractions add up) and scroll=UP,RIGHT[,begin|
 // momentum], a step of a trackpad in points, as the macOS host takes them;
 // the host converts them as it converts its own wheel and touchpad.
@@ -254,11 +253,8 @@ class Script
                 // as it does after the deferred state steps on macOS.
                 return;
             }
-            const bool native = step.action.compare(0, 7, "native-") == 0 && native_input;
-            if (native && !native_input(step.action, step.value)) return;
             Next(real);
-            if (native) {}
-            else if (host_step && host_step(step.action, step.value, step.x, step.y)) {}
+            if (host_step && host_step(step.action, step.value, step.x, step.y)) {}
             else if (step.action == "shot")
             {
                 if (session.Screenshot(step.value)) Say("NEO98 HOST screenshot %s\n", step.value.c_str());

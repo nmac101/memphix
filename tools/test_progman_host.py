@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Program Manager of Windows 98 on neo98-kms.
+"""Program Manager of Windows 98 on neo98-headless.
 
 PROGMAN.EXE is a 16-bit program. Setup leaves it without groups, so the test
 makes them from the keyboard over a private copy of drive C:, on a desktop
@@ -21,7 +21,7 @@ of 1024x768 with the picture in memory:
 Every step waits for the menu, dialog or window it needs and every picture
 for a quiet machine, not for a time.
 
-    build/analysis-venv/bin/python tools/test_progman_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_progman_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -38,10 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_caption_pair, active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/progman-test'
 # Program Manager's first window on a 1024x768 desktop, its group First and
 # the part of Second beside it; the items of First, relative to the screen,
@@ -79,10 +79,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -125,12 +125,12 @@ def main():
              run('WINFILE.EXE') + ['0:wait=WFS_Frame', '0:idle=1500', '0:shot={out}/winfile.png',
                                    '0:click=1010,12', '0:idle=1500', '0:shot={out}/covered.png'] +
              run('NOTEPAD.EXE') + ['0:wait=Notepad', '0:idle=1000', '0:shot={out}/notepad.png', '0:quit=1'])
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768',
                                  '--exe', 'C:\\WINDOWS\\PROGMAN.EXE', '--time-limit', '240'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=300)
     finally:
@@ -171,13 +171,13 @@ def main():
         'groups: each title stands below its icon':
             groups is not None and all(len(colours(groups, x - 12, title_top, x + 44, title_top + 12)) >= 2
                                        for x in items),
-        'covered: File Manager starts from File > Run': 'NEO98 KMS input wait=WFS_Frame' in text,
+        'covered: File Manager starts from File > Run': 'NEO98 HEADLESS input wait=WFS_Frame' in text,
         'covered: File Manager covers the group windows': pictures['winfile'] is not None and
             area(pictures['winfile'], FIRST_HERE) != area(groups, FIRST_HERE) if groups else False,
         'covered: once File Manager is closed the group windows look as before':
             groups is not None and covered is not None and
             all(area(groups, b) == area(covered, b) for b in (FRAME_HERE, FIRST_HERE, SECOND_HERE)),
-        'run: File > Run starts Notepad': 'NEO98 KMS input wait=Notepad' in text,
+        'run: File > Run starts Notepad': 'NEO98 HEADLESS input wait=Notepad' in text,
     }
     failed = [name for name, passed in checks.items() if not passed]
     for name, passed in checks.items():

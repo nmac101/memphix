@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The labels of the icons on the desktop and in My Computer, on neo98-kms.
+"""The labels of the icons on the desktop and in My Computer, on neo98-headless.
 
 The list view of COMCTL32 measures a label with DrawText and wraps a long
 one to two lines; one too long for two lines ends with "...". This test
@@ -21,7 +21,7 @@ shows them: "Set Up The Microsoft Network" in three lines, "Online
 Services" and "Dial-Up Networking" in two, "Inbox", "Recycle Bin",
 "Control Panel" and "Printers" in one.
 
-    build/analysis-venv/bin/python tools/test_icon_labels_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_icon_labels_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -38,10 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/icon-labels'
 WHITE, BLACK = b'\xff\xff\xff', b'\0\0\0'
 # The bands of the labels below the icons of the desktop of 1024x768 (white
@@ -104,10 +104,10 @@ def dotted(picture, left, right, y):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -130,12 +130,12 @@ def main():
              # place under it (22,22 as the second default window); the
              # picture shows the pointer, which hid the caption's start.
              '0.5:move=900,650', '0.5:idle=300', f'0.5:shot={folder}', '1:quit=1']
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
                                  'C:\\WINDOWS\\EXPLORER.EXE', '--time-limit', '240'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=300)
     finally:

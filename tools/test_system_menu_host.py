@@ -9,7 +9,7 @@ Size, Minimize and Maximize only with their styles, and Close as the default
 item, Restore for a minimized window. The port set them once, when the menu
 was made, so a maximized window offered Maximize and grayed Restore.
 
-tools/system_menu_fixture.c in neo98-kms over a private copy of drive C:
+tools/system_menu_fixture.c in neo98-headless over a private copy of drive C:
 opens the system menu of its window with SC_KEYMENU in five states and
 writes down what WM_INITMENUPOPUP finds:
 
@@ -23,7 +23,7 @@ writes down what WM_INITMENUPOPUP finds:
   no boxes    a caption with a system menu only: Size, Minimize and Maximize
               grayed
 
-    build/analysis-venv/bin/python tools/test_system_menu_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_system_menu_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -46,7 +46,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/system-menu'
 # Restore, Move, Size, Minimize, Maximize: 1 is grayed; then the default item.
 EXPECTED = {
@@ -64,10 +64,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -78,11 +78,11 @@ def main():
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/system_menu_fixture.c'), '-nostartfiles',
                     '-nostdlib', '-Wl,-e,_mainCRTStartup', '-mwindows', '-luser32', '-lkernel32',
                     '-o', str(drive / 'SYSMENU.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600',
                                  '--exe', 'C:\\SYSMENU.EXE', '--time-limit', '60'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=120)
         (WORK / 'log.txt').write_text(f'{result.returncode}\n{result.stdout}{result.stderr}')

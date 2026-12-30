@@ -25,7 +25,6 @@ jobs:
     timeout-minutes: 60
     env:
       NEO98_LLVM_BIN: /usr/lib/llvm-18/bin
-      NEO98_WITH_HOST_MEDIA: '0'
       SDL_AUDIODRIVER: dummy
     steps:
       - uses: actions/checkout@v4

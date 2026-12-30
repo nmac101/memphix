@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Start > Run twice in a row, on neo98-kms.
+"""Start > Run twice in a row, on neo98-headless.
 
 When the Run box closes, the autocomplete of its edit field (BROWSEUI)
 posts 402h and WM_QUIT to its own thread and waits for that thread to end,
@@ -17,7 +17,7 @@ Run box, checks the filter itself (a range, a window, a thread waiting as
 the autocomplete does) before its window shows; at once the second Run box
 starts "C:\\RUNTWICE.EXE 2", whose window has to show.
 
-    build/analysis-venv/bin/python tools/test_run_twice_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_run_twice_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -40,7 +40,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/run-twice'
 START = (25, 755)
 
@@ -55,10 +55,10 @@ def run_box(command, menu='BaseBar'):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -75,12 +75,12 @@ def main():
     steps = (['0:wait=Shell_TrayWnd', '0:idle=500'] + run_box('C:\\RUNTWICE.EXE 1', menu) +
              ['1.5:wait=RunTwice|Run twice 1'] + run_box('C:\\RUNTWICE.EXE 2', menu) +
              ['1.5:wait=RunTwice|Run twice 2', '1.5:quit=1'])
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
                                  'C:\\WINDOWS\\EXPLORER.EXE', '--time-limit', '300'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=400)
         text = result.stdout + result.stderr
@@ -99,7 +99,7 @@ def main():
             got.get('window') == '1',
         f'thread: a thread that drains 402h as the autocomplete does ends at WM_QUIT: {got.get("thread")}':
             got.get('thread') == '1',
-        'second: the second Run box starts its program': 'NEO98 KMS input wait=RunTwice|Run twice 2\n' in text,
+        'second: the second Run box starts its program': 'NEO98 HEADLESS input wait=RunTwice|Run twice 2\n' in text,
         f'every menu, box and window came: {timed_out}': not timed_out,
     }
     for name, passed in checks.items():

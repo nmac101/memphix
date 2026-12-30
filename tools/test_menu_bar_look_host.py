@@ -33,7 +33,7 @@ pixels to the right, and laid DrawMenuBarTemp out with its own menu font;
 later the bar of an inactive window as an active one, its greyed item
 etched, and the label of a font with external leading one row too high.
 
-tools/menu_bar_look_fixture.c in neo98-kms at 640 by 480.
+tools/menu_bar_look_fixture.c in neo98-headless at 640 by 480.
 
     build/analysis-venv/bin/python tools/test_menu_bar_look_host.py [--no-build]
 """
@@ -59,7 +59,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/menu-bar-look'
 
 # The fixture's lines as Windows 98 SE wrote them (the rectangles are the
@@ -111,22 +111,25 @@ def parse(lines):
     items, temps = {}, {}
     for line in lines:
         m = re.match(r'item (\w+) (\d) rect=([-\d,]+) edge=(\w+) inside=(\w) ink=([-\d,]+) colours=(\S+)', line)
-        items[(m.group(1), int(m.group(2)))] = (m.group(3), m.group(4), m.group(5), m.group(6), m.group(7))
-        continue
+        if m:
+            items[(m.group(1), int(m.group(2)))] = (m.group(3), m.group(4), m.group(5), m.group(6), m.group(7))
+            continue
         m = re.match(r'temp (\d) (.*)', line)
-        temps[int(m.group(1))] = m.group(2)
+        if m:
+            temps[int(m.group(1))] = m.group(2)
         m = re.match(r'(wrap \d+ \d+ \d) (.*)', line)
-        temps[m.group(1)] = m.group(2)
+        if m:
+            temps[m.group(1)] = m.group(2)
     return items, temps
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -141,11 +144,11 @@ def main():
                     '-nostdlib', '-Wl,-e,_mainCRTStartup', '-mwindows', '-Wl,--major-subsystem-version,4',
                     '-Wl,--minor-subsystem-version,0', '-luser32', '-lkernel32', '-lgdi32',
                     '-o', str(drive / 'BARLOOK.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
                                  'C:\\BARLOOK.EXE', '--time-limit', '90'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=150)
         (WORK / 'log.txt').write_text(result.stdout + result.stderr)

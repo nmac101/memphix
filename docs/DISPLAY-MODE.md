@@ -40,7 +40,7 @@ The window shows as many pictures as Windows makes, and never more than the
 monitor can. On a monitor of 60 Hz a machine of 120 Hz therefore runs at
 120, and every second picture is seen. `monitor` follows the window to
 another monitor; a monitor of 59.94 Hz is one of 60, and one below 60 leaves
-Windows at 60. `neo98-kms` takes the rate of the screen it drives.
+Windows at 60.
 
 `tools/test_ddraw_flip_pace_host.py` measures flips and vertical blanks at
 60 and 120 Hz, `tools/test_refresh_rate.py` the choice, the menu's rates and
@@ -67,7 +67,7 @@ OSR2 answered under QEMU.
 `ChangeDisplaySettings` with no DEVMODE, or with one that names no size,
 asks for the mode of `HKEY_CURRENT_CONFIG\Display\Settings` ("Resolution",
 "BitsPerPixel"). While the host gives the desktop its own size (the
-seamless view, `neo98-kms --desktop`), that size stands in for the
+seamless view, `--desktop`), that size stands in for the
 registry's. A size the program wrote into that key itself
 (`RegSetValueEx`) since the host gave its size is the program's choice, and
 the host's size gives way to it, as to one written by

@@ -551,7 +551,8 @@ void Application::UpdateLaunchFeedback()
     if (arrow && cursor == SystemCursor(Win98Cursor::AppStarting))
     {
         cursor = arrow;
-        User::SetPointerShape(arrow);
+        // The program started may have hidden or changed the pointer already, as a screen saver does.
+        if (User::PointerShape() == SystemCursor(Win98Cursor::AppStarting)) User::SetPointerShape(arrow);
     }
 }
 // A process that ends while its table holds the pointer's shape hands the

@@ -28,12 +28,6 @@
 #include "host_devices/service.h"
 #include "host_hang.h"
 #include "host_pacing.h"
-#ifdef NEO98_WITH_HOST_MEDIA
-#include "host_media/service.h"
-#include "host_media/seed.h"
-#include "host_wayland/compositor.h"
-#include "host_wayland/video.h"
-#endif
 #include <algorithm>
 #include <sys/resource.h>
 #include "host_input_dump.h"
@@ -203,75 +197,6 @@ SDL_Rect FullscreenArea(SDL_Window *window)
     return bounds;
 }
 } // namespace
-#ifdef NEO98_WITH_HOST_MEDIA
-// One frame with Kodi's video under the guest's picture :
-// the key colour in the video areas becomes clear, Kodi's picture goes
-// below it in the window's own pixels, fitted with its proportions. A
-// `fill` area is Media Center's full screen and takes the whole window.
-static void PresentVideo(SDL_Renderer *renderer, SDL_Texture *texture, const uint32_t *pixels, int width, int height,
-                         const std::vector<HostMediaService::Service::Area> &areas, HostWayland::Video &video)
-{
-    static std::vector<uint32_t> keyed;
-    static SDL_Texture *picture = nullptr;
-    static int picture_w = 0, picture_h = 0;
-    static unsigned picture_serial = 0;
-    keyed.resize(size_t(width) * height);
-    for (size_t i = 0; i < keyed.size(); ++i) keyed[i] = pixels[i] | 0xff000000u;
-    for (const auto &a : areas)
-        for (int y = std::max(0, a.y); y < std::min(height, a.y + a.height); ++y)
-            for (int x = std::max(0, a.x); x < std::min(width, a.x + a.width); ++x)
-                if ((keyed[size_t(y) * width + x] & 0xffffff) == HM_VIDEO_KEY) keyed[size_t(y) * width + x] = 0;
-    SDL_UpdateTexture(texture, nullptr, keyed.data(), width * 4);
-    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-    const bool fresh = video.Latest([&](const uint32_t *p, unsigned w, unsigned h) {
-        if (!picture || int(w) != picture_w || int(h) != picture_h)
-        {
-            if (picture) SDL_DestroyTexture(picture);
-            picture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, int(w), int(h));
-            if (picture) { SDL_SetTextureScaleMode(picture, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE); }
-            picture_w = int(w); picture_h = int(h);
-        }
-        if (picture) SDL_UpdateTexture(picture, nullptr, p, int(w) * 4);
-    }, picture_serial);
-    if (!video.Serial()) picture_w = picture_h = 0;
-    // NEO98_MEDIA_FPS=1: how many of Kodi's pictures reached the window
-    // each second (tools/test_media_center_host.py).
-    static const bool fps = getenv("NEO98_MEDIA_FPS") && !strcmp(getenv("NEO98_MEDIA_FPS"), "1");
-    static unsigned shown = 0;
-    static auto second = std::chrono::steady_clock::now();
-    shown += fresh;
-    if (fps && std::chrono::steady_clock::now() - second >= std::chrono::seconds(1))
-    {
-        if (shown) fprintf(stderr, "NEO98 HOST video fps=%u\n", shown);
-        shown = 0; second = std::chrono::steady_clock::now();
-    }
-    // In the window's pixels: the guest's place as SDL's logical size puts
-    // it, and the areas in it.
-    int out_w = 0, out_h = 0;
-    SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
-    SDL_RenderSetLogicalSize(renderer, 0, 0);
-    SDL_RenderSetViewport(renderer, nullptr);
-    const double scale = std::min(double(out_w) / width, double(out_h) / height);
-    const SDL_Rect guest{int((out_w - width * scale) / 2), int((out_h - height * scale) / 2), int(width * scale), int(height * scale)};
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-    SDL_RenderClear(renderer);
-    for (const auto &a : areas)
-    {
-        const SDL_Rect area = a.fill ? SDL_Rect{0, 0, out_w, out_h}
-                                     : SDL_Rect{guest.x + int(a.x * scale), guest.y + int(a.y * scale), int(a.width * scale), int(a.height * scale)};
-        if (!picture || picture_w <= 0 || picture_h <= 0) continue;
-        SDL_Rect fit = area;
-        if (int64_t(area.w) * picture_h > int64_t(area.h) * picture_w) fit.w = int(int64_t(area.h) * picture_w / picture_h);
-        else fit.h = int(int64_t(area.w) * picture_h / picture_w);
-        fit.x = area.x + (area.w - fit.w) / 2; fit.y = area.y + (area.h - fit.h) / 2;
-        SDL_RenderCopy(renderer, picture, nullptr, &fit);
-    }
-    SDL_RenderCopy(renderer, texture, nullptr, &guest);
-    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
-    // Back to the guest's size before SDL maps the next mouse event.
-    SDL_RenderSetLogicalSize(renderer, width, height);
-}
-#endif
 
 // The machine a start without a game machine would boot, whose game machines
 // have the saved states an update may take away (tools/host_update.h). The
@@ -359,8 +284,6 @@ int main(int argc, char **argv)
     signal(SIGTERM, QuitSignal);
     signal(SIGHUP, QuitSignal);
     signal(SIGUSR1, DumpSignal);
-    // Use the same desktop and seamless path on X11 and Wayland sessions.
-    // Native Wayland remains an explicit, deprecated compatibility option.
     if (!getenv("SDL_VIDEODRIVER")) setenv("SDL_VIDEODRIVER", "x11", 1);
     if (options.desktop_session)
     {
@@ -377,8 +300,6 @@ int main(int argc, char **argv)
             fprintf(stderr, "Neo98 needs XWayland in a Wayland session. Check that XWayland is running and DISPLAY is set.\n");
         return 1;
     }
-    if (!strcmp(SDL_GetCurrentVideoDriver(), "wayland"))
-        fprintf(stderr, "Neo98: native Wayland output is deprecated. Use SDL_VIDEODRIVER=x11 for XWayland.\n");
     struct Sdl
     {
         ~Sdl()
@@ -414,34 +335,6 @@ int main(int argc, char **argv)
     });
     struct DosFailures { ~DosFailures() { X86::Application::SetDosFailureHook(nullptr, nullptr); } } dos_failure_hook;
     HostDeviceService::Service hardware; hardware.Install(); if (options.desktop_session) hardware.OfLinux();
-#ifdef NEO98_WITH_HOST_MEDIA
-    // Kodi's catalogue for Media Center 98, only in a
-    // build with NEO98_WITH_HOST_MEDIA=1. A Kodi this host starts draws into
-    // a Wayland compositor of NEO98 (tools/host_wayland), and the video
-    // plays in Media Center's video area; NEO98_MEDIA_WINDOW=0 keeps the
-    // old way (Kodi takes the screen). The compositor comes before the
-    // provider and ends after it: the provider quits Kodi first.
-    HostWayland::Compositor compositor;
-    HostWayland::Video video;
-    const bool media_window = !getenv("NEO98_MEDIA_WINDOW") || strcmp(getenv("NEO98_MEDIA_WINDOW"), "0");
-    if (media_window)
-    {
-        // Kodi draws at the size and rate of the screen.
-        SDL_DisplayMode mode{};
-        if (SDL_GetDesktopDisplayMode(0, &mode)) mode = {0, 1920, 1080, 60, nullptr};
-        std::string error;
-        if (!compositor.Start("", unsigned(mode.w), unsigned(mode.h), unsigned(mode.refresh_rate ? mode.refresh_rate : 60) * 1000, error))
-            fprintf(stderr, "NEO98 HOST media: no compositor for Kodi: %s\n", error.c_str());
-        else if (!video.Start(compositor.RenderNode(), error))
-            fprintf(stderr, "NEO98 HOST media: Kodi's picture is copied without the GPU: %s\n", error.c_str());
-    }
-    HostMediaService::Service media; media.Install();
-    if (!compositor.Socket().empty()) media.UseCompositor(compositor.Socket(), compositor.RuntimeDir());
-    // Whether the video can show in the window: Kodi is connected to the
-    // compositor and the window shows the guest through the SDL renderer.
-    std::atomic<bool> media_embeds{false};
-    media.embeds = [&] { return media_embeds.load(); };
-#endif
     // The start in MS-DOS mode after Windows ended for it (the session end
     // with X86::Application::SessionExitToDos), as on macOS: the program
     // that chose it runs alone, in place of the shell, without the sound of
@@ -480,11 +373,6 @@ int main(int argc, char **argv)
     DosVm::EndWithProgram(!preferences.Game().empty() || X86::Application::DosModeBoot());
     if (!session.Start(true, [&]() { return states.Prepare(options.load_state); },
         [&](X86::Application &app, const unsigned short *clock) {
-#ifdef NEO98_WITH_HOST_MEDIA
-            // Media Center 98 on C: before the program starts, which may be it.
-            if (preferences.Game().empty() && !HostMediaSeed::Seed())
-                fprintf(stderr, "NEO98 HOST media: Media Center 98 is missing beside the host program\n");
-#endif
             // The machine of a game-machine state, or of --state-load FILE
             // (tools/host_state.h), in the place of the started program.
             if (const int made = states.BeforeStart(app, clock)) return made;
@@ -536,6 +424,8 @@ int main(int argc, char **argv)
     }
     if (!states.Rebuilt() && !HostState::loaded && !launch_directory.empty() && session.app->files.SetDirectory(launch_directory.c_str()))
         fprintf(stderr, "Could not open guest working directory: %s\n", launch_directory.c_str());
+    // The monitor takes the mode of a game or a screen saver, so its picture stays in that size too.
+    if (options.desktop_session) User::SetHostFrameFollowsMode(true);
     int width, height;
     User::PixelsSize(width, height);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
@@ -595,9 +485,6 @@ int main(int argc, char **argv)
         });
     struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); HostVulkan::Detach(); } } vulkan_end;
 #endif
-#ifdef NEO98_WITH_HOST_MEDIA
-    media.show_screen = [](unsigned to) { LinuxGtk::Yield(to == HM_SCREEN_KODI); };
-#endif
     LinuxHost::Seamless seamless;
     if (options.seamless && !seamless.Supported(window.get()))
     {
@@ -617,7 +504,6 @@ int main(int argc, char **argv)
         SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, seamless ? "1" : "0");
     };
     first_click(seamless_enabled);
-    User::SetHostWindowSurfaces(seamless_enabled && LinuxGtk::wayland_canvas);
     CursorMove cursor_move{renderer.get(), &seamless, &seamless_enabled};
     X86::Application::SetHostCursorProvider(&cursor_move, [](void *context, int x, int y) {
         auto &move = *static_cast<CursorMove *>(context);
@@ -663,7 +549,13 @@ int main(int argc, char **argv)
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_RenderSetLogicalSize(renderer.get(), width, height);
-    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(nullptr, SDL_DestroyTexture);
+    // The session on the monitor never stretches a picture; in a window it is not the monitor's mode that changes.
+    const bool whole_monitor = options.desktop_session && !getenv("MEMPHIX_WINDOWED");
+    SDL_RenderSetIntegerScale(renderer.get(), whole_monitor ? SDL_TRUE : SDL_FALSE);
+    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(nullptr, SDL_DestroyTexture), enlarged(nullptr, SDL_DestroyTexture);
+    // The window of --window was closed, or X died: GTK would end here without saving.
+    if (options.desktop_session) XSetIOErrorHandler([](Display *) { Registry::Flush(); _exit(1); return 0; });
+    auto registry_saved = std::chrono::steady_clock::now();
     static LinuxHost::Clipboard clipboard;
     HostMenu::Install();
     // Static as the clipboard: D-Bus answers may arrive as long as GTK runs.
@@ -684,7 +576,6 @@ int main(int argc, char **argv)
     X86::Application::SetCrashHook(&session, [](void *context, X86::Application &process, const char *reason) {
         static_cast<LinuxHost::Session *>(context)->Report(reason, process);
     });
-    LinuxHost::native_input = [&](const std::string &action,const std::string &value) { return seamless.Input(action,value); };
     User::ShowPointer(true);
     HostMenu::State menu;
     LinuxScroll::Wheel host_wheel;
@@ -730,16 +621,6 @@ int main(int argc, char **argv)
         fflush(stdout);
     };
     follow_monitor(menu.refresh != HostRefresh::Usual);
-#ifdef NEO98_WITH_HOST_MEDIA
-    // Media Center 98's full screen: the window too, unless it already is;
-    // back afterwards. NEO98_MEDIA_HOST_FULLSCREEN=0 (tests) leaves it.
-    bool media_full_before = false;
-    media.video_fullscreen = [&](bool on) {
-        if (getenv("NEO98_MEDIA_HOST_FULLSCREEN") && !strcmp(getenv("NEO98_MEDIA_HOST_FULLSCREEN"), "0")) return;
-        if (on) { media_full_before = menu.fullscreen; if (!menu.fullscreen) LinuxGtk::Fullscreen(true); }
-        else if (!media_full_before) LinuxGtk::Fullscreen(false);
-    };
-#endif
     menu.online = !options.offline;
     menu.wifi = options.wifi;
     hardware.SetWifi(menu.wifi);
@@ -1355,7 +1236,6 @@ int main(int argc, char **argv)
     auto show_seamless = [&](bool value) {
         seamless_enabled = value;
         first_click(value);
-        User::SetHostWindowSurfaces(value && LinuxGtk::wayland_canvas);
         LinuxGtk::SetSeamless(value);
         if (value && !menu.seamless_dock)
             LinuxGtk::Show();
@@ -1549,11 +1429,6 @@ int main(int argc, char **argv)
             }
             desktop.Pump(*session.app);
         }
-#ifdef NEO98_WITH_HOST_MEDIA
-        compositor.Dispatch();
-        media_embeds = !compositor.Socket().empty() && compositor.Clients() > 0 && !LinuxGtk::wayland_canvas && !seamless_enabled;
-        media.Pump();
-#endif
         if (dump_requested)
         {
             dump_requested = 0;
@@ -1660,7 +1535,7 @@ int main(int argc, char **argv)
             LinuxGtk::redraw = false;
         }
         User::TouchPump();
-        const bool embedded_x11 = LinuxGtk::embedded && !LinuxGtk::wayland_canvas && !seamless_enabled &&
+        const bool embedded_x11 = LinuxGtk::embedded && !seamless_enabled &&
                                   !options.desktop_session;
         SDL_Event event;
         while (SDL_PollEvent(&event))
@@ -1734,10 +1609,6 @@ int main(int argc, char **argv)
                     if (const unsigned h = seamless.Guest(event.window.windowID); h && h < 0xffff0000u)
                         X86::Application::RequestForeground(h);
             }
-            else if (event.type == SDL_WINDOWEVENT && seamless_enabled &&
-                     LinuxGtk::wayland_canvas && seamless.Contains(event.window.windowID) &&
-                     event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
-                X86::Application::RequestWindowSize(seamless.Guest(event.window.windowID),event.window.data1,event.window.data2);
             else if (event.type == SDL_WINDOWEVENT && seamless_enabled &&
                      seamless.Contains(event.window.windowID) &&
                      (event.window.event == SDL_WINDOWEVENT_CLOSE ||
@@ -2489,7 +2360,7 @@ int main(int argc, char **argv)
             running = false;
         }
         clipboard.Pump();
-        const bool mouse_in_guest = LinuxGtk::wayland_canvas ? LinuxGtk::canvas_pointer : SDL_GetMouseFocus() == window.get();
+        const bool mouse_in_guest = SDL_GetMouseFocus() == window.get();
         if (options.desktop_session && !last_console)
         {
             // X11 shows the pointer, so it is the same one over Linux windows.
@@ -2500,11 +2371,10 @@ int main(int argc, char **argv)
         {
             User::ShowPointer(script_cursor && mouse_in_guest && !last_console);
             SDL_ShowCursor(mouse_in_guest && !last_console ? SDL_DISABLE : SDL_ENABLE);
-            LinuxGtk::CanvasCursor(!(mouse_in_guest && !last_console));
         }
         const auto render_begin = frame_stats ? std::chrono::steady_clock::now() : start;
 #ifdef NEO98_WITH_VULKAN
-        scanout_enabled = vulkan_desktop && !seamless_enabled && !LinuxGtk::wayland_canvas;
+        scanout_enabled = vulkan_desktop && !seamless_enabled;
 #endif
         texture_dirty |= User::Render();
         if (frame_stats)
@@ -2533,22 +2403,19 @@ int main(int argc, char **argv)
         // the picture of the machine instead of the one stretched for Windows.
         const unsigned *dos_picture = nullptr; unsigned dos_w = 0, dos_h = 0;
         const auto *dos = options.desktop_session && !User::DisplayPower() ? X86::Application::FullscreenDosVm() : nullptr;
-        if (dos && dos->DosVmPicture(dos_picture, dos_w, dos_h))
+        if (dos && whole_monitor && dos->DosVmPicture(dos_picture, dos_w, dos_h))
         {
             // The text and the 200 lines of VGA are 400 lines on the monitor.
             int w = int(dos_w), h = int(dos_h), x = 0, y = 0;
-            if (h == 400 || h == 200) { w = 720; h = 400; }
+            if (h == 400 || h == 200) { w = w == 320 || w == 640 ? 640 : 720; h = 400; }
             else if (h < 480) { w = 640; h = 480; }
             if (monitor_mode.Set(w, h, x, y)) { printf("NEO98 HOST DOS mode %dx%d for %ux%u\n", w, h, dos_w, dos_h); fflush(stdout); display_dirty = true; }
-            if (monitor_mode.Changed())
-            {
-                pixels = reinterpret_cast<const unsigned char *>(dos_picture);
-                width = int(dos_w); height = int(dos_h);
-            }
+            pixels = reinterpret_cast<const unsigned char *>(dos_picture);
+            width = int(dos_w); height = int(dos_h);
         }
         // The mode a game or a screen saver chose for itself. One the user chose
         // is no longer the size of the host (LinuxControl::Panel::Monitor).
-        else if (options.desktop_session && !X86::Application::DosModeBoot() && !User::DisplayPower())
+        else if (whole_monitor && !X86::Application::DosModeBoot() && !User::DisplayPower())
         {
             int own_w = 0, own_h = 0, w = 0, h = 0, depth = 0, x = 0, y = 0;
             X86::Application::HostDisplay(own_w, own_h);
@@ -2566,6 +2433,12 @@ int main(int argc, char **argv)
             else monitor_mode.Restore(); // the next one asks again
         }
         desktop.Borrowed(monitor_mode.Changed() || std::chrono::steady_clock::now() < monitor_returns);
+        // As Windows 98 did: a crash or a power cut costs seconds of settings, not the session's.
+        if (options.desktop_session && std::chrono::steady_clock::now() - registry_saved >= std::chrono::seconds(10))
+        {
+            Registry::Flush();
+            registry_saved = std::chrono::steady_clock::now();
+        }
         if (resize_after_frame && !menu.paused && !auto_paused)
         {
             frame_window(width, height, true);
@@ -2596,10 +2469,6 @@ int main(int argc, char **argv)
         }
         if (std::chrono::steady_clock::now() - refresh_asked >= std::chrono::seconds(1)) follow_monitor(false);
         bool native_view = menu.seamless && !menu.fullscreen && !program_view;
-        if (LinuxGtk::wayland_canvas) {
-            int sw = 0, sh = 0, depth = 0; User::ScreenMode(sw,sh,depth);
-            native_view &= depth == 32;
-        }
         if (native_view)
         {
             int wanted_width = 0, wanted_height = 0;
@@ -2645,36 +2514,8 @@ int main(int argc, char **argv)
         }
         if (!follow_canvas())
             return 1;
-#ifdef NEO98_WITH_HOST_MEDIA
-        // The video in Media Center 98's window : where
-        // the program painted the key colour, Kodi's picture from the
-        // compositor shows through, in the window's own resolution.
-        bool video_new = false;
-        std::vector<HostMediaService::Service::Area> video_areas;
-        {
-            if (media_embeds && !last_console) video_areas = media.VideoAreas();
-#ifdef NEO98_WITH_VULKAN
-            // The video goes below the guest's picture through the SDL
-            // renderer: Vulkan's presentation leaves for good, as when it fails.
-            if (!video_areas.empty() && vulkan_desktop)
-            {
-                fprintf(stderr, "NEO98 Vulkan presentation leaves for Kodi's video\n");
-                scanout_enabled = vulkan_desktop = false;
-                User::SetHostScanoutProvider(nullptr, nullptr);
-                HostVulkan::Detach();
-                display_dirty = true;
-            }
-#endif
-            video.Feed(compositor, media.VideoAspect(), !video_areas.empty());
-            static unsigned drawn_serial = 0;
-            const unsigned newest = video_areas.empty() ? 0 : video.Serial();
-            if (newest != drawn_serial) { drawn_serial = newest; video_new = texture_dirty = true; }
-        }
-#else
-        const bool video_new = false;
-#endif
         const auto now = std::chrono::steady_clock::now();
-        if ((texture_dirty || display_dirty || uncovered) && (uncapped || video_new || now - last_present >= present_interval))
+        if ((texture_dirty || display_dirty || uncovered) && (uncapped || now - last_present >= present_interval))
         {
             bool gpu_shown = false;
 #ifdef NEO98_WITH_VULKAN
@@ -2748,11 +2589,6 @@ int main(int argc, char **argv)
                     pixels = paused_copy.data();
                     texture_dirty = true;
                 }
-#ifdef NEO98_WITH_HOST_MEDIA
-                if (!video_areas.empty())
-                    changes.Forget(), options.desktop_session ? desktop.OnCanvas() : void(), PresentVideo(renderer.get(), texture.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, video_areas, video);
-                else
-#endif
                 {
                     SDL_Rect part{0, 0, width, height};
                     if (options.desktop_session && pixels)
@@ -2780,21 +2616,18 @@ int main(int argc, char **argv)
                         shown = in_windows || (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
                         if (copy && !shown) changes.Forget();
                     }
-                    if ((texture_dirty || options.desktop_session) && !shown && !LinuxGtk::wayland_canvas)
+                    if ((texture_dirty || options.desktop_session) && !shown)
                     {
                         if (part.h) SDL_UpdateTexture(texture.get(), &part, pixels + (size_t(part.y) * width + part.x) * 4, width * 4);
                         ++uploads;
                     }
-                    if (!shown && !LinuxGtk::wayland_canvas)
+                    if (!shown)
                     {
-                        // A monitor of that time shows any mode on all of its glass.
-                        if (monitor_mode.Changed()) SDL_RenderSetLogicalSize(renderer.get(), 0, 0);
                         SDL_RenderClear(renderer.get());
-                        SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
-                        if (monitor_mode.Changed()) SDL_RenderSetLogicalSize(renderer.get(), width, height);
+                        SDL_RenderCopy(renderer.get(), LinuxCanvas::Enlarge(renderer.get(), texture.get(), enlarged, width, height), nullptr, nullptr);
                     }
                 }
-                if (!host_shot_path.empty() && !LinuxGtk::wayland_canvas)
+                if (!host_shot_path.empty())
                 {
                     // The whole window in its own pixels, bars included.
                     int out_w = 0, out_h = 0;
@@ -2813,7 +2646,7 @@ int main(int argc, char **argv)
                     fprintf(stderr, "NEO98 Linux host shot %s %dx%d\n", host_shot_path.c_str(), out_w, out_h);
                     host_shot_path.clear();
                 }
-                if (!shown) LinuxGtk::Present(renderer.get(),pixels,width,height);
+                if (!shown) SDL_RenderPresent(renderer.get());
             }
             ++presentations;
             last_present = now;

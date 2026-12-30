@@ -11,7 +11,7 @@ the device "Playback" names and shows and moves the volume of its wave line
 under the speakers; without the name it showed nothing and its slider stood
 at Low. A driver keeps the levels of its mixer over a restart.
 
-tools/sound_mapper_fixture.c in sessions of neo98-kms over one private copy
+tools/sound_mapper_fixture.c in sessions of neo98-headless over one private copy
 of drive C:, the microphone the test device of the port
 (NEO98_TEST_MICROPHONE):
 
@@ -25,7 +25,7 @@ of drive C:, the microphone the test device of the port
   next session has it; the page of Windows 98 has no slider (its volume is a
   button that starts the Volume Control)
 
-    build/analysis-venv/bin/python tools/test_sound_mapper_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_sound_mapper_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -49,7 +49,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/sound-mapper'
 FOREIGN = 'SB16 Wave Out [220]'
 
@@ -69,10 +69,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -86,14 +86,14 @@ def main():
     logs = []
 
     def session(command, microphone, steps=()):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600',
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600',
                    NEO98_HOST_INPUT=';'.join(steps), NEO98_TEST_MICROPHONE=microphone)
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(variable, None)
         written = win98_c.path('C:\\MAPPER.TXT', drive)
         if written:
             written.unlink()
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600',
                                  '--exe', 'C:\\MAPPER.EXE', '--command', 'MAPPER.EXE ' + command,
                                  '--time-limit', '40'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=120)

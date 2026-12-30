@@ -5,11 +5,34 @@
 #include "../src/same_pixels.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <vector>
 namespace LinuxCanvas
 {
+// The picture to stretch over the renderer. At a scale between whole ones it is
+// first enlarged to the next whole one and shrunk smoothly from there: even, and
+// sharper than smoothing alone.
+inline SDL_Texture *Enlarge(SDL_Renderer *renderer, SDL_Texture *picture, std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> &enlarged, int width, int height)
+{
+    float across = 1, down = 1;
+    SDL_RenderGetScale(renderer, &across, &down);
+    const int times = int(std::ceil(std::min(across, down)));
+    if (times < 1 || std::min(across, down) == float(times)) return picture;
+    int w = 0, h = 0;
+    if (enlarged) SDL_QueryTexture(enlarged.get(), nullptr, nullptr, &w, &h);
+    if (w != width * times || h != height * times)
+    {
+        enlarged.reset(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, width * times, height * times));
+        if (enlarged) SDL_SetTextureScaleMode(enlarged.get(), SDL_ScaleModeLinear);
+    }
+    if (!enlarged || SDL_SetRenderTarget(renderer, enlarged.get())) return picture;
+    SDL_RenderCopy(renderer, picture, nullptr, nullptr);
+    SDL_SetRenderTarget(renderer, nullptr);
+    return enlarged.get();
+}
 // The smallest rectangle around the pixels that differ from the last picture.
 // Only those inside `box` can, when it is the same buffer again. The last
 // picture is that of `window` when it keeps one, with `pitch` pixels a row.

@@ -1818,7 +1818,10 @@ private:
     // SDL's first movement on the canvas, to where a window had the pointer already.
     bool Rested(const SDL_MouseMotionEvent &motion)
     {
-        return motion.which != FromWindow && std::exchange(at_x, -1) == motion.x && at_y == motion.y;
+        if (motion.which == FromWindow) return false;
+        int x = 0, y = 0;
+        SDL_GetMouseState(&x, &y); // in the window: the event is in the picture, whose size may have changed under it
+        return std::exchange(at_x, -1) == x && at_y == y;
     }
     // The monitor is in the mode of a program, which is no setting of anybody.
     void Borrowed(bool now) { panel.borrowed = now; }

@@ -11,7 +11,7 @@ dialog closed until it was repainted.
 
 tools/ancestor_disabled_fixture.c disables its window with a push button,
 an edit, a drop-down list, a list box, a static and a check box, and repaints
-it. On neo98-kms with the picture of a 1024x768 desktop in memory:
+it. On neo98-headless with the picture of a 1024x768 desktop in memory:
 
   answer  IsWindowEnabled is FALSE for the window and TRUE for each control
   look    the texts of the push button, the check box, the list box and the
@@ -21,7 +21,7 @@ it. On neo98-kms with the picture of a 1024x768 desktop in memory:
 The picture waits for the title the fixture sets when it is done and for a
 quiet machine, not for a time.
 
-    build/analysis-venv/bin/python tools/test_ancestor_disabled_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_ancestor_disabled_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -43,9 +43,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/ancestor-disabled'
 # The texts of the controls on the screen: the window stands at 100,100 and
 # its client area begins at 104,123.
@@ -66,10 +66,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -83,12 +83,12 @@ def main():
     # The picture waits for the title the fixture sets once it has written
     # its answers and repainted, and for a quiet machine.
     steps = ['0:wait=AncestorDisabled|Disabled window done', '0:idle=500', '0:shot={out}/disabled.png', '0:quit=1']
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768',
                                  '--exe', 'C:\\ENABLED.EXE', '--time-limit', '120'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=180)
         written = win98_c.path('C:\\ENABLED.TXT', drive)

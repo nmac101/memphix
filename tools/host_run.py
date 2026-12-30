@@ -108,9 +108,6 @@ def main():
     if args.build_only:
         from native_app import build_host
         print(f'Host {target}, GPU {gpu}: {build_host(vulkan=gpu == "vulkan")}', flush=True)
-        if target == 'linux-x64':
-            from native_app import build_kms_host
-            print(f'KMS host: {build_kms_host(vulkan=gpu == "vulkan")}', flush=True)
         return 0
     folder = win98_c.require()
     drives = []

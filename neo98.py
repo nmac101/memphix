@@ -503,8 +503,6 @@ def main():
     parser.add_argument("--seamless", action="store_true",
                         help="run: start in the seamless view ")
     args = parser.parse_args()
-    if args.host_media:
-        os.environ["NEO98_WITH_HOST_MEDIA"] = "1"
     try:
         internal_commands = {
             "import-winmine": "import_winmine.py", "import-dibeng": "import_dibeng.py",

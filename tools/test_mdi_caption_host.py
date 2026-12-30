@@ -6,7 +6,7 @@ USER keeps a frame-on bit per window that DefWindowProc sets and clears with
 WM_NCACTIVATE; the caption of a child window is drawn active by it. The MDI
 client hands the frame's WM_NCACTIVATE on to its active child, and activating
 a child sends it WM_NCACTIVATE TRUE while the frame is the active window.
-Three sessions on neo98-kms, with the picture of a 1024x768 desktop in memory:
+Three sessions on neo98-headless, with the picture of a 1024x768 desktop in memory:
 
   winfile  File Manager (16-bit WINFILE.EXE): the caption of its window of
            drive C: is active, inactive while File > Run has the activation,
@@ -24,7 +24,7 @@ Before, every MDI child kept the inactive caption. Each step that needs a
 menu or a dialog waits for it, and each picture waits until the machine is
 quiet, so a loaded machine only makes the sessions longer.
 
-    build/analysis-venv/bin/python tools/test_mdi_caption_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_mdi_caption_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -42,10 +42,10 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import neo98  # noqa: E402
 import win98_c  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/mdi-caption'
 # A point of the caption of File Manager's window of drive C: on 1024x768,
 # left of its buttons, and one of Program Manager's first group.
@@ -100,12 +100,12 @@ def inactive(colour):
     return red == green == blue and red >= 0x80
 
 
-def session(kms, drive, exe, steps, limit):
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+def session(headless, drive, exe, steps, limit):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
-    result = subprocess.run([str(kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', exe,
+    result = subprocess.run([str(headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', exe,
                              '--time-limit', str(limit)], cwd=ROOT, env=env, capture_output=True, text=True,
                             timeout=limit + 60)
     return result.stdout + result.stderr
@@ -115,10 +115,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     fixture = build_fixture(WORK)
@@ -130,7 +130,7 @@ def main():
     shutil.copyfile(fixture, drive / 'MDICAP.EXE')
     try:
         # File > Run is the item below the separator under Properties.
-        log = session(args.kms, drive, 'C:\\WINDOWS\\WINFILE.EXE',
+        log = session(args.headless, drive, 'C:\\WINDOWS\\WINFILE.EXE',
                       ['0:wait=WFS_Frame', '0:idle=500', '0:shot={out}/winfile-active.png', '0.5:click=19,31',
                        '0.5:wait=#32768', '1:click=40,163', '1:wait=#32770|Run', '1:idle=300',
                        '1:shot={out}/winfile-dialog.png', '1.5:key=1b', '1.5:idle=500',
@@ -140,11 +140,11 @@ def main():
         # make (Right picks Program Group).
         first = [] if win98_c.kernel_version(drive) >= (4, 10) else \
             ['1:wait=#32770|New Program Object', '1:idle=300', '1:key=27', '1:key=0d']
-        log += session(args.kms, drive, 'C:\\WINDOWS\\PROGMAN.EXE',
+        log += session(args.headless, drive, 'C:\\WINDOWS\\PROGMAN.EXE',
                        ['0:wait=Progman', '0:idle=500', '0.5:alt=46', '0.5:wait=#32768', '1:type=n', *first,
                         '1:wait=#32770|Program Group Properties', '1:idle=300', '1.5:type=First', '2:key=0d',
                         '2:idle=500', '2:shot={out}/progman-group.png', '2.5:quit=1'], 120)
-        log += session(args.kms, drive, 'C:\\MDICAP.EXE',
+        log += session(args.headless, drive, 'C:\\MDICAP.EXE',
                        ['0:wait=Neo98MdiCaptionFrame', '0:idle=500', '0:shot={out}/fixture-active.png', '0.5:type=m',
                         '0.5:wait=#32770', '0.5:idle=500', '0.5:shot={out}/fixture-box.png', '1:key=0d', '1:idle=500',
                         '1:shot={out}/fixture-back.png', '1.5:quit=1'], 120)

@@ -15,16 +15,11 @@ PINS = json.loads((ROOT / 'unicorn/dependencies.json').read_text())
 
 
 # Where each pin is imported to under third_party/.
-DESTINATIONS = {'unicorn': 'unicorn', 'dosbox-pure': 'dosbox-pure', 'stb': 'stb'}
+DESTINATIONS = {'unicorn': 'unicorn', 'dosbox-pure': 'dosbox-pure'}
 
 
 def selected(name, parts):
     """Return a relative output path, or None. Never extract archive links."""
-    if name == 'stb':
-        # The DOS TrueType rasterizer, the Linux media image decoder and
-        # their licence; nothing else of the collection.
-        if parts in (('stb_truetype.h',), ('stb_image.h',), ('LICENSE',)): return PurePosixPath(*parts)
-        return None
     if name == 'dosbox-pure':
         # The libretro core and the DOSBox sources it is built from. The CI
         # descriptions, the pictures of the README and the Visual Studio
@@ -52,8 +47,7 @@ def ensure(name):
             path = destination / relative
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise RuntimeError(f'{name} dependency differs: {path}')
-        if name != 'stb' or 'stb_image.h' in previous['files']:
-            return previous
+        return previous
     destination.parent.mkdir(parents=True, exist_ok=True)
     print(f'Importing {name}: {pin["version"]}', flush=True)
     digest = hashlib.sha256()

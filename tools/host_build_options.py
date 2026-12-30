@@ -14,10 +14,6 @@ def add_arguments(parser):
                         help='build/run: host target; auto uses this machine; cross compilation is unavailable')
     parser.add_argument('--gpu', choices=GPUS, default='auto',
                         help='build/run: Vulkan and OpenGL, or none, which leaves hardware 3D out; CLI uses none')
-    parser.add_argument('--host-media', action='store_true',
-                        help='build/run/app: build Kodi on the host in (Media Center 98 and its add-on in Kodi; '
-                             '), the gimmick of the phone and the tablet; '
-                             'same as NEO98_WITH_HOST_MEDIA=1')
 
 
 def resolve(target='auto', gpu='auto', *, cli=False):

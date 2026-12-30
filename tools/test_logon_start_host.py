@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Windows 98 logs the user on before the shell starts, on neo98-kms.
+"""Windows 98 logs the user on before the shell starts, on neo98-headless.
 
 MSGSRV32.EXE calls USER's WNetLogon before it starts the shell of
 SYSTEM.INI, and MPR logs on through MPREXE: MPRSERV takes the primary
@@ -23,7 +23,7 @@ starts as the shell:
 The steps wait for the Start menu, the Run box, Passwords Properties and a
 quiet machine, not for a time.
 
-    build/analysis-venv/bin/python tools/test_logon_start_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_logon_start_host.py [--no-build] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -47,10 +47,10 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 import test_support  # noqa: E402
-from test_media_center_host import read_png  # noqa: E402
+from png_reader import read_png  # noqa: E402
 from test_support import active_window_origin  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/logon-start'
 # The Start button on 1024x768, and in Passwords Properties, relative to
 # the sheet, the label of the second tab (User Profiles beside Change
@@ -88,10 +88,10 @@ def dark(picture, box):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -114,12 +114,12 @@ def main():
              f'1:wait={win98_c.start_menu_class(pristine)}', '1.5:type=r',
              '1.5:wait=#32770|Run', '1.5:idle=300', '2:type=C:\\WNETUSER.EXE', '2.5:key=0d',
              '2.5:wait=#32770|Passwords Properties', '2.5:idle=500', f'2.5:shot={shot}', '3:quit=1']
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe',
                                  'C:\\WINDOWS\\EXPLORER.EXE', '--time-limit', '240'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=300)
         text = result.stdout + result.stderr
@@ -136,7 +136,7 @@ def main():
     picture = read_png(shot) if shot.is_file() else None
     timed_out = [line for line in text.splitlines() if 'timed out after' in line]
     checks = {
-        'start: the shell starts without asking for a password': 'NEO98 KMS input wait=Shell_TrayWnd\n' in text,
+        'start: the shell starts without asking for a password': 'NEO98 HEADLESS input wait=Shell_TrayWnd\n' in text,
         f'every menu, dialog and quiet moment came: {timed_out}': not timed_out,
         'start: the user has a password list, named in SYSTEM.INI': password_list is not None and listed,
         f'user: WNetGetUserA answers the user: "{user}"': user == f'0 {user_name}',

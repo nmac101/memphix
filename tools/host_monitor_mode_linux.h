@@ -73,7 +73,7 @@ public:
             const double lines = mode.vTotal * (mode.modeFlags & RR_DoubleScan ? 2.0 : 1.0);
             return mode.hTotal && lines ? double(mode.dotClock) / mode.hTotal / lines : 60;
         };
-        double wanted = 60;
+        double wanted = 70; // VGA's rate for DOS
         for (int k = 0; !dos && now && k < all->nmode; ++k)
             if (all->modes[k].id == (usual ? usual : now->mode)) wanted = rate(all->modes[k]);
         RRMode found = 0; int found_w = 0, found_h = 0; double off = 1e9;

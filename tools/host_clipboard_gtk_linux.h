@@ -40,34 +40,6 @@ class Clipboard
     X86::HostClipboard::Provider provider = {};
     unsigned generation = 0;
     gulong handler = 0;
-    bool private_only = false;
-    std::unique_ptr<Data> private_data;
-    void Private(Data *data,bool offer)
-    {
-        private_data.reset(data);
-        if (!offer) return;
-        state->text.clear(); state->files.clear(); state->dib.clear(); state->kinds = state->pending = 0;
-        ++state->token;
-        if (data->has_text)
-        {
-            gunichar2 *wide = g_utf8_to_utf16(data->text.c_str(),data->text.size(),nullptr,nullptr,nullptr);
-            if (wide)
-            {
-                for (size_t i = 0; wide[i]; ++i)
-                {
-                    if (wide[i] == '\r' || wide[i] == '\n')
-                    { state->text += u"\r\n"; if (wide[i] == '\r' && wide[i+1] == '\n') ++i; }
-                    else state->text += char16_t(wide[i]);
-                }
-                g_free(wide); state->kinds |= X86::HostClipboard::Text;
-            }
-        }
-        for (const auto &uri : data->uris)
-        { char *path = g_filename_from_uri(uri.c_str(),nullptr,nullptr); if (path) { state->files.emplace_back(path); g_free(path); } }
-        if (!state->files.empty()) state->kinds |= X86::HostClipboard::Files;
-        if (ClipboardDib(data->image,state->dib)) state->kinds |= X86::HostClipboard::Image;
-        if (state->kinds) X86::HostClipboard::Offer(state->kinds);
-    }
     std::function<bool(const std::string &, std::string &)> to_guest, to_host;
     static std::shared_ptr<State> Take(void *data)
     {
@@ -298,8 +270,7 @@ class Clipboard
             name && strcmp(name, "general")
                 ? std::string(name) == "private" ? "NEO98_TEST_" + std::to_string(getpid()) : name
                 : "CLIPBOARD";
-        private_only = name && !strcmp(name,"private") && GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
-        if (!private_only) state->clipboard = gtk_clipboard_get_for_display(gdk_display_get_default(),
+        state->clipboard = gtk_clipboard_get_for_display(gdk_display_get_default(),
                                                          gdk_atom_intern(selection.c_str(), FALSE));
         if (state->clipboard) handler = g_signal_connect(state->clipboard, "owner-change",
                                    G_CALLBACK(+[](GtkClipboard *, GdkEvent *, gpointer data) {
@@ -342,7 +313,7 @@ class Clipboard
     }
     void Pump()
     {
-        if (!state->clipboard && !private_only)
+        if (!state->clipboard)
             return;
         const auto &content = X86::HostClipboard::Guest();
         if (content.generation == generation)
@@ -385,7 +356,6 @@ class Clipboard
         data->cut = content.effect == 2;
         if (content.image)
             data->image = ClipboardPixbuf(content.image, content.image_bytes);
-        if (private_only) { Private(data,false); return; }
         GObject *owner = Publish(state->clipboard, data);
         if (state->owner)
             g_object_unref(state->owner);
@@ -394,7 +364,6 @@ class Clipboard
     }
     void SetText(const std::string &text)
     {
-        if (private_only) { auto *data = new Data; data->has_text = true; data->text = text; Private(data,true); return; }
         if (state->clipboard)
         {
             gtk_clipboard_set_text(state->clipboard, text.c_str(), text.size());
@@ -413,7 +382,6 @@ class Clipboard
                 g_free(uri);
             }
         }
-        if (private_only) { Private(data,true); return; }
         GObject *owner = Publish(state->clipboard, data);
         if (state->external)
             g_object_unref(state->external);
@@ -427,7 +395,6 @@ class Clipboard
             return false;
         auto *data = new Data;
         data->image = image;
-        if (private_only) { Private(data,true); return true; }
         GObject *owner = Publish(state->clipboard, data);
         if (state->external)
             g_object_unref(state->external);
@@ -437,7 +404,6 @@ class Clipboard
     }
     std::string ReadText()
     {
-        if (private_only) return private_data && private_data->has_text ? private_data->text : "";
         char *text = state->clipboard ? gtk_clipboard_wait_for_text(state->clipboard) : nullptr;
         std::string out = text ? text : "";
         g_free(text);
@@ -448,8 +414,7 @@ class Clipboard
         FILE *file = fopen(path, "w");
         if (!file)
             return;
-        char *text = private_only ? (private_data && private_data->has_text ? g_strdup(private_data->text.c_str()) : nullptr)
-                                  : gtk_clipboard_wait_for_text(state->clipboard);
+        char *text = gtk_clipboard_wait_for_text(state->clipboard);
         if (text)
         {
             fputs("text ", file);
@@ -458,10 +423,7 @@ class Clipboard
             fputc('\n', file);
             g_free(text);
         }
-        char **uris = nullptr;
-        if (private_only && private_data)
-        { uris = g_new0(char *,private_data->uris.size()+1); for (size_t i=0;i<private_data->uris.size();++i) uris[i]=g_strdup(private_data->uris[i].c_str()); }
-        else if (!private_only) uris = gtk_clipboard_wait_for_uris(state->clipboard);
+        char **uris = gtk_clipboard_wait_for_uris(state->clipboard);
         if (uris)
             for (unsigned i = 0; uris[i]; ++i)
             {
@@ -473,8 +435,7 @@ class Clipboard
                 }
             }
         g_strfreev(uris);
-        GdkPixbuf *image = private_only ? (private_data && private_data->image ? GDK_PIXBUF(g_object_ref(private_data->image)) : nullptr)
-                                       : gtk_clipboard_wait_for_image(state->clipboard);
+        GdkPixbuf *image = gtk_clipboard_wait_for_image(state->clipboard);
         if (image)
         {
             const int w = gdk_pixbuf_get_width(image), h = gdk_pixbuf_get_height(image),

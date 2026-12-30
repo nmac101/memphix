@@ -4573,6 +4573,7 @@ public:
   public:
     bool trace_calls = false;
     unsigned trace_from = 0; // APITRACE only from this call count on
+    unsigned task_button_release = 0; // the task buttons while they take the release of the mouse
     bool input_idle = false; // set at the first GetMessage/PeekMessage (WaitForInputIdle)
     bool startup_show_used = false; // STARTF_USESHOWWINDOW applies to the first captioned top-level show
     // STARTF_USEPOSITION and STARTF_USESIZE apply to the first window of the

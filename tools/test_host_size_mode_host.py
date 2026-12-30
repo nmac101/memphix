@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The host's own size as the stored display mode gives the desktop back to the host.
 
-neo98-kms gives the desktop the size 1024x700 (--desktop, as seamless mode
+neo98-headless gives the desktop the size 1024x700 (--desktop, as seamless mode
 gives it the monitor's), over a private copy of drive C:. The child process
 of tools/host_size_mode_fixture.c stores 800x600 with
 ChangeDisplaySettings(CDS_UPDATEREGISTRY) and then 1024x700 again and ends;
@@ -35,7 +35,7 @@ import neo98  # noqa: E402
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/host-size-mode-test'
 
 
@@ -51,7 +51,7 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     exe = WORK / 'HOSTSIZE.EXE'
@@ -66,8 +66,8 @@ def main():
     if journal.is_file():
         shutil.copy2(journal, win98_c.journal(drive))
     shutil.copyfile(exe, drive / 'HOSTSIZE.EXE')
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KMS_OUTPUT='image:1024x700')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_HEADLESS_OUTPUT='image:1024x700')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
         result = subprocess.run([str(BINARY), '--drive-c', str(drive), '--desktop', '1024x700',

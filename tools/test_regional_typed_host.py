@@ -9,7 +9,7 @@ as changed on CBN_SELCHANGE and on CBN_EDITCHANGE. The Date page sets its
 two styles when it is left (PSN_KILLACTIVE), which OK sends to the page in
 front; PSN_APPLY only clears its flags.
 
-The applet runs in sessions of neo98-kms over one private copy of drive C:,
+The applet runs in sessions of neo98-headless over one private copy of drive C:,
 each page opened with `RUNDLL32 SHELL32.DLL,Control_RunDLL INTL.CPL,,PAGE` and
 filled by the input script: the keys go into the box that has the focus, Tab
 moves on in the order of the page's template, Enter is OK.
@@ -28,7 +28,7 @@ and the page then fills its separator box anew from it and sets that, so
 the separator follows the style (":"). With the style and the separator
 changed together the style wins, on Windows 98 as here.
 
-    build/analysis-venv/bin/python tools/test_regional_typed_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_regional_typed_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -51,7 +51,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/regional-typed'
 SHEET = '#32770|Regional Settings Properties'
 
@@ -80,10 +80,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -97,11 +97,11 @@ def main():
     logs = []
 
     def session(exe, command, steps=()):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600',
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600',
                    NEO98_HOST_INPUT=';'.join(steps))
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(variable, None)
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600',
                                  '--exe', exe, '--command', command, '--time-limit', '40'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=120)
         logs.append(f'---- {command}: {result.returncode}\n{result.stdout}{result.stderr}')

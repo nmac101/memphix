@@ -267,6 +267,13 @@ def run(home, machines):
         assert '"Notepad"' in output('xprop', '-id', pad, 'WM_CLASS')
         output('wmctrl', '-i', '-r', pad, '-e', '0,200,150,420,300')
         until('it moves', lambda: all(part in output('xwininfo', '-id', pad) for part in ('left X:  200', 'left Y:  150', 'Width: 420', 'Height: 300')))
+        # The taskbar draws the button of the active window checkered; a click minimizes the window, another brings it back.
+        row = subprocess.run(['import', '-window', 'root', '-crop', '1024x1+0+756', '+repage', '-depth', '8', 'gray:-'], env=env, capture_output=True).stdout
+        checkered = [x for x in range(130, 900) if row[x] == 255 != row[x + 1] and row[x + 2] == 255 != row[x + 3]]
+        assert checkered, 'no button is pressed'
+        for hidden in (True, False):
+            output('xdotool', 'mousemove', str(checkered[-1]), '756', 'sleep', '.5', 'mousedown', '1', 'sleep', '.1', 'mouseup', '1')
+            until(f'the taskbar button, minimized {hidden}', lambda: ('HIDDEN' in output('xprop', '-id', pad, '_NET_WM_STATE')) == hidden)
         output('wmctrl', '-i', '-c', pad)
         until('it closes', lambda: not window('Untitled - Notepad'))
         output('wmctrl', '-a', TITLE)
@@ -516,7 +523,8 @@ def run(home, machines):
         assert len(first) == 1, first
         os.kill(first[0], signal.SIGKILL)
         until('Windows comes back', lambda: hosts() and hosts() != first)
-        assert window(TITLE), 'the Linux program died with Windows'
+        assert subprocess.run(['pgrep', '-f', f'xterm -T {TITLE}'], capture_output=True).stdout, 'the Linux program died with Windows'
+        until('the new Windows lists the Linux program', lambda: window(TITLE))
         until('Welcome after the crash', lambda: welcomes() == 3)
         time.sleep(4)
         # Explorer dies: it starts again, and the programs of both live on.

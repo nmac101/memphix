@@ -8,7 +8,7 @@ for 128 threads and 16384 regions. The host backed all of it for every
 process, so the smallest program with a window cost 46 MB and 64 of them
 3.1 GB, and what a process had freed stayed with the host until it ended.
 
-tools/process_cost_fixture.c on neo98-kms over a private copy of drive C:
+tools/process_cost_fixture.c on neo98-headless over a private copy of drive C:
 starts programs in stages and holds them. While a stage is held this reads
 what the host process has resident (/proc/PID/smaps_rollup) and what each of
 its memory files holds (the blocks of every memfd: one file of private pages
@@ -31,7 +31,7 @@ data has no more runs at its end than one that only wrote to them. Every
 readable page is executable on the native processor; while it became so page
 by page, at the first jump into it, each such page split a run in three.
 
-    build/analysis-venv/bin/python tools/test_process_cost_host.py [--no-build] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_process_cost_host.py [--no-build] [--headless HOST]
 
 With --table the numbers of a scenario are printed instead, stage by stage:
 
@@ -64,7 +64,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/process-cost'
 MB = 1 << 20
 PROGRAMS = 32
@@ -146,18 +146,18 @@ def prepare(drive):
                     str(drive / 'PCOST.EXE')], check=True)
 
 
-def run(kms, drive, stages, settle, log_path, detail=False):
+def run(headless, drive, stages, settle, log_path, detail=False):
     """One session: the measurement of every stage, the last after all ended."""
     for stale in drive.glob('PCOST.[MG]*'):
         stale.unlink()
     (drive / 'PCOST.LST').write_text(''.join(
         (END if stage == END else '\r\n'.join(stage + ['---'])) + '\r\n' for stage in stages))
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     measured = {}
     with log_path.open('w') as log:
-        process = subprocess.Popen([str(kms), '--drive-c', str(drive), '--desktop', '800x600', '--exe', 'C:\\PCOST.EXE',
+        process = subprocess.Popen([str(headless), '--drive-c', str(drive), '--desktop', '800x600', '--exe', 'C:\\PCOST.EXE',
                                     '--command', 'PCOST.EXE C:\\PCOST.LST', '--time-limit', '900'],
                                    cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 900
@@ -204,14 +204,14 @@ def report(name, stages, measured):
                 f'{key} {value / 1048576:.1f}' for key, value in sorted(m['mappings'].items(), key=lambda item: -item[1])[:8]))
 
 
-def runs_of(kms, drive, mode):
+def runs_of(headless, drive, mode):
     """The runs of pages of the fixture in `mode` at its end, as the native
     processor reports them (NEO98_NATIVE_STATS), and its exit code."""
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600',
                NEO98_NATIVE_STATS='1')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
-    done = subprocess.run([str(kms), '--drive-c', str(drive), '--desktop', '800x600', '--exe', 'C:\\PCOST.EXE',
+    done = subprocess.run([str(headless), '--drive-c', str(drive), '--desktop', '800x600', '--exe', 'C:\\PCOST.EXE',
                            '--command', f'PCOST.EXE {mode}', '--time-limit', '120'], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=180)
     (WORK / f'{mode}.log').write_text(done.stdout + done.stderr)
@@ -231,25 +231,25 @@ def held(m):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     parser.add_argument('--settle', type=float, default=2.0, help='seconds a stage is left alone before it is read')
     parser.add_argument('--table', nargs='+', choices=list(SCENARIOS), help='print these scenarios instead of testing')
     parser.add_argument('--detail', action='store_true', help='with --table: the memory files by name and the largest mappings')
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     drive = WORK / 'c'
     prepare(drive)
     try:
         if args.table:
             for name in args.table:
-                report(name, SCENARIOS[name], run(args.kms, drive, SCENARIOS[name], args.settle, WORK / f'{name}.log',
+                report(name, SCENARIOS[name], run(args.headless, drive, SCENARIOS[name], args.settle, WORK / f'{name}.log',
                                                   args.detail))
             return
         stages = SCENARIOS['again']
-        m = run(args.kms, drive, stages, args.settle, WORK / 'again.log')
-        plain, plain_code = runs_of(args.kms, drive, 'plain')
-        jump, jump_code = runs_of(args.kms, drive, 'jump')
+        m = run(args.headless, drive, stages, args.settle, WORK / 'again.log')
+        plain, plain_code = runs_of(args.headless, drive, 'plain')
+        jump, jump_code = runs_of(args.headless, drive, 'jump')
     finally:
         shutil.rmtree(drive, ignore_errors=True)
         win98_c.journal(drive).unlink(missing_ok=True)

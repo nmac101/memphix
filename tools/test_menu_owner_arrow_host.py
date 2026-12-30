@@ -23,7 +23,7 @@ What Windows 98 SE and 95 OSR2 do, measured under QEMU with the same menu
 The port drew no arrow after an owner-drawn item, gave popups a frame of
 two, and put the highlight and the grey colours into the owner's DC.
 
-tools/menu_owner_arrow_fixture.c in neo98-kms, the screen as PNG.
+tools/menu_owner_arrow_fixture.c in neo98-headless, the screen as PNG.
 
     build/analysis-venv/bin/python tools/test_menu_owner_arrow_host.py [--no-build]
 """
@@ -49,7 +49,7 @@ import native_app  # noqa: E402
 import win98_c  # noqa: E402
 from PIL import Image  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/menu-owner-arrow'
 LEFT, TOP = 200, 150     # where TrackPopupMenu puts the popup
 FRAME = 3                # the client begins this far in
@@ -69,10 +69,10 @@ def arrow_pixels(item_top, item_height):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -90,12 +90,12 @@ def main():
              '0.6:wait=|MenuArrow cancel returned=0 exitloops=1', '0.6:idle=300', f'0.9:shot={WORK / "cancelled.png"}',
              '0.9:key=47', '0.9:wait=#32768', '0.9:idle=300', f'1.2:shot={WORK / "colours.png"}', '1.2:key=1b',
              '1.2:wait=|MenuArrow closed', '1.2:key=51']
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480',
                NEO98_HOST_INPUT=';'.join(steps))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480', '--exe',
                                  'C:\\MENUARROW.EXE', '--time-limit', '60'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=120)
         log = result.stdout + result.stderr

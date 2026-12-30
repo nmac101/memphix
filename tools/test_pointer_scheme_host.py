@@ -10,7 +10,7 @@ out the same handles, and the pointer shows the scheme's picture for them,
 also for a cursor that is already on the screen. SetSystemCursor puts a
 cursor in the same place. USER reads the stored scheme again at its start.
 
-tools/pointer_scheme_fixture.c in sessions of neo98-kms over one private
+tools/pointer_scheme_fixture.c in sessions of neo98-headless over one private
 copy of drive C:, the pointer drawn into the picture of the screen:
 
   scheme   the arrow of the window's class, then S: the red cursor of the
@@ -51,7 +51,7 @@ import native_app  # noqa: E402
 import win98_c  # noqa: E402
 from PIL import Image  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/pointer-scheme'
 LEFT, RIGHT = (100, 100), (300, 100)  # the pointer over each half of the fixture's window
 
@@ -113,10 +113,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -134,11 +134,11 @@ def main():
     logs = []
 
     def session(name, exe, command, steps):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600',
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600',
                    NEO98_HOST_INPUT=';'.join(steps))
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(variable, None)
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600', '--exe', exe,
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600', '--exe', exe,
                                  '--command', command, '--time-limit', '90'], cwd=ROOT, env=env, capture_output=True,
                                 text=True, timeout=150)
         logs.append(f'---- {name}: {result.returncode}\n{result.stdout}{result.stderr}')

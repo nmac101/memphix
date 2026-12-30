@@ -6,7 +6,6 @@
 #include "x86_app.h"
 #include "cd_audio.h"
 #include "host_devices.h"
-#include "host_media.h"
 #include "win98_kernel_pipes.h"
 #include "win98_mailslot.h"
 #include <string.h>
@@ -211,56 +210,6 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
         unsigned DeviceObject(unsigned handle) { return app.AnyGuestObject(handle) ? 0 : 6; }
         bool OverlappedHandle(unsigned handle) { auto *h = ps.Find(handle); return h && h->overlapped; }
         unsigned DeviceType(unsigned handle) { auto *h = ps.Find(handle); return h && h->kind == S::Device ? 0xf : 8; }
-        // \\.\NEO98MEDIA, the host media provider (src/host_media.h): the
-        // request is copied in, the answer out; the provider never sees a
-        // guest address.
-        unsigned MediaControl(const unsigned *a)
-        {
-            auto *media = HostMedia::current;
-            if (!media) return 50;
-            if (a[6] && !app.virtual_memory.Access(a[6], 4, true)) return 87;
-            if (a[7]) return 87;
-            HM_Request request{};
-            const bool asks = a[1] != HM_IOCTL_STATUS && a[1] != HM_IOCTL_DIALOG;
-            if (asks)
-            {
-                if (a[3] != sizeof request || !app.virtual_memory.Access(a[2], sizeof request, false)) return 87;
-                app.Read(a[2], &request, sizeof request);
-                if (request.version != HM_VERSION) return 87;
-                request.path[sizeof request.path - 1] = 0;
-            }
-            unsigned error = 0, written = 0;
-            auto answer = [&](auto *out) {
-                if (a[5] < sizeof *out || !app.virtual_memory.Access(a[4], sizeof *out, true)) return 122u;
-                if (!error) { app.Store(a[4], out, sizeof *out); written = sizeof *out; }
-                return error;
-            };
-            if (a[1] == HM_IOCTL_STATUS)
-            {
-                HM_Status status{}; error = media->Status(status); error = answer(&status);
-            }
-            else if (a[1] == HM_IOCTL_BROWSE)
-            {
-                auto listing = new HM_Listing{}; error = media->Browse(request, *listing); error = answer(listing); delete listing;
-            }
-            else if (a[1] == HM_IOCTL_PICTURE)
-            {
-                auto picture = new HM_Picture{}; error = media->Picture(request, *picture); error = answer(picture); delete picture;
-            }
-            else if (a[1] == HM_IOCTL_CONTROL)
-            {
-                error = media->Control(request);
-                // The answer to a sign-in may carry a password.
-                if (request.action == HM_ANSWER) { volatile char *secret = request.path; for (unsigned i = 0; i < sizeof request.path; ++i) secret[i] = 0; }
-            }
-            else if (a[1] == HM_IOCTL_DIALOG)
-            {
-                auto dialog = new HM_Dialog{}; error = media->Dialog(*dialog); error = answer(dialog); delete dialog;
-            }
-            else return 50;
-            if (!error && a[6]) app.Write32(a[6], written);
-            return error;
-        }
         unsigned VxdControl(unsigned handle, const unsigned *a)
         {
             auto *h = ps.Find(handle);
@@ -308,7 +257,6 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
                 if (!error && a[6]) app.Write32(a[6], written);
                 return error;
             }
-            if (h && SameText(h->name, HostMedia::DeviceName)) return MediaControl(a);
             if(h&&SameText(h->name,"CONFIGMG"))return app.ConfigManagerControl(a);
             if(h&&SameText(h->name,HostDevices::BatteryInterface))return app.BatteryControl(a);
             if (h && Win98DDrawDriver::DeviceName(h->name)) return app.DirectDrawVxdControl(a);
@@ -449,13 +397,6 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
             if (!HostDevices::current||(SameText(path,HostDevices::BatteryInterface)&&!HostDevices::HasBattery())) { last_error=2; return ~0u; }
             const unsigned handle=ps.Add(S::Device,0,path,false);
             if (!handle) { last_error=4; return ~0u; }
-            return handle;
-        }
-        if (SameText(path, HostMedia::DeviceName))
-        {
-            if (!HostMedia::current) { last_error = 2; return ~0u; }
-            const unsigned handle = ps.Add(S::Device, 0, HostMedia::DeviceName, false);
-            if (!handle) { last_error = 4; return ~0u; }
             return handle;
         }
         // The power driver: SHELL32 offers Stand By when it says yes.

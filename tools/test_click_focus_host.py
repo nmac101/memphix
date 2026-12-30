@@ -15,7 +15,7 @@ came back through the dialog manager with all of the edit's text selected.
 
 tools/click_focus_fixture.c makes a window with a focused EDIT and a STATIC,
 a plain window in one run and a dialog in the other, and a second window,
-Other. On neo98-kms with the picture of a 1024x768 desktop in memory, each
+Other. On neo98-headless with the picture of a 1024x768 desktop in memory, each
 run waits until the fixture says it is ready, clicks the empty client area,
 the static and the caption, then Other, then the empty client area again,
 and ends the host once the fixture has written its last results: the steps
@@ -29,7 +29,7 @@ machine only makes the run longer.
               takes the focus (DefWindowProc), the dialog gives it back to
               its edit (DefDlgProc)
 
-    build/analysis-venv/bin/python tools/test_click_focus_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_click_focus_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -52,14 +52,14 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/click-focus'
 # On the screen: the empty client area, the static and the caption of the
 # window at 100,100 of 400x300, and the client area of Other.
 EMPTY, LABEL, CAPTION, OTHER = (403, 322), (130, 192), (250, 111), (700, 170)
 
 
-def session(kms, drive, dialog):
+def session(headless, drive, dialog):
     window = '#32770' if dialog else 'ClickFocus'
     steps = [f'0:wait={window}|Click focus ready', '1:shot={out}/start.png']
     for at, (x, y) in zip((2, 3, 4, 6, 8), (EMPTY, LABEL, CAPTION, OTHER, EMPTY)):
@@ -67,11 +67,11 @@ def session(kms, drive, dialog):
     # The fixture's last file is written and its timer stopped.
     steps += [f'9:wait={window}|Click focus done', '9.5:shot={out}/end.png', '10:quit=1']
     name = 'dialog' if dialog else 'plain'
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:1024x768',
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:1024x768',
                NEO98_HOST_INPUT=';'.join(steps).replace('{out}', str(WORK)).replace('.png', f'-{name}.png'))
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
         env.pop(variable, None)
-    result = subprocess.run([str(kms), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', 'C:\\FOCUS.EXE',
+    result = subprocess.run([str(headless), '--drive-c', str(drive), '--desktop', '1024x768', '--exe', 'C:\\FOCUS.EXE',
                              '--command', 'FOCUS.EXE' + (' dialog' if dialog else ''), '--time-limit', '120'],
                             cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
     written = win98_c.path('C:\\FOCUS.TXT', drive)
@@ -85,10 +85,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host()
+        native_app.build_headless_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -100,8 +100,8 @@ def main():
                     '-Wl,-e,_mainCRTStartup', '-mwindows', '-luser32', '-lkernel32',
                     '-o', str(drive / 'FOCUS.EXE')], check=True)
     try:
-        plain_log, plain = session(args.kms, drive, False)
-        dialog_log, dialog = session(args.kms, drive, True)
+        plain_log, plain = session(args.headless, drive, False)
+        dialog_log, dialog = session(args.headless, drive, True)
     finally:
         if not args.keep:
             shutil.rmtree(drive, ignore_errors=True)
@@ -110,11 +110,11 @@ def main():
     stops = [line for line in (plain_log + dialog_log).splitlines()
              if 'no native provider' in line or 'CRASHREPORT' in line or 'not ported' in line]
     finished = [name for name, log in (('plain', plain_log), ('dialog', dialog_log))
-                if 'NEO98 KMS input wait=' in log and '|Click focus done' in log]
+                if 'NEO98 HEADLESS input wait=' in log and '|Click focus done' in log]
     checks = {'both runs wrote their results without a stop': not stops and plain and dialog,
               f'both fixtures said they were done: {finished}': finished == ['plain', 'dialog']}
     for name, r in (('plain', plain), ('dialog', dialog)):
-        inside, end = (r[10:], r[:10])
+        inside, end = (r[10:], r[:10]) if r else ((0,) * 10, (0,) * 10)
         checks.update({
             f'{name}: the clicks inside arrive, two in the client area and one on the frame: {inside[1:3]}':
                 inside[1:3] == (2, 1),

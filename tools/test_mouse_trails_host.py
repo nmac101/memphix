@@ -13,7 +13,7 @@ timer (55 ms) that finds the pointer where it was at the tick before: a
 moving pointer draws a trail, a resting one is alone again within a few
 ticks. Measured in Windows 98 SE under QEMU.
 
-tools/mouse_trails_fixture.c in two sessions of neo98-kms:
+tools/mouse_trails_fixture.c in two sessions of neo98-headless:
 
   set 5  the answers before and after, the broadcast, the stored value; then
          the pointer moves in steps of 14 pixels every 30 ms over a grey
@@ -51,7 +51,7 @@ import native_app  # noqa: E402
 import win98_c  # noqa: E402
 from PIL import Image  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/mouse-trails'
 Y, STEP, MOVES = 300, 14, 16
 POSITIONS = [100 + STEP * i for i in range(MOVES)]
@@ -68,10 +68,10 @@ def arrows(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -86,11 +86,11 @@ def main():
     logs, reports = [], {}
 
     def session(command, steps, exe='C:\\TRAILS.EXE', size='640x480', key=None):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:' + size,
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:' + size,
                    NEO98_HOST_INPUT=';'.join(steps), NEO98_TRACE_SETTINGS='1')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD'):
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(variable, None)
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', size, '--exe', exe,
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', size, '--exe', exe,
                                  '--command', command, '--time-limit', '60'],
                                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
         logs.append(f'---- {command}: {result.returncode}\n{result.stdout}{result.stderr}')

@@ -12,14 +12,14 @@ Regional Settings reads each separator box as "the selected item, or else
 the text": with ":" selected and "." typed it stored ":" again, so a typed
 separator was never taken.
 
-tools/combo_typed_fixture.c in neo98-kms over a private copy of drive C:
+tools/combo_typed_fixture.c in neo98-headless over a private copy of drive C:
 types into the edit field of a combo box with the items ":", "." and "-":
 the first item is selected at first; after the text of the second item was
 typed no item is selected, the text is the typed one and the parent got
 CBN_EDITCHANGE once; other text selects nothing either; CB_SETCURSEL
 selects an item again and puts its text into the field.
 
-    build/analysis-venv/bin/python tools/test_combo_typed_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_combo_typed_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -42,7 +42,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/combo-typed'
 EXPECTED = {
     'selected at first': '0',
@@ -60,10 +60,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -74,11 +74,11 @@ def main():
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/combo_typed_fixture.c'), '-nostartfiles',
                     '-nostdlib', '-Wl,-e,_mainCRTStartup', '-mwindows', '-luser32', '-lkernel32',
                     '-o', str(drive / 'COMBOTYP.EXE')], check=True)
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:800x600')
-    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+    env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:800x600')
+    for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
         env.pop(variable, None)
     try:
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '800x600',
                                  '--exe', 'C:\\COMBOTYP.EXE', '--time-limit', '60'], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=120)
         (WORK / 'log.txt').write_text(f'{result.returncode}\n{result.stdout}{result.stderr}')

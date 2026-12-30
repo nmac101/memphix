@@ -23,10 +23,6 @@ The first build downloads FEX, Unicorn, DOSBox Pure and a few smaller
 libraries at pinned versions, checks their hashes and compiles them. That
 takes a while. Later builds only recompile what changed.
 
-Release builds leave Media Center out. Set `NEO98_WITH_HOST_MEDIA=1` to add
-it to your own builds. Media Center plays music and videos through Kodi if
-Kodi is installed on the Mac.
-
 ## Installing Windows without the app
 
 The app has its setup assistant. When you work from the command line, the
@@ -171,20 +167,6 @@ python3 neo98.py run --gpu none
 
 The window uses GTK and SDL 2 under X11 or XWayland.
 
-Native Wayland output (`SDL_VIDEODRIVER=wayland`) remains a deprecated
-choice. Its tests, `tools/test_linux_wayland.py` and
-`tools/test_linux_wayland_trails.py`, need a Wayland session;
-`tools/weston_session.py` gives them one without a desktop: Weston, drawing
-into the X server of `DISPLAY`, whose pointer (moved with XTEST) and
-keyboard are Weston's. With `--fetch`, a Debian or Ubuntu system without
-Weston gets it and the libraries it lacks unpacked into `build/weston`,
-without root:
-
-```sh
-xvfb-run -a -s "-screen 0 1280x1024x24" python3 tools/weston_session.py --fetch -- \
-    build/analysis-venv/bin/python tools/test_linux_wayland_trails.py
-```
-
 `--gpu none` leaves out 3D graphics. For 3D, install the Vulkan packages as
 well and drop `--gpu none`; Vulkan is the default on Linux:
 
@@ -253,8 +235,7 @@ ninja pkg-config glib pixman tesseract`; Ubuntu: `sudo apt install ninja-build
 pkg-config libglib2.0-dev libpixman-1-dev tesseract-ocr patchelf`).
 
 For a Linux release, run `python3 tools/make_release_assets.py --no-sources`,
-or `python3 tools/linux_app.py --release` for the package alone. Both release
-scripts leave Media Center out, even when `NEO98_WITH_HOST_MEDIA=1` is set.
+or `python3 tools/linux_app.py --release` for the package alone.
 
 Without further settings the app is signed ad hoc, which is enough on your
 own Mac. A release for other people is signed with a Developer ID

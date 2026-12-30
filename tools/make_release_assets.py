@@ -168,8 +168,6 @@ def main():
         parser.error('Output must be empty; move previous release assets first')
     args.output.mkdir(parents=True, exist_ok=True)
     if not args.sources_only:
-        # Releases never inherit the builder's optional Media Center setting.
-        os.environ['NEO98_WITH_HOST_MEDIA'] = '0'
         import setup_toolkit
         if not (setup_toolkit.OUT / 'manifest.json').is_file():
             setup_toolkit.build()

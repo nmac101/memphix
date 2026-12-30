@@ -12,14 +12,14 @@ The tables hold 72 processes now, more than the 64 child processes the port
 has records for, and a start beyond that fails before anything of the child
 exists, with ERROR_NOT_ENOUGH_MEMORY.
 
-tools/process_count_fixture.c on neo98-kms over a private copy of drive C:
+tools/process_count_fixture.c on neo98-headless over a private copy of drive C:
 
   it starts itself 64 times; every child registers a window, counts itself
   in a shared section and waits; all 64 run at once and end with code 0
   asked for 70, it gets 64: the next CreateProcess answers
   ERROR_NOT_ENOUGH_MEMORY and WinExec 8, not 2 (file not found) or 11
 
-    build/analysis-venv/bin/python tools/test_process_count_host.py [--no-build] [--keep] [--kms KMS]
+    build/analysis-venv/bin/python tools/test_process_count_host.py [--no-build] [--keep] [--headless HOST]
 """
 import sys as _sys
 from test_support import skip as _skip
@@ -42,7 +42,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 import native_app  # noqa: E402
 import win98_c  # noqa: E402
 
-BINARY = ROOT / 'build/native-app/neo98-kms'
+BINARY = ROOT / 'build/native-app/neo98-headless'
 WORK = ROOT / 'build/process-count'
 
 
@@ -50,10 +50,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true', help='keep the copy of the drive')
-    parser.add_argument('--kms', type=Path, default=BINARY)
+    parser.add_argument('--headless', type=Path, default=BINARY)
     args = parser.parse_args()
     if not args.no_build:
-        native_app.build_kms_host(vulkan=False)
+        native_app.build_headless_host(vulkan=False)
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
@@ -67,13 +67,13 @@ def main():
     logs = []
 
     def session(count):
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_KMS_OUTPUT='image:640x480')
-        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_KMS_CARD', 'NEO98_HOST_INPUT'):
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_KEYMAP='US', NEO98_HEADLESS_OUTPUT='image:640x480')
+        for variable in ('DISPLAY', 'WAYLAND_DISPLAY', 'NEO98_HOST_INPUT'):
             env.pop(variable, None)
         written = win98_c.path('C:\\PROCS.TXT', drive)
         if written:
             written.unlink()
-        result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '640x480',
+        result = subprocess.run([str(args.headless), '--drive-c', str(drive), '--desktop', '640x480',
                                  '--exe', 'C:\\PROCS.EXE', '--command', f'PROCS.EXE {count}',
                                  '--time-limit', '240'], cwd=ROOT, env=env, capture_output=True, text=True,
                                 timeout=300)

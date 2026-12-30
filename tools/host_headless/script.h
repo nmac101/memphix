@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Timed test input for the hosts without a desktop window (tools/neo98_kms.cpp,
-// and the like), read from NEO98_HOST_INPUT. Include it after
+// Timed test input for the host without a window (tools/neo98_headless.cpp), read from NEO98_HOST_INPUT. Include it after
 // src/x86_app.h, as those hosts do.
 #pragma once
 #include "../../src/usb_keys.h"
@@ -11,7 +10,7 @@
 #include <functional>
 #include <string>
 #include <vector>
-namespace HostKms
+namespace HostHeadless
 {
 // Timed test input (NEO98_HOST_INPUT), the steps the other hosts know:
 // wait=CLASS, wait=CLASS|TITLE (an empty class is any), wait=X,Y,RRGGBB
@@ -149,17 +148,17 @@ class Script
             {
                 // Not the line of a step that was taken: a test that looks
                 // for it sees that the wait came to nothing.
-                fprintf(stderr, "NEO98 KMS input %s=%s timed out after %.1f s\n", step.action.c_str(),
+                fprintf(stderr, "NEO98 HEADLESS input %s=%s timed out after %.1f s\n", step.action.c_str(),
                         step.value.c_str(), waited);
                 stepped = now;
                 ++at;
                 return true;
             }
             if (pixel)
-                fprintf(stderr, "NEO98 KMS input pixel %d,%d is %06x after %.3f s\n", x, y, colour,
+                fprintf(stderr, "NEO98 HEADLESS input pixel %d,%d is %06x after %.3f s\n", x, y, colour,
                         std::chrono::duration<double>(now - stepped).count());
             if (step.action == "idle")
-                fprintf(stderr, "NEO98 KMS input idle=%s reached after %.1f s\n", step.value.c_str(), waited);
+                fprintf(stderr, "NEO98 HEADLESS input idle=%s reached after %.1f s\n", step.value.c_str(), waited);
         }
         else if (step.action == "shot") shot(step.value);
         else if (step.action == "quit" || (step.action == "menu" && step.value == "quit")) { ++at; return false; }
@@ -240,7 +239,7 @@ class Script
             }
         }
         else fprintf(stderr, "Unknown test input: %s\n", step.action.c_str());
-        fprintf(stderr, "NEO98 KMS input %s=%s\n", step.action.c_str(), step.value.c_str());
+        fprintf(stderr, "NEO98 HEADLESS input %s=%s\n", step.action.c_str(), step.value.c_str());
         stepped = std::chrono::steady_clock::now();
         ++at;
         return true;

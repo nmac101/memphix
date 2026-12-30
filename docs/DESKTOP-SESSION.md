@@ -106,7 +106,8 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   **Restart** restarts it, if the session was started from the login screen; else
   Restart is one of Windows only. All of them close the Linux programs. When a
   program of Windows asks for a restart, as installers do, or Windows crashes,
-  only Windows starts again, and the Linux programs stay open.
+  only Windows starts again, and the Linux programs stay open. When only Explorer
+  crashes, it alone starts again, and all other programs stay open.
 - **MS-DOS mode** has the computer to itself: Linux programs are closed, after
   the question of Windows about unsaved work, and one that does not go within
   five seconds is ended. The monitor is in the mode of the program, 720x400 for

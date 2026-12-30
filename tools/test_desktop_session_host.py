@@ -7,8 +7,8 @@ user of Windows has the name of this one.
 A Linux program appears in the Start menu and leaves it when it is
 uninstalled; the Run box starts it through LINUX.EXE with an environment
 without NEO98_*; its window has a frame of Windows, which moves, maximizes and
-minimizes it (Win+M), and Alt+Tab leads to it and away from it; Windows comes
-back after a crash and the program lives on, but not into MS-DOS mode; a file
+minimizes it (Win+M), and Alt+Tab leads to it and away from it; Explorer
+and Windows come back after a crash and the program lives on, but not into MS-DOS mode; a file
 dragged from a Linux program is copied to the desktop; Restart closes the Linux
 programs, and restarts the computer in a session of the login screen; and Log
 Off ends the session with 0.
@@ -99,6 +99,25 @@ def ends(home):
                        env=dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / 'config'), DISPLAY=':none', DBUS_SESSION_BUS_ADDRESS='none',
                                 MEMPHIX_HOST=str(home / 'host'), CODE=str(code), PATH=f"{home}:{os.environ['PATH']}"))
         assert (read(home / 'asked'), len(read(home / 'starts').splitlines())) == (asked, starts), (login, code)
+
+
+KILLER = '''#define API __declspec(dllimport)
+API void *__stdcall FindWindowA(const char *, const char *); API unsigned __stdcall GetWindowThreadProcessId(void *, unsigned *);
+API void *__stdcall OpenProcess(unsigned, int, unsigned); API int __stdcall TerminateProcess(void *, unsigned); API void __stdcall ExitProcess(unsigned);
+void mainCRTStartup(void) { unsigned p = 0; GetWindowThreadProcessId(FindWindowA("Shell_TrayWnd", 0), &p); TerminateProcess(OpenProcess(1, 0, p), 1); ExitProcess(0); }
+'''
+
+
+def build_killer(home, exe):
+    """A program of Windows that ends Explorer."""
+    (home / 'k.c').write_text(KILLER)
+    (home / 'USER32.def').write_text('LIBRARY USER32.DLL\nEXPORTS\nFindWindowA@8\nGetWindowThreadProcessId@8\n')
+    (home / 'KERNEL32.def').write_text('LIBRARY KERNEL32.DLL\nEXPORTS\nOpenProcess@12\nTerminateProcess@8\nExitProcess@4\n')
+    for dll in ('USER32', 'KERNEL32'):
+        subprocess.run(['llvm-dlltool', '-m', 'i386', '-k', '-d', dll + '.def', '-l', dll + '.lib'], cwd=home, check=True)
+    subprocess.run(['clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding', '-c', 'k.c', '-o', 'k.obj'], cwd=home, check=True)
+    subprocess.run(['lld-link', '/entry:mainCRTStartup', '/subsystem:windows,4.0', '/osversion:4.0', '/nodefaultlib', '/machine:x86', f'/out:{exe}',
+                    'k.obj', 'USER32.lib', 'KERNEL32.lib'], cwd=home, check=True)
 
 
 def run(home, machines):
@@ -482,9 +501,21 @@ def run(home, machines):
         os.kill(first[0], signal.SIGKILL)
         until('Windows comes back', lambda: hosts() and hosts() != first)
         assert window(TITLE), 'the Linux program died with Windows'
-        # MS-DOS mode closes it, and `exit` leads back to Windows.
         until('Welcome after the crash', lambda: welcomes() == 3)
         time.sleep(4)
+        # Explorer dies: it starts again, and the programs of both live on.
+        if shutil.which('lld-link'):
+            build_killer(home, home / 'm/Windows98/KILLSH.EXE')
+            again = read(home / 'log').count(b'Explorer is gone')
+            key('super+r')
+            time.sleep(2)
+            output('xdotool', 'type', r'C:\KILLSH.EXE')
+            key('Return')
+            until('a new Explorer', lambda: read(home / 'log').count(b'Explorer is gone') == again + 1)
+            until('its taskbar', lambda: window(TITLE) and not minimized())
+            time.sleep(6)
+            assert len(hosts()) == 1 and not minimized()
+        # MS-DOS mode closes it, and `exit` leads back to Windows.
         for name in ('super', 'u', 'm', 'Return'):
             key(name)
             time.sleep(2)
@@ -502,6 +533,8 @@ def run(home, machines):
         # one of Windows only.
         until('Welcome after MS-DOS mode', lambda: welcomes() == 4)
         time.sleep(4)
+        key('super+e')  # comes back below
+        time.sleep(3)
         another = subprocess.Popen(['xterm', '-T', TITLE], env=env, stderr=log)
         # The scheme chosen above was kept, and its title bars are of another height.
         until('another Linux window', lambda: window(TITLE) and '= 4, 4, ' in prop('_NET_FRAME_EXTENTS'))

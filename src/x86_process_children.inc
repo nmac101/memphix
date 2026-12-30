@@ -149,6 +149,10 @@ void Application::OrphanChildren(){for(auto &c:children){
         ReleaseChild(unsigned(&c-children));
     }
 }}
+void Application::ShellGone(){
+    RemoveSessionHooks(true);OrphanChildren();
+    if(user_initialized)User::ReleaseProcessWindows(process_id);
+}
 void Application::FreeChildHandles(){for(auto &h:kernel_handles)if(h.kind==6||h.kind==7){unsigned i=h.object;h.kind=0;ReleaseChild(i);}}
 // A program another one has just started waits while the thread that
 // started it goes on, until that thread waits for something other than the

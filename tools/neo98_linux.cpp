@@ -1525,6 +1525,23 @@ int main(int argc, char **argv)
                 agent_asked = true;
                 X86::Application::RequestOpen("C:\\WINDOWS\\LINUX.EXE");
             }
+            // Explorer crashed: as MSGSRV32 does, start it anew, and the other programs live on.
+            // shortcut: Welcome starts again too, and folders open at the end do not come back at the next start; when somebody minds.
+            static bool shell_seen = false, shell_left = false;
+            static Uint32 shell_asked = 0;
+            unsigned ending = 0, code = 0;
+            if (!session_end.requested && !X86::Application::SessionCommitted(ending, code) && !X86::Application::DosModeBoot())
+            {
+                const auto status = session.app->Status();
+                if (!shell_left && (status == X86::Application::Exited || status == X86::Application::Failed)) { shell_left = true; session.app->ShellGone(); }
+                if (User::FindWindow("Shell_TrayWnd", nullptr)) { shell_seen = true; shell_asked = 0; }
+                else if ((shell_seen || shell_left) && (!shell_asked || SDL_GetTicks() - shell_asked > 30000))
+                {
+                    shell_asked = SDL_GetTicks() | 1;
+                    fprintf(stderr, "NEO98 desktop: Explorer is gone and starts again\n");
+                    X86::Application::RequestOpen("C:\\WINDOWS\\EXPLORER.EXE");
+                }
+            }
             desktop.Pump(*session.app);
         }
 #ifdef NEO98_WITH_HOST_MEDIA

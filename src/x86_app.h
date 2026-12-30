@@ -221,6 +221,9 @@ class Application final : private Pe32::AddressSpace
     // A shell leaves the autostart programs of the Run keys running, so a
     // host runner needs this to finish. Returns how many were terminated.
     static unsigned TerminateChildren(unsigned code);
+    // The shell, the first process, ended and Windows did not: what it had on
+    // the screen goes, and the others live on without it.
+    void ShellGone();
     void TerminateSelf(unsigned code); // The body of TerminateProcess.
     static unsigned ChildRecords();
     // Children that ended in Fail. `contains` selects one class of error,

@@ -266,6 +266,8 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 - A file deleted on another drive than H: cannot be restored from Windows, only
   from Linux. A file system without extended attributes keeps no folder settings.
 - In "Open with" all Linux programs have the same icon.
+- All programs of Windows share one process: `xkill` on one of their windows ends
+  the session. `wmctrl -c` closes just the window.
 - Updates of Neo98 are not offered in the session: they would lack it.
 
 ## Inside
@@ -274,6 +276,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 |---|---|
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
+| `tools/host_windows_linux.h` | the windows of Windows as X11 windows: their pictures, order and properties |
 | `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
@@ -286,10 +289,13 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |
 | `AH_IOCTL_DESKTOP` in `src/host_devices_abi.h` | the records the halves exchange |
 
-Windows draws its desktop in one X11 window at the bottom. Each Linux window lies
-over the client area of its window there, cut (XShape) to the part that Windows
-says is visible, so menus and other windows cover it. Place, size, order and
-focus are read from USER every frame and stored nowhere else.
+Every top-level window of Windows is an X11 window with its own picture, name,
+class and program, so `xprop`, `wmctrl`, `xdotool` and compositors such as
+`picom` treat it like any other. A Linux window lies inside its window of
+Windows. The desktop is the X11 window at the bottom; a game or screen saver
+in another mode, and MS-DOS mode, get that one in front of all others. Windows
+stays the window manager: place, size, order and focus are read from USER
+every frame, and what an X11 tool asks for is asked of USER.
 
 `python3 tools/test_desktop_session_host.py` tests all of it on a copy of an
 installed drive C:, `python3 tools/test_dos_setup_host.py` tests Setup.

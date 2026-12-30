@@ -641,6 +641,7 @@ int main(int argc, char **argv)
         last_mouse_y = y;
         int window_x = 0, window_y = 0;
         SDL_RenderLogicalToWindow(renderer, float(x), float(y), &window_x, &window_y);
+        LinuxDesktop::Desktop::at_x = window_x; LinuxDesktop::Desktop::at_y = window_y;
         if (pointer_trace)
         {
             int ww = 0, wh = 0;
@@ -879,7 +880,11 @@ int main(int argc, char **argv)
             if (std::string guest; map_host_file(file, guest, false)) guests.push_back(std::move(guest));
         desktop.Drop(*session.app, guests);
     };
-    if (options.desktop_session) LinuxGtk::dropped = drop_files;
+    if (options.desktop_session)
+    {
+        LinuxGtk::dropped = desktop.dropped = drop_files;
+        seamless.pointed = [](bool shown, int w, int h, int hot_x, int hot_y, const unsigned *argb) { desktop.Point(shown, w, h, hot_x, hot_y, argb); };
+    }
     desktop.dialogs.guest = [&](const std::string &path, std::string &guest) {
         if (std::filesystem::exists(path)) return map_host_file(path, guest, false);
         // A name to save under: only its folder is there.
@@ -1804,6 +1809,8 @@ int main(int argc, char **argv)
                     last_input_time = std::chrono::steady_clock::now();
                     continue;
                 }
+                // The canvas came up under the pointer, for a game or a screen saver.
+                if (options.desktop_session && desktop.Rested(event.motion)) continue;
                 // SDL reports where the pointer rests when the window opens. No
                 // hand moved it: a screen saver started as the program would
                 // take the jump from 0,0 for one and end at once.
@@ -2348,7 +2355,7 @@ int main(int argc, char **argv)
             }
         }
         const bool host_focused =
-            LinuxGtk::Active() ||
+            LinuxGtk::Active() || (options.desktop_session && desktop.HasFocus()) ||
             (seamless_enabled ? seamless.HasFocus() : SDL_GetKeyboardFocus() == window.get());
         // X11 can move focus between the GTK shell and its SDL child on
         // a click. Only leaving both windows should dismiss guest menus.
@@ -2505,6 +2512,7 @@ int main(int argc, char **argv)
                 std::chrono::steady_clock::now() - render_begin).count();
         User::PixelsSize(width, height);
         texture_dirty |= last_frame != User::FrameSerial();
+        if (options.desktop_session) texture_dirty |= desktop.Moved();
         last_frame = User::FrameSerial();
         const unsigned char *pixels = reinterpret_cast<const unsigned char *>(session.app->ConsolePixels());
         texture_dirty |=
@@ -2688,7 +2696,7 @@ int main(int argc, char **argv)
                 }
             }
 #endif
-            if (gpu_shown) changes.Forget();
+            if (gpu_shown) { changes.Forget(); if (options.desktop_session) desktop.OnCanvas(); }
             else
             {
                 bool shown = false; // already, or nothing changed
@@ -2742,7 +2750,7 @@ int main(int argc, char **argv)
                 }
 #ifdef NEO98_WITH_HOST_MEDIA
                 if (!video_areas.empty())
-                    changes.Forget(), PresentVideo(renderer.get(), texture.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, video_areas, video);
+                    changes.Forget(), options.desktop_session ? desktop.OnCanvas() : void(), PresentVideo(renderer.get(), texture.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, video_areas, video);
                 else
 #endif
                 {
@@ -2751,15 +2759,25 @@ int main(int argc, char **argv)
                     {
                         int shown_w = 0, shown_h = 0;
                         SDL_GetWindowSize(window.get(), &shown_w, &shown_h);
-                        SDL_Surface *surface = software && shown_w == width && shown_h == height && host_shot_path.empty() ? LinuxCanvas::Surface(window.get(), width, height) : nullptr;
+                        int left = 0, top = 0, right = width, bottom = height;
+                        const bool all = display_dirty || pixels != User::Pixels();
+                        if (pixels == User::Pixels()) User::TakeTouched(left, top, right, bottom);
+                        const Gdi::RECT touched = all ? Gdi::RECT{0, 0, width, height} : Gdi::RECT{left, top, right, bottom};
+                        // A program in a mode of its own gets it enlarged, on the canvas.
+                        int mode_w = 0, mode_h = 0, mode_depth = 0;
+                        User::ScreenMode(mode_w, mode_h, mode_depth);
+                        const bool in_windows = pixels == User::Pixels() && !monitor_mode.Changed() && shown_w == width && shown_h == height &&
+                                                mode_w == width && mode_h == height &&
+                                                host_shot_path.empty() && desktop.Show(pixels, touched);
+                        if (in_windows) changes.Forget();
+                        else desktop.OnCanvas();
+                        SDL_Surface *surface = !in_windows && software && shown_w == width && shown_h == height && host_shot_path.empty() ? LinuxCanvas::Surface(window.get(), width, height) : nullptr;
                         const bool copy = surface;
                         if (copy != copied || display_dirty || (copy && uncovered)) changes.Forget();
                         copied = copy;
-                        int left = 0, top = 0, right = width, bottom = height;
-                        if (pixels == User::Pixels()) User::TakeTouched(left, top, right, bottom);
-                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, {left, top, right, bottom},
+                        part = in_windows ? SDL_Rect{} : changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, {left, top, right, bottom},
                                             copy ? static_cast<uint32_t *>(surface->pixels) : nullptr, copy ? size_t(surface->pitch) / 4 : 0);
-                        shown = (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
+                        shown = in_windows || (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
                         if (copy && !shown) changes.Forget();
                     }
                     if ((texture_dirty || options.desktop_session) && !shown && !LinuxGtk::wayland_canvas)

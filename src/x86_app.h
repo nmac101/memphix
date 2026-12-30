@@ -336,6 +336,8 @@ class Application final : private Pe32::AddressSpace
     // window menu): it comes to the foreground on the same kind of thread.
     static void RequestForeground(unsigned hwnd);
     static void RequestWindowSize(unsigned hwnd, int width, int height);
+    // SetWindowPos for the host: `after` as there (-1 topmost, -2 not), `flags` its SWP_ flags.
+    static void RequestWindowPlace(unsigned hwnd, unsigned after, int x, int y, int width, int height, unsigned flags);
     static void RequestCtrlAltDelete();
     static bool HostRequestPending();
     // The host's own application lost or got the activation: a window that

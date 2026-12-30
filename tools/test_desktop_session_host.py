@@ -257,6 +257,22 @@ def run(home, machines):
         for there in (True, False):
             output('xdotool', 'keydown', 'alt', 'key', 'Tab', 'sleep', '0.5', 'keyup', 'alt')
             until(f'Alt+Tab {there}', lambda: ('FOCUSED' in prop('_NET_WM_STATE')) == there)
+        # A window of Windows is one of X11 as well: tools find, move and close it.
+        key('super+r')
+        time.sleep(2)
+        output('xdotool', 'type', '--delay', '60', 'notepad')
+        key('Return')
+        until('Notepad for X11', lambda: window('Untitled - Notepad'))
+        pad = window('Untitled - Notepad')
+        assert '"Notepad"' in output('xprop', '-id', pad, 'WM_CLASS')
+        output('wmctrl', '-i', '-r', pad, '-e', '0,200,150,420,300')
+        until('it moves', lambda: all(part in output('xwininfo', '-id', pad) for part in ('left X:  200', 'left Y:  150', 'Width: 420', 'Height: 300')))
+        output('wmctrl', '-i', '-c', pad)
+        until('it closes', lambda: not window('Untitled - Notepad'))
+        output('wmctrl', '-a', TITLE)
+        until('the Linux window again', lambda: 'FOCUSED' in prop('_NET_WM_STATE'))
+        key('super+e')
+        until('Explorer again', lambda: 'FOCUSED' not in prop('_NET_WM_STATE'))
         # A program that wants no title bar gets none, keeps its size when it
         # was minimized, and may change its mind.
         def size():

@@ -351,6 +351,7 @@ class Seamless
         if (active)
             SDL_WarpMouseGlobal(area.x + x, area.y + y);
     }
+    std::function<void(bool, int, int, int, int, const unsigned *)> pointed; // the pointer changed: shown, size, hot spot, ARGB
     void Pointer()
     {
         // Making the picture takes far longer than a turn of an idle desktop.
@@ -363,6 +364,7 @@ class Seamless
         const bool shown =
             X86::Application::HostPointer(identifier, handle, w, h, hot_x, hot_y, argb, 128 * 128);
         SDL_ShowCursor(shown ? SDL_ENABLE : SDL_DISABLE);
+        if (!shown && pointed && cursor_handle != ~0u) { pointed(false, 1, 1, 0, 0, argb); cursor_handle = ~0u; }
         if (!shown || w <= 0 || h <= 0 || w > 128 || h > 128)
             return;
         if (handle == cursor_handle && cursor_pixels.size() == size_t(w) * h && std::equal(argb, argb + w * h, cursor_pixels.begin()))
@@ -383,6 +385,7 @@ class Seamless
             cursor = made;
             cursor_handle = handle;
             cursor_pixels = std::move(picture);
+            if (pointed) pointed(true, w, h, hot_x, hot_y, argb);
         }
     }
     void Collect(const HostMenu::State &state, const unsigned char *pixels)

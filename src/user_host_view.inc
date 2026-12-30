@@ -22,6 +22,25 @@ HWND HostWindowOwner(HWND h)
     return w ? w->owner : 0;
 }
 
+// A menu that slides in covers no more than what is there of it: the host has
+// a Linux window to show in the rest, where the screen is grey.
+struct SlidMenus
+{
+    struct Slid { Window *window; int x, y, width, height; } slid[16];
+    unsigned count = 0;
+    SlidMenus()
+    {
+        for (const auto &view : popup_views)
+            if (auto *menu = view.used && (view.slide || !view.pixels) ? Find(view.popup.window) : nullptr)
+            {
+                slid[count++] = {menu, menu->x, menu->y, menu->width, menu->height};
+                const auto &part = view.slid;
+                menu->x += part.left - view.geometry.outer.left; menu->y += part.top - view.geometry.outer.top;
+                menu->width = part.right - part.left; menu->height = part.bottom - part.top;
+            }
+    }
+    ~SlidMenus() { while (count--) { const auto &was = slid[count]; was.window->x = was.x; was.window->y = was.y; was.window->width = was.width; was.window->height = was.height; } }
+};
 unsigned WindowVisibleRects(HWND h, Gdi::RECT *out, unsigned capacity)
 {
     const auto *w = Find(h);
@@ -32,23 +51,34 @@ unsigned WindowVisibleRects(HWND h, Gdi::RECT *out, unsigned capacity)
     auto &window = const_cast<Window &>(*w);
     const unsigned style = window.style;
     window.style &= ~0x02000000u;
-    // A menu that slides in covers no more than what is there of it: the host has
-    // a Linux window to show in the rest, where the screen is grey.
-    struct Slid { Window *window; int x, y, width, height; } slid[16];
-    unsigned count = 0;
-    for (const auto &view : popup_views)
-        if (auto *menu = view.used && (view.slide || !view.pixels) ? Find(view.popup.window) : nullptr)
-        {
-            slid[count++] = {menu, menu->x, menu->y, menu->width, menu->height};
-            const auto &part = view.slid;
-            menu->x += part.left - view.geometry.outer.left; menu->y += part.top - view.geometry.outer.top;
-            menu->width = part.right - part.left; menu->height = part.bottom - part.top;
-        }
-    WindowVisible(h, WindowScreenRect(window), false, list);
-    while (count--) { const auto &was = slid[count]; was.window->x = was.x; was.window->y = was.y; was.window->width = was.width; was.window->height = was.height; }
+    {
+        const SlidMenus menus;
+        WindowVisible(h, WindowScreenRect(window), false, list);
+    }
     window.style = style;
     for (unsigned i = 0; i < list.n && i < capacity; ++i) out[i] = list.r[i];
     return list.n;
+}
+unsigned WindowShapeRects(HWND h, Gdi::RECT *out, unsigned capacity)
+{
+    const auto *w = Find(h);
+    if (!w) return 0;
+    const SlidMenus menus;
+    RectList list;
+    WindowShape(*w, true, list);
+    for (unsigned i = 0; i < list.n && i < capacity; ++i) out[i] = list.r[i];
+    return list.n;
+}
+bool HostGeometryChanged(unsigned &seen)
+{
+    bool sliding = false;
+    for (const auto &view : popup_views) sliding |= view.used && (view.slide || !view.pixels);
+    // A slide ends with a turn of its own; the outline of a drag is no window.
+    static bool slid = false;
+    const unsigned now = geometry_serial * 2 + track.outlined;
+    const bool changed = slid || sliding || track.outlined || seen != now;
+    slid = sliding; seen = now;
+    return changed;
 }
 // Current drag-outline rectangle and border dimensions when full-window
 // dragging is disabled.

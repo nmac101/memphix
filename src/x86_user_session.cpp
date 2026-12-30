@@ -726,7 +726,7 @@ bool host_display_pending = false;
 // menu of the Mac): it comes to the foreground like a window picked on the
 // taskbar.
 unsigned host_foreground = 0;
-struct HostSizeRequest { unsigned hwnd = 0; int width = 0, height = 0; };
+struct HostSizeRequest { unsigned hwnd = 0; int width = 0, height = 0; bool placed = false; unsigned after = 0; int x = 0, y = 0; unsigned flags = 0; };
 HostSizeRequest host_sizes[16];
 // The window that was the foreground when the host's application lost the
 // activation; it gets the foreground back when the application has it again
@@ -850,6 +850,12 @@ void Application::RequestWindowSize(unsigned hwnd, int width, int height)
         request = {hwnd, width, height}; return;
     }
 }
+void Application::RequestWindowPlace(unsigned hwnd, unsigned after, int x, int y, int width, int height, unsigned flags)
+{
+    for (auto &request : host_sizes) if (!request.hwnd || !User::IsWindow(request.hwnd)) {
+        request = {hwnd, width, height, true, after, x, y, flags | 0x10}; return; // SWP_NOACTIVATE
+    }
+}
 bool Application::HostRequestPending() {
     for (const auto &request : host_sizes) if (request.hwnd) return true;
     return host_display_pending || host_foreground || host_return || host_work_pending;
@@ -931,6 +937,13 @@ void Application::ServeHostRequests()
     for (auto &pending : host_sizes) if (pending.hwnd) {
         const auto request = pending; pending = {};
         if (!User::IsWindow(request.hwnd)) continue;
+        if (request.placed)
+        {
+            unsigned position[1][7] = {{request.hwnd, request.after, unsigned(request.x), unsigned(request.y),
+                                       unsigned(request.width), unsigned(request.height), request.flags}};
+            PositionWindows(1, position);
+            continue;
+        }
         int sw = 0, sh = 0, depth = 0; User::ScreenMode(sw, sh, depth);
         Gdi::RECT r{}; User::GetWindowRect(request.hwnd, &r);
         int width = request.width < sw ? request.width : sw;

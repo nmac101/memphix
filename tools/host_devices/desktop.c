@@ -385,6 +385,90 @@ static void start_dialog(U id)
     copy(line+at," /dialog ",20);copy(line+at+9,digits+n,12);
     if(WinExec(line,5)<32){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_END;out.id=in.id;exchange(&out);}
 }
+/* The rows of a control of any program, for the host's automation. Pointers reach the
+   other program in a view of the paging file, which Windows 98 has in all of them. */
+static I answers;
+static I query(H to,U msg,U wp,const void *lp)
+{
+    U result=0;
+    if(answers&&!SendMessageTimeoutA(to,msg,wp,(I)lp,2,1000,&result))answers=0;       /* SMTO_ABORTIFHUNG */
+    return answers?(I)result:0;
+}
+static void read_rows(H to,U kind,U chosen)
+{
+    static char *shared;static AH_Desktop row;
+    /* Messages: how many, the text, its place, and what is selected. */
+    static const unsigned short codes[][3]={{0,0,0},{0x1004,0x102d,0x100e},{0x1105,0x110c,0x1104},{0x1304,0x1305,0x130a},{0x418,0x42d,0x41d},{0x18b,0x189,0x198},{0x146,0x148,0},{0x406,0x402,0x40a}};
+    if(!shared)shared=(char*)MapViewOfFile(CreateFileMappingA((H)~0u,0,4,0,8192,0),2,0,0,0);
+    answers=shared!=0;
+    const unsigned short *code=codes[kind];
+    I *item=(I*)shared,*place=(I*)(shared+64);char *text=shared+128;                   /* 8000 bytes: nothing bounds a toolbar's */
+    const U style=(U)GetWindowLongA(to,-16);
+    const I drawn=(kind==AH_ROWS_LISTBOX&&style&0x30&&!(style&0x40))||(kind==AH_ROWS_COMBO&&style&0x30&&!(style&0x200));
+    const I count=query(to,code[0],0,0);
+    I node=kind==AH_ROWS_TREE?query(to,0x110a,0,0):0;                                  /* TVGN_ROOT */
+    const I current=kind==AH_ROWS_TREE?query(to,0x110a,9,0):kind==AH_ROWS_TABS?query(to,0x130b,0,0):kind==AH_ROWS_COMBO?query(to,0x147,0,0):-1;
+    const I columns=kind==AH_ROWS_LISTVIEW&&(style&3)==1?query((H)query(to,0x101f,0,0),0x1200,0,0):1;
+    for(I i=0;answers&&i<count&&i<2000&&(kind!=AH_ROWS_TREE||node);++i)
+    {
+        if(chosen&&chosen!=(U)i+1){if(kind==AH_ROWS_TREE)node=query(to,0x110a,6,(void*)node);continue;}
+        U hidden=0;I command=0;
+        memset(&row,0,sizeof row);memset(shared,0,512);row.op=AH_DESK_ROW;row.id=(U)i;
+        if(kind==AH_ROWS_LISTVIEW)
+        {
+            if(chosen)
+            {
+                item[3]=0;item[4]=3;query(to,0x102b,~0u,item);                         /* nothing, then this one */
+                item[3]=item[4]=3;query(to,0x102b,(U)i,item);query(to,0x1013,(U)i,0);break;
+            }
+            for(I c=0,at=0;c<(columns<1?1:columns)&&c<8&&at<250;++c)
+            {
+                item[2]=c;item[5]=(I)text;item[6]=260;text[0]=0;query(to,code[1],(U)i,item);
+                if(c){copy(row.text+at,at<250?" | ":"",sizeof row.text-(U)at);while(row.text[at])++at;}
+                copy(row.text+at,text,sizeof row.text-(U)at);while(row.text[at])++at;
+            }
+            if(query(to,0x102c,(U)i,(void*)2))row.flags|=AH_ROW_SELECTED;
+            place[0]=1;                                                                /* LVIR_ICON */
+        }
+        else if(kind==AH_ROWS_TREE)
+        {
+            if(chosen){query(to,0x110b,9,(void*)node);break;}
+            item[0]=0x59;item[1]=node;item[3]=0x20;item[4]=(I)text;item[5]=260;query(to,code[1],0,item);
+            if(node==current)row.flags|=AH_ROW_SELECTED;
+            if(item[8]&&!(item[2]&0x20))row.flags|=AH_ROW_CLOSED;
+            for(I up=node;row.parent<64&&(up=query(to,0x110a,3,(void*)up))!=0;)++row.parent;
+            place[0]=node;
+        }
+        else if(kind==AH_ROWS_TABS)
+        {
+            if(chosen){query(to,0x1330,(U)i,0);break;}                                 /* TCM_SETCURFOCUS tells the program */
+            item[0]=1;item[3]=(I)text;item[4]=260;query(to,code[1],(U)i,item);
+            if(i==current)row.flags|=AH_ROW_SELECTED;
+        }
+        else if(kind==AH_ROWS_TOOLBAR)
+        {
+            query(to,0x417,(U)i,item);command=item[1];
+            const U state=(U)item[2]&0xff,shape=(U)item[2]>>8&0xff;
+            hidden=state&8||shape&1;                                                   /* a separator */
+            if(!hidden&&query(to,code[1],(U)command,text)<0)text[0]=0;
+            if(!(state&4))row.flags|=AH_ROW_DISABLED;
+            if(state&1)row.flags|=AH_ROW_SELECTED;
+        }
+        else if(kind==AH_ROWS_STATUS){if((query(to,0x403,(U)i,0)&0xffff)<1000)query(to,code[1],(U)i,text);}
+        else
+        {
+            const U id=(U)GetWindowLongA(to,-12)&0xffff,combo=kind==AH_ROWS_COMBO;
+            if(chosen){query(to,combo?0x14e:0x186,(U)i,0);PostMessageA(GetParent(to),0x111,1u<<16|id,(I)to);break;} /* and the program hears of it */
+            if(!drawn&&(U)query(to,combo?0x149:0x18a,(U)i,0)<1000)query(to,code[1],(U)i,text);
+            if(combo?i==current:query(to,0x187,(U)i,0)>0)row.flags|=AH_ROW_SELECTED;
+        }
+        if(kind!=AH_ROWS_LISTVIEW)copy(row.text,text,sizeof row.text);
+        if(code[2]&&query(to,code[2],kind==AH_ROWS_TREE?1:(U)i,place)&&answers){row.x=place[0];row.y=place[1];row.w=place[2]-place[0];row.h=place[3]-place[1];}
+        if(kind==AH_ROWS_TREE)node=query(to,0x110a,6,(void*)node);                     /* the next that is not in a closed one */
+        if(!hidden&&answers&&!exchange(&row))return;
+    }
+    memset(&row,0,sizeof row);row.op=AH_DESK_ROWS_END;row.flags=answers!=0;exchange(&row);
+}
 static void receive(void)
 {
     /* A drop gets the messages of this window too; what they bring waits for it. */
@@ -402,6 +486,7 @@ static void receive(void)
         else if(in.op==AH_DESK_DROP_FILE){if(drop_count<256)copy(dropped[drop_count++],in.text,260);}
         else if(in.op==AH_DESK_DROP)drop_files();
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
+        else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent);
         else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }

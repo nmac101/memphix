@@ -14,8 +14,8 @@ DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'cabextract', 'nasm', '7zip', 'alsa-utils', 'xserver-xorg', 'xserver-xephyr', 'xauth', 'xterm', 'x11-xkb-utils',
               'desktop-file-utils', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'libcanberra-gtk3-module', 'libcanberra-pulse', 'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
-# is a decision about its network).
-SUGGESTS = ('network-manager-gnome', 'blueman')
+# is a decision about its network), and what memphix-mcp needs.
+SUGGESTS = ('network-manager-gnome', 'blueman', 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
 UDEV = '''#!/bin/sh
 set -e
 if command -v udevadm >/dev/null && [ -d /run/udev ]; then

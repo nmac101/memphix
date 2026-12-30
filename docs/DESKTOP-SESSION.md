@@ -307,6 +307,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_counters_linux.h`, `host_sleep_linux.h`, `host_comm.h` | the counters of the kernel, Stand By, the serial ports |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `LINUX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
+| `tools/host_automation_linux.h`, `tools/memphix/memphix-mcp` | the session for programs that drive it ([AUTOMATION.md](AUTOMATION.md)) |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |
 | `AH_IOCTL_DESKTOP` in `src/host_devices_abi.h` | the records the halves exchange |
 

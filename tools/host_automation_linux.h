@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The windows and controls of Windows for programs that drive the session
+// (tools/memphix/memphix-mcp): read from USER, and used with the messages a
+// program would post, so neither the mouse nor the keyboard moves.
+#pragma once
+#include "../src/host_devices_abi.h"
+#include "../src/user.h"
+#include "../src/win98_menu.h"
+#include "../src/x86_app.h"
+#include <algorithm>
+#include <cstring>
+#include <functional>
+#include <gio/gio.h>
+#include <string>
+#include <vector>
+
+namespace LinuxAutomation
+{
+constexpr char Name[] = "io.github.nmac101.Memphix", Path[] = "/io/github/nmac101/Memphix";
+inline std::function<bool(const std::string &)> run; // a Linux program; the host sets it
+
+inline std::string Coded(const std::string &text, const char *to, const char *from)
+{
+    gchar *made = g_convert_with_fallback(text.c_str(), gssize(text.size()), to, from, "?", nullptr, nullptr, nullptr);
+    const std::string out = made ? made : ""; g_free(made); return out;
+}
+inline std::string Class(unsigned h) { char name[128] = {}; User::GetClassName(h, name, sizeof name); return name; }
+inline std::string Text(unsigned h)
+{
+    std::vector<char> text(User::TextLength(h) + 1); User::GetWindowText(h, text.data(), unsigned(text.size())); return text.data();
+}
+inline std::string Hex(unsigned h) { char text[16]; snprintf(text, sizeof text, "%x", h); return text; }
+inline std::string Lower(std::string text) { for (char &c : text) c = g_ascii_tolower(c); return text; }
+// "&Open...\tCtrl+O" is "Open...".
+inline std::string Label(std::string text)
+{
+    text.resize(std::min(text.size(), text.find('\t'))); text.erase(std::remove(text.begin(), text.end(), '&'), text.end()); return text;
+}
+inline std::string ItemText(unsigned menu, unsigned index)
+{
+    char text[256] = {}; Win98Menu::Info info; info.mask = 0x40; info.text = reinterpret_cast<Win98Menu::P>(text); info.length = sizeof text;
+    return User::MenuItemInfo(menu, index, 0x400, info, 0) ? Label(text) : "";
+}
+inline void Menu(std::string &out, unsigned menu, unsigned depth)
+{
+    const unsigned count = User::IsMenu(menu) ? User::MenuItemCount(menu) : 0;
+    for (unsigned i = 0; i < count && depth < 8; ++i)
+    {
+        const std::string text = ItemText(menu, i); const unsigned below = User::GetSubMenu(menu, i), state = User::MenuState(menu, i, 0x400);
+        if (text.empty() && !below) continue;
+        out += std::string(depth * 2, ' ') + "menu \"" + text + "\"" + (state & 3 ? " disabled" : "") + (!below && state & 8 ? " checked" : "") + "\n";
+        if (below) Menu(out, below, depth + 1);
+    }
+}
+// The rows of a list come from LINUX.EXE, one after the other, and the caller
+// waits for the last. Nothing else does: a program that hangs holds nothing up.
+inline std::function<bool(const AH_Desktop &)> ask;
+inline GDBusMethodInvocation *waiting = nullptr;
+inline std::string rows;
+inline void Answer(GDBusMethodInvocation *invocation, const std::string &text)
+{
+    g_dbus_method_invocation_return_value(invocation, g_variant_new("(s)", Coded(text, "UTF-8", "WINDOWS-1252").c_str()));
+}
+inline void Row(const AH_Desktop &row)
+{
+    std::string text(row.text, strnlen(row.text, sizeof row.text));
+    for (char &c : text) if (c == '\r' || c == '\n') c = ' ';
+    rows += std::string(std::min(row.parent, 64u) * 2, ' ') + "row " + std::to_string(row.id) + " \"" + text + "\"";
+    if (row.w > 0) { char place[80]; snprintf(place, sizeof place, " inside at %d,%d size %dx%d", row.x, row.y, row.w, row.h); rows += place; }
+    rows += std::string(row.flags & AH_ROW_SELECTED ? " selected" : "") + (row.flags & AH_ROW_DISABLED ? " disabled" : "") + (row.flags & AH_ROW_CLOSED ? " closed" : "") + "\n";
+}
+inline void RowsEnd(bool answered)
+{
+    if (waiting) Answer(std::exchange(waiting, nullptr), answered ? "ok\n" + rows : "error: the program does not answer");
+    rows.clear();
+}
+inline unsigned Kind(unsigned h)
+{
+    static const struct { const char *name; unsigned kind; } names[] = {{"syslistview", AH_ROWS_LISTVIEW}, {"systreeview", AH_ROWS_TREE}, {"systabcontrol", AH_ROWS_TABS},
+        {"toolbarwindow", AH_ROWS_TOOLBAR}, {"listbox", AH_ROWS_LISTBOX}, {"comboboxex", 0}, {"combobox", AH_ROWS_COMBO}, {"combolbox", AH_ROWS_LISTBOX}, {"statusbar", AH_ROWS_STATUS}};
+    const std::string own = Lower(Class(h));
+    for (const auto &each : names) if (own.find(each.name) != std::string::npos) return each.kind;
+    return 0;
+}
+inline std::string Line(unsigned h)
+{
+    Gdi::RECT r{}; User::GetWindowRect(h, &r);
+    const unsigned style = User::Style(h);
+    std::string text = User::IsEdit(h) && style & 0x20 ? "(password)" : Text(h);
+    for (char &c : text) if (c == '\r' || c == '\n') c = ' ';
+    if (text.size() > 200) text = text.substr(0, 200) + "...";
+    char place[96]; snprintf(place, sizeof place, " at %d,%d size %dx%d", r.left, r.top, r.right - r.left, r.bottom - r.top);
+    std::string out = "[" + Hex(h) + "] " + Class(h) + " \"" + text + "\"" + place;
+    if (!User::IsEnabled(h)) out += " disabled";
+    if (style & 0x20000000u && !(style & 0x40000000u)) out += " minimized";
+    if (User::IsButton(h)) { const unsigned check = User::ControlMessage(h, 0xf0, 0, 0); if (check) out += check == 1 ? " checked" : " mixed"; }
+    if (Kind(h)) out += " rows";
+    if (h == User::ForegroundActiveWindow()) out += " active";
+    if (h == User::GetFocus()) out += " focus";
+    return out + "\n";
+}
+inline void Tree(std::string &out, unsigned h, unsigned depth)
+{
+    out += std::string(depth * 2, ' ') + Line(h);
+    if (!(User::Style(h) & 0x40000000u)) Menu(out, User::GetMenu(h), depth + 1);
+    for (unsigned child = User::GetWindow(h, 5); child && depth < 32; child = User::GetWindow(child, 2))
+        if (User::IsVisible(child)) Tree(out, child, depth + 1);
+}
+inline void Post(unsigned h, unsigned message, unsigned wp = 0, unsigned lp = 0) { User::PostMessage(h, message, wp, lp); }
+inline std::string Pick(unsigned h, const std::string &path)
+{
+    unsigned menu = User::GetMenu(h);
+    for (size_t from = 0;;)
+    {
+        const size_t bar = path.find('|', from);
+        std::string name = Lower(path.substr(from, bar - from)); unsigned at = ~0u;
+        const unsigned count = User::IsMenu(menu) ? User::MenuItemCount(menu) : 0;
+        // "Open" finds "Open..." too, when nothing has that very name.
+        for (const bool dots : {false, true})
+            for (unsigned i = 0; i < count && at == ~0u; ++i) if (Lower(ItemText(menu, i)) == name + (dots ? "..." : "")) at = i;
+        if (at == ~0u) return "error: no menu item \"" + name + "\"";
+        if (User::MenuState(menu, at, 0x400) & 3) return "error: the menu item is disabled";
+        if (bar != std::string::npos) { menu = User::GetSubMenu(menu, at); from = bar + 1; continue; }
+        if (User::GetSubMenu(menu, at)) return "error: that is a submenu; name one of its items";
+        Post(h, 0x111, User::MenuItemID(menu, at) & 0xffff);
+        return "ok";
+    }
+}
+inline std::string Key(unsigned h, const std::string &name)
+{
+    static const struct { const char *name; unsigned code; } names[] = {{"backspace", 8}, {"tab", 9}, {"enter", 13}, {"escape", 27}, {"space", 32},
+        {"pageup", 33}, {"pagedown", 34}, {"end", 35}, {"home", 36}, {"left", 37}, {"up", 38}, {"right", 39}, {"down", 40}, {"insert", 45}, {"delete", 46},
+        {"f1", 112}, {"f2", 113}, {"f3", 114}, {"f4", 115}, {"f5", 116}, {"f6", 117}, {"f7", 118}, {"f8", 119}, {"f9", 120}, {"f10", 121}, {"f11", 122}, {"f12", 123}};
+    for (const auto &key : names)
+        if (Lower(name) == key.name)
+        {
+            // The extended keys say so, or an EDIT takes them for the number pad.
+            const unsigned extra = key.code >= 33 && key.code <= 46 ? 1u << 24 : 0;
+            Post(h, 0x100, key.code, 1 | extra); Post(h, 0x101, key.code, 0xc0000001u | extra);
+            return "ok";
+        }
+    return "error: no such key: one of backspace tab enter escape space pageup pagedown end home left up right down insert delete f1 to f12";
+}
+// `a` and `b` are the numbers of the call: a place, a row.
+inline std::string Do(const std::string &what, unsigned h, int a, int b, const std::string &text)
+{
+    if (what == "run") { if (text.empty()) return "error: no program"; const size_t cut = text.find('\n');
+        // START.EXE: `program "argument"`, or the file alone.
+        if (cut == std::string::npos) X86::Application::RequestOpen(text.c_str()); else X86::Application::RequestOpen(text.substr(cut + 1).c_str(), text.substr(0, cut).c_str());
+        return "ok"; }
+    if (what == "linux") return run && run(Coded(text, "UTF-8", "WINDOWS-1252")) ? "ok" : "error: the program could not be started";
+    if (what == "windows")
+    {
+        std::string out;
+        for (unsigned top = User::GetTopWindow(0); top; top = User::GetWindow(top, 2)) if (User::IsVisible(top)) out += Line(top);
+        return out;
+    }
+    if (!User::IsWindow(h)) return "error: there is no such window now";
+    if (what == "inspect") { std::string out; Tree(out, h, 0); return out; }
+    if (what == "text") return Text(h);
+    if (what == "close") { Post(h, 0x10); return "ok"; }
+    if (what == "focus") { X86::Application::RequestForeground(h); return "ok"; }
+    // What a user could not reach is refused, as behind a question of the program.
+    if (!User::ReceivesInput(h)) return "error: it is disabled, or a dialog in front of it waits for an answer";
+    if (what == "menu") return Pick(h, text);
+    if (what == "key") return Key(h, text);
+    if (what == "click" && a < 0)
+    {
+        if (!User::IsButton(h)) return "error: not a button; give x and y inside it";
+        Post(h, 0xf5); return "ok"; // BM_CLICK
+    }
+    if (what == "click" || what == "double" || what == "right")
+    {
+        const unsigned down = what == "right" ? 0x204 : 0x201, held = what == "right" ? 2 : 1, at = unsigned(b) << 16 | (unsigned(a) & 0xffff);
+        Post(h, down, held, at); Post(h, down + 1, 0, at);
+        if (what == "double") { Post(h, 0x203, 1, at); Post(h, 0x202, 0, at); }
+        return "ok";
+    }
+    if (what == "type")
+    {
+        if (a) Post(h, 0xb1, 0, ~0u); // EM_SETSEL: all of it is replaced
+        if (a && text.empty()) Post(h, 0x102, 8, 1);
+        for (const char c : text) if (c != '\r') Post(h, 0x102, c == '\n' ? 13 : (unsigned char)c, 1);
+        return "ok";
+    }
+    return "error: unknown action";
+}
+inline void Serve()
+{
+    // A connection of its own: a sandboxed program that may talk to the tray
+    // may talk to every name of the connection that has it.
+    gchar *address = g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    GDBusConnection *bus = !address ? nullptr : g_dbus_connection_new_for_address_sync(address,
+        GDBusConnectionFlags(G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION), nullptr, nullptr, nullptr);
+    g_free(address);
+    if (!bus) return;
+    static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Memphix'><method name='Do'>"
+        "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
+        "<arg type='s' direction='out'/></method></interface></node>", nullptr);
+    static const GDBusInterfaceVTable table = {
+        [](GDBusConnection *, const char *, const char *, const char *, const char *, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
+            const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
+            g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
+            const bool select = !strcmp(what, "select");
+            if (!select && strcmp(what, "rows")) return Answer(invocation, Do(what, h, a, b, Coded(text, "WINDOWS-1252", "UTF-8")));
+            if (!User::IsWindow(h) || !Kind(h)) return Answer(invocation, "error: not a list, tree, combo box, toolbar or tab control");
+            if (select && (a < 0 || !User::ReceivesInput(h))) return Answer(invocation, "error: it is disabled, or a dialog in front of it waits for an answer");
+            if (waiting) return Answer(invocation, "error: busy, try again");
+            AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = select ? unsigned(a) + 1 : 0;
+            if (!ask || !ask(record)) return Answer(invocation, "error: Windows is still starting");
+            waiting = invocation;
+        }, nullptr, nullptr, {}};
+    g_dbus_connection_register_object(bus, Path, node->interfaces[0], &table, nullptr, nullptr, nullptr);
+    g_bus_own_name_on_connection(bus, Name, G_BUS_NAME_OWNER_FLAGS_NONE, nullptr, nullptr, nullptr, nullptr);
+}
+} // namespace LinuxAutomation

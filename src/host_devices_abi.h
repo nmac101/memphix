@@ -66,6 +66,9 @@ enum AH_DesktopOp {
        go where the mouse is. FILE_DIALOG: "LINUX.EXE /dialog id" is to show one. */
     AH_DESK_NONE=0, AH_DESK_WINDOW, AH_DESK_WINDOW_GONE, AH_DESK_TRAY, AH_DESK_TRAY_GONE, AH_DESK_MENU_ITEM, AH_DESK_MENU_SHOW,
     AH_DESK_SWITCH, AH_DESK_SWITCH_END, AH_DESK_DROP_FILE, AH_DESK_DROP, AH_DESK_BEEP, AH_DESK_FILE_DIALOG,
+    /* The rows of the control hwnd, for tools/host_automation_linux.h: id its
+       kind, parent 0 or the row to select, from 1. */
+    AH_DESK_ROWS,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.
@@ -82,7 +85,13 @@ enum AH_DesktopOp {
     AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN,
     AH_DESK_DIALOG_ASK, AH_DESK_DIALOG_FILE, AH_DESK_DIALOG_END,
     /* Windows ends: succeeds when that closes the Linux programs. */
-    AH_DESK_LEAVING };
+    AH_DESK_LEAVING,
+    /* One of those rows: id its number, parent its depth, flags of AH_RowFlags,
+       x,y,w,h inside the control, w 0 without a place. END: flags 0 when the
+       program did not answer. */
+    AH_DESK_ROW, AH_DESK_ROWS_END };
+enum AH_RowKind { AH_ROWS_LISTVIEW=1, AH_ROWS_TREE, AH_ROWS_TABS, AH_ROWS_TOOLBAR, AH_ROWS_LISTBOX, AH_ROWS_COMBO, AH_ROWS_STATUS };
+enum AH_RowFlags { AH_ROW_SELECTED=1, AH_ROW_DISABLED=2, AH_ROW_CLOSED=4 };
 enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8 };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */

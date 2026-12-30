@@ -4,6 +4,7 @@
 // Start menu of Linux programs. LINUX.EXE (tools/host_devices/desktop.c) is
 // the other half.
 #pragma once
+#include "host_automation_linux.h"
 #include "host_counters_linux.h"
 #include "host_sleep_linux.h"
 #include "host_gtk_linux.h"
@@ -1804,6 +1805,15 @@ private:
         Grab();
         HostDevices::desktop = this;
         LinuxCounters::Publish(Registry::System());
+        // The id of a .desktop file with or without the ending, or a command.
+        LinuxAutomation::run = [](const std::string &command) {
+            GDesktopAppInfo *app = g_desktop_app_info_new(command.c_str());
+            if (!app) app = g_desktop_app_info_new((command + ".desktop").c_str());
+            if (!app) app = G_DESKTOP_APP_INFO(g_app_info_create_from_commandline(command.c_str(), nullptr, G_APP_INFO_CREATE_NONE, nullptr));
+            return !Run(app);
+        };
+        LinuxAutomation::ask = [this](const AH_Desktop &record) { Send(record); return agent != 0; };
+        LinuxAutomation::Serve();
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,
             [](GDBusConnection *connection, const char *, gpointer data) { static_cast<Desktop *>(data)->Serve(connection); },
             [](GDBusConnection *, const char *, gpointer data) {
@@ -1899,7 +1909,7 @@ private:
     {
         if (agent && !User::IsWindow(agent))
         {
-            agent = 0; queue.clear(); volume.Forget(); dialogs.EndAll();
+            agent = 0; queue.clear(); volume.Forget(); dialogs.EndAll(); LinuxAutomation::RowsEnd(false);
             for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
         }
         Quiet quiet(display);
@@ -1972,6 +1982,8 @@ private:
             return 0;
         }
         if (asked.op >= AH_DESK_DIALOG_ASK && asked.op <= AH_DESK_DIALOG_END) return dialogs.Exchange(asked, record);
+        if (asked.op == AH_DESK_ROW) { LinuxAutomation::Row(asked); return 0; }
+        if (asked.op == AH_DESK_ROWS_END) { LinuxAutomation::RowsEnd(asked.flags); return 0; }
         if (asked.op == AH_DESK_LEAVING) return X86::Application::SessionRestartsWindows() ? 2 : 0;
         if (asked.op == AH_DESK_OPEN)
         {

@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""tools/memphix/memphix-mcp in a session of its own: Notepad, a list box page
+and a GTK program are driven without the mouse, which must not move.
+
+  python3 tools/test_automation_host.py FOLDER_WITH_WINDOWS98
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GTK = '''
+import gi; gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+w = Gtk.Window(title="Test of GTK"); b = Gtk.Box(); w.add(b); e = Gtk.Entry(); b.add(e)
+p = Gtk.Button(label="Press"); b.add(p); p.connect("clicked", lambda *_: p.set_label("Got " + e.get_text()))
+w.show_all(); w.connect("destroy", Gtk.main_quit); Gtk.main()
+'''
+
+
+def main():
+    if len(sys.argv) != 2 or not all(map(shutil.which, ('Xvfb', 'dbus-run-session', 'xdotool'))):
+        print('SKIP: needs a folder with Windows98, Xvfb, dbus-run-session and xdotool')
+        return
+    home = Path(tempfile.mkdtemp())
+    (home / 'run').mkdir(mode=0o700)
+    shutil.copytree(sys.argv[1], home / 'm', symlinks=True)
+    (home / 'gtk.py').write_text(GTK)
+    reader, writer = os.pipe()
+    server = subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'], pass_fds=[writer], stderr=subprocess.DEVNULL)
+    env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(),
+               MEMPHIX_HOST=str(ROOT / 'build/native-app/neo98-host'), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
+    env.pop('DBUS_SESSION_BUS_ADDRESS', None)
+    session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'], env=env,
+                               stdout=open(home / 'log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True)
+    mcp = None
+    try:
+        for _ in range(100):  # the server finds the session by its process
+            if subprocess.run(['pgrep', '-x', 'neo98-host'], stdout=subprocess.DEVNULL).returncode == 0:
+                break
+            time.sleep(.2)
+        mcp = subprocess.Popen([ROOT / 'tools/memphix/memphix-mcp'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+        def ask(method, **params):
+            mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}) + '\n')
+            mcp.stdin.flush()
+            return json.loads(mcp.stdout.readline())
+
+        def call(name, fails=False, **arguments):
+            result = ask('tools/call', name=name, arguments=arguments)['result']
+            assert bool(result.get('isError')) == fails, (name, arguments, result)
+            return next(value for key, value in result['content'][0].items() if key in ('text', 'data'))
+
+        def until(what, look, seconds=20):
+            end, last = time.monotonic() + seconds, None
+            while time.monotonic() < end:
+                last = look()
+                if found := re.search(what, last):
+                    return found.group(1) if found.groups() else found.group()
+                time.sleep(.3)
+            raise AssertionError(f'never: {what}\n{last}\n{last[-200:]!r}')
+
+        def gone(element):
+            until('no such window', lambda: ask('tools/call', name='inspect', arguments={'element': element})['result']['content'][0]['text'])
+
+        assert ask('initialize', protocolVersion='2025-06-18')['result']['serverInfo']['name'] == 'memphix'
+        assert ask('nothing')['error']['code'] == -32601
+        for _ in range(100):  # until the host has its name on the bus
+            if not ask('tools/call', name='windows', arguments={})['result'].get('isError'):
+                break
+            time.sleep(.3)
+        until('Shell_TrayWnd', lambda: call('windows'), 40)
+        place = lambda: subprocess.check_output(['xdotool', 'getmouselocation'], env=env).split()[:2]
+        mouse = place()
+
+        # Windows: a text, a menu, a question and its button.
+        call('run', program='notepad')
+        note = until(r'\[(\w+)\] Notepad "Untitled', lambda: call('windows'))
+        edit = until(r'\[(\w+)\] Edit', lambda: call('inspect', element=note))
+        assert 'menu "File"' in call('inspect', element=note)
+        call('type_text', element=edit, text='caf\u00e9\nsecond')
+        until('^caf\u00e9\nsecond$', lambda: call('read_text', element=edit))
+        call('type_text', element=edit, text='!', append=True)
+        until('second!$', lambda: call('read_text', element=edit))
+        assert 'no menu item' in call('menu', fails=True, window=note, path='File|Nothing')
+        call('menu', window=note, path='File|Exit')
+        asks = until(r'\[(\w+)\] #32770 "Notepad"', lambda: call('windows'))
+        assert 'waits for an answer' in call('type_text', fails=True, element=edit, text='x')
+        call('click', element=until(r'\[(\w+)\] Button "&No"', lambda: call('inspect', element=asks)))
+        gone(note)
+
+        # Windows: a page with tabs and lists.
+        call('run', program='control', argument='desk.cpl')
+        page = until(r'\[(\w+)\] #32770 "Display Properties"', lambda: call('windows'))
+        until(r'SysListView32.*\n +row 0 "\(None\)".* selected\n +row 1 "', lambda: call('inspect', element=page))
+        tabs = until(r'\[(\w+)\] SysTabControl32', lambda: call('inspect', element=page))
+        call('select', element=tabs, index=2)
+        until('row 2 "Appearance".* selected', lambda: call('inspect', element=tabs))
+        scheme = until(r'\[(\w+)\] ComboBox "[^"]+"', lambda: call('inspect', element=page))
+        call('select', element=scheme, index=0)
+        until(r'row 0 "[^"]+" selected', lambda: call('inspect', element=scheme))
+        assert 'no such row' in call('click', fails=True, element=scheme, row=9999)
+        call('click', element=until(r'\[(\w+)\] Button "Cancel"', lambda: call('inspect', element=page)))
+        gone(page)
+
+        # Explorer: a folder is opened from its list.
+        call('run', program='C:\\')
+        folder = until(r'\[(\w+)\] (?:Cabinet|Explore)WClass', lambda: call('windows'))
+        row = until(r'(\[\w+\] SysListView32[^\[]*?row \d+ "Program Files")', lambda: call('inspect', element=folder))
+        files, number = re.match(r'\[(\w+)\]', row)[1], int(re.findall(r'row (\d+) ', row)[-1])
+        call('select', element=files, index=number)
+        call('key', element=files, keys='enter')
+        until(r'WClass "[^"]*Program Files"', lambda: call('windows'))
+        call('close', window=until(r'\[(\w+)\] \w+WClass', lambda: call('windows')))
+
+        # Linux, through AT-SPI.
+        call('run', program=f'{sys.executable} {home}/gtk.py', linux=True)
+        gtk = until(r'\[(L\d+)\] \w+ "Test of GTK"', lambda: call('windows'))
+        proxy = until(r'\[(\w+)\] MemphixProxy "Test of GTK"', lambda: call('windows'))
+        call('type_text', element=until(r'\[(L\d+)\] text', lambda: call('inspect', element=gtk)), text='it')
+        call('click', element=until(r'\[(L\d+)\] \S* ?button "Press"', lambda: call('inspect', element=gtk)))
+        until('"Got it"', lambda: call('inspect', element=gtk))
+        call('close', window=proxy)
+        gone(proxy)
+
+        # The real keyboard, for what no message reaches.
+        call('key', keys='win+r')
+        box = until(r'\[(\w+)\] #32770 "Run"', lambda: call('windows'))
+        call('key', keys='escape')
+        gone(box)
+
+        assert place() == mouse, 'the mouse moved'
+        assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
+        print('automation: ok')
+    finally:
+        if mcp:
+            mcp.stdin.close()
+            mcp.wait(10)
+        session.terminate()
+        try:
+            session.wait(20)
+        except subprocess.TimeoutExpired:
+            session.kill()
+        server.terminate()
+        shutil.rmtree(home, ignore_errors=True)
+
+
+if __name__ == '__main__':
+    main()

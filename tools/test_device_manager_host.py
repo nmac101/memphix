@@ -113,15 +113,14 @@ def host(binary, out, name, program, command, steps, deadline, tree, journal=Non
     for drive in drives:
         line += ['--drive-readonly', drive]
     line += [argument.replace('{out}', str(run)) for argument in extra]
-    import arm64_run
-    arm64_run.ensure_idle()
+    import process_run
     with (run / 'log.txt').open('wb') as log:
         process = subprocess.Popen(line, cwd=run, env=env, stdout=log, stderr=subprocess.STDOUT,
                                    stdin=subprocess.DEVNULL)
         try:
             code = process.wait(deadline + 120)
         except subprocess.TimeoutExpired:
-            arm64_run.end(process)
+            process_run.end(process)
             code = 'timeout'
     text = (run / 'log.txt').read_text(errors='replace')
     if not keep:

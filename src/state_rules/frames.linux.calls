@@ -68,7 +68,6 @@ transient  X86::Application::DragDetect sites=1  # waits for the mouse to move o
 transient  X86::Application::DragDropEnvironment::Invoke sites=6  # OLE drag callback retains the current drag operation.
 transient  X86::Application::DragObject sites=1  # a drag of the shell: waits for the button to be released
 transient  X86::Application::DrawStateApi::lambda::call sites=1  # one callback inside a call
-restart    X86::Application::DxWaitForVerticalBlank sites=1  # the same of the older driver
 transient  X86::Application::EditWordBreak sites=2  # one callback inside a call
 resumable  X86::Application::EndTaskDialog sites=3  # a recorded confirmation owns the modal call and its result normalization
 transient  X86::Application::EnhancedPlay sites=1  # one callback inside a call

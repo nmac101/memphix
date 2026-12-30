@@ -1091,7 +1091,7 @@ bool Application::AllocateDibLease(unsigned bytes,Gdi::DibLease &lease)
     // the address space of a process without a processor, whose pages may
     // move to a processor later).
     unsigned char *storage=nullptr;
-    if(cpu->Backend()!=CpuBackend::Fex&&cpu->Backend()!=CpuBackend::Arm64){
+    if(cpu->Backend()!=CpuBackend::Fex){
         storage=static_cast<unsigned char*>(calloc(1,bytes));
         if(!storage){virtual_memory.ReleaseMapping(e,base);return false;}
         e.host=storage;

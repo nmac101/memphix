@@ -24,7 +24,7 @@ import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
-import arm64_run
+import process_run
 import win98_c
 from native_app import build_host
 
@@ -129,8 +129,6 @@ def run_host(binary, drive, media, out, script, key, deadline=600):
                '--registry', str(drive) + '.registry', '--cdrom', str(media),
                '--desktop', '800x600',
                '--crash-report-dir', str(out / 'reports')]
-    arm64_run.ensure_idle()
-    arm64_run.sync()
     lines = []
     with (out / 'host.log').open('w') as log:
         process = subprocess.Popen(command, env=env, cwd=out, stdin=subprocess.DEVNULL,
@@ -151,9 +149,9 @@ def run_host(binary, drive, media, out, script, key, deadline=600):
             code = process.wait(deadline + 120)
         except subprocess.TimeoutExpired:
             timed_out = True
-            code = arm64_run.end(process)
+            code = process_run.end(process)
         except KeyboardInterrupt:
-            arm64_run.end(process)
+            process_run.end(process)
             raise
         finally:
             if process.poll() is not None:
@@ -297,7 +295,6 @@ def main():
         raise SystemExit('PLUS98 SETUP FAIL: a configured Win98 setup tree is required')
     if win98_c.path(r'Program Files\PLUS!\Setup!98\setup.exe', source):
         raise SystemExit('PLUS98 SETUP FAIL: --source must not already have Plus! 98 installed')
-    arm64_run.ensure_idle()
     binary = ROOT / 'build/native-app/neo98-host'
     if not args.no_build:
         os.environ['NEO98_NATIVE_JOBS'] = '2'
@@ -338,7 +335,7 @@ def main():
                 (run / 'results.json').write_text(json.dumps({'passed': False, 'reason': str(error)}, indent=2) + '\n')
                 raise AssertionError(f'{name}: {error}; see {run / "host.log"}') from None
             (run / 'results.json').write_text(json.dumps(results[name], indent=2) + '\n')
-        except arm64_run.Stuck:
+        except process_run.Stuck:
             keep_running = True
             raise
         finally:

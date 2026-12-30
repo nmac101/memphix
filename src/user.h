@@ -900,7 +900,7 @@ bool SetScreenMode(int width, int height, int depth);
 bool SetVgaScreenMode(int width, int height);
 void ScreenMode(int &width, int &height, int &depth);
 // Count screen allocations (mode changes). Older DirectDraw surfaces become
-// lost; see src/x86_dx_driver.cpp.
+// lost.
 unsigned ScreenModeSerial();
 bool ScreenModeSupported(int width, int height, int depth);
 // SetScreenMode replaces the surface immediately and retargets window DCs,

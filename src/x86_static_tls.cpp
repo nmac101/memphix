@@ -22,12 +22,8 @@ bool Application::RegisterStaticTls(unsigned module)
         return false;
     }
     const unsigned directory = m.pe->TlsDirectory();
-    // An ARM64 image has IMAGE_TLS_DIRECTORY64: the same fields, the four
-    // addresses with 64 bits (+0, +8, +10h, +18h, then SizeOfZeroFill at
-    // +20h). The image lies below 4 GiB, so the low halves are the addresses.
-    const bool wide = m.pe->Arm64();
-    const unsigned start = Read32(directory), end = Read32(directory + (wide ? 8 : 4));
-    const unsigned index_address = Read32(directory + (wide ? 16 : 8)), zero_fill = Read32(directory + (wide ? 32 : 16));
+    const unsigned start = Read32(directory), end = Read32(directory + 4);
+    const unsigned index_address = Read32(directory + 8), zero_fill = Read32(directory + 16);
     if (state == Failed)
         return false;
     // The original computes (End - Start) + SizeOfZeroFill without any check
@@ -39,10 +35,7 @@ bool Application::RegisterStaticTls(unsigned module)
         Fail("Static TLS template exceeds the Win98 heap limit");
         return false;
     }
-    // Win64 counts the static TLS modules of a process from zero, apart from
-    // the slots of TlsAlloc: the index selects a pointer in the array the TEB
-    // names at +58h (StartThreadStaticTls).
-    const unsigned index = wide ? static_tls_count : AllocateTlsSlot();
+    const unsigned index = AllocateTlsSlot();
     if (index == ~0u)
     {
         // an exhausted slot pool tears the process down. The 80
@@ -114,20 +107,7 @@ bool Application::StartThreadStaticTls(unsigned thread)
                 return false;
             done += count;
         }
-        if (Arm64Process())
-        {
-            // The compiler's code reads x18+58h (ThreadLocalStoragePointer)
-            // and takes the block of its module from the array there, eight
-            // bytes per index. The array lies in the 64-bit part of the TEB
-            // page (src/arm64_cpu.cpp, Teb64Offset).
-            const unsigned array = teb + Arm64TlsArrayOffset;
-            Write32(array + record.index * 8, block);
-            Write32(array + record.index * 8 + 4, 0);
-            Write32(teb + Arm64Teb64Offset + 0x58, array);
-            Write32(teb + Arm64Teb64Offset + 0x5c, 0);
-        }
-        else
-            Write32(teb + 0x88 + record.index * 4, block);
+        Write32(teb + 0x88 + record.index * 4, block);
         if (state == Failed)
             return false;
     }
@@ -145,10 +125,7 @@ void Application::EndThreadStaticTls(unsigned thread)
         FreeProcessHeapBlock(t.static_tls_blocks[i]);
         t.static_tls_blocks[i] = 0;
         if (cpu && state != Failed)
-        {
-            if (Arm64Process()) Write32(teb + Arm64TlsArrayOffset + static_tls[i].index * 8, 0);
-            else Write32(teb + 0x88 + static_tls[i].index * 4, 0);
-        }
+            Write32(teb + 0x88 + static_tls[i].index * 4, 0);
     }
 }
 } // namespace X86

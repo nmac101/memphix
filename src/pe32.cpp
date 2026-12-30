@@ -28,42 +28,32 @@ bool Image::Parse(const void *file, Size size)
     const U32 nt = U32At(bytes + 60);
     error = "Invalid PE header";
     if (!Fits(nt, 24, size) || U32At(bytes + nt) != 0x4550) return false;
-    // Two kinds of image: PE32 for the i386 (the Win98 programs) and PE32+
-    // for ARM64 (docs/ARM64-APPS.md). PE32+ has an image base of 64 bits and
-    // its data directories 16 bytes further down; sections, exports and
-    // resources are the same format in both.
     machine = U16(bytes + nt + 4);
     time_stamp = U32At(bytes + nt + 8);
-    if (machine != 0x14c && machine != 0xaa64) return false;
-    wide = machine == 0xaa64;
+    if (machine != 0x14c) return false;
     const unsigned n = U16(bytes + nt + 6), optional_size = U16(bytes + nt + 20);
     const Size optional = Size(nt) + 24, table = optional + optional_size;
-    const unsigned fixed = wide ? 112 : 96;
-    if ((wide && !n) || n > 96 || optional_size < fixed || !Fits(optional, optional_size, size) ||
-        !Fits(table, n * 40, size) || U16(bytes + optional) != (wide ? 0x20bu : 0x10bu)) return false;
+    const unsigned fixed = 96;
+    if (n > 96 || optional_size < fixed || !Fits(optional, optional_size, size) ||
+        !Fits(table, n * 40, size) || U16(bytes + optional) != 0x10bu) return false;
     characteristics = U16(bytes + nt + 22);
     subsystem = U16(bytes + optional + 68);
     subsystem_version = (U32(U16(bytes + optional + 48)) << 16) | U16(bytes + optional + 50);
-    // SizeOfStackReserve and SizeOfStackCommit; PE32+ holds them as 64-bit
-    // fields, of which an address space of 4 GiB uses the low half.
     stack_reserve = U32At(bytes + optional + 72);
-    stack_commit = U32At(bytes + optional + (wide ? 80 : 76));
-    preferred_high = wide ? U32At(bytes + optional + 28) : 0;
-    preferred = base = U32At(bytes + optional + (wide ? 24 : 28)); image_size = U32At(bytes + optional + 56);
+    stack_commit = U32At(bytes + optional + 76);
+    preferred = base = U32At(bytes + optional + 28); image_size = U32At(bytes + optional + 56);
     header_size = U32At(bytes + optional + 60); entry = U32At(bytes + optional + 16);
     // Win98 rounds SizeOfImage to pages, including DLLs with no sections.
     // The original header bytes keep the declared size (loader_layout probe).
-    if (!wide && image_size <= 0xfffff000u) image_size = RoundPage(image_size);
+    if (image_size <= 0xfffff000u) image_size = RoundPage(image_size);
     error = "Unsupported PE address layout";
-    // An image that prefers a base above 4 GiB is never loaded there.
-    if (preferred_high) base = 0;
     // KERNEL32 accepts SectionAlignment >= 4096 for i386.
     // RVAs already carry the larger alignment; mapping and protection still
     // operate on 4-KiB guest pages, not SectionAlignment-sized ranges.
     if ((base & 65535) || !image_size ||
         (image_size & 4095) || (unsigned long long)base + image_size > 0x100000000ull ||
-        (wide ? U32At(bytes + optional + 32) != 4096 : U32At(bytes + optional + 32) < 4096) || !header_size ||
-        header_size > image_size || (wide && header_size > length) || entry >= image_size ||
+        U32At(bytes + optional + 32) < 4096 || !header_size ||
+        header_size > image_size || entry >= image_size ||
         table + n * 40 > RoundPage(header_size) || table + n * 40 > length)
         return false;
     exports = export_size = 0;
@@ -110,7 +100,7 @@ bool Image::Parse(const void *file, Size size)
         }
         const U32 extent = section.virtual_size > section.raw_size ? section.virtual_size : section.raw_size;
         if ((section.rva & 4095) || section.rva < RoundPage(header_size) ||
-            !Fits(section.rva, extent, image_size) || !Fits(section.raw, wide ? section.raw_size : 0, length)) return false;
+            !Fits(section.rva, extent, image_size) || !Fits(section.raw, 0, length)) return false;
         for (unsigned j = 0; j < i; ++j) {
             const auto &previous = sections[j];
             U32 end = previous.rva + RoundPage(previous.virtual_size > previous.raw_size ? previous.virtual_size : previous.raw_size);
@@ -123,12 +113,12 @@ bool Image::Parse(const void *file, Size size)
 
 // An ARM64 image prefers a base above 4 GiB (140000000h from the linker) and
 // is always moved; it goes where Win98 puts a program.
-bool Image::Load(AddressSpace &space) { return Load(space, preferred_high ? 0x00400000u : preferred); }
+bool Image::Load(AddressSpace &space) { return Load(space, preferred); }
 bool Image::Load(AddressSpace &space, U32 address)
 {
     live = &space;
     if ((address & 65535) || (unsigned long long)address + image_size > 0x100000000ull ||
-        ((address != preferred || preferred_high) && !CanRelocate())) return false;
+        (address != preferred && !CanRelocate())) return false;
     base = address;
     // Win98 maps the file's header pages, not exactly SizeOfHeaders bytes. A
     // linker may leave the section table above SizeOfHeaders inside the first
@@ -142,20 +132,7 @@ bool Image::Load(AddressSpace &space, U32 address)
         const Size stored = s.raw_size < length - s.raw ? s.raw_size : length - s.raw;
         if (stored && !space.Store(base + s.rva, bytes + s.raw, stored)) return false;
     }
-    if ((base != preferred || preferred_high) && !Relocate(space, base)) return false;
-    // An ARM64 image gets the rights its sections name, read, write and
-    // execute apart, as Windows on ARM gives them. The header is read-only.
-    if (wide) {
-        if (!space.Protect(base, image_size, 0) || !space.Protect(base, RoundPage(header_size), Read)) return false;
-        for (unsigned i = 0; i < count; ++i) {
-            const auto &s = sections[i];
-            const U32 extent = RoundPage(s.virtual_size > s.raw_size ? s.virtual_size : s.raw_size);
-            const unsigned rights = (s.flags & 0x40000000u ? (unsigned)Read : 0u) | (s.flags & 0x80000000u ? (unsigned)Write : 0u) |
-                                    (s.flags & 0x20000000u ? (unsigned)Execute : 0u);
-            if (extent && !space.Protect(base + s.rva, extent, rights)) return false;
-        }
-        return true;
-    }
+    if (base != preferred && !Relocate(space, base)) return false;
     // Native loader_layout and image_protection establish read-only image
     // headers and section permissions from IMAGE_SCN_MEM_WRITE, for DLLs and
     // the main executable. IsBadWritePtr confirms actual write protection;
@@ -354,8 +331,6 @@ bool Image::NearestExport(U32 address, char *out, unsigned capacity, U32 &offset
 bool Image::Relocate(AddressSpace &space, U32 address) const
 {
     const U32 delta = address - preferred;
-    // The 64-bit difference, for DIR64 records of a PE32+ image.
-    const unsigned long long delta64 = (unsigned long long)address - ((unsigned long long)preferred_high << 32 | preferred);
     // PE/i386 relocation records. This is new NEO98 loader infrastructure;
     // the table search above matches Win98 KERNEL32.
     for (U32 offset = 0; offset < relocation_size;) {
@@ -370,18 +345,6 @@ bool Image::Relocate(AddressSpace &space, U32 address) const
             const unsigned record = U16(entries + i * 2), type = record >> 12;
             if (!type) continue;
             const U32 target = page + (record & 4095);
-            if (type == 10) {
-                // IMAGE_REL_BASED_DIR64, the only kind lld-link writes for ARM64.
-                unsigned char wide_data[8] = {};
-                if (!wide || target < page || !Fits(target, 8, image_size) || !space.Fetch(address + target, wide_data, 8)) return false;
-                unsigned long long value64 = 0;
-                for (U32 j = 0; j < 8; ++j) value64 |= (unsigned long long)wide_data[j] << (j * 8);
-                value64 += delta64;
-                for (U32 j = 0; j < 8; ++j) wide_data[j] = (unsigned char)(value64 >> (j * 8));
-                if (!space.Store(address + target, wide_data, 8)) return false;
-                continue;
-            }
-            if (wide && type != 3) return false;
             if (target < page || type > 4 || !Fits(target, type == 3 ? 4 : 2, image_size)) return false;
             unsigned char data[4] = {};
             const U32 width = type == 3 ? 4 : 2;
@@ -425,21 +388,20 @@ bool Image::BindImports(AddressSpace &space, ImportResolver resolve, void *conte
         if (!lookup && !name && !slots && !U32At(descriptor + 4) && !U32At(descriptor + 8)) return true;
         char dll[256]; if (!name || !slots || !String(name, dll, sizeof dll)) return false;
         if (!lookup) lookup = slots;
-        // A PE32+ import table has entries of 8 bytes, the ordinal flag in bit 63.
-        const unsigned width = wide ? 8 : 4;
+        const unsigned width = 4;
         for (unsigned index = 0;; ++index) {
             if (index >= 4096 || !Fits(lookup, Size(index) * width + width, image_size) ||
                 !Fits(slots, Size(index) * width + width, image_size)) return false;
             const auto *thunk = Rva(lookup + index * width, width); if (!thunk) return false;
-            U32 value = U32At(thunk); const U32 high = wide ? U32At(thunk + 4) : 0;
-            if (!value && !high) break;
+            U32 value = U32At(thunk);
+            if (!value) break;
             if (++total > 4096) return false;
-            char symbol[256] = {}; unsigned ordinal = 0; bool by_ordinal = wide ? (high & 0x80000000) != 0 : (value & 0x80000000) != 0;
+            char symbol[256] = {}; unsigned ordinal = 0; bool by_ordinal = (value & 0x80000000) != 0;
             if (by_ordinal) ordinal = value & 65535;
-            else if (high || value > ~0u - 2 || !String(value + 2, symbol, sizeof symbol)) return false;
-            U32 target[2] = {0, 0};
-            if (!resolve(context, dll, by_ordinal ? nullptr : symbol, ordinal, &target[0]) || !target[0] ||
-                !space.Store(base + slots + index * width, target, width)) return false;
+            else if (value > ~0u - 2 || !String(value + 2, symbol, sizeof symbol)) return false;
+            U32 target = 0;
+            if (!resolve(context, dll, by_ordinal ? nullptr : symbol, ordinal, &target) || !target ||
+                !space.Store(base + slots + index * width, &target, width)) return false;
         }
     }
     return false; // The descriptor terminator must fit in its directory.

@@ -68,7 +68,7 @@ def main():
     (directory/'tools').mkdir();shutil.copy2(ROOT/'tools/native_app.py',directory/'tools/native_app.py')
     # The saved states of src/ include the Linux platform header of tools/.
     shutil.copy2(ROOT/'tools/linux_state_platform.h',directory/'tools/linux_state_platform.h')
-    for name in ('build','third_party','sdk'):(directory/name).symlink_to(ROOT/name,target_is_directory=True)
+    for name in ('build','third_party'):(directory/name).symlink_to(ROOT/name,target_is_directory=True)
     if args.patch:
         subprocess.run(['git','init','-q'],cwd=directory,check=True)
         subprocess.run(['git','apply','-p2',str(args.patch.resolve())],cwd=directory,check=True)

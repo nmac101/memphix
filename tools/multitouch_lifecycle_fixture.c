@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <windows.h>
-#include "../sdk/lib/neo98_touch.h"
+#include "neo98_touch.h"
 static NEO98_TOUCH touch;
 static HWND main_window, other;
 static unsigned stage, contact_id, cancels, legacy_down, legacy_up, main_down, main_up;

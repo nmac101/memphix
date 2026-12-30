@@ -830,7 +830,6 @@ private:
     // src/x86_fault_exceptions.inc.
     bool GuestFault(unsigned code);
     bool CopyLowMemory();
-    bool Arm64GuestFault(unsigned code);
     bool DispatchGuestException(unsigned code, unsigned trap, unsigned parameters, unsigned first,
                                 unsigned second, const char *described);
     // A call whose code runs in the program's ring in Windows (KERNEL32's
@@ -1914,73 +1913,6 @@ private:
     unsigned DirectDrawHalFns(unsigned buffer);
     unsigned DisplayDriverApi(ApiName, const unsigned *);
     void FreeDirectDrawHal();
-    // NEO98DX.DLL, the DirectDraw and DirectSound driver below the ARM64
-    // DDRAW.DLL and DSOUND.DLL: src/x86_dx_driver.cpp, src/x86_dx_sound.cpp,
-    //
-    struct DxDriver;
-    struct DxSurface;
-    struct DxSound;
-    struct DxSoundVoice;
-    struct DxSoundMemory;
-    DxDriver *dx_driver = nullptr;
-    DxSound *dx_sound = nullptr;
-    static const char *DxDriverModule();
-    unsigned DxDriverApi(ApiName, const unsigned *);
-    unsigned DxSoundApi(ApiName, const unsigned *);
-    void FreeDxDriver();
-    void FreeDxSound();
-    DxSurface *DxSurfaceOf(unsigned handle);
-    bool DxSurfaceView(unsigned handle, Gpu::Surface &view);
-    void DxCubeFaces(unsigned handle, Gpu::Surface *faces, Gpu::Surface &view);
-    void DxSync(const unsigned char *bits, bool will_write);
-    bool DxPlane(const void *abi_plane, bool write, void *blit_plane, DxSurface **surface, unsigned &result);
-    bool DxAllocateSurfaceMemory(DxSurface &);
-    void DxReleaseSurfaceMemory(DxSurface &);
-    bool DxBindPrimary(DxSurface &);
-    unsigned DxWindowClip(unsigned window, void **rects);
-    unsigned DxCreateSurface(unsigned address, unsigned bytes);
-    unsigned DxDestroySurface(unsigned handle);
-    unsigned DxAttach(unsigned handle, unsigned attached, bool attach);
-    unsigned DxLock(unsigned address, unsigned bytes);
-    unsigned DxUnlock(unsigned handle);
-    unsigned DxBlt(unsigned address, unsigned bytes);
-    unsigned DxFlip(unsigned list, unsigned count, unsigned flags);
-    unsigned DxIsLost(unsigned handle);
-    unsigned DxRestore(unsigned handle, unsigned address, unsigned bytes);
-    unsigned DxSetPalette(unsigned handle, unsigned start, unsigned count, unsigned colors, unsigned flags);
-    unsigned DxSetColorKey(unsigned handle, unsigned flags, unsigned low, unsigned high);
-    unsigned DxGetDC(unsigned address, unsigned bytes);
-    unsigned DxReleaseDC(unsigned dc);
-    unsigned DxGetInfo(unsigned address, unsigned bytes);
-    unsigned DxGetMode(unsigned index, unsigned address, unsigned bytes);
-    unsigned DxSetMode(unsigned width, unsigned height, unsigned bits);
-    unsigned DxRestoreMode();
-    unsigned DxSetExclusive(unsigned window, bool enter);
-    unsigned DxWaitForVerticalBlank(unsigned flags, unsigned in_blank_address);
-    unsigned DxGetScanLine(unsigned address);
-    unsigned DxGammaRamp(unsigned address, bool set);
-    unsigned DxGetClipList(unsigned window, unsigned data, unsigned bytes_address);
-    // Direct3D for ARM64 processes: the contexts of the rasterizer below the
-    // Direct3D 7 of the SDK, src/x86_dx_d3d.cpp.
-    struct DxD3d;
-    struct DxD3dContext;
-    DxD3d *dx_d3d = nullptr;
-    void FreeDxD3d();
-    DxD3dContext *DxD3dContextOf(unsigned handle);
-    bool DxD3dBegin(DxD3dContext &);
-    void DxD3dBindTextures(DxD3dContext &);
-    unsigned DxD3dGetCaps(unsigned address, unsigned bytes);
-    unsigned DxD3dCreateContext(unsigned target, unsigned depth, unsigned out);
-    unsigned DxD3dDestroyContext(unsigned handle);
-    unsigned DxD3dRun(unsigned handle, unsigned commands, unsigned bytes);
-    DxSoundVoice *DxSoundBuffer(unsigned handle);
-    void DxSoundSettle(DxSoundVoice &);
-    void DxSoundServe();
-    void DxSoundVolume(DxSoundVoice &, bool force = false);
-    void DxSoundNotify(DxSoundVoice &, unsigned position, bool stopped);
-    void DxSoundRelease(DxSoundVoice &, bool unmap);
-    unsigned DxSoundCreate(unsigned address, unsigned bytes);
-    unsigned DxSoundDuplicate(unsigned handle, unsigned out);
     unsigned HalGate(const char *name);
     unsigned char *HalHostPointer(unsigned flat, unsigned bytes);
     bool HalCreateDriverObject();
@@ -4259,20 +4191,6 @@ private:
     // processor with AttachProcessor (src/x86_dos_vm.cpp).
     Cpu *cpu = nullptr;
     bool HasProcessor() const { return cpu && cpu->Backend() != CpuBackend::None; }
-    // The process is an ARM64 program (PE32+ for machine AA64h): its code
-    // runs natively, and the registers of X86::Cpu are the call frame between
-    // it and the providers (src/arm64_cpu.cpp, docs/ARM64-APPS.md).
-    bool Arm64Process() const { return cpu && cpu->Backend() == CpuBackend::Arm64; }
-    // The region the processor of an ARM64 process keeps its resume address
-    // and its callback entries in, inside the port's own reservation.
-    static constexpr unsigned Arm64AreaBase = 0x71f00000, Arm64AreaBytes = 0x10000;
-    // Behind it, readable and writable: the 32-bit forms of structs the
-    // system keeps between calls.
-    static constexpr unsigned Arm64ShadowBase = Arm64AreaBase + Arm64AreaBytes, Arm64ShadowBytes = 0x4000;
-    // The 64-bit part of a thread's TEB page, where x18 of an ARM64 thread
-    // points (Teb64Offset of src/arm64_cpu.cpp), and in it the array of the
-    // static TLS blocks of the thread, eight bytes for each of 32 modules.
-    static constexpr unsigned Arm64Teb64Offset = 0x800, Arm64TlsArrayOffset = 0xa00;
     bool AttachProcessor();
     Pe32::Image image;
     Logger log;
@@ -4289,8 +4207,7 @@ private:
         RouteShellRegistryOrdinal, RouteCabinet, RouteShellCommand, RouteShellFileInfo, RouteShellDragDrop,
         RouteShellIconCache, RouteShellPolicy, RouteRegisterShell, RouteCommonControl, RouteShellStopwatch,
         RouteShellModule, RouteShellOs, RouteShellThread, RouteShellRegistry, RouteShellPathSyntax,
-        RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide,
-        RouteDxDriver
+        RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide
     };
     struct Import
     {
@@ -4384,15 +4301,10 @@ public:
     };
     static constexpr unsigned StubCapacity = 1024;
     void EnableExportStubs() { stub_mode = true; }
-    // Test override of the DLL rule: resolve this DLL to its native ARM64
+    // Test override of the DLL rule: resolve this DLL to its native
     // provider instead of loading the original guest PE code. Only the tests
     // of our implementations use it.
     bool AddNativeModule(const char *name);
-    // Registers a DLL built for ARM64 that ARM64 processes load under the name
-    // of a system file (DDRAW.DLL, DSOUND.DLL). The bytes stay the caller's.
-    struct Arm64SystemModule { const char *name; const unsigned char *bytes; unsigned size; };
-    static bool AddArm64SystemModule(const char *name, const unsigned char *bytes, unsigned size);
-    static const Arm64SystemModule *FindArm64SystemModule(const char *leaf);
     // Flat thunk connections registered by the original ThunkConnect32.
     struct ThunkConnection
     {

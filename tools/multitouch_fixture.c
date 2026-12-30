@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <windows.h>
-#include "../sdk/lib/neo98_touch.h"
+#include "neo98_touch.h"
 static NEO98_TOUCH touch;
 static unsigned stage, first, second, mice;
 static void check(int ok, unsigned code) { if (!ok) ExitProcess(code); }

@@ -10,7 +10,6 @@
 #include "win98_short_alias.h"
 #include "win98_win16_module.h"
 #include "x86_app.h"
-#include "arm64_cpu.h"
 #include <stdio.h>
 #include <string.h>
 namespace X86
@@ -314,36 +313,6 @@ unsigned Application::FindModule(const char *input)
                 return i;
     return Missing;
 }
-// The DLLs built for ARM64 that stand in for a system file whose original is
-// x86 code. Windows on ARM keeps both forms of such a
-// file, the ARM64 one in System32 and the x86 one in SysWOW64, and its loader
-// picks by the kind of the process. Here the x86 original lies in
-// WINDOWS\SYSTEM and the ARM64 form belongs to the host, like the native
-// providers, which have no file in the tree either.
-namespace
-{
-Application::Arm64SystemModule arm64_system_modules[8];
-unsigned arm64_system_module_count = 0;
-} // namespace
-bool Application::AddArm64SystemModule(const char *name, const unsigned char *bytes, unsigned size)
-{
-    if (!name || !bytes || !size) return false;
-    for (unsigned i = 0; i < arm64_system_module_count; ++i)
-        if (Same(arm64_system_modules[i].name, name))
-        {
-            arm64_system_modules[i] = {name, bytes, size};
-            return true;
-        }
-    if (arm64_system_module_count == sizeof arm64_system_modules / sizeof arm64_system_modules[0]) return false;
-    arm64_system_modules[arm64_system_module_count++] = {name, bytes, size};
-    return true;
-}
-const Application::Arm64SystemModule *Application::FindArm64SystemModule(const char *leaf)
-{
-    for (unsigned i = 0; i < arm64_system_module_count; ++i)
-        if (Same(arm64_system_modules[i].name, leaf)) return &arm64_system_modules[i];
-    return nullptr;
-}
 unsigned Application::LoadModule(const char *input, unsigned parent)
 {
     char name[260];
@@ -423,25 +392,7 @@ unsigned Application::LoadModule(const char *input, unsigned parent)
     {
         unsigned handle = 0, status = 0;
         unsigned result = 126;
-        // An ARM64 process gets the ARM64 form of a system file by its name,
-        // or by its path in the system directory.
-        const Arm64SystemModule *builtin = nullptr;
-        if (Arm64Process())
-        {
-            char system[260];
-            snprintf(system, sizeof system, "C:\\WINDOWS\\SYSTEM\\%s", Leaf(name));
-            if (bare || (!files.FullPath(name, path) && Same(path, system))) builtin = FindArm64SystemModule(Leaf(name));
-            if (builtin)
-            {
-                memcpy(path, system, strlen(system) + 1);
-                result = 0;
-            }
-        }
-        if (builtin)
-        {
-            // The image is at hand; there is no file to open.
-        }
-        else if (!bare)
+        if (!bare)
         {
             result = files.FullPath(name, path);
             if (!result)
@@ -484,25 +435,15 @@ unsigned Application::LoadModule(const char *input, unsigned parent)
         }
         unsigned size = 0, done = 0;
         unsigned char *data = nullptr;
-        if (builtin)
-        {
-            size = done = builtin->size;
-            data = new unsigned char[size];
-            if (data) memcpy(data, builtin->bytes, size);
-            else result = 8;
-        }
-        else
-        {
-            result = files.Size(handle, size);
-            if (!result && !size)
-                result = 193;
-            data = !result ? new unsigned char[size] : nullptr;
-            if (!result && !data)
-                result = 8;
-            if (!result)
-                result = files.Read(handle, data, size, done);
-            files.Close(handle);
-        }
+        result = files.Size(handle, size);
+        if (!result && !size)
+            result = 193;
+        data = !result ? new unsigned char[size] : nullptr;
+        if (!result && !data)
+            result = 8;
+        if (!result)
+            result = files.Read(handle, data, size, done);
+        files.Close(handle);
         if (result || done != size)
         {
             delete[] data;
@@ -551,25 +492,6 @@ unsigned Application::LoadModule(const char *input, unsigned parent)
             last_error = format_error;
             return Missing;
         }
-        // A module is code for the processor of its process. An ARM64 process
-        // runs no x86 code, so a DLL that is original x86 code by the DLL
-        // rule is not a module it can load, and an x86 process cannot run a
-        // DLL built for ARM64. Windows answers ERROR_BAD_EXE_FORMAT.
-        // docs/ARM64-APPS.md.
-        if (HasProcessor() && pe->Arm64() != Arm64Process())
-        {
-            if (log)
-            {
-                char text[400];
-                snprintf(text, sizeof text, pe->Arm64() ? "x86 process cannot load the ARM64 module %s"
-                                                        : "ARM64 process cannot load the x86 module %s", name);
-                log(text);
-            }
-            delete pe;
-            delete[] data;
-            last_error = 193;
-            return Missing;
-        }
         // The first x86 module of a process that has run native code only,
         // the DOS process, brings its processor (src/x86_dos_vm.cpp).
         if (!HasProcessor() && !AttachProcessor())
@@ -599,8 +521,7 @@ unsigned Application::LoadModule(const char *input, unsigned parent)
         // base below 4 MiB and takes the relocation path. The system VM can
         // occupy those pages even though VirtualQuery reports MEM_FREE.
         // BWCC32 prefers 00010000 and overlaps KERNEL's data.
-        // The preferred base of an ARM64 DLL lies above 4 GiB: it is always moved.
-        if (!pe->HasPreferredBase() || base < 0x00400000 || !AvailableImageAddress(base, pe->SizeOfImage()))
+        if (base < 0x00400000 || !AvailableImageAddress(base, pe->SizeOfImage()))
         {
             // A module the session already moved keeps that address here too,
             // so a pointer into it means the same thing in every process.
@@ -691,35 +612,7 @@ bool Application::Resolve(void *context, const char *dll, const char *name, unsi
         }
         return false;
     }
-    if (app.Arm64Process())
-    {
-        // The import table of an ARM64 program gets only what the signature
-        // table describes; a name of Win64 that leads to another export here
-        // (GetWindowLongPtrA) gets an entry of its own with its signature.
-        const char *provider = nullptr;
-        *address = 0;
-        // A DLL of the program itself, ARM64 code like it: the export is the
-        // address of the function.
-        if (app.modules[module].kind == 3 && app.modules[module].pe && app.modules[module].pe->Arm64())
-            *address = app.ModuleProcedure(module, name, ordinal, 0, true);
-        else if (name && (*address = Arm64::CoreGate(*app.cpu, dll, name)) != 0)
-        {
-            // An export the processor of the process answers itself.
-        }
-        else if (name && Arm64::Described(dll, name, provider))
-        {
-            const unsigned gate = app.ModuleProcedure(module, provider, 0, 0, true);
-            *address = gate && strcmp(provider, name) ? Arm64::AliasGate(*app.cpu, dll, name, gate) : gate;
-        }
-        else if (app.log)
-        {
-            char text[400];
-            snprintf(text, sizeof text, "ARM64 import %s!%s has no signature in sdk/api", dll, name ? name : "(ordinal)");
-            app.log(text);
-        }
-    }
-    else
-        *address = app.ModuleProcedure(module, name, ordinal, 0, true);
+    *address = app.ModuleProcedure(module, name, ordinal, 0, true);
     if (!*address)
     {
         app.last_error = 127;
@@ -1100,20 +993,7 @@ unsigned Application::ModuleApi(ApiName api, const unsigned *a)
         else
         {
             const char *name = a[1] < 65536 ? nullptr : ReadString(a[1]);
-            const bool guest_module = modules[index].kind == 3 && modules[index].pe && modules[index].pe->Arm64();
-            if (Arm64Process() && name && !guest_module)
-            {
-                const char *dll = Leaf(modules[index].path);
-                const char *provider = nullptr;
-                result = Arm64::CoreGate(*cpu, dll, name);
-                if (!result && Arm64::Described(dll, name, provider))
-                {
-                    const unsigned gate = ModuleProcedure(index, provider, 0);
-                    result = gate && strcmp(provider, name) ? Arm64::AliasGate(*cpu, dll, name, gate) : gate;
-                }
-            }
-            else
-                result = ModuleProcedure(index, name, a[1]);
+            result = ModuleProcedure(index, name, a[1]);
             if(log && trace_calls && api_calls>=trace_from) {
                 char text[512];
                 if(a[1]<65536)

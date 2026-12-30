@@ -15,7 +15,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
-import arm64_run
+import process_run
 from native_app import ROOT
 from PIL import Image
 
@@ -69,7 +69,6 @@ def main():
         env.pop(key,None)
     command = [str(args.host.resolve()),'--machine',str(drive),'--registry',str(out/'c.registry'),
                '--drive-readonly','D='+str(args.drive_d.resolve())]
-    arm64_run.ensure_idle()
     start = time.monotonic()
     try:
         with (out/'log.txt').open('w') as log:
@@ -77,7 +76,7 @@ def main():
             try:
                 code = child.wait(210)
             except subprocess.TimeoutExpired:
-                arm64_run.end(child)
+                process_run.end(child)
                 raise RuntimeError('Explorer host exceeded deadline')
     finally:
         shutil.rmtree(drive)

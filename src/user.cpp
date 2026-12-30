@@ -5,7 +5,7 @@
 #include "win98_mouse_acceleration.h"
 #include <new>
 #include "gdi_truetype.h"
-#include "../sdk/lib/neo98_touch_abi.h"
+#include "neo98_touch_abi.h"
 #include "win98_menu_tracking.h"
 #include "win98_menu_bar_info.h"
 #include "win98_menu_ownerdraw.h"

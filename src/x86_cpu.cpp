@@ -155,7 +155,6 @@ unsigned long long CounterPause() { return __atomic_load_n(&counter_pause, __ATO
 namespace
 {
 CpuFactory fex_factory = nullptr;
-CpuFactory arm64_factory = nullptr;
 CpuFactory native_factory = nullptr;
 }
 void RegisterCpuBackend(CpuBackend backend, CpuFactory factory)
@@ -164,10 +163,6 @@ void RegisterCpuBackend(CpuBackend backend, CpuFactory factory)
         native_factory = factory;
     if (backend == CpuBackend::Fex)
         fex_factory = factory;
-    // The processor of ARM64 processes registers itself where it is linked
-    // (src/arm64_cpu.cpp); a runner without it has no such processes.
-    if (backend == CpuBackend::Arm64)
-        arm64_factory = factory;
 }
 CpuBackend ProcessCpuBackend()
 {
@@ -180,6 +175,8 @@ CpuBackend ProcessCpuBackend()
         return CpuBackend::Native;
     return native_factory ? CpuBackend::Native : fex_factory ? CpuBackend::Fex : CpuBackend::Unicorn;
 }
+// src/x86_cpu_unicorn.cpp, the 16-bit half of a process on FEXCore.
+unsigned CreateUnicornCpu(Cpu *&cpu);
 unsigned CreateCpu(CpuBackend backend, Cpu *&cpu, const char *purpose)
 {
     cpu = nullptr;
@@ -192,12 +189,12 @@ unsigned CreateCpu(CpuBackend backend, Cpu *&cpu, const char *purpose)
         return native_factory ? native_factory(cpu) : (unsigned)CpuError::Arch;
     if (backend == CpuBackend::Fex)
         return fex_factory ? fex_factory(cpu) : (unsigned)CpuError::Arch;
-    if (backend == CpuBackend::Arm64)
-        return arm64_factory ? arm64_factory(cpu) : (unsigned)CpuError::Arch;
     if (backend == CpuBackend::None)
         return CreateAddressSpace(cpu);
-    if (backend != CpuBackend::Unicorn)
-        return CpuError::Arch;
+#ifdef NEO98_WITH_UNICORN
+    if (backend == CpuBackend::Unicorn)
+        return CreateUnicornCpu(cpu);
+#endif
     return CpuError::Arch;
 }
 } // namespace X86

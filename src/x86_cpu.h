@@ -86,11 +86,6 @@ enum class CpuBackend
     // No processor: the guest memory of a process that runs no x86 code, the
     // DOS process until it loads an x86 module (src/x86_address_space.h).
     None,
-    // No x86 processor at all: the process is an ARM64 program whose code
-    // runs natively in a machine of the host (src/arm64_cpu.cpp,
-    // docs/ARM64-APPS.md). The general registers of this interface are its
-    // call frame towards the providers.
-    Arm64,
     // Linux x86_64: direct compatibility-mode execution in the host process,
     // or ptrace execution for comparison and sanitizer builds.
     Native,

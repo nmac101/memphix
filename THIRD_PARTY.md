@@ -4,8 +4,7 @@ Neo98 builds on a lot of open source work. Thank you to everyone behind these
 projects.
 
 The exact versions, download addresses and checksums are pinned in
-`fex/dependencies.json`, `unicorn/dependencies.json` and
-`sdk/dependencies.json`. The license texts are in [LICENSES](LICENSES), and
+`fex/dependencies.json` and `unicorn/dependencies.json`. The license texts are in [LICENSES](LICENSES), and
 the app carries a copy of them in `Neo98.app/Contents/Resources`.
 
 ## Inside the app
@@ -99,20 +98,7 @@ that is linked into Neo98 for Linux is limited to the GPL version 2, a Linux
 package with shaderc is distributed under the GPL version 3
 ([LICENSES/GPL-3.0.txt](LICENSES/GPL-3.0.txt)). The programs of the setup
 toolkit and the SoundFont are separate works in the same package and keep
-their own licenses. The Mac app contains Unicorn
-and stays under version 2.
-
-## In the SDK for ARM64 programs
-
-Programs built with Neo98's SDK ([docs/ARM64-APPS.md](docs/ARM64-APPS.md))
-get their C and C++ libraries from these projects:
-
-| Project | What it provides | License |
-| --- | --- | --- |
-| [musl](https://musl.libc.org) | The C library | MIT |
-| [LLVM](https://llvm.org) libc++, libc++abi, libunwind and compiler-rt | The C++ library and compiler support | Apache-2.0 with LLVM exception |
-| [pl_mpeg](https://github.com/phoboslab/pl_mpeg) | MPEG video in the sample player | MIT |
-| [tz database](https://www.iana.org/time-zones) | Time zones for C++ programs | Public domain |
+their own licenses.
 
 ## Only for development and tests
 

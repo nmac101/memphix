@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import neo98  # noqa: E402
-import arm64_run  # noqa: E402
+import process_run  # noqa: E402
 import first_logon  # noqa: E402
 from native_app import ROOT, build_host  # noqa: E402
 import win98_c  # noqa: E402
@@ -332,7 +332,7 @@ def start(binary, out, check, report):
     command = [str(binary), '-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'), '--system-tree',
                '--exe', 'C:\\WINDOWS\\EXPLORER.EXE', '--drive-c', str(drive), '--registry', str(registry),
                '--crash-report-dir', str(run / 'reports')]
-    result = arm64_run.run(command, cwd=run, env=env, timeout=240)
+    result = process_run.run(command, cwd=run, env=env, timeout=240)
     text = result.stdout + result.stderr
     (run / 'log.txt').write_text(text)
     check('start: the host ends normally', result.returncode == 0 and not result.timed_out)
@@ -350,7 +350,7 @@ def start(binary, out, check, report):
     # Installing updates must preserve the user's deletion of a shortcut.
     (drive / SHORTCUT).unlink(missing_ok=True)
     env['NEO98_HOST_INPUT'] = '0:wait=Shell_TrayWnd;4:menu=quit'
-    result = arm64_run.run(command, cwd=run, env=env, timeout=240)
+    result = process_run.run(command, cwd=run, env=env, timeout=240)
     (run / 'restart.log').write_text(result.stdout + result.stderr)
     check('start: restart ends normally', result.returncode == 0 and not result.timed_out)
     check('start: a deleted shortcut stays deleted', not (drive / SHORTCUT).exists())

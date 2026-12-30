@@ -102,10 +102,6 @@ DOS programs run in DOSBox Pure, which Neo98 drives through its libretro
 interface (`tools/host_dos_vm.cpp`). Their settings live in the usual PIF
 property pages.
 
-On the Mac, programs compiled for Windows on ARM run directly on the
-processor, right next to x86 programs on the same desktop. [docs/ARM64-APPS.md](docs/ARM64-APPS.md)
-explains how that works and how to build such programs.
-
 ## Finding your way around
 
 | Folder or file | What's in it |
@@ -120,7 +116,6 @@ explains how that works and how to build such programs.
 | `tools/neo98_host.cpp`, `tools/host_*` | The Mac side and what both hosts share: window, menus, input, sound, graphics, devices |
 | `tools/neo98_linux.cpp`, `tools/linux_*`, `tools/host_*_linux.h` | The Linux side |
 | `tools/mac_app.py`, `tools/linux_app.py`, `tools/native_app.py` | Building the host and the app |
-| `sdk/` | The SDK for native ARM64 Windows programs |
 | `tools/test_*.py` | Tests |
 
 ## Tests

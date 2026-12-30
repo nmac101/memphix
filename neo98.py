@@ -443,12 +443,6 @@ def cli_command(args):
 
 
 def main():
-    # The SDK for ARM64 applications has arguments of its own:
-    # neo98.py sdk-build source.c -o program.exe [--gui]. docs/ARM64-APPS.md.
-    if len(sys.argv) > 1 and sys.argv[1] == "sdk-build":
-        from tools import arm64_sdk
-        sys.argv = ["neo98.py sdk-build", *sys.argv[2:]]
-        return arm64_sdk.main()
     parser = argparse.ArgumentParser(
         description="NEO98: Windows 98 programs on macOS ARM64 or Linux x64. Without a command: run.",
         epilog="run/host: start Explorer in the host window; build: build the host; "

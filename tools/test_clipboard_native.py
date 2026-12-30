@@ -54,7 +54,7 @@ def main():
         runtime=OUT/'runtime'
         if runtime.exists():shutil.rmtree(runtime)
         runtime.mkdir();shutil.copytree(ROOT/'src',runtime/'src',ignore=shutil.ignore_patterns('*.o','*.d','*.img','*.elf','*.map','*.lst'))
-        for n in ('build','third_party','sdk'):(runtime/n).symlink_to(ROOT/n,target_is_directory=True)
+        for n in ('build','third_party'):(runtime/n).symlink_to(ROOT/n,target_is_directory=True)
         if a.patch:
             subprocess.run(['git','init','-q'],cwd=runtime,check=True)
             strip=2 if 'b/neo98/src/' in a.patch.read_text() else 1

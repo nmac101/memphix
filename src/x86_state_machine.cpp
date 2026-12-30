@@ -410,14 +410,13 @@ struct Machine
             const auto engine = a.cpu ? a.cpu->Backend() : X86::CpuBackend::None;
             const char *refusal = !a.cpu ? "it has no processor"
                                   : a.dos_vm && !dos_ui ? "it is a DOS program (the DOS machine has its own states)"
-                                  : a.Arm64Process() ? "it is an ARM64 program (its machine is not saved)"
                                   : a.Win16Process() && engine != X86::CpuBackend::Unicorn && engine != X86::CpuBackend::Native ? "a 16-bit program on an unknown engine"
                                   : !a.Win16Process() && !(dos_ui && a.dos_vm) && engine != X86::CpuBackend::Fex && engine != X86::CpuBackend::Native ? "a 32-bit program on an unsupported engine"
                                   : a.cpu->StateRefusal();
             if (refusal)
             {
                 snprintf(verdict.reason, sizeof verdict.reason, "%s: %s", a.program_name, refusal);
-                verdict.why = !a.cpu ? Verdict::Ended : a.dos_vm ? Verdict::DosProgram : a.Arm64Process() ? Verdict::Arm64Program
+                verdict.why = !a.cpu ? Verdict::Ended : a.dos_vm ? Verdict::DosProgram
                               : Verdict::Engine;
                 if (a.cpu && a.win16.state && a.win16.state->hosted &&
                     !strcmp(refusal, "16-bit code is active in the process (second engine)"))

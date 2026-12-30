@@ -18,7 +18,7 @@
 #include "host_settings_linux.h"
 #include "guest_screen_scale.h"
 #include "linux_session.h"
-#include "../sdk/lib/neo98_touch_abi.h"
+#include "../src/neo98_touch_abi.h"
 #include "host_states_linux.h"
 #include "host_pause_mark.h"
 #include "host_setup_linux.h"

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Native in-process providers for implemented USER hook chains.
 #include "x86_app.h"
-#include "arm64_cpu.h"
 #include "win98_cbt_hooks.h"
 #include "win16_machine.h"
 #include "user.h"
@@ -29,10 +28,8 @@ struct SessionHook
     unsigned thread = 0; // the thread of another process it is for, or 0
     int type = 0;
     Application *owner = nullptr; // of a hook for the session: it ends with this process
-    bool arm64 = false;
     bool program = false; // the procedure lies in the program `module`, no DLL
     unsigned offset = 0; // of the procedure in its module
-    int kind = -1;       // of the procedure, for an ARM64 module (Arm64::CallbackTarget)
     char module[260] = {};
 };
 constexpr unsigned Missing = Application::ModuleCapacity;
@@ -281,7 +278,6 @@ void Application::SyncSessionHooks()
             if (candidate.id > last && (!hook.id || candidate.id < hook.id)) hook = candidate;
         if (!hook.id) break;
         last = hook.id;
-        if (hook.arm64 != Arm64Process()) continue;
         bool mirrored = false;
         for (const auto &mirror : session_hook_mirrors) mirrored = mirrored || mirror.session == hook.id;
         if (mirrored) continue;
@@ -298,7 +294,7 @@ void Application::SyncSessionHooks()
                 unsigned local = 0;
                 if (!strcasecmp(hook.module, modules[0].path) && e.AddOwner(hook.thread))
                     local = LinkHook(e, hook.handle, hook.type, hook.thread,
-                                     Arm64::CallbackEntry(*cpu, image.Base() + hook.offset, hook.kind));
+                                     image.Base() + hook.offset);
                 for (auto &mirror : session_hook_mirrors)
                     if (!mirror.session) { mirror = {hook.id, local}; break; }
                 continue;
@@ -332,7 +328,7 @@ void Application::SyncSessionHooks()
         ++modules[index].references;
         if (hook.thread && !e.AddOwner(hook.thread)) continue;
         const unsigned local = LinkHook(e, hook.handle, hook.type, hook.thread,
-                                        Arm64::CallbackEntry(*cpu, modules[index].handle + hook.offset, hook.kind));
+                                        modules[index].handle + hook.offset);
         if (!local) continue;
         for (auto &mirror : session_hook_mirrors)
             if (!mirror.session) { mirror = {hook.id, local}; break; }
@@ -460,8 +456,7 @@ unsigned Application::SetForeignThreadHook(int type, unsigned address, unsigned 
         last_error = 87;
         return 0;
     }
-    int kind = -1;
-    const unsigned procedure = Arm64::CallbackTarget(*cpu, address, kind);
+    const unsigned procedure = address;
     // Windows takes a hook without a module and calls the bare address in the
     // other process, which holds the same code there only when it runs the
     // same program. A procedure in a DLL is taken as if the DLL was named.
@@ -487,10 +482,8 @@ unsigned Application::SetForeignThreadHook(int type, unsigned address, unsigned 
         hook.thread = thread;
         hook.type = type;
         hook.owner = this;
-        hook.arm64 = Arm64Process();
         hook.program = !index;
         hook.offset = procedure - modules[index].handle;
-        hook.kind = kind;
         snprintf(hook.module, sizeof hook.module, "%s", modules[index].path);
         ++session_hook_generation;
         return handle;
@@ -1034,8 +1027,7 @@ unsigned Application::HookApi(ApiName name, const unsigned *a)
             unsigned index = Missing;
             for (unsigned i = 1; i < module_watermark; ++i)
                 if (modules[i].kind == 3 && modules[i].handle == a[2] && a[2]) index = i;
-            int kind = -1;
-            const unsigned procedure = Arm64::CallbackTarget(*cpu, a[1], kind);
+            const unsigned procedure = a[1];
             if (index == Missing || !modules[index].pe || procedure < a[2] ||
                 procedure - a[2] >= modules[index].pe->SizeOfImage())
             {
@@ -1056,9 +1048,7 @@ unsigned Application::HookApi(ApiName name, const unsigned *a)
             free_hook->handle = handle;
             free_hook->type = type;
             free_hook->owner = this;
-            free_hook->arm64 = Arm64Process();
             free_hook->offset = procedure - a[2];
-            free_hook->kind = kind;
             snprintf(free_hook->module, sizeof free_hook->module, "%s", modules[index].path);
             const unsigned id = free_hook->id;
             ++session_hook_generation;

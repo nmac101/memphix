@@ -13,7 +13,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from PIL import Image, ImageChops
-import arm64_run
+import process_run
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,7 +66,7 @@ def main():
                 env=env, stdout=log, stderr=subprocess.STDOUT)
             try:code=process.wait(timeout=last+40)
             except subprocess.TimeoutExpired:
-                arm64_run.end(process)
+                process_run.end(process)
                 raise
         log = (out / 'host.log').read_text(errors='replace')
         assert code == 0 and 'NEO98 HOST failed' not in log and 'FAULT BOX' not in log, log[-3000:]

@@ -53,7 +53,7 @@ jobs:
             build/toolkit-downloads
             build/toolchain
             build/release-downloads
-          key: linux-x64-jammy-release-deps-${{ hashFiles('sdk/dependencies.json', 'tools/build_dosbox_pure.py', 'tools/dosbox_pure_*.h', 'tools/setup_toolkit.json', 'tools/build_shaderc.py', 'tools/build_sdl2.py') }}
+          key: linux-x64-jammy-release-deps-${{ hashFiles('unicorn/dependencies.json', 'tools/build_dosbox_pure.py', 'tools/dosbox_pure_*.h', 'tools/setup_toolkit.json', 'tools/build_shaderc.py', 'tools/build_sdl2.py') }}
       - name: Build shaderc and SDL
         # Ubuntu 22.04 has no package of shaderc, which the renderer loads
         # while a game runs, and its SDL is older than the hosts need.

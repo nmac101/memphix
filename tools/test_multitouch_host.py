@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Exercise the touch extension and SDK adapter in real x86 and ARM64 guests."""
+"""Exercise the touch extension and its adapter in real x86 guests."""
 if __name__ == '__main__':
     import shutil as _shutil, sys as _sys
     _missing = [_t for _t in ['i686-w64-mingw32-gcc'] if not _shutil.which(_t)]
@@ -16,7 +16,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
 import neo98
-import arm64_sdk
 import native_app
 import win98_c
 OUT = ROOT / 'build/multitouch-host'
@@ -35,11 +34,11 @@ def x86_fixture(source, name, included_adapter=False):
         definition, library = OUT / f'{dll}.def', OUT / f'{dll}.lib'
         definition.write_text(f'LIBRARY {dll}.DLL\nEXPORTS\n' + ''.join(
             f'{symbol}@{size}\n' if dll != 'MSVCRT' else f'{symbol}\n' for symbol, size in names.items()))
-        subprocess.run([arm64_sdk.tool('llvm-dlltool'), '-m', 'i386', '-k', '-d', str(definition),
+        subprocess.run(['llvm-dlltool', '-m', 'i386', '-k', '-d', str(definition),
                         '-l', str(library)], env=env, check=True)
         libraries.append(library)
     objects = []
-    for file in ([source] if included_adapter else [source, ROOT / 'sdk/lib/neo98_touch.c']):
+    for file in ([source] if included_adapter else [source, ROOT / 'tools/neo98_touch.c']):
         obj = OUT / f'{name}-{file.stem}.obj'
         subprocess.run(['i686-w64-mingw32-gcc', '-O1', '-ffreestanding',
                         '-fno-stack-protector', '-fno-builtin',
@@ -47,7 +46,7 @@ def x86_fixture(source, name, included_adapter=False):
                         '-c', str(file), '-o', str(obj)], env=env, check=True)
         objects.append(obj)
     exe = OUT / f'{name}.EXE'
-    subprocess.run([arm64_sdk.tool('lld-link'), '/entry:mainCRTStartup', '/subsystem:windows',
+    subprocess.run(['lld-link', '/entry:mainCRTStartup', '/subsystem:windows',
                     '/nodefaultlib', '/machine:x86', '/safeseh:no', '/timestamp:0', '/out:' + str(exe),
                     *map(str, objects), *map(str, libraries)], env=env, check=True)
     return exe
@@ -66,9 +65,7 @@ def run(binary, exe, script, name):
     assert result.returncode == 0 and 'exited code=0' in output, output[-3000:]
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    arm64_sdk.generate()
     win98_c.use_pristine()
-    print("SKIP ARM64 guests: the Linux x64 host runs x86 guests only")
     source = ROOT / 'tools/multitouch_fixture.c'
     binary = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'build/native-app/neo98-host'
     steps = ['0:wait=MultitouchFixture',
@@ -82,21 +79,16 @@ def main():
     steps += ['4:touch=15,up,70,80', '5:touch=12,down,70,80', '5:touch=12,up,70,80', '7:menu=quit']
     script = ';'.join(steps)
     x86 = x86_fixture(source, 'TOUCH32')
-    arm64 = arm64_sdk.build([source], OUT / 'TOUCH64.EXE', gui=True, entry='mainCRTStartup')
-    for name, exe in [('x86', x86), ('arm64', arm64)]:
-        if name.endswith("arm64"): continue
+    for name, exe in [('x86', x86)]:
         run(binary, exe, script, name)
         print(f'MULTITOUCH {name} PASS')
     source = ROOT / 'tools/multitouch_windows_fixture.c'
     x86 = x86_fixture(source, 'PTR32', included_adapter=True)
-    arm64 = arm64_sdk.build([source], OUT / 'PTR64.EXE', gui=True, entry='mainCRTStartup')
-    for name, exe in [('pointer-x86', x86), ('pointer-arm64', arm64)]:
-        if name.endswith("arm64"): continue
+    for name, exe in [('pointer-x86', x86)]:
         run(binary, exe, '1:menu=quit', name)
         print(f'MULTITOUCH {name} PASS')
     source = ROOT / 'tools/multitouch_lifecycle_fixture.c'
     x86 = x86_fixture(source, 'LIFE32')
-    arm64 = arm64_sdk.build([source], OUT / 'LIFE64.EXE', gui=True, entry='mainCRTStartup')
     script = ';'.join(['0:wait=TouchLifecycleFixture|Touch main',
         '1:touch=1,down,70,80', '1:touch=1,move,500,500', '1:touch=1,up,500,500',
         '3:touch=44,down,70,80', '4:touch=44,up,70,80',
@@ -104,11 +96,10 @@ def main():
         '6:touch=52,move,470,110', '6:touch=52,up,470,110',
         '6.3:touch=54,down,70,80', '6.6:touch=54,up,70,80', '7:key=55',
         '8:touch=53,down,70,80', '8:touch=53,up,70,80', '9:key=41'])
-    for name, exe in [('lifecycle-x86', x86), ('lifecycle-arm64', arm64)]:
-        if name.endswith("arm64"): continue
+    for name, exe in [('lifecycle-x86', x86)]:
         run(binary, exe, script, name)
         print(f'MULTITOUCH {name} PASS')
-    (OUT / 'results.json').write_text(json.dumps({'x86': 'pass', 'arm64': 'skip: Linux x64 host has no ARM64 machine', 'windows_adapter': 'supplied-records pass in x86 and ARM64',
+    (OUT / 'results.json').write_text(json.dumps({'x86': 'pass', 'windows_adapter': 'supplied-records pass',
         'cases': ['version and buffer validation', 'identical ABI', 'outside down ignored',
                   'two contacts, separate up', 'client coordinates', 'optional pressure',
                   'no duplicate mouse', 'cancel all', 'overflow reset', 'ID reuse',

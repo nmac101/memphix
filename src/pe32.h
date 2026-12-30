@@ -32,16 +32,8 @@ public:
     bool Parse(const void *file, Size length);
     bool Load(AddressSpace &space);
     bool Load(AddressSpace &space, U32 address);
-    // An ARM64 image that names no absolute address has no relocation
-    // directory and can still be moved; only the stripped flag forbids it.
-    bool CanRelocate() const { return wide ? !(characteristics & 1) : relocations && relocation_size && !(characteristics & 1); }
-    // False for an image whose preferred base lies above 4 GiB: it has no
-    // preferred base inside the address space and is always moved.
-    bool HasPreferredBase() const { return !preferred_high; }
+    bool CanRelocate() const { return relocations && relocation_size && !(characteristics & 1); }
     bool IsDll() const { return characteristics & 0x2000; }
-    // A PE32+ image for ARM64 (machine AA64h); everything else here is PE32
-    // for the i386. docs/ARM64-APPS.md.
-    bool Arm64() const { return wide; }
     bool HasTls() const { return tls_size != 0; }
     // Loaded address of IMAGE_TLS_DIRECTORY32, zero without a TLS directory.
     U32 TlsDirectory() const { return tls_size ? base + tls : 0; }
@@ -105,10 +97,9 @@ public:
 private:
     const unsigned char *bytes = nullptr;
     Size length = 0;
-    U32 preferred = 0, preferred_high = 0, base = 0, image_size = 0, header_size = 0, entry = 0;
+    U32 preferred = 0, base = 0, image_size = 0, header_size = 0, entry = 0;
     unsigned machine = 0;
     U32 time_stamp = 0;
-    bool wide = false;
     U32 exports = 0, export_size = 0, subsystem_version = 0, subsystem = 0, stack_reserve = 0, stack_commit = 0;
     U32 imports = 0, import_size = 0, resources = 0, resource_size = 0;
     struct Section { U32 rva, virtual_size, raw, raw_size, flags; char name[9]; } sections[96];

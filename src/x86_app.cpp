@@ -5,8 +5,6 @@
 #include "win16_machine.h"
 #include "linux_shared_memory.h"
 #include "pc_vga.h"
-#include "arm64_cpu.h"
-#include "arm64_machine.h"
 #include "cd_audio.h"
 #include "sound.h"
 #include "dos_vm.h"
@@ -57,7 +55,7 @@
 #include <string.h>
 #include <strings.h> // strcasecmp
 #include <malloc.h> // malloc_trim
-#include "../sdk/lib/neo98_touch_abi.h"
+#include "neo98_touch_abi.h"
 
 namespace X86
 {
@@ -2027,50 +2025,6 @@ const ApiSpec specs[] = {{"NEO98TOUCH.DLL", "Neo98TouchGetCaps", 3},
                          {"USER32.DLL", "DragObject", 5},
                          {"USER32.DLL", "DdeAddData", 4},
                          {"USER32.DLL", "DdeEnableCallback", 3},
-                         // NEO98DX.DLL, the driver below the ARM64 DDRAW.DLL and DSOUND.DLL
-                         // (sdk/api/70-neo98dx.api, src/x86_dx_driver.cpp).
-                         {"NEO98DX.DLL", "DxDrvVersion", 0},
-                         {"NEO98DX.DLL", "DdDrvGetInfo", 2},
-                         {"NEO98DX.DLL", "DdDrvGetMode", 3},
-                         {"NEO98DX.DLL", "DdDrvSetMode", 3},
-                         {"NEO98DX.DLL", "DdDrvRestoreMode", 0},
-                         {"NEO98DX.DLL", "DdDrvSetExclusive", 2},
-                         {"NEO98DX.DLL", "DdDrvWaitForVerticalBlank", 2},
-                         {"NEO98DX.DLL", "DdDrvGetScanLine", 1},
-                         {"NEO98DX.DLL", "DdDrvSetGammaRamp", 1},
-                         {"NEO98DX.DLL", "DdDrvGetGammaRamp", 1},
-                         {"NEO98DX.DLL", "DdDrvCreateSurface", 2},
-                         {"NEO98DX.DLL", "DdDrvDestroySurface", 1},
-                         {"NEO98DX.DLL", "DdDrvAttach", 3},
-                         {"NEO98DX.DLL", "DdDrvLock", 2},
-                         {"NEO98DX.DLL", "DdDrvUnlock", 1},
-                         {"NEO98DX.DLL", "DdDrvBlt", 2},
-                         {"NEO98DX.DLL", "DdDrvFlip", 3},
-                         {"NEO98DX.DLL", "DdDrvIsLost", 1},
-                         {"NEO98DX.DLL", "DdDrvRestore", 3},
-                         {"NEO98DX.DLL", "DdDrvSetPalette", 5},
-                         {"NEO98DX.DLL", "DdDrvSetColorKey", 4},
-                         {"NEO98DX.DLL", "DdDrvGetDC", 2},
-                         {"NEO98DX.DLL", "DdDrvReleaseDC", 1},
-                         {"NEO98DX.DLL", "DdDrvGetClipList", 3},
-                         {"NEO98DX.DLL", "D3dDrvGetCaps", 2},
-                         {"NEO98DX.DLL", "D3dDrvCreateContext", 3},
-                         {"NEO98DX.DLL", "D3dDrvDestroyContext", 1},
-                         {"NEO98DX.DLL", "D3dDrvRun", 3},
-                         {"NEO98DX.DLL", "DsDrvOpen", 0},
-                         {"NEO98DX.DLL", "DsDrvGetCaps", 2},
-                         {"NEO98DX.DLL", "DsDrvCreateBuffer", 2},
-                         {"NEO98DX.DLL", "DsDrvDuplicateBuffer", 2},
-                         {"NEO98DX.DLL", "DsDrvDestroyBuffer", 1},
-                         {"NEO98DX.DLL", "DsDrvPlay", 2},
-                         {"NEO98DX.DLL", "DsDrvStop", 1},
-                         {"NEO98DX.DLL", "DsDrvGetPosition", 3},
-                         {"NEO98DX.DLL", "DsDrvSetPosition", 2},
-                         {"NEO98DX.DLL", "DsDrvGetStatus", 2},
-                         {"NEO98DX.DLL", "DsDrvSetNotifications", 3},
-                         {"NEO98DX.DLL", "DsDrvSetFormat", 4},
-                         {"NEO98DX.DLL", "DsDrvSetFrequency", 2},
-                         {"NEO98DX.DLL", "DsDrvSetVolumePan", 3},
                          {"USER32.DLL", "DdeReconnect", 1}};
 unsigned Word(const unsigned char *p)
 {
@@ -2236,8 +2190,6 @@ Application::~Application()
     FreeLzState();
     FreeMultimedia();
     FreeDirectDrawHal();
-    FreeDxDriver();
-    FreeDxSound();
     for (auto &watch : dci_watches) FreeDciWatch(watch);
     FreeMultimediaTimers();
     FreePipes();
@@ -2402,14 +2354,6 @@ void Application::Fail(const char *message)
                          "guest eip=%08x esp=%08x eax=%08x ecx=%08x edx=%08x cs=%04x ss=%04x ds=%04x", pc, sp, ax,
                          cx, dx, cs, ss, ds);
                 log(detail);
-                unsigned long long pc64 = 0, sp64 = 0, lr64 = 0;
-                unsigned syndrome = 0;
-                if (Arm64Process() && Arm64::FaultState(*cpu, pc64, sp64, lr64, syndrome))
-                {
-                    snprintf(detail, sizeof detail, "arm64 pc=%016llx sp=%016llx lr=%016llx esr=%08x", pc64, sp64,
-                             lr64, syndrome);
-                    log(detail);
-                }
                 unsigned stack[6] = {};
                 if (cpu->Read(sp, stack, sizeof stack) == CpuError::Ok)
                 {
@@ -2994,9 +2938,6 @@ bool Application::NativeModule(const char *dll) const
     // machine has no 3dfx driver, and the name finds no file.
     if (Equal(leaf, GlideModule())) return GlideAvailable();
     if (Equal(leaf, GlidePageModule())) return GlideAvailable();
-    // The driver of the ARM64 DDRAW.DLL and DSOUND.DLL exists for ARM64
-    // processes only: it reaches the bytes of the program in place.
-    if (Equal(leaf, DxDriverModule())) return Arm64Process();
     for (const auto &spec : specs) if (Equal(leaf, spec.dll)) return true;
     return false;
 }
@@ -3483,7 +3424,7 @@ void Application::Slice(Cpu &cpu, unsigned address, void *context)
     }
     if (a.slice_blocks >= SliceBlocks || late)
     {
-        if (late && tick && !a.Arm64Process())
+        if (late && tick)
             a.budget = 0; // the turn ends here (Step)
         a.slice_stop = true;
         cpu.Stop();
@@ -3549,9 +3490,8 @@ bool Application::TurnOver(bool tick)
     const unsigned long long spent = TurnNow() - turn_start;
     if (spent < TurnMicroseconds)
         return false;
-    // 16-bit code and ARM64 code leave the engine at each call, which starts
-    // the timer anew.
-    return tick || Win16Code() || Arm64Process() || spent >= TurnMicroseconds + TickMicroseconds;
+    // 16-bit code leaves the engine at each call, which starts the timer anew.
+    return tick || Win16Code() || spent >= TurnMicroseconds + TickMicroseconds;
 }
 // What Run and Step do after a stop at a gate, done inside the engine: Service
 // the call, then the start of the next Step. Where that start would not go
@@ -3786,87 +3726,33 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
         Fail("EXE has no entrypoint");
         return false;
     }
-    // An ARM64 program is a process like any other; what differs is the
-    // processor and what stands in the gates. docs/ARM64-APPS.md.
-    const bool arm64 = image.Arm64();
-    if (arm64 && !Arm64::MachineAvailable())
-    {
-        Fail("This build has no machine for ARM64 programs");
-        return false;
-    }
     Files::SetClock(&Application::FileClock);
     if (!ConfigureMemory())
         return false;
-    if (arm64)
-    {
-        if (CreateCpu(CpuBackend::Arm64, cpu, "arm64-process") != CpuError::Ok || !cpu)
-        {
-            cpu = nullptr;
-            Fail("The machine for ARM64 programs could not be created (Hypervisor.framework needs the entitlement "
-                 "com.apple.security.hypervisor in the signature of the host, and has room for 15 such processes)");
-            return false;
-        }
-        Arm64::Layout layout;
-        layout.gates = Gates;
-        layout.gate_bytes = GateRegionBytes;
-        layout.exit_gate = Exit;
-        layout.callback_gate = Callback;
-        layout.area = Arm64AreaBase;
-        layout.area_bytes = Arm64AreaBytes;
-        layout.shadows = Arm64ShadowBase;
-        layout.shadow_bytes = Arm64ShadowBytes;
-        layout.descriptors = SystemPageBase;
-        layout.context = this;
-        layout.import_name = [](void *p, unsigned gate, const char *&dll, const char *&name) {
-            auto &app = *static_cast<Application *>(p);
-            const unsigned slot = (gate - Gates) / 16;
-            if (gate < Gates || slot >= app.import_count) return false;
-            auto &item = app.imports[slot];
-            dll = item.dll;
-            name = item.name;
-            return item.name[0] != 0;
-        };
-        layout.is_dialog = [](void *p, unsigned hwnd) { return static_cast<Application *>(p)->FindDialog(hwnd) != nullptr; };
-        layout.object_type = [](void *, unsigned handle) { return Gdi::GetObjectType(handle); };
-        layout.image_of = [](void *p, unsigned address, unsigned &base) {
-            auto &app = *static_cast<Application *>(p);
-            for (unsigned i = 0; i < app.module_watermark; ++i)
-            {
-                const auto &module = app.modules[i];
-                if (!module.kind || !module.pe || !module.pe->Arm64() || address < module.handle) continue;
-                if (address - module.handle >= module.pe->SizeOfImage()) continue;
-                base = module.handle;
-                return true;
-            }
-            return false;
-        };
-        Arm64::Configure(*cpu, layout);
-    }
-    else if (!Check(CreateCpu(ProcessCpuBackend(), cpu, "win32-process")))
+    if (!Check(CreateCpu(ProcessCpuBackend(), cpu, "win32-process")))
         return false;
     // FEXCore runs no 16-bit code; the pair gives the 16-bit modules a
     // process hosts a second engine over the same memory.
-    if (!arm64 && !cpu->Runs16Bit())
+    if (!cpu->Runs16Bit())
         cpu = CreateDualCpu(cpu);
-    if ((!arm64 && !InitializeCpuDescription()) || !InitializeFpu(Win32FpuControl)) return false;
+    if (!InitializeCpuDescription() || !InitializeFpu(Win32FpuControl)) return false;
     // The system VM's VGA aperture is readable before DISPDIB is loaded.
     // Hellbender probes it at startup, as confirmed by the Win98 fixture.
-    if (!arm64 && (!MapSystemBios() || !EnsureVga())) return false;
+    if (!MapSystemBios() || !EnsureVga()) return false;
     // Win98 maps the image at its preferred base and only then places the
     // process heap in a free part of the private arena. The fixed stack, gate
     // and descriptor ranges go in first so the search cannot pick them.
     if (!image.Load(*this) || !Map(0x0fe00000, 0x200000, 3) || !Map(Gates, GateRegionBytes, 3) ||
         !Map(Win16LdtBase, Win16LdtBytes, 3) || !Map(SystemPageBase, SystemPageBytes, 3) ||
-        (arm64 && (!Map(Arm64AreaBase, Arm64AreaBytes, 5) || !Map(Arm64ShadowBase, Arm64ShadowBytes, 3))) || !MapProcessHeap())
+        !MapProcessHeap())
         return false;
     // The shared area of the session is mapped in every process of Win98, so
     // this process takes what the session already holds. See
     //
     JoinSession();
-    // An x86 process has `hlt` in every gate, an ARM64 process `svc #0; ret`.
+    // Every gate holds `hlt`.
     unsigned char trap[65536];
-    if (arm64) Arm64::FillGates(trap, sizeof trap);
-    else memset(trap, 0xf4, sizeof trap);
+    memset(trap, 0xf4, sizeof trap);
     for (unsigned offset = 0; offset < GateRegionBytes; offset += sizeof trap)
         Store(Gates + offset, trap, sizeof trap);
     Protect(Gates, GateRegionBytes, 5);
@@ -3977,14 +3863,12 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
     // the gate in 61h, which is what USER does for MessageBeep too.
     Check(cpu->SetPortHooks(GuestPortInput, GuestPortOutput, this));
     Register(Reg::Esp, 0x0fffe000);
-    if (!arm64 && !Win16Process()) InstallThreadStartHandler(teb, 0x0ffff000);
+    if (!Win16Process()) InstallThreadStartHandler(teb, 0x0ffff000);
     static_assert(ProcessExitGate == Exit, "the return stub of KERNEL32 leads to the exit gate");
     // Win98 enters a program from BaseProcessStart in KERNEL32, so the return
     // address on the first stack frame lies in that image. Without the header
     // page of KERNEL32 the gate itself stays the return address.
-    // The return stub in the header page of KERNEL32 is x86 code; an ARM64
-    // program returns into the exit gate itself.
-    Write32(0x0fffe000, !arm64 && virtual_memory.Access(Win98KernelBase + ProcessReturnOffset, 5, false)
+    Write32(0x0fffe000, virtual_memory.Access(Win98KernelBase + ProcessReturnOffset, 5, false)
                             ? Win98KernelBase + ProcessReturnOffset : Exit);
     Register(Reg::Eip, image.Entry());
     Register(Reg::Eflags, 2);
@@ -4291,7 +4175,6 @@ void Application::BindRoute(Import &item)
     else if (Equal(item.dll, OpenGLIcdModule())) Set(RouteOpenGL, OpenGLEntry(item.name));   // src/x86_opengl.cpp
     else if (Equal(item.dll, GlideModule())) Set(RouteGlide, GlideEntry(item.name));   // src/x86_glide.cpp
     else if (Equal(item.dll, GlidePageModule())) Set(RouteGlide, GlidePageEntry(item.name));   // src/x86_glide_page.inc
-    else if (Equal(item.dll, DxDriverModule())) Set(RouteDxDriver);   // src/x86_dx_driver.cpp
     else if (Equal(item.dll, "GDI32.DLL")) Set(RouteGdi);
     else Set(Equal(item.dll, "MSVCRT.DLL") ? RouteCrt : RouteApi);
     // Whether this export writes or reads the pixels of a DC or a window, and
@@ -4522,7 +4405,6 @@ bool Application::Dispatch()
         case RouteDisplayDriver: value = DisplayDriverApi(name, args); break;
         case RouteOpenGL: value = OpenGLApi(item.route_argument, args); break;
         case RouteGlide: value = GlideApi(item.route_argument, args); break;
-        case RouteDxDriver: value = DxDriverApi(name, args); break;
         case RouteGdi: value = GdiApi(name, args); break;
         case RouteCrt: value = CrtApi(name, args); break;
         default: value = Api(name, args); break;
@@ -4748,14 +4630,6 @@ bool Application::Step()
     ++cpu_runs;
     unsigned code = cpu->Run(eip, until, instructions);
     --cpu_runs;
-    // The processor of an ARM64 process names what the result code cannot:
-    // a function the signature table does not describe.
-    if (code && Arm64Process())
-        if (const char *detail = Arm64::ErrorDetail(*cpu))
-        {
-            Fail(detail);
-            return false;
-        }
     // The guest jumped into a page this port had not made executable yet. That
     // is no fault of the guest : hand the right over
     // and carry on at the address the engine stopped at, which is the target of
@@ -4873,7 +4747,6 @@ Application::State Application::Pump(unsigned slices, bool yield_on_frame)
     // Apply DSOUND.DLL source changes and service due position notifications
     // for its software mixer.
     if (DsoundVxdMixing()) DsoundVxdServe();
-    if (dx_sound) DxSoundServe();
     unsigned remaining = slices ? slices : 1;
     for (unsigned attempt = 0; attempt < 256 && remaining; ++attempt)
     {
@@ -5486,15 +5359,6 @@ unsigned Application::Call(unsigned procedure, const unsigned *arguments, unsign
     {
         if (!Step())
             break;
-        // ARM64's unwinder stops at a discarded callback boundary before
-        // running the outer continuation. Leave this native frame first.
-        // A native procedure can already stand on Callback while Service
-        // has cleared pending; its next Step still has to consume the mark.
-        if (Arm64Process() && Register(Reg::Esp) > sp && pending != Callback && Register(Reg::Eip) != Callback)
-        {
-            abandoned = true;
-            break;
-        }
         if (direct_break)
         {
             direct_break = false;
@@ -5533,9 +5397,8 @@ unsigned Application::Call(unsigned procedure, const unsigned *arguments, unsign
         // A return that stands on the Callback gate and is not serviced yet
         // is the handler's own: the native engine can stop there for a time
         // slice, with ESP already above the mark.
-        if ((handler && (ExceptionState().abandon_from <= frame_slot ||
-                         (Register(Reg::Esp) > sp && Register(Reg::Eip) != Callback))) ||
-            (Arm64Process() && Register(Reg::Esp) > sp && pending != Callback && Register(Reg::Eip) != Callback))
+        if (handler && (ExceptionState().abandon_from <= frame_slot ||
+                         (Register(Reg::Esp) > sp && Register(Reg::Eip) != Callback)))
         {
             abandoned = true;
             break;

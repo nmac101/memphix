@@ -53,7 +53,6 @@ inline constexpr Entry Table[] = {
     {"GLIDE2X.DLL", Route::Native, "the Glide 2 driver of a 3dfx card, a vendor's driver like the display driver's HAL; it draws on the host rasterizer "},
     {"NEO98GL32.DLL", Route::Native, "the OpenGL driver of the display driver, found by OPENGL32 through OPENGL_GETINFO; it draws on the host rasterizer"},
     {"PIFMGR.DLL", Route::Native16, "16-bit NE module of the DOS program properties; its services and its property pages are native"},
-    {"NEO98DX.DLL", Route::Native, "the DirectDraw and DirectSound driver below the ARM64 DDRAW.DLL and DSOUND.DLL; it sits on the display driver and the mixer"},
 };
 // The module references of a 16-bit image name modules, not files: "KERNEL"
 // is KRNL386.EXE, "USER" is USER.EXE. Every module named here is ours by the

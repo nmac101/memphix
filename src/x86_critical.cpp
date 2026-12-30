@@ -710,7 +710,7 @@ void Relative(unsigned char *at, unsigned from, unsigned to)
 // TlsSetValue keeps the host's existing failure path for a protected TEB.
 unsigned Application::TrivialProcedure(Import &item, unsigned gate)
 {
-    if (!cpu || Arm64Process() || !fast_gates || stub_mode || trace_calls || export_census ||
+    if (!cpu || !fast_gates || stub_mode || trace_calls || export_census ||
         strcasecmp(item.dll, "KERNEL32.DLL")) return gate;
     const unsigned char *body = nullptr;
     unsigned length = 0, offset = 0, arguments = 0;

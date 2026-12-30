@@ -8,7 +8,7 @@ static int WINAPI fake_metrics(int index);
 #define GetSystemMetrics fake_metrics
 #define LoadLibraryA fake_load
 #define GetProcAddress fake_proc
-#include "../sdk/lib/neo98_touch.c"
+#include "neo98_touch.c"
 #undef GetSystemMetrics
 #undef LoadLibraryA
 #undef GetProcAddress

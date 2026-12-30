@@ -26,7 +26,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import neo98
-import arm64_run
+import process_run
 IMPORTS = {
     'KERNEL32': {'ExitProcess': 4, 'GetModuleFileNameA': 12, 'CreateProcessA': 40, 'CreateFileMappingA': 24,
                  'OpenFileMappingA': 12, 'MapViewOfFile': 20, 'CreateEventA': 16, 'SetEvent': 4,
@@ -41,7 +41,7 @@ def run(binary, out, drive, engine):
     runtime.pop('NEO98_CPU', None)
     if engine:
         runtime['NEO98_CPU'] = engine
-    result = arm64_run.run([str(binary), '-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'),
+    result = process_run.run([str(binary), '-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'),
                              '--system-tree', '--exe', 'E:\\DIBSHARE.EXE', '--drive-readonly',
                              'E=' + str(out / 'e'), '--drive-c', str(drive), '--no-registry-file', '--quiet',
                              '--crash-report-dir', str(out / 'reports')],

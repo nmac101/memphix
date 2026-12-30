@@ -260,7 +260,7 @@ bool Application::RepairResourceWrite(unsigned address)
             for (unsigned i = 0; i < app.module_watermark; ++i)
             {
                 const auto &m = app.modules[i];
-                if (!m.pe || m.pe->Arm64() || m.handle != allocation) continue;
+                if (!m.pe || m.handle != allocation) continue;
                 size = m.pe->ResourceDirectorySize();
                 return m.pe->ResourceDirectory();
             }

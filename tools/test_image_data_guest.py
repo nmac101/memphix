@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
 import neo98
-import arm64_run
+import process_run
 import pefile
 import win98_c
 from native_app import build_host
@@ -44,7 +44,7 @@ for mode in range(8):
     command = [str(host), '-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'),
         '--exe', str(exe), '--command', str(mode), '--system-tree', str(system_tree),
         '--ram-drive', '--no-registry-file', '--quiet']
-    result = arm64_run.run(command, timeout=60, cwd=ROOT,
+    result = process_run.run(command, timeout=60, cwd=ROOT,
         env=dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_HOST_DEADLINE='8',
                  NEO98_HOST_INPUT='1:key=0d;2:key=0d',
                  NEO98_FEX_DEBUG='1', NEO98_LOG_DIR=str(out / 'logs'), NEO98_SETTINGS_DIR=str(out / 'settings')))

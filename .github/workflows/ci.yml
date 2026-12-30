@@ -46,7 +46,7 @@ jobs:
             third_party
             build/dosbox-pure-host
             build/release-downloads
-          key: linux-x64-deps-${{ hashFiles('sdk/dependencies.json', 'tools/build_dosbox_pure.py', 'tools/dosbox_pure_*.h') }}
+          key: linux-x64-deps-${{ hashFiles('unicorn/dependencies.json', 'tools/build_dosbox_pure.py', 'tools/dosbox_pure_*.h') }}
       - name: Build
         run: python3 neo98.py build
       - name: Public tests

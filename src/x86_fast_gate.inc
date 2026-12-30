@@ -106,9 +106,6 @@ unsigned Application::FastGateReturn(const Import &item) const
 // invalidate_and_set_dirty in qemu/exec.c is empty in this engine.
 void Application::ArmFastGate(Import &item, unsigned gate)
 {
-    // The fast gate is x86 code in the gate; an ARM64 process has none.
-    if (Arm64Process())
-        return;
     item.fast_return = FastGateReturn(item);
     if (!item.fast_return)
         return;

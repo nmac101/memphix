@@ -7,7 +7,6 @@
 #include "win98_system_clock.h"
 #include "host_microseconds.h"
 #include "sound.h"
-#include "arm64_machine.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -148,7 +147,6 @@ void Application::PauseMachine(bool pause)
         // pause behind for a moment, never ahead.
         __atomic_store_n(&pause_total, pause_total + (now - pause_began), __ATOMIC_RELAXED);
         __atomic_store_n(&pause_began, 0ull, __ATOMIC_RELAXED);
-        Arm64::SetCounterPause(pause_total);
         X86::SetCounterPause(pause_total);
         // The mouse of DirectInput reports movements: where the pointer went
         // meanwhile is none.
@@ -668,11 +666,11 @@ unsigned Application::CreateThread(const unsigned *a, unsigned crt_start_data)
     for (int r : zero) Register(r, 0);
     // The i386 CRT reads the scope and try level beyond the SEH chain pair.
     // Leave room for the complete thread-start registration and its scope.
-    const unsigned entry_stack = top - ((!Win16Process() && !Arm64Process()) ? 40 : 16);
+    const unsigned entry_stack = top - (!Win16Process() ? 40 : 16);
     Register(Reg::Esp, entry_stack);
     Write32(entry_stack, 0x7000ffe0);
     Write32(entry_stack + 4, a[3]);
-    if (!Win16Process() && !Arm64Process()) InstallThreadStartHandler(teb, top - 32);
+    if (!Win16Process()) InstallThreadStartHandler(teb, top - 32);
     Register(Reg::Eip, a[2]);
     Register(Reg::Eflags, 2);
     if (!InitializeFpu(Win32FpuControl)) return rollback();

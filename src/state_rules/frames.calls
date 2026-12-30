@@ -82,7 +82,6 @@ restart    X86::Application::ThreadApi sites=2  # Sleep and the waits for one ob
 restart    X86::Application::MultiwaitEnvironment::Wait sites=1  # the waits for several objects and for messages: made again from the gate
 restart    X86::Application::WaitCritical sites=1  # EnterCriticalSection: made again from the gate
 restart    X86::Application::HalWaitForVerticalBlank sites=1  # the wait for the retrace of the DirectDraw driver: made again from the gate
-restart    X86::Application::DxWaitForVerticalBlank sites=1  # the same of the older driver
 restart    X86::Application::WaitScreenFree sites=1  # Lock of the screen while others draw: it has changed nothing before it waits
 restart    X86::Application::ThreadControlEnvironment::WaitSuspend sites=2  # self-suspension resumes from the recorded thread-control gate
 restart    X86::Application::RunMultimediaTimerThread sites=2  # the multimedia thread of the port: saved between two turns, and it begins its loop anew

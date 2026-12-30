@@ -188,7 +188,7 @@ build/Neo98.AppDir/AppRun
 
 This builds the same package as the release, in `build/Neo98.AppDir`.
 
-[docs/BUILDING.md](docs/BUILDING.md) has the details, including running Neo98 from the command line. [ARCHITECTURE.md](ARCHITECTURE.md) explains how Neo98 works inside, and [docs/ARM64-APPS.md](docs/ARM64-APPS.md) shows how to write native ARM64 programs for it.
+[docs/BUILDING.md](docs/BUILDING.md) has the details, including running Neo98 from the command line, and [ARCHITECTURE.md](ARCHITECTURE.md) explains how Neo98 works inside.
 
 ## License
 

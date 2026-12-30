@@ -7,7 +7,7 @@ Build the host first. Run under the shared test lock when using a worktree.
 import argparse
 import os
 import re
-import arm64_run
+import process_run
 from ui_clipboard_test_support import ROOT, fixture, machine, host
 import native_app
 from gdi_metafile_components import IMPORTS
@@ -24,8 +24,6 @@ def main():
     for cpu in native_app.test_engines():
         os.environ['NEO98_CPU'] = cpu
         with machine(out / cpu) as drive:
-            arm64_run.ensure_idle()
-            arm64_run.sync()
             log = host(out / cpu, drive, r'E:\TEST.EXE', seconds=15,
                        extra=['--drive-readonly', 'E=' + str(exe.parent)])
             assert re.search(r'NEO98 HOST exited code=0\b', log), log[-3000:]

@@ -443,7 +443,10 @@ const char *Application::DosModeCommand() { return dos_mode_command; }
 // MS-DOS window runs its file and hands it back as a program of the MS-DOS
 // Prompt (DosVmRunWindowsProgram), with the command line it was given. The
 // process its creator knows is then the window's, which ends with the exit
-// code of the program.
+// code of the program. The program gets the STARTUPINFO its creator gave and
+// the console Windows 98 gives it, 80 columns and 24 rows (measured in
+// Windows 98 SE, tools/startup_flags_fixture.c); the window has 25 lines, the
+// last one stays empty.
 // A program without a console that starts one without the flag, a Setup its
 // helper, gets the process it asked for and no window: a window too many.
 namespace
@@ -451,7 +454,7 @@ namespace
 struct DosConsoleStart
 {
     const Application *app = nullptr;
-    char *line = nullptr;
+    char *line = nullptr; // the command line, and behind its zero lpTitle
 };
 DosConsoleStart dos_console_starts[64];
 char *TakeDosConsoleStart(const Application *app)
@@ -688,13 +691,15 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
     if (windows_console)
     {
         parameters[0] = 0;
-        const size_t size = strlen(command ? command : "") + 1;
+        const char *title = initial_title ? initial_title : "";
+        const size_t size = strlen(command ? command : "") + 1, title_size = strlen(title) + 1;
         for (auto &s : dos_console_starts)
             if (!s.app)
             {
                 s.app = this;
-                s.line = new char[size];
+                s.line = new char[size + title_size];
                 memcpy(s.line, command ? command : "", size);
+                memcpy(s.line + size, title, title_size);
                 break;
             }
     }
@@ -2595,7 +2600,7 @@ DosConsole *FindDosConsole(const Application *app)
     return nullptr;
 }
 }
-bool Application::DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned (&handles)[3])
+bool Application::DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned rows, unsigned (&handles)[3])
 {
     auto &d = *dos_vm;
     const auto *provider = DosVm::Current();
@@ -2604,6 +2609,7 @@ bool Application::DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned (&
     DosVm::ConsoleScreen screen;
     unsigned start = 0, end = 0, height = 0;
     if (!provider->ScreenText(provider->owner, d.session, screen.columns, screen.rows, screen.cells, 80 * 50)) screen.columns = 80, screen.rows = 25;
+    if (screen.rows > rows) screen.rows = rows;
     if (provider->TextCursor) provider->TextCursor(provider->owner, d.session, screen.column, screen.row, start, end, height);
     if (!OpenConsoleScreen(screen, d.shown_title)) return false;
     *link = DosConsole();
@@ -2792,17 +2798,17 @@ void Application::DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch)
     const char *program = launch.program, *arguments = launch.arguments, *directory = launch.directory;
     const bool wait = launch.wait;
     unsigned handles[3] = {};
-    const bool in_box = wait && DosConsoleOpen(launch, handles);
+    char *given = TakeDosConsoleStart(this); // the line of StartDosVm for a console program
+    const char *title = given ? given + strlen(given) + 1 : "";
+    const bool in_box = wait && DosConsoleOpen(launch, given ? 24 : 50, handles);
     char windows_program[260], windows_directory[260], line[600];
     if (!DosVmWindowsPath(program, windows_program)) snprintf(windows_program, sizeof windows_program, "%s", program);
     if (!directory[0] || !DosVmWindowsPath(directory, windows_directory)) snprintf(windows_directory, sizeof windows_directory, "%s", directory);
-    char *given = TakeDosConsoleStart(this); // the line of StartDosVm for a console program
     if (given) snprintf(windows_directory, sizeof windows_directory, "%s", files.current);
     if (arguments[0]) snprintf(line, sizeof line, "\"%s\" %s", windows_program, arguments);
     else snprintf(line, sizeof line, "\"%s\"", windows_program);
     const unsigned text = String(given && *given ? given : line), dir = windows_directory[0] ? String(windows_directory) : 0;
-    const unsigned file = given ? String(program_name) : 0;
-    delete[] given;
+    const unsigned file = given ? String(program_name) : 0, name = *title ? String(title) : 0;
     const unsigned startup = Allocate(68), information = Allocate(16);
     unsigned result = 0;
     if (text && startup && information)
@@ -2810,7 +2816,14 @@ void Application::DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch)
         unsigned char zero[68] = {};
         Store(startup, zero, sizeof zero);
         Write32(startup, 68);
-        if (in_box)
+        // Without STARTF_USESTDHANDLES the program has the standard handles
+        // of the console.
+        if (given)
+        {
+            for (unsigned i = 2; i < 17; ++i) Write32(startup + i * 4, startup_info[i]);
+            Write32(startup + 12, name);
+        }
+        else if (in_box)
         {
             Write32(startup + 44, 0x100); // STARTF_USESTDHANDLES
             for (unsigned i = 0; i < 3; ++i) Write32(startup + 56 + i * 4, handles[i]);
@@ -2836,7 +2849,9 @@ void Application::DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch)
     // Win98 reports a program it cannot run; the DOS side gets an error level.
     if (wait && !result && dos_vm && dos_vm->session) DosConsoleEnd(1);
     if (text) Free(text);
+    delete[] given;
     if (file) Free(file);
+    if (name) Free(name);
     if (dir) Free(dir);
     if (startup) Free(startup);
     if (information) Free(information);

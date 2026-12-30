@@ -39,7 +39,9 @@ own (`Application::StartsConsoleWindow`). SHELL32 starts everything the user
 runs that way (Start > Run, a double click, a shortcut), and so does `start`.
 The DOS machine of the window runs the program's file, and the way above does
 the rest. The program gets the command line it was given, not one that went
-through DOS. The window goes when the program ends; its close button calls the
+through DOS, the STARTUPINFO its creator gave, and a console of 80 columns and
+24 rows as in Windows 98; the 25th line of the window stays empty. The window
+goes when the program ends; its close button calls the
 handlers with 2 (CTRL_CLOSE_EVENT) and then ends the program.
 
 The process the creator knows is that of the window. It ends with the exit
@@ -53,5 +55,6 @@ opens one.
 
 - `tools/test_dos_console_host.py`: the prompt, with
   `tools/dos_console_fixture.c`: handles, redirection, keys, Ctrl+C, exit code.
+- `tools/test_startup_flags_host.py`: STARTUPINFO and the size of the console.
 - `tools/test_console_from_explorer_host.py`: Start > Run.
 - `tools/test_dos_break_host.py`: Ctrl+C and Break in DOS programs.

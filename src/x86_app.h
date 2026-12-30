@@ -2225,7 +2225,7 @@ private:
     bool DosVmWindowsPath(const char *dos, char (&out)[260]);
     void DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch);
     // The console of the console program DOS waits for (struct DosConsole).
-    bool DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned (&handles)[3]);
+    bool DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned rows, unsigned (&handles)[3]);
     void DosConsoleShow();
     bool DosConsoleKey(unsigned vk, unsigned lp, bool down);
     bool DosConsolePaste(const char *text);

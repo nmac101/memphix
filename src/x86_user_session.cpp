@@ -1167,11 +1167,11 @@ unsigned Application::ApplyDisplayMode(int width, int height, int depth, unsigne
 // A window that covers its monitor is a full-screen one, and its edges follow
 // the monitor: Descent 3 opens a popup of the size of the desktop, changes
 // the mode for its OpenGL and never sizes the window itself. USER marks such
-// a window in bit 40h of byte +2Fh whenever a window is placed (9:2CCA, not
-// for child and tool windows); here the rectangle before the change answers.
+// a window whenever one is placed (not child and tool windows); here the
+// rectangle before the change answers.
 // A window as large as the new screen or larger stays (R::MonitorOf).
 // Not built: the mark of a window that shrank since, from the whole monitor
-// to no less than the work area; the monitor handle at +54h does not exist here.
+// to no less than the work area; a window's monitor handle does not exist here.
 void Application::RepositionTopLevel(const Win98DisplayReposition::Rect &old_monitor,
                                      const Win98DisplayReposition::Rect &old_work, bool full_screen)
 {

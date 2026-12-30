@@ -65,14 +65,14 @@ inline int MonitorOf(const Rect &r, const Rect *old_monitors, unsigned count, in
     }
     return best;
 }
-// USER 9:2C70: whether the window covers the whole monitor.
+// Whether the window covers the whole monitor.
 inline bool Covers(const Rect &window, const Rect &monitor)
 {
     return W(window.left) <= W(monitor.left) && W(window.top) <= W(monitor.top) &&
            W(window.right) >= W(monitor.right) && W(window.bottom) >= W(monitor.bottom);
 }
-// The mode of for one window: 2 when state bit 40h of byte +2Fh is
-// set (a window that covers its monitor; edges follow the monitor), 1 for a
+// The mode of for one window: 2 when USER marks it
+// (a window that covers its monitor; edges follow the monitor), 1 for a
 // maximized window that covers the old work area (edges follow the work
 // area), else 0 (moved and scaled).
 constexpr unsigned MoveScaled = 0, MoveWithWork = 1, MoveWithMonitor = 2;

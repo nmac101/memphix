@@ -3336,12 +3336,23 @@ bool Application::AddSliceHook()
     budget_slices = counted;
     return Check(error);
 }
-// While the frame of an exception handler is open, Slice has to see every
-// block, so the budget is one block; that costs what the block hook cost, and
-// only then.
+// While the frame of an exception handler is open, Slice sees every block, so
+// that the frame ends as soon as the guest has jumped out of the handler; the
+// budget is one block then, which costs what the block hook cost.
+// A handler leaves within a few blocks of RtlUnwind, but not every one takes
+// its stack along: the runtime of Watcom C jumps into the __except block with
+// the stack pointer where the handler had it, and only the return of the
+// function that caught the exception puts it back. Need for Speed III
+// catches one in the function that then runs the whole game, and stopped
+// after each of its blocks from there on. So the watch ends after a number of
+// blocks. From then on the frame is found left at the next look of Slice or
+// after the next call, a little later, as on the native engine, which has no
+// block hook.
 bool Application::SliceEveryBlock()
 {
-    return ExceptionState().handler_frames && ExceptionState().abandon_from == ~0u;
+    constexpr unsigned watch = 4096;
+    return ExceptionState().handler_frames && ExceptionState().abandon_from == ~0u &&
+           ExceptionState().watched_blocks < watch;
 }
 // Sets the budget for the rest of the slice before a run.
 void Application::ArmSlice()
@@ -3352,7 +3363,10 @@ void Application::ArmSlice()
     // letting a long arithmetic block repeat 50,000 times before yielding.
     constexpr unsigned check_blocks = 256;
     const unsigned remaining = SliceBlocks - slice_blocks;
-    slice_armed = SliceEveryBlock() ? 1 : (remaining > check_blocks ? check_blocks : remaining);
+    const bool every = SliceEveryBlock();
+    if (every)
+        ++ExceptionState().watched_blocks;
+    slice_armed = every ? 1 : (remaining > check_blocks ? check_blocks : remaining);
     cpu->Budget((int)slice_armed - 1);
 }
 // Unicorn calls this before a translated block: before each one as a block
@@ -5335,7 +5349,10 @@ unsigned Application::Call(unsigned procedure, const unsigned *arguments, unsign
             Register(Reg::Ebp, sp);
     }
     if (handler)
+    {
         ExceptionState().handler_frame[ExceptionState().handler_frames++] = sp;
+        ExceptionState().watched_blocks = 0;
+    }
     // A saved state takes this frame up again only when nothing of it is
     // left to do but to put the registers back (Application::ResumeCall).
     const bool plain = !registers && !handler && !task_flat.saved && !hosted_flat.switched && !Win16Process();

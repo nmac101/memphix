@@ -4056,6 +4056,9 @@ private:
         bool calling_exception_handler = false;
         unsigned handler_frame[32] = {}, handler_frames = 0, abandon_from = ~0u;
         unsigned abandoned_callbacks = 0;
+        // The blocks Slice has seen one by one since the last step of an
+        // exception, a handler called or RtlUnwind done (SliceEveryBlock).
+        unsigned watched_blocks = 0;
     };
     struct Thread
     {

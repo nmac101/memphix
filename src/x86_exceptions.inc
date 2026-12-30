@@ -151,6 +151,8 @@ unsigned Application::ExceptionApi(ApiName name,const unsigned*a)
  if(result==Win98Exceptions::Continue&&e.Alive()){
   ContinueContext(context);
  }
+ // The jump out of the handler follows; Slice watches for it (SliceEveryBlock).
+ if(unwind)ExceptionState().watched_blocks=0;
  Free(lease);return 0;
 }
 void Application::InstallThreadStartHandler(unsigned teb,unsigned frame)

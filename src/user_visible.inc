@@ -687,7 +687,8 @@ void LiftVeils(HWND painting)
             for (unsigned k = 0; k < MaxWindows && !owes; ++k)
             {
                 const auto &w = windows[k];
-                owes = w.used && (w.update.count || w.sync_due || w.sync_posted || w.frame_update_pending) && ShowsTree(Handle(k)) && TopLevel(Handle(k)) == checked;
+                // USER paints its own controls itself: nobody takes the frame off those.
+                owes = w.used && (w.update.count || w.sync_due || w.sync_posted || (w.frame_update_pending && (Custom(w) || w.label))) && ShowsTree(Handle(k)) && TopLevel(Handle(k)) == checked;
             }
         }
         if (!owes || MessageClock() - veils[i].since >= 1000) Unveil(i);

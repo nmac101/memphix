@@ -233,6 +233,23 @@ int main()
         User::DestroyWindow(h);
         }
     }
+    {
+        // The next page of an installer: USER painted its button, whose frame no message takes.
+        const auto top = User::CreateWindow("STATIC", "", 0x90000000, 0, 0, 100, 100, 0, 0, 0);
+        const auto h = User::CreateWindow("BUTTON", "", 0x50000000, 10, 10, 40, 20, top, 0, 0);
+        for (const auto each : {top, h}) { auto &w = *User::Find(each); w.update.Clear(); w.frame_update_pending = w.sync_due = w.sync_posted = false; }
+        User::Find(h)->frame_update_pending = true;
+        User::veil_count = 0;
+        User::Veil(top, {0, 0, 100, 100});
+        User::LiftVeils(0);
+        check(!User::veil_count, "nothing waits for the frame of a control that USER paints");
+        User::Find(h)->sync_due = true;
+        User::Veil(top, {0, 0, 100, 100});
+        User::LiftVeils(0);
+        check(User::veil_count == 1, "a window that owes its paint keeps its old picture");
+        User::veil_count = 0;
+        User::DestroyWindow(top);
+    }
     std::printf("EXPOSED CHILD: %u/%u checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }

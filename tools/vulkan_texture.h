@@ -3,6 +3,7 @@
 #include "../src/gpu_backend.h"
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 namespace HostVulkan::Texture
@@ -234,4 +235,177 @@ inline bool DecodeVolume(const Gpu::Surface &s, std::vector<unsigned char> &out)
     }
     return true;
 }
+// Whether a picture can be drawn into, with that depth buffer.
+inline bool Drawable(const Gpu::Surface &surface, const Gpu::Surface *z)
+{
+        if (!surface.bits || surface.width <= 0 || surface.height <= 0 ||
+            surface.width > 4096 || surface.height > 4096 ||
+            (surface.bit_count != 16 && surface.bit_count != 24 && surface.bit_count != 32) ||
+            surface.pitch < surface.width * int((surface.bit_count + 7) / 8) || !surface.r_mask ||
+            !surface.g_mask || !surface.b_mask)
+            return false;
+        // The depth buffer may be larger than the target: Direct3D asks only
+        // that it covers it, and a program that renders into a texture keeps
+        // the depth buffer of the screen attached (Giants). The target then
+        // uses its upper left part, row by row through the pitch.
+        if (z && (!z->bits || z->width < surface.width || z->height < surface.height || !z->bit_count ||
+                  z->bit_count > 32 || z->pitch < z->width * int((z->bit_count + 7) / 8) ||
+                  (z->z_bits && (z->z_bits > z->bit_count || z->z_bits + z->stencil_bits > z->bit_count)) ||
+                  z->stencil_bits > 8 || (z->stencil_bits && !z->z_bits)))
+            return false;
+        return true;
+}
+inline void FillDepth(const Gpu::Surface &s, const int *rect, float value)
+{
+        if (!s.bits || !s.bit_count || s.bit_count > 32)
+            return;
+        unsigned bits = s.z_bits ? s.z_bits : s.bit_count;
+        if (bits > 32)
+            return;
+        uint64_t mask = bits == 32 ? 0xffffffffull : (1ull << bits) - 1;
+        unsigned packed = unsigned(std::clamp(value, 0.0f, 1.0f) * double(mask) + 0.5),
+                 stride = (s.bit_count + 7) / 8;
+        int left = rect ? std::clamp(rect[0], 0, s.width) : 0,
+            top = rect ? std::clamp(rect[1], 0, s.height) : 0,
+            right = rect ? std::clamp(rect[2], left, s.width) : s.width,
+            bottom = rect ? std::clamp(rect[3], top, s.height) : s.height;
+        for (int y = top; y < bottom; ++y)
+            for (int x = left; x < right; ++x)
+            {
+                auto *p = s.bits + y * s.pitch + x * stride;
+                unsigned old = 0;
+                memcpy(&old, p, stride);
+                unsigned v = (old & ~unsigned(mask)) | packed;
+                memcpy(p, &v, stride);
+            }
+}
+// A picture of the GPU, rows of RGBA, into the bytes of its surface.
+inline void Encode(const unsigned char *input, const Gpu::Surface &target)
+{
+        const unsigned stride = (target.bit_count + 7) / 8;
+        const int width = target.width, height = target.height;
+        if (stride == 2 && target.b_mask == 0x1f && !target.a_mask &&
+            ((target.r_mask == 0xf800 && target.g_mask == 0x7e0) ||
+             (target.r_mask == 0x7c00 && target.g_mask == 0x3e0)))
+        {
+            if (target.r_mask == 0xf800)
+                Encode16<6>(input, target);
+            else
+                Encode16<5>(input, target);
+            return;
+        }
+        if ((stride == 3 || stride == 4) && target.r_mask == 0xff0000 && target.g_mask == 0xff00 &&
+            target.b_mask == 0xff && (!target.a_mask || target.a_mask == 0xff000000))
+        {
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x)
+                {
+                    const auto *p = input + (size_t(y) * width + x) * 4;
+                    auto *q = target.bits + y * target.pitch + x * stride;
+                    q[0] = p[2];
+                    q[1] = p[1];
+                    q[2] = p[0];
+                    if (stride == 4)
+                        q[3] = target.a_mask ? p[3] : 0;
+                }
+            return;
+        }
+        auto pack = [](unsigned c, unsigned m) -> unsigned
+        {
+            if (!m)
+                return 0;
+            unsigned shift = __builtin_ctz(m), max = m >> shift;
+            return unsigned((uint64_t(c) * max + 127) / 255) << shift;
+        };
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+            {
+                const auto *p = input + (size_t(y) * width + x) * 4;
+                unsigned v = pack(p[0], target.r_mask) | pack(p[1], target.g_mask) |
+                             pack(p[2], target.b_mask) | pack(p[3], target.a_mask);
+                memcpy(target.bits + y * target.pitch + x * stride, &v, stride);
+            }
+}
+struct FullPictures
+{
+    // The full colours of the 16-bit pictures DownloadColor dithered last: a
+    // flip chain of three and one more. The screen shows them, and a picture
+    // the CPU changed in part keeps them where it did not (RestoreFull).
+    struct FullPicture
+    {
+        const unsigned char *bits = nullptr;
+        int width = 0, height = 0, pitch = 0;
+        unsigned long long serial = 0;
+        std::vector<unsigned> full;
+        std::vector<unsigned short> written;
+    } full_pictures[4];
+    unsigned long long full_serial = 0;
+    // NEO98_D3D_DITHER, as on the Mac: unset follows the render state, 1
+    // dithers every 16-bit target as a Voodoo did, 0 never dithers.
+    static int DitherOverride()
+    {
+        static const int value = [] {
+            const char *v = getenv("NEO98_D3D_DITHER");
+            return !v || !*v ? -1 : *v == '0' ? 0 : 1;
+        }();
+        return value;
+    }
+    static bool Dithers(const Gpu::Surface &s, bool drawn)
+    { return s.bit_count == 16 && (DitherOverride() < 0 ? drawn : DitherOverride() != 0); }
+    const FullPicture *FindFull(const unsigned char *bits, int w, int h, int pitch) const
+    {
+        for (const auto &f : full_pictures)
+            if (bits && f.bits == bits && f.width == w && f.height == h && f.pitch == pitch) return &f;
+        return nullptr;
+    }
+    void DropFull(const unsigned char *bits)
+    {
+        for (auto &f : full_pictures)
+            if (f.bits == bits) f.bits = nullptr;
+    }
+    void KeepFull(const Gpu::Surface &target, const void *pixels)
+    {
+        const int width = target.width, height = target.height;
+        FullPicture *to = &full_pictures[0];
+        for (auto &f : full_pictures)
+        {
+            if (f.bits == target.bits) { to = &f; break; }
+            if (!f.bits ? to->bits != nullptr : to->bits && f.serial < to->serial) to = &f;
+        }
+        to->bits = target.bits;
+        to->width = width; to->height = height; to->pitch = target.pitch;
+        to->serial = ++full_serial;
+        const size_t count = size_t(width) * height;
+        to->full.resize(count); to->written.resize(count);
+        memcpy(to->full.data(), pixels, count * 4);
+        for (int y = 0; y < height; ++y)
+            memcpy(to->written.data() + size_t(y) * width, target.bits + size_t(y) * target.pitch, size_t(width) * 2);
+    }
+    // The decoded guest picture in `scratch` gets back the colours that were
+    // dithered away, except where the CPU wrote since. Alpha is the guest's.
+    bool RestoreFull(const Gpu::Surface &s, std::vector<unsigned char> &scratch) const
+    {
+        const auto *f = s.bit_count == 16 && !s.indexed ? FindFull(s.bits, s.width, s.height, s.pitch) : nullptr;
+        if (!f || scratch.size() < f->full.size() * 4) return false;
+        for (int y = 0; y < s.height; ++y)
+        {
+            const auto *now = reinterpret_cast<const unsigned short *>(s.bits + size_t(y) * s.pitch);
+            for (int x = 0; x < s.width; ++x)
+            {
+                const size_t i = size_t(y) * s.width + x;
+                if (now[x] == f->written[i]) memcpy(&scratch[i * 4], &f->full[i], 3);
+            }
+        }
+        return true;
+    }
+    bool Full(const unsigned char *bits, int w, int h, int pitch, const unsigned *&full,
+              const unsigned short *&written) const
+    {
+        const auto *f = FindFull(bits, w, h, pitch);
+        if (!f) return false;
+        full = f->full.data();
+        written = f->written.data();
+        return true;
+    }
+};
 } // namespace HostVulkan::Texture

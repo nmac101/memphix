@@ -580,7 +580,7 @@ int main(int argc, char **argv)
     } gtk_end;
 #ifdef NEO98_WITH_VULKAN
     bool vulkan_desktop = false;
-    if (gpu_backend &&
+    if (gpu_backend && !strncmp(gpu_backend->Name(), "Vulkan", 6) &&
         !(getenv("NEO98_VULKAN_PRESENT") && !strcmp(getenv("NEO98_VULKAN_PRESENT"), "copy")))
     {
         SDL_SysWMinfo wm; SDL_VERSION(&wm.version);

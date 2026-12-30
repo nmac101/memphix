@@ -23,7 +23,7 @@ constexpr char Maker[] = "Microsoft";
 #else
 #define NEO98_HARDWARE_MODEL "Linux PC"
 #define NEO98_HARDWARE_HOSTS "Linux PCs"
-#define NEO98_HARDWARE_GPU "Vulkan"
+#define NEO98_HARDWARE_GPU "3D"
 #endif
 // OEMINFO.INI is read by the original System Properties control panel.
 constexpr char OemInfo[] =

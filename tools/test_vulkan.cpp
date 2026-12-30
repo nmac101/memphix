@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "../src/gpu_backend.h"
-#include "host_vulkan.h"
+#include "host_gpu.h"
 #include "vulkan_texture.h"
 #include <algorithm>
 #include <cassert>
@@ -470,6 +470,51 @@ static void TestClippedSky(Gpu::Backend &gpu)
 // D3DRENDERSTATE_DITHERENABLE on a 16-bit target: a colour between two steps
 // becomes a mix of both, also when the picture is read again after a draw
 // without the state. After a clear it is rounded; 32 bits never dither.
+// 3D Pipes: one clear, then a piece at a time, each read back before the next.
+static void TestAddedPieces(Gpu::Backend &gpu)
+{
+    const int width = 1024, height = 768, pieces = 40;
+    std::vector<unsigned> pixels(width * height);
+    unsigned char no_depth_bytes = 0;
+    Gpu::Surface surface, depth;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = width; surface.height = height; surface.pitch = width * 4;
+    surface.bit_count = 32; surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    surface.owner = depth.owner = 77; surface.handle = 1;
+    depth.bits = &no_depth_bytes; depth.width = width; depth.height = height; depth.pitch = width * 4;
+    depth.bit_count = 32; depth.z_bits = 24; depth.stencil_bits = 8; depth.handle = 2; depth.gpu_only_depth = true;
+    Gpu::State state;
+    state.render[7] = state.render[14] = 1; state.render[23] = 4;
+    state.render[8] = 3; state.render[9] = 2; state.render[22] = 1;
+    state.stage[0][1] = state.stage[0][4] = 2;   // SELECTARG1 of the diffuse colour
+    assert(gpu.Begin(surface, &depth));
+    gpu.Clear(3, 0xff000000, 1, 0, nullptr, 0, state);
+    gpu.End();
+    gpu.Sync(surface, false);
+    for (int i = 0; i < pieces; ++i)
+    {
+        struct Vertex { float x, y, z, w; unsigned diffuse, specular; float tex[8]; } v[3] = {};
+        // Each overlaps the piece before; the red ones lie behind the green.
+        const float at[3][2] = {{i * 20.f, 100}, {i * 20.f + 40, 100}, {i * 20.f, 180}};
+        for (int j = 0; j < 3; ++j)
+            v[j] = {at[j][0] / width * 2 - 1, 1 - at[j][1] / height * 2, i & 1 ? .6f : .4f, 1, i & 1 ? 0xffff0000 : 0xff00ff00, 0, {}};
+        Gpu::Draw draw;
+        draw.primitive = Gpu::TriangleList; draw.stride = sizeof(Vertex);
+        draw.fvf = 0x4002 | 0x40 | 0x80 | 0x200 | (2u << 16) | (2u << 18);
+        draw.vertices = reinterpret_cast<unsigned char *>(v); draw.vertex_count = 3; draw.primitive_count = 1;
+        assert(gpu.Begin(surface, &depth));
+        gpu.Draw(draw, state);
+        gpu.End();
+        gpu.Sync(surface, false);
+        auto at_piece = [&](int k) { return pixels[size_t(102) * width + k * 20 + 5] & 0xffffff; };
+        assert(at_piece(i) == 0x00ff00u);
+        if (i & 1) assert((pixels[size_t(102) * width + i * 20 + 30] & 0xffffff) == 0xff0000);
+        for (int k = 0; k < i; k += 2) assert(at_piece(k) == 0x00ff00);
+    }
+    gpu.Forget(77, 1);
+    gpu.Forget(77, 2);
+    puts("VULKAN ADDED PIECES PASS: one clear, forty pieces read back in between");
+}
 static void TestDither(Gpu::Backend &gpu)
 {
     struct Vertex { float x, y, z, rhw; unsigned color; };
@@ -574,10 +619,10 @@ int main()
     Test16(5);
     Test16(6);
     TestSignedBytesDecode();
-    auto *gpu = HostVulkan::Install();
+    auto *gpu = HostGpu::Install();
     if (!gpu)
     {
-        fprintf(stderr, "No Vulkan device is available for this test.\n");
+        fprintf(stderr, "No such renderer is available for this test.\n");
         return 77;
     }
     TestSignedBytesShader(*gpu);
@@ -585,6 +630,7 @@ int main()
     TestBatches(*gpu);
     TestLargerDepth(*gpu);
     TestPackedClip(*gpu);
+    TestAddedPieces(*gpu);
     TestResidentReads(*gpu);
     TestPrimitiveRanges(*gpu);
     if (!getenv("NEO98_D3D_DITHER")) TestDither(*gpu);

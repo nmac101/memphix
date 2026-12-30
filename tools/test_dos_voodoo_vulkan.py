@@ -24,7 +24,7 @@ def main():
     objects = vulkan_objects()
     subprocess.run(['clang++', '-std=c++17', '-O2', '-DNEO98_WITH_VULKAN',
                     str(ROOT / 'tools/test_dos_voodoo_vulkan.cpp'), 'src/dos_voodoo.cpp',
-                    *map(str, objects), '-lvulkan', '-ldl', '-o', str(binary)], env=env, cwd=ROOT, check=True)
+                    *map(str, objects), '-lvulkan', '-lX11', '-ldl', '-o', str(binary)], env=env, cwd=ROOT, check=True)
     result = subprocess.run([str(binary)], env=dict(os.environ, NEO98_GPU='vulkan'))
     if result.returncode:
         return result.returncode

@@ -24,6 +24,8 @@ namespace HostVulkan
 namespace
 {
 using Vertex = Fixed::Vertex;
+using Fixed::GlideUniforms;
+using Fixed::ShaderVertex;
 struct Uniforms
 {
     unsigned stages[8][4] = {}, args[8][4] = {};
@@ -32,15 +34,6 @@ struct Uniforms
     Fixed::Vec w_range;
 };
 static_assert(sizeof(Uniforms) % 16 == 0);
-struct GlideUniforms
-{
-    unsigned color[4] = {}, alpha[4] = {}, tmu_rgb[2][4] = {}, tmu_alpha[2][4] = {};
-    Fixed::Vec tex_scale[2], detail[2], constant_color, constant_other, fog_color;
-    unsigned flags[4] = {}, tests[4] = {};
-    int depth[4] = {};
-    float fog_table[64] = {};
-};
-static_assert(sizeof(GlideUniforms) == 512);
 struct Buffer
 {
     VkBuffer buffer = VK_NULL_HANDLE;
@@ -54,8 +47,10 @@ struct Image
     VkImageView view = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
 };
-class Vulkan final : public Gpu::Backend
+class Vulkan final : public Gpu::Backend, Fixed::Assembler, Texture::FullPictures
 {
+    float MinPoint() const { return features.largePoints ? properties.limits.pointSizeRange[0] : 1; }
+    float MaxPoint() const { return features.largePoints ? properties.limits.pointSizeRange[1] : 1; }
     VkInstance instance = VK_NULL_HANDLE;
     VkPhysicalDevice physical = VK_NULL_HANDLE;
     VkDevice device = VK_NULL_HANDLE;
@@ -93,18 +88,6 @@ class Vulkan final : public Gpu::Backend
         bool invalid = true, initialized = false, dirty = false, staging_current = false;
         bool dither = false;
     } spare;
-    // The full colours of the 16-bit pictures DownloadColor dithered last: a
-    // flip chain of three and one more. The screen shows them, and a picture
-    // the CPU changed in part keeps them where it did not (RestoreFull).
-    struct FullPicture
-    {
-        const unsigned char *bits = nullptr;
-        int width = 0, height = 0, pitch = 0;
-        unsigned long long serial = 0;
-        std::vector<unsigned> full;
-        std::vector<unsigned short> written;
-    } full_pictures[4];
-    unsigned long long full_serial = 0;
     std::vector<Buffer> draws, uploads;
     size_t draw_at = 0, upload_at = 0;
     static constexpr unsigned FixedConstants = 70;
@@ -141,18 +124,6 @@ class Vulkan final : public Gpu::Backend
     // Drawn with D3DRENDERSTATE_DITHERENABLE. It stays until the whole picture
     // is cleared or replaced: the same picture may be read more than once.
     bool dither = false;
-    // NEO98_D3D_DITHER, as on the Mac: unset follows the render state, 1
-    // dithers every 16-bit target as a Voodoo did, 0 never dithers.
-    static int DitherOverride()
-    {
-        static const int value = [] {
-            const char *v = getenv("NEO98_D3D_DITHER");
-            return !v || !*v ? -1 : *v == '0' ? 0 : 1;
-        }();
-        return value;
-    }
-    static bool Dithers(const Gpu::Surface &s, bool drawn)
-    { return s.bit_count == 16 && (DitherOverride() < 0 ? drawn : DitherOverride() != 0); }
     // The depth buffer of an OpenGL context lives on the GPU only: its `bits`
     // are a name, not memory (gpu_only_depth). What it holds is kept here
     // while another depth buffer is attached.
@@ -318,60 +289,9 @@ class Vulkan final : public Gpu::Backend
         pending = false;
         return true;
     }
-    const FullPicture *FindFull(const unsigned char *bits, int w, int h, int pitch) const
-    {
-        for (const auto &f : full_pictures)
-            if (bits && f.bits == bits && f.width == w && f.height == h && f.pitch == pitch) return &f;
-        return nullptr;
-    }
-    void DropFull(const unsigned char *bits)
-    {
-        for (auto &f : full_pictures)
-            if (f.bits == bits) f.bits = nullptr;
-    }
-    void KeepFull()
-    {
-        FullPicture *to = &full_pictures[0];
-        for (auto &f : full_pictures)
-        {
-            if (f.bits == target.bits) { to = &f; break; }
-            if (!f.bits ? to->bits != nullptr : to->bits && f.serial < to->serial) to = &f;
-        }
-        to->bits = target.bits;
-        to->width = width; to->height = height; to->pitch = target.pitch;
-        to->serial = ++full_serial;
-        const size_t count = size_t(width) * height;
-        to->full.resize(count); to->written.resize(count);
-        memcpy(to->full.data(), pixels.mapped, count * 4);
-        for (int y = 0; y < height; ++y)
-            memcpy(to->written.data() + size_t(y) * width, target.bits + size_t(y) * target.pitch, size_t(width) * 2);
-    }
-    // The decoded guest picture in `scratch` gets back the colours that were
-    // dithered away, except where the CPU wrote since. Alpha is the guest's.
-    bool RestoreFull(const Gpu::Surface &s)
-    {
-        const auto *f = s.bit_count == 16 && !s.indexed ? FindFull(s.bits, s.width, s.height, s.pitch) : nullptr;
-        if (!f || scratch.size() < f->full.size() * 4) return false;
-        for (int y = 0; y < s.height; ++y)
-        {
-            const auto *now = reinterpret_cast<const unsigned short *>(s.bits + size_t(y) * s.pitch);
-            for (int x = 0; x < s.width; ++x)
-            {
-                const size_t i = size_t(y) * s.width + x;
-                if (now[x] == f->written[i]) memcpy(&scratch[i * 4], &f->full[i], 3);
-            }
-        }
-        return true;
-    }
     bool FullColor(const unsigned char *bits, int w, int h, int pitch, const unsigned *&full,
                    const unsigned short *&written) const override
-    {
-        const auto *f = FindFull(bits, w, h, pitch);
-        if (!f) return false;
-        full = f->full.data();
-        written = f->written.data();
-        return true;
-    }
+    { return Full(bits, w, h, pitch, full, written); }
     void DownloadColor()
     {
         RenderProfile::Scope profile(RenderProfile::GpuReadback);
@@ -385,62 +305,17 @@ class Vulkan final : public Gpu::Backend
             if (!FinishCommand() || !Wait()) return;
             staging_current = true;
         }
-        unsigned stride = (target.bit_count + 7) / 8;
         const auto *input = static_cast<unsigned char *>(pixels.mapped);
         if (Dithers(target, dither))
         {
             HostSurfacePixels::FromBgraDithered(target, static_cast<unsigned *>(pixels.mapped), true);
-            KeepFull();
+            KeepFull(target, pixels.mapped);
             dirty = false;
             ++readbacks;
             return;
         }
         DropFull(target.bits);
-        if (stride == 2 && target.b_mask == 0x1f && !target.a_mask &&
-            ((target.r_mask == 0xf800 && target.g_mask == 0x7e0) ||
-             (target.r_mask == 0x7c00 && target.g_mask == 0x3e0)))
-        {
-            if (target.r_mask == 0xf800)
-                Texture::Encode16<6>(input, target);
-            else
-                Texture::Encode16<5>(input, target);
-            dirty = false;
-            ++readbacks;
-            return;
-        }
-        if ((stride == 3 || stride == 4) && target.r_mask == 0xff0000 && target.g_mask == 0xff00 &&
-            target.b_mask == 0xff && (!target.a_mask || target.a_mask == 0xff000000))
-        {
-            for (int y = 0; y < height; ++y)
-                for (int x = 0; x < width; ++x)
-                {
-                    const auto *p = input + (size_t(y) * width + x) * 4;
-                    auto *q = target.bits + y * target.pitch + x * stride;
-                    q[0] = p[2];
-                    q[1] = p[1];
-                    q[2] = p[0];
-                    if (stride == 4)
-                        q[3] = target.a_mask ? p[3] : 0;
-                }
-            dirty = false;
-            ++readbacks;
-            return;
-        }
-        auto pack = [](unsigned c, unsigned m) -> unsigned
-        {
-            if (!m)
-                return 0;
-            unsigned shift = __builtin_ctz(m), max = m >> shift;
-            return unsigned((uint64_t(c) * max + 127) / 255) << shift;
-        };
-        for (int y = 0; y < height; ++y)
-            for (int x = 0; x < width; ++x)
-            {
-                const auto *p = input + (size_t(y) * width + x) * 4;
-                unsigned v = pack(p[0], target.r_mask) | pack(p[1], target.g_mask) |
-                             pack(p[2], target.b_mask) | pack(p[3], target.a_mask);
-                memcpy(target.bits + y * target.pitch + x * stride, &v, stride);
-            }
+        Texture::Encode(input, target);
         dirty = false;
         ++readbacks;
     }
@@ -1494,20 +1369,7 @@ class Vulkan final : public Gpu::Backend
     bool Glide() const override { return !getenv("NEO98_NO_GLIDE"); }
     bool Begin(const Gpu::Surface &surface, const Gpu::Surface *z) override
     {
-        if (active || failed || !surface.bits || surface.width <= 0 || surface.height <= 0 ||
-            surface.width > 4096 || surface.height > 4096 ||
-            (surface.bit_count != 16 && surface.bit_count != 24 && surface.bit_count != 32) ||
-            surface.pitch < surface.width * int((surface.bit_count + 7) / 8) || !surface.r_mask ||
-            !surface.g_mask || !surface.b_mask)
-            return false;
-        // The depth buffer may be larger than the target: Direct3D asks only
-        // that it covers it, and a program that renders into a texture keeps
-        // the depth buffer of the screen attached (Giants). The target then
-        // uses its upper left part, row by row through the pitch.
-        if (z && (!z->bits || z->width < surface.width || z->height < surface.height || !z->bit_count ||
-                  z->bit_count > 32 || z->pitch < z->width * int((z->bit_count + 7) / 8) ||
-                  (z->z_bits && (z->z_bits > z->bit_count || z->z_bits + z->stencil_bits > z->bit_count)) ||
-                  z->stencil_bits > 8 || (z->stencil_bits && !z->z_bits)))
+        if (active || failed || !Texture::Drawable(surface, z))
             return false;
         if (width == surface.width && height == surface.height && !SelectColor(surface))
             return false;
@@ -1546,7 +1408,7 @@ class Vulkan final : public Gpu::Backend
             return false;
         if (!keep_color)
         {
-            dither = RestoreFull(surface);
+            dither = RestoreFull(surface, scratch);
             memcpy(pixels.mapped, scratch.data(), scratch.size());
         }
         auto *depth_values = static_cast<float *>(depth_pixels.mapped);
@@ -1696,25 +1558,7 @@ class Vulkan final : public Gpu::Backend
             return;
         if (!ContinueBatch())
             return;
-        unsigned count = draw.index_count;
-        if (!draw.indices)
-        {
-            if (!draw.primitive_count || draw.first_vertex >= draw.vertex_count)
-                return;
-            uint64_t requested = draw.primitive_count;
-            switch (draw.primitive)
-            {
-            case Gpu::PointList: break;
-            case Gpu::LineList: requested *= 2; break;
-            case Gpu::LineStrip: requested += 1; break;
-            case Gpu::TriangleList: requested *= 3; break;
-            case Gpu::TriangleStrip:
-            case Gpu::TriangleFan: requested += 2; break;
-            default: return;
-            }
-            // DP2 draws share a vertex buffer and each names only its own primitives.
-            count = unsigned(std::min<uint64_t>(requested, draw.vertex_count - draw.first_vertex));
-        }
+        const unsigned count = Fixed::VertexCount(draw);
         if (!count || count > 1000000)
             return;
         VkPrimitiveTopology topology;
@@ -1741,135 +1585,20 @@ class Vulkan final : public Gpu::Backend
         default:
             return;
         }
-        const bool packed = draw.fvf == (0x4002 | 0x40 | 0x80 | 0x200 | (2u << 16) | (2u << 18)) &&
-                            draw.stride == 56 && draw.vertex_count <= 1000000 && draw.vertex_count <= count * 4 &&
-                            !programmable_vertex && !state.pixel_shader.tokens && state.render[9] != 1 &&
-                            state.render[7] != 2 && !state.render[136] &&
-                            state.stage[2][1] <= 1 && state.stage[0][11] == 0 &&
-                            (state.stage[1][1] <= 1 || state.stage[1][11] == 1);
-        bool packed_matrices = packed;
-        if (packed)
-            for (unsigned unit = 0; unit < 2; ++unit)
-                if (state.stage[unit][24] & 255)
-                    for (unsigned i = 0; i < 16; ++i)
-                        if (state.texture[unit][i] != (i % 5 == 0 ? 1.0f : 0.0f)) packed_matrices = false;
-        if (packed_matrices)
+        if (Fixed::Packed(draw, state, count))
         {
             for (unsigned i = 0; draw.indices && i < count; ++i)
                 if (uint64_t(draw.indices[i]) + draw.base_vertex >= draw.vertex_count) return;
             RenderVertices(topology, state, draw.indices != nullptr, false, nullptr, &draw, count);
             return;
         }
-        converted.clear();
-        converted.reserve(count);
-        shader_vertices.clear();
-        if (programmable_vertex)
-            shader_vertices.reserve(count);
-        index_data.clear();
-        const bool indexed = draw.indices && (programmable_vertex || state.render[9] != 1);
-        if (draw.vertex_count > 1000000)
-            return;
-        if (indexed)
-        {
-            vertex_remap.assign(draw.vertex_count, ~0u);
-            index_data.reserve(count);
-        }
-        std::unique_ptr<Fixed::Prepared> prepared;
-        if (!programmable_vertex && !f.transformed && !f.clip_space)
-            prepared = std::make_unique<Fixed::Prepared>(state);
-        unsigned texture_stages = 8, texture_transforms = 0;
-        if (!state.pixel_shader.tokens)
-        {
-            texture_stages = 0;
-            while (texture_stages < 8 && state.stage[texture_stages][1] > 1) ++texture_stages;
-        }
-        // Vertices that come transformed carry their texture coordinates as
-        // they are, whatever matrix the stage still has set (the Touhou games
-        // draw their sprites so, right after a scene of their own).
-        for (unsigned stage = 0; stage < texture_stages && (!f.transformed || f.clip_space); ++stage)
-            if (state.stage[stage][24] & 255)
-                for (unsigned i = 0; i < 16; ++i)
-                    if (state.texture[stage][i] != (i % 5 == 0 ? 1.0f : 0.0f))
-                    { texture_transforms |= 1u << stage; break; }
-        for (unsigned i = 0; i < count; ++i)
-        {
-            const uint64_t raw_index =
-                draw.indices ? uint64_t(draw.indices[i]) + draw.base_vertex : uint64_t(i) + draw.first_vertex;
-            if (raw_index >= draw.vertex_count)
-                return;
-            const unsigned index = unsigned(raw_index);
-            if (indexed)
-            {
-                if (vertex_remap[index] != ~0u)
-                {
-                    index_data.push_back(vertex_remap[index]);
-                    continue;
-                }
-                vertex_remap[index] = unsigned(converted.size());
-                index_data.push_back(unsigned(converted.size()));
-            }
-            if (programmable_vertex)
-            {
-                ShaderVertex v;
-                for (auto &r : v.inputs)
-                    r = {{0, 0, 0, 1}};
-                memcpy(v.inputs, draw.vertices + size_t(index) * draw.stride, draw.stride);
-                shader_vertices.push_back(v);
-                converted.emplace_back();
-                continue;
-            }
-            auto v = Fixed::Convert(draw.vertices + size_t(index) * draw.stride, f, state, width, height,
-                                    prepared.get(), texture_stages, texture_transforms);
-            v.point_size = features.largePoints
-                               ? std::clamp(v.point_size, properties.limits.pointSizeRange[0],
-                                            properties.limits.pointSizeRange[1])
-                               : 1;
-            converted.push_back(v);
-        }
-        if (state.render[9] == 1 && !programmable_vertex)
-        {
-            flat_vertices.clear();
-            auto emit = [&](unsigned first, unsigned second, unsigned third, bool triangle)
-            {
-                const unsigned indices[] = {first, second, third};
-                for (unsigned j = 0; j < (triangle ? 3u : 2u); ++j)
-                {
-                    auto v = converted[indices[j]];
-                    v.color = converted[first].color;
-                    v.specular = converted[first].specular;
-                    flat_vertices.push_back(v);
-                }
-            };
-            if (draw.primitive == Gpu::TriangleList)
-                for (unsigned i = 0; i + 2 < count; i += 3)
-                    emit(i, i + 1, i + 2, true);
-            else if (draw.primitive == Gpu::TriangleFan)
-                for (unsigned i = 1; i + 1 < count; ++i)
-                    emit(0, i, i + 1, true);
-            else if (draw.primitive == Gpu::TriangleStrip)
-                for (unsigned i = 0; i + 2 < count; ++i)
-                {
-                    const size_t start = flat_vertices.size();
-                    emit(i, i + 1, i + 2, true);
-                    if (i & 1)
-                        std::swap(flat_vertices[start + 1], flat_vertices[start + 2]);
-                }
-            else if (draw.primitive == Gpu::LineList)
-                for (unsigned i = 0; i + 1 < count; i += 2)
-                    emit(i, i + 1, 0, false);
-            else if (draw.primitive == Gpu::LineStrip)
-                for (unsigned i = 0; i + 1 < count; ++i)
-                    emit(i, i + 1, 0, false);
-            if (draw.primitive != Gpu::PointList)
-            {
-                converted.swap(flat_vertices);
-                topology = draw.primitive <= Gpu::LineStrip ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
-                                                            : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-            }
-        }
+        const bool flat = Build(draw, state, count, width, height, MinPoint(), MaxPoint());
         if (converted.empty())
             return;
-        RenderVertices(topology, state, indexed);
+        if (flat)
+            topology = draw.primitive <= Gpu::LineStrip ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
+                                                        : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        RenderVertices(topology, state, !index_data.empty());
     }
     void RenderVertices(VkPrimitiveTopology topology, const Gpu::State &state, bool indexed = false,
                         bool glide = false, const GlideUniforms *uniforms = nullptr,
@@ -2266,27 +1995,7 @@ class Vulkan final : public Gpu::Backend
     void FillDepth(const Gpu::Surface &s, const int *rect, float value) override
     {
         SyncDepth(s);
-        if (!s.bits || !s.bit_count || s.bit_count > 32)
-            return;
-        unsigned bits = s.z_bits ? s.z_bits : s.bit_count;
-        if (bits > 32)
-            return;
-        uint64_t mask = bits == 32 ? 0xffffffffull : (1ull << bits) - 1;
-        unsigned packed = unsigned(std::clamp(value, 0.0f, 1.0f) * double(mask) + 0.5),
-                 stride = (s.bit_count + 7) / 8;
-        int left = rect ? std::clamp(rect[0], 0, s.width) : 0,
-            top = rect ? std::clamp(rect[1], 0, s.height) : 0,
-            right = rect ? std::clamp(rect[2], left, s.width) : s.width,
-            bottom = rect ? std::clamp(rect[3], top, s.height) : s.height;
-        for (int y = top; y < bottom; ++y)
-            for (int x = left; x < right; ++x)
-            {
-                auto *p = s.bits + y * s.pitch + x * stride;
-                unsigned old = 0;
-                memcpy(&old, p, stride);
-                unsigned v = (old & ~unsigned(mask)) | packed;
-                memcpy(p, &v, stride);
-            }
+        Texture::FillDepth(s, rect, value);
     }
     void DrawGlide(unsigned primitive, const Gpu::GlideVertex *vertices, unsigned count,
                    const Gpu::GlideState &g) override
@@ -2311,103 +2020,14 @@ class Vulkan final : public Gpu::Backend
             return;
         }
         Gpu::State state;
-        state.viewport_width = width;
-        state.viewport_height = height;
-        state.render[7] = g.depth_mode != 0;
-        state.render[14] = g.depth_mask;
-        state.render[23] = (g.depth_function & 7) + 1;
-        state.render[22] = 1;
-        state.render[168] = (g.rgb_mask ? 7 : 0) | (g.alpha_mask ? 8 : 0);
-        state.render[174] = 1;
-        memcpy(state.scissor, g.clip, sizeof state.scissor);
-        auto blend = [](unsigned v, bool destination)
-        {
-            // GR_BLEND_ to D3DBLEND_, with separate color/alpha factors.
-            static const unsigned factors[] = {1, 5, 9, 7, 2, 6, 10, 8};
-            if (v == 2)
-                return destination ? 3u : 9u;
-            if (v == 6)
-                return destination ? 4u : 10u;
-            if (v == 15)
-                return destination ? 3u : 11u;
-            return v < 8 ? factors[v] : 1u;
-        };
-        state.render[27] =
-            !(g.rgb_source == 4 && g.rgb_destination == 0 && g.alpha_source == 4 && g.alpha_destination == 0);
-        state.render[19] = blend(g.rgb_source, false);
-        state.render[20] = blend(g.rgb_destination, true);
-        state.render[206] = 1;
-        state.render[207] = blend(g.alpha_source, false);
-        state.render[208] = blend(g.alpha_destination, true);
         GlideUniforms u;
-        const unsigned color[] = {g.color_function, g.color_factor, g.color_local, g.color_other};
-        const unsigned alpha[] = {g.alpha_function, g.alpha_factor, g.alpha_local, g.alpha_other};
-        memcpy(u.color, color, sizeof color);
-        memcpy(u.alpha, alpha, sizeof alpha);
-        for (unsigned i = 0; i < 2; ++i)
-        {
-            const auto &t = g.tmu[i];
-            u.tmu_rgb[i][0] = t.rgb_function;
-            u.tmu_rgb[i][1] = t.rgb_factor;
-            u.tmu_rgb[i][2] = unsigned(t.rgb_invert) | (unsigned(t.alpha_invert) << 1);
-            u.tmu_rgb[i][3] = t.textured && textured[i];
-            u.tmu_alpha[i][0] = t.alpha_function;
-            u.tmu_alpha[i][1] = t.alpha_factor;
-            u.tmu_alpha[i][3] = t.mipmap != 0;
-            const float w = float(std::max(t.width, 1)), h = float(std::max(t.height, 1));
-            u.tex_scale[i] = {{(w >= h ? 1 : h / w) / 256, (h >= w ? 1 : w / h) / 256, t.lod_bias,
-                               g.scale > 1 ? std::log2(g.scale) : 0}};
-            u.detail[i] = {{float(t.detail_bias), float(t.detail_scale), t.detail_max, 0}};
-            state.stage[i][13] = t.clamp_s ? 3 : 1;
-            state.stage[i][14] = t.clamp_t ? 3 : 1;
-            state.stage[i][16] = t.mag_bilinear ? 2 : 1;
-            state.stage[i][17] = t.min_bilinear ? 2 : 1;
-            state.stage[i][18] = t.mipmap ? 2 : 1;
-        }
-        u.constant_color = Fixed::Color(g.constant_color);
-        u.constant_other = Fixed::Color(g.constant_split ? g.constant_other : g.constant_color);
-        u.fog_color = Fixed::Color(g.fog_color);
-        u.flags[0] = g.color_invert;
-        u.flags[1] = g.alpha_invert;
-        u.flags[2] = unsigned(g.chroma_key) | (unsigned(g.alpha_bit_test) << 1);
-        u.flags[3] = g.chroma_value & 0xffffff;
-        u.tests[0] = g.alpha_test & 7;
-        u.tests[1] = g.alpha_reference & 255;
-        u.tests[2] = g.fog_mode;
-        u.tests[3] = g.depth_mode;
-        u.depth[0] = g.depth_bias;
-        for (unsigned i = 0; i < 64; ++i)
-            u.fog_table[i] = float(g.fog_table[i]);
-        converted.clear();
-        converted.reserve(count);
-        for (unsigned i = 0; i < count; ++i)
-        {
-            const auto &v = vertices[i];
-            Vertex out;
-            out.position = {{v.x * g.scale * 2 / width - 1, v.y * g.scale * 2 / height - 1, .5f, 1}};
-            out.color = {{v.r, v.g, v.b, v.a}};
-            out.specular[0] = v.oow;
-            out.depth = v.ooz;
-            out.point_size = features.largePoints ? std::clamp(g.scale, properties.limits.pointSizeRange[0],
-                                                               properties.limits.pointSizeRange[1])
-                                                  : 1;
-            out.tex[0] = {{v.s0, v.t0, v.q0, 1}};
-            out.tex[1] = {{v.s1, v.t1, v.q1, 1}};
-            converted.push_back(out);
-        }
+        Fixed::Glide(g, width, height, textured, state, u);
+        BuildGlide(vertices, count, g.scale, width, height, MinPoint(), MaxPoint());
         RenderVertices(topology, state, false, true, &u);
     }
 
   private:
-    struct ShaderVertex
-    {
-        Fixed::Vec inputs[16];
-    };
-    std::vector<ShaderVertex> shader_vertices;
     std::vector<unsigned char> scratch;
-    std::vector<Vertex> converted;
-    std::vector<Vertex> flat_vertices;
-    std::vector<unsigned> vertex_remap, index_data;
 };
 Vulkan *installed = nullptr;
 } // namespace

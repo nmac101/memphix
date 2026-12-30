@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Exercise the Vulkan renderer offscreen, including screen-space sky depth."""
+"""Exercise a renderer offscreen, including screen-space sky depth: Vulkan, or
+OpenGL with the argument opengl, which needs an X display."""
 import os
 from pathlib import Path
 import platform
@@ -21,10 +22,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     objects = vulkan_objects()
     binary = out / 'test'
-    subprocess.run(['clang++', '-std=c++17', '-O2', str(ROOT / 'tools/test_vulkan.cpp'),
-                    *map(str, objects), '-lvulkan', '-ldl', '-o', str(binary)],
+    subprocess.run(['clang++', '-std=c++17', '-O2', '-DNEO98_WITH_VULKAN', str(ROOT / 'tools/test_vulkan.cpp'),
+                    *map(str, objects), '-lvulkan', '-lX11', '-ldl', '-o', str(binary)],
                    env=neo98.tool_environment(), cwd=ROOT, check=True)
-    return subprocess.run([str(binary)], env=dict(os.environ, NEO98_GPU='vulkan')).returncode
+    return subprocess.run([str(binary)], env=dict(os.environ, NEO98_GPU=sys.argv[1] if len(sys.argv) > 1 else 'vulkan')).returncode
 
 
 if __name__ == '__main__':

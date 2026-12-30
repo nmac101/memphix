@@ -894,7 +894,7 @@ def build_kms_host(*, vulkan=None, host_media=None):
     if vulkan:
         extra += vulkan_objects()
         cflags += ['-DNEO98_WITH_VULKAN']
-        libs += ['-lvulkan']
+        libs += ['-lvulkan', '-lX11']
     extra += dos_vm_objects(FAST_FLAGS, cache)
     cflags += ['-DNEO98_WITH_DOSBOX']
     return build_fast('neo98_kms.cpp', 'neo98-kms', compile_flags=cflags, link_flags=['-lz', *libs], extra_inputs=extra)
@@ -920,7 +920,7 @@ def vulkan_objects():
     from build_vulkan_shaders import generate
     from native_build import compile_objects
     generate()
-    return compile_objects(ROOT, [ROOT / 'tools/host_vulkan.cpp', ROOT / 'tools/vulkan_program.cpp',
+    return compile_objects(ROOT, [ROOT / 'tools/host_vulkan.cpp', ROOT / 'tools/host_opengl.cpp', ROOT / 'tools/vulkan_program.cpp',
                                  ROOT / 'src/d3d_shader_msl.cpp'], FAST_FLAGS,
                            neo98.tool_environment(), ROOT / 'build/native-app/object-cache-fast')
 

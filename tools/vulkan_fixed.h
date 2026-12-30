@@ -3,7 +3,10 @@
 #include "../src/gpu_backend.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <memory>
+#include <vector>
 namespace HostVulkan::Fixed
 {
 struct Vec
@@ -305,4 +308,269 @@ inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const 
     }
     return o;
 }
+
+struct ShaderVertex
+{
+    Vec inputs[16];
+};
+struct GlideUniforms
+{
+    unsigned color[4] = {}, alpha[4] = {}, tmu_rgb[2][4] = {}, tmu_alpha[2][4] = {};
+    Vec tex_scale[2], detail[2], constant_color, constant_other, fog_color;
+    unsigned flags[4] = {}, tests[4] = {};
+    int depth[4] = {};
+    float fog_table[64] = {};
+};
+static_assert(sizeof(GlideUniforms) == 512);
+inline void Glide(const Gpu::GlideState &g, int width, int height, const bool *textured, Gpu::State &state,
+                  GlideUniforms &u)
+{
+        state.viewport_width = width;
+        state.viewport_height = height;
+        state.render[7] = g.depth_mode != 0;
+        state.render[14] = g.depth_mask;
+        state.render[23] = (g.depth_function & 7) + 1;
+        state.render[22] = 1;
+        state.render[168] = (g.rgb_mask ? 7 : 0) | (g.alpha_mask ? 8 : 0);
+        state.render[174] = 1;
+        memcpy(state.scissor, g.clip, sizeof state.scissor);
+        auto blend = [](unsigned v, bool destination)
+        {
+            // GR_BLEND_ to D3DBLEND_, with separate color/alpha factors.
+            static const unsigned factors[] = {1, 5, 9, 7, 2, 6, 10, 8};
+            if (v == 2)
+                return destination ? 3u : 9u;
+            if (v == 6)
+                return destination ? 4u : 10u;
+            if (v == 15)
+                return destination ? 3u : 11u;
+            return v < 8 ? factors[v] : 1u;
+        };
+        state.render[27] =
+            !(g.rgb_source == 4 && g.rgb_destination == 0 && g.alpha_source == 4 && g.alpha_destination == 0);
+        state.render[19] = blend(g.rgb_source, false);
+        state.render[20] = blend(g.rgb_destination, true);
+        state.render[206] = 1;
+        state.render[207] = blend(g.alpha_source, false);
+        state.render[208] = blend(g.alpha_destination, true);
+        const unsigned color[] = {g.color_function, g.color_factor, g.color_local, g.color_other};
+        const unsigned alpha[] = {g.alpha_function, g.alpha_factor, g.alpha_local, g.alpha_other};
+        memcpy(u.color, color, sizeof color);
+        memcpy(u.alpha, alpha, sizeof alpha);
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            const auto &t = g.tmu[i];
+            u.tmu_rgb[i][0] = t.rgb_function;
+            u.tmu_rgb[i][1] = t.rgb_factor;
+            u.tmu_rgb[i][2] = unsigned(t.rgb_invert) | (unsigned(t.alpha_invert) << 1);
+            u.tmu_rgb[i][3] = t.textured && textured[i];
+            u.tmu_alpha[i][0] = t.alpha_function;
+            u.tmu_alpha[i][1] = t.alpha_factor;
+            u.tmu_alpha[i][3] = t.mipmap != 0;
+            const float w = float(std::max(t.width, 1)), h = float(std::max(t.height, 1));
+            u.tex_scale[i] = {{(w >= h ? 1 : h / w) / 256, (h >= w ? 1 : w / h) / 256, t.lod_bias,
+                               g.scale > 1 ? std::log2(g.scale) : 0}};
+            u.detail[i] = {{float(t.detail_bias), float(t.detail_scale), t.detail_max, 0}};
+            state.stage[i][13] = t.clamp_s ? 3 : 1;
+            state.stage[i][14] = t.clamp_t ? 3 : 1;
+            state.stage[i][16] = t.mag_bilinear ? 2 : 1;
+            state.stage[i][17] = t.min_bilinear ? 2 : 1;
+            state.stage[i][18] = t.mipmap ? 2 : 1;
+        }
+        u.constant_color = Color(g.constant_color);
+        u.constant_other = Color(g.constant_split ? g.constant_other : g.constant_color);
+        u.fog_color = Color(g.fog_color);
+        u.flags[0] = g.color_invert;
+        u.flags[1] = g.alpha_invert;
+        u.flags[2] = unsigned(g.chroma_key) | (unsigned(g.alpha_bit_test) << 1);
+        u.flags[3] = g.chroma_value & 0xffffff;
+        u.tests[0] = g.alpha_test & 7;
+        u.tests[1] = g.alpha_reference & 255;
+        u.tests[2] = g.fog_mode;
+        u.tests[3] = g.depth_mode;
+        u.depth[0] = g.depth_bias;
+        for (unsigned i = 0; i < 64; ++i)
+            u.fog_table[i] = float(g.fog_table[i]);
+}
+// How many vertices a draw names, none for one outside its buffer.
+inline unsigned VertexCount(const Gpu::Draw &draw)
+{
+        unsigned count = draw.index_count;
+        if (!draw.indices)
+        {
+            if (!draw.primitive_count || draw.first_vertex >= draw.vertex_count)
+                return 0;
+            uint64_t requested = draw.primitive_count;
+            switch (draw.primitive)
+            {
+            case Gpu::PointList: break;
+            case Gpu::LineList: requested *= 2; break;
+            case Gpu::LineStrip: requested += 1; break;
+            case Gpu::TriangleList: requested *= 3; break;
+            case Gpu::TriangleStrip:
+            case Gpu::TriangleFan: requested += 2; break;
+            default: return 0;
+            }
+            // DP2 draws share a vertex buffer and each names only its own primitives.
+            count = unsigned(std::min<uint64_t>(requested, draw.vertex_count - draw.first_vertex));
+        }
+        return count;
+}
+// A draw of the OpenGL front end whose vertices the GPU can read as they are.
+inline bool Packed(const Gpu::Draw &draw, const Gpu::State &state, unsigned count)
+{
+        const bool packed = draw.fvf == (0x4002 | 0x40 | 0x80 | 0x200 | (2u << 16) | (2u << 18)) &&
+                            draw.stride == 56 && draw.vertex_count <= 1000000 && draw.vertex_count <= count * 4 &&
+                            !state.vertex_shader.tokens && !state.pixel_shader.tokens && state.render[9] != 1 &&
+                            state.render[7] != 2 && !state.render[136] &&
+                            state.stage[2][1] <= 1 && state.stage[0][11] == 0 &&
+                            (state.stage[1][1] <= 1 || state.stage[1][11] == 1);
+        if (!packed)
+            return false;
+            for (unsigned unit = 0; unit < 2; ++unit)
+                if (state.stage[unit][24] & 255)
+                    for (unsigned i = 0; i < 16; ++i)
+                        if (state.texture[unit][i] != (i % 5 == 0 ? 1.0f : 0.0f)) return false;
+        return true;
+}
+// The vertices of a draw as the shaders of a backend take them.
+struct Assembler
+{
+    std::vector<ShaderVertex> shader_vertices;
+    std::vector<Vertex> converted, flat_vertices;
+    std::vector<unsigned> vertex_remap, index_data;
+    // True when flat shading took the primitives apart into a list.
+    bool Build(const Gpu::Draw &draw, const Gpu::State &state, unsigned count, int width, int height,
+               float min_point, float max_point)
+    {
+        const auto f = Gpu::VertexLayout::Of(draw.fvf);
+        const bool programmable_vertex = state.vertex_shader.tokens != nullptr;
+        converted.clear();
+        converted.reserve(count);
+        shader_vertices.clear();
+        if (programmable_vertex)
+            shader_vertices.reserve(count);
+        index_data.clear();
+        const bool indexed = draw.indices && (programmable_vertex || state.render[9] != 1);
+        if (draw.vertex_count > 1000000)
+            return false;
+        if (indexed)
+        {
+            vertex_remap.assign(draw.vertex_count, ~0u);
+            index_data.reserve(count);
+        }
+        std::unique_ptr<Prepared> prepared;
+        if (!programmable_vertex && !f.transformed && !f.clip_space)
+            prepared = std::make_unique<Prepared>(state);
+        unsigned texture_stages = 8, texture_transforms = 0;
+        if (!state.pixel_shader.tokens)
+        {
+            texture_stages = 0;
+            while (texture_stages < 8 && state.stage[texture_stages][1] > 1) ++texture_stages;
+        }
+        // Vertices that come transformed carry their texture coordinates as
+        // they are, whatever matrix the stage still has set (the Touhou games
+        // draw their sprites so, right after a scene of their own).
+        for (unsigned stage = 0; stage < texture_stages && (!f.transformed || f.clip_space); ++stage)
+            if (state.stage[stage][24] & 255)
+                for (unsigned i = 0; i < 16; ++i)
+                    if (state.texture[stage][i] != (i % 5 == 0 ? 1.0f : 0.0f))
+                    { texture_transforms |= 1u << stage; break; }
+        for (unsigned i = 0; i < count; ++i)
+        {
+            const uint64_t raw_index =
+                draw.indices ? uint64_t(draw.indices[i]) + draw.base_vertex : uint64_t(i) + draw.first_vertex;
+            if (raw_index >= draw.vertex_count)
+            {
+                converted.clear();
+                return false;
+            }
+            const unsigned index = unsigned(raw_index);
+            if (indexed)
+            {
+                if (vertex_remap[index] != ~0u)
+                {
+                    index_data.push_back(vertex_remap[index]);
+                    continue;
+                }
+                vertex_remap[index] = unsigned(converted.size());
+                index_data.push_back(unsigned(converted.size()));
+            }
+            if (programmable_vertex)
+            {
+                ShaderVertex v;
+                for (auto &r : v.inputs)
+                    r = {{0, 0, 0, 1}};
+                memcpy(v.inputs, draw.vertices + size_t(index) * draw.stride, draw.stride);
+                shader_vertices.push_back(v);
+                converted.emplace_back();
+                continue;
+            }
+            auto v = Convert(draw.vertices + size_t(index) * draw.stride, f, state, width, height,
+                                    prepared.get(), texture_stages, texture_transforms);
+            v.point_size = std::clamp(v.point_size, min_point, max_point);
+            converted.push_back(v);
+        }
+        if (state.render[9] == 1 && !programmable_vertex)
+        {
+            flat_vertices.clear();
+            auto emit = [&](unsigned first, unsigned second, unsigned third, bool triangle)
+            {
+                const unsigned indices[] = {first, second, third};
+                for (unsigned j = 0; j < (triangle ? 3u : 2u); ++j)
+                {
+                    auto v = converted[indices[j]];
+                    v.color = converted[first].color;
+                    v.specular = converted[first].specular;
+                    flat_vertices.push_back(v);
+                }
+            };
+            if (draw.primitive == Gpu::TriangleList)
+                for (unsigned i = 0; i + 2 < count; i += 3)
+                    emit(i, i + 1, i + 2, true);
+            else if (draw.primitive == Gpu::TriangleFan)
+                for (unsigned i = 1; i + 1 < count; ++i)
+                    emit(0, i, i + 1, true);
+            else if (draw.primitive == Gpu::TriangleStrip)
+                for (unsigned i = 0; i + 2 < count; ++i)
+                {
+                    const size_t start = flat_vertices.size();
+                    emit(i, i + 1, i + 2, true);
+                    if (i & 1)
+                        std::swap(flat_vertices[start + 1], flat_vertices[start + 2]);
+                }
+            else if (draw.primitive == Gpu::LineList)
+                for (unsigned i = 0; i + 1 < count; i += 2)
+                    emit(i, i + 1, 0, false);
+            else if (draw.primitive == Gpu::LineStrip)
+                for (unsigned i = 0; i + 1 < count; ++i)
+                    emit(i, i + 1, 0, false);
+            if (draw.primitive != Gpu::PointList)
+            {
+                converted.swap(flat_vertices);
+                return true;
+            }
+        }
+        return false;
+    }
+    void BuildGlide(const Gpu::GlideVertex *vertices, unsigned count, float scale, int width, int height,
+                    float min_point, float max_point)
+    {
+        converted.clear();
+        converted.reserve(count);
+        for (unsigned i = 0; i < count; ++i)
+        {
+            const auto &v = vertices[i];
+            Vertex out;
+            out.position = {{v.x * scale * 2 / width - 1, v.y * scale * 2 / height - 1, .5f, 1}};
+            out.color = {{v.r, v.g, v.b, v.a}};
+            out.specular[0] = v.oow;
+            out.depth = v.ooz;
+            out.point_size = std::clamp(scale, min_point, max_point);
+            out.tex[0] = {{v.s0, v.t0, v.q0, 1}};
+            out.tex[1] = {{v.s1, v.t1, v.q1, 1}};
+            converted.push_back(out);
+        }
+    }
+};
 } // namespace HostVulkan::Fixed

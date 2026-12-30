@@ -30,8 +30,8 @@ class Host
     virtual void Present(const unsigned *bits, int width, int height, const unsigned *full, int full_width, int full_height) = 0;
     // Target pixels per screen pixel for a window of this size, 1 to 8.
     virtual int Scale(int width, int height) = 0;
-    // Waits for the next vertical blank.
-    virtual void Pace() = 0;
+    // Waits until the picture before has been there for so many of the monitor.
+    virtual void Pace(unsigned periods) = 0;
     virtual unsigned long long Microseconds() = 0;
     // One picture of the monitor.
     virtual unsigned long long RefreshMicroseconds() = 0;

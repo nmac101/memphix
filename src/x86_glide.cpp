@@ -187,7 +187,7 @@ class GlideHost final : public Glide::Host
         else User::ClearOverlay();
         User::ScreenChanged();
     }
-    void Pace() override { app.PaceFrame(); }
+    void Pace(unsigned periods) override { app.PaceFrame(periods); }
     unsigned long long Microseconds() override { return Application::Now(); }
     unsigned long long RefreshMicroseconds() override { return Application::RefreshMicroseconds(); }
     void Fail(const char *message) override { app.Fail(message); }

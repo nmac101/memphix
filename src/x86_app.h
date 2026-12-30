@@ -1690,7 +1690,7 @@ private:
     bool dci_frame_access = false;
     unsigned long long dci_frame_time = 0;   // one clock for the whole display
     static inline unsigned paced_frame_serial = 0;
-    void PaceFrame();                        // src/x86_ddraw_driver.cpp
+    void PaceFrame(unsigned periods = 1);    // src/x86_ddraw_driver.cpp
     unsigned DciEndAccess(unsigned surface);
     unsigned DciDestroySurface(unsigned surface);
     unsigned DirectDrawVxdControl(const unsigned *);

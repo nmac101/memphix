@@ -356,7 +356,8 @@ void Context::Swap(unsigned interval, Host &host)
     Evict();
     // The wait for the vertical blank comes last: the thread may sleep in
     // it when the process ends, and the context is gone when it wakes.
-    for (unsigned i = 0; i < interval && i < 4; ++i) host.Pace();
+    // The interval counts from the swap before this one, as the card does.
+    if (interval) host.Pace(std::min(interval, 4u));
 }
 
 void Context::Clear(unsigned color_value, unsigned alpha, unsigned depth_value)

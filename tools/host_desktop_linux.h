@@ -746,7 +746,7 @@ private:
         XGetInputFocus(display, &holder, &revert);
         const auto same = [&](unsigned long window) { return holder >> 20 == window >> 20; }; // of one connection
         const bool linux_has = clients.count(unsigned(holder));
-        if (holder <= PointerRoot || (focused ? same(shell) || same(canvas_id) || (linux_has && windows.Of(focused)) : linux_has)) focused = ~0u;
+        if (holder <= PointerRoot || (focused ? same(shell) || same(canvas_id) || (linux_has ? bool(windows.Of(focused)) : windows.Of(unsigned(holder)) && clients.count(focused)) : linux_has)) focused = ~0u;
         char down[32];
         XQueryKeymap(display, down);
         if (memcmp(down, keys, sizeof keys)) { memcpy(keys, down, sizeof keys); app.NoteHardwareInput(); }
@@ -1014,7 +1014,7 @@ public:
         if (!monitor) { SDL_GetDisplayBounds(0, &screen); return screen; }
         GdkRectangle at{}; gdk_monitor_get_geometry(monitor, &at);
         const int scale = gdk_monitor_get_scale_factor(monitor);
-        return {at.x * scale, at.y * scale, at.width * scale, at.height * scale};
+        return {at.x * scale, at.y * scale + LinuxGtk::bar_height, at.width * scale, at.height * scale - LinuxGtk::bar_height};
     }
 private:
     std::vector<unsigned long> work;
@@ -1025,6 +1025,7 @@ private:
             area = now;
             XMoveResizeWindow(display, shell, area.x, area.y, area.w, area.h);
             XLowerWindow(display, shell);
+            if (LinuxGtk::bar_window) gtk_widget_set_size_request(LinuxGtk::menu_bar, area.w, LinuxGtk::bar_height);
             Placed(shell, area.x, area.y, area.w, area.h);
             SetProperty(root, "_NET_DESKTOP_GEOMETRY", XA_CARDINAL, {static_cast<unsigned long>(area.w), static_cast<unsigned long>(area.h)});
             SetProperty(root, "_NET_DESKTOP_VIEWPORT", XA_CARDINAL, {0, 0});
@@ -1778,6 +1779,7 @@ private:
         };
         windows.Before = [this](const std::string &name, unsigned long window) { if (name == "FakeDesktopWClass") Dim(window); };
         windows.Start(display, shell, canvas_id);
+        if (LinuxGtk::bar_window) windows.above = gdk_x11_window_get_xid(gtk_widget_get_window(LinuxGtk::bar_window));
         Area(Screen());
         Adopt();
         Grab();

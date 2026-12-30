@@ -59,6 +59,16 @@ def main():
             until('Windows in it', lambda: output('xdotool', 'search', '--class', 'explorer', DISPLAY=inside, XAUTHORITY=cookie))
             assert not output('xdotool', 'getdisplaygeometry', DISPLAY=inside, XAUTHORITY='/dev/null'), 'anybody may use the display'
             time.sleep(5)
+            def inner(*command):
+                return output(*command, DISPLAY=inside, XAUTHORITY=cookie)
+            # The menu bar is above the screen of Windows, and stays there after a choice in it.
+            assert '1024 792' == inner('xdotool', 'getdisplaygeometry'), 'no room for the menu bar'
+            for _ in range(2):
+                inner('xdotool', 'mousemove', '16', '12', 'click', '1', 'sleep', '.7', 'key', 'Left', 'sleep', '.3', 'key', 'Up', 'Return')
+                until('About', lambda: inner('xdotool', 'search', '--name', '^About Memphix$'))
+                time.sleep(1)
+                inner('xdotool', 'key', 'Escape') # the keyboard is its own
+                until('it closed', lambda: not inner('xdotool', 'search', '--name', '^About Memphix$'))
             for keys in (('key', 'super+r'), ('type', '--delay', '30', r'regedit /s C:\K.REG'), ('key', 'Return')):
                 output('xdotool', *keys, DISPLAY=inside, XAUTHORITY=cookie)
                 time.sleep(1.5)

@@ -53,7 +53,8 @@ X server of its own, Xephyr (packages `xserver-xephyr` and `xauth`), so Linux
 programs started in it stay in the window. Ctrl+Shift gives the window all keys,
 also Alt+Tab and the Windows key, and takes them back. Shut Down or closing the
 window ends only this session. A game in a smaller mode fills the window, smoothly
-enlarged. Its settings are in `~/.config/memphix-window`; drive C: is the one of the
+enlarged. The menu bar above the desktop is that of the tray icon below, with Edit,
+Pause and Quit besides. Its settings are in `~/.config/memphix-window`; drive C: is the one of the
 login session, so use only one of them at a time. 3D is drawn by the processor.
 
 ## What works how
@@ -68,6 +69,10 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Older XEmbed icons
   appear when `xembedsniproxy` (part of KDE Plasma) is installed.
+- **Memphix icon.** The computer in the tray has the menu of Memphix: open a program
+  or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, serial
+  ports, network. Seamless mode of the plain host has the same icon, in the tray of the
+  desktop around it, if that shows StatusNotifierItem icons.
 - **File dialogs.** A Linux program that asks its desktop for one (the portal
   FileChooser: GTK 3 and 4, Firefox, Flatpak) gets Open, Save As or Browse for
   Folder of Windows (`tools/host_dialog_linux.h`; `LINUX.EXE` shows it). This needs
@@ -292,6 +297,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 |---|---|
 | `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
+| `tools/host_tray_linux.h` | the menu bar of the host as the menu of a tray icon |
 | `tools/host_windows_linux.h` | the windows of Windows as X11 windows: their pictures, order and properties |
 | `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |

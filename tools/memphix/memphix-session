@@ -26,7 +26,8 @@ fi
 [ -n "${DBUS_SESSION_BUS_ADDRESS-}" ] || exec dbus-run-session -- "$0" ${login:+--login} "$@"
 
 unset MEMPHIX_WINDOW
-[ -z "$window" ] || export MEMPHIX_WINDOWED=1
+# The menu bar is above the screen of Windows, this many pixels high.
+[ -z "$window" ] || export MEMPHIX_WINDOWED=24
 
 server= private=
 if [ -n "$window" ]; then
@@ -36,7 +37,7 @@ if [ -n "$window" ]; then
     cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
     xauth -q -f "$private/auth" add :0 . "$cookie"
     mkfifo "$private/display"
-    Xephyr -displayfd 3 -auth "$private/auth" -screen "$window" -title Memphix -nolisten tcp 3>"$private/display" &
+    Xephyr -displayfd 3 -auth "$private/auth" -screen "${window%x*}x$((${window#*x} + MEMPHIX_WINDOWED))" -title Memphix -nolisten tcp 3>"$private/display" &
     server=$!
     read -r number < "$private/display" || { echo 'memphix-session: Xephyr did not start.' >&2; exit 1; }
     xauth -q -f "$private/auth" add ":$number" . "$cookie"

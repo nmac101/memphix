@@ -12,6 +12,7 @@
 #include "host_mouse_buttons.h"
 #include "host_scroll_linux.h"
 #include "host_seamless_linux.h"
+#include "host_tray_linux.h"
 #include "host_canvas_linux.h"
 #include "host_desktop_linux.h"
 #include "host_monitor_mode_linux.h"
@@ -311,6 +312,8 @@ int main(int argc, char **argv)
     if (options.desktop_session)
     {
         // The desktop of Windows is as large as the screen, one pixel for one.
+        LinuxGtk::bare = true;
+        if (const char *bar = getenv("MEMPHIX_WINDOWED")) LinuxGtk::bar_height = atoi(bar);
         usable = LinuxDesktop::Desktop::Screen();
         X86::Application::SetHostDisplay(usable.w, usable.h, false);
     }
@@ -455,7 +458,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", SDL_GetError());
         return 1;
     }
-    LinuxGtk::bare = options.desktop_session;
     if (!LinuxGtk::Create(window.get()))
     {
         fprintf(stderr, "Could not initialize GTK.\n");
@@ -667,6 +669,7 @@ int main(int argc, char **argv)
         if (const char *value = getenv(("NEO98_COM" + std::to_string(port + 1)).c_str()))
             menu.com[port] = value;
     User::SetWheelToPointer(!menu.wheel_focus);
+    if (menu.seamless || whole_monitor) LinuxTray::Show(true);
     if (menu.seamless)
     {
         LinuxGtk::SetSeamless(true);
@@ -1237,6 +1240,7 @@ int main(int argc, char **argv)
         seamless_enabled = value;
         first_click(value);
         LinuxGtk::SetSeamless(value);
+        LinuxTray::Show(value);
         if (value && !menu.seamless_dock)
             LinuxGtk::Show();
         User::ShowPointer(!value);

@@ -437,6 +437,19 @@ def run(home, machines):
         until('My Documents', lambda: b'HOST OPEN H:\\Papers started' in read(home / 'log'))
         # The portal of Linux programs shows the dialogs of Windows.
         bus = next(line for line in (home / 'environment').read_text().splitlines() if line.startswith('DBUS_SESSION_BUS_ADDRESS='))
+        # The menu of the host is that of a tray icon, without what only its window needs.
+        def tray(path, method, *arguments):
+            return output('env', bus, 'gdbus', 'call', '--session', '--dest', item, '--object-path', path, '--method', method, '--', *arguments)
+        item = re.search(r'(:[0-9.]+)/StatusNotifierItem', output('env', bus, 'gdbus', 'call', '--session', '--dest', 'org.kde.StatusNotifierWatcher', '--object-path',
+                         '/StatusNotifierWatcher', '--method', 'org.freedesktop.DBus.Properties.Get', 'org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems'))[1]
+        layout = tray('/MenuBar', 'com.canonical.dbusmenu.GetLayout', '0', '-1', '[]')
+        shown = {name: number for number, properties in re.findall(r"\((?:int32 )?(\d+), \{([^}]*)\}", layout) if "'visible': <true>" in properties
+                 for name in re.findall(r"'label': <'([^']*)'>", properties)}
+        assert '_Restart Windows' in shown and not {'_Quit', '_Edit', 'F_ull screen'} & set(shown), layout
+        tray('/MenuBar', 'com.canonical.dbusmenu.Event', shown['_About Memphix'], 'clicked', '<0>', '0')
+        until('About', lambda: 'About Memphix' in output('wmctrl', '-l'))
+        output('wmctrl', '-c', 'About Memphix')
+        until('it closed', lambda: 'About Memphix' not in output('wmctrl', '-l'))
         def dialog(method, options, keys):
             asked = subprocess.Popen(['env', bus, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.impl.portal.desktop.memphix', '--object-path',
                                       '/org/freedesktop/portal/desktop', '--method', f'org.freedesktop.impl.portal.FileChooser.{method}', '/a', 'app', '', 'A dialog', options],

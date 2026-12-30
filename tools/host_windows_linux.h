@@ -319,6 +319,7 @@ class Screen
         struct Step { Pane *pane; Rects fresh, known; std::vector<uint32_t> old; Rect from; bool first; };
         std::vector<Step> steps;
         std::vector<unsigned long> stack;
+        if (above) stack.push_back(above);
         std::vector<unsigned> seen;
         const auto place = [&](unsigned hwnd, const Rect &at, Rects visible, const Rects &shape)
         {
@@ -414,6 +415,7 @@ public:
     std::function<bool(unsigned)> Whole;           // that one covers the screen
     std::function<std::string(const std::string &)> Utf8;
     std::function<void(const std::string &, unsigned long)> Before; // a new window, by its class, not on the screen yet
+    unsigned long above = 0;                       // the menu bar, which nothing covers
     void Start(Display *on, unsigned long the_shell, unsigned long the_canvas)
     {
         display = on; root = DefaultRootWindow(on); shell = the_shell; canvas = the_canvas;

@@ -17,6 +17,7 @@
 #include <gtk/gtk.h>
 #include <map>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 #undef Status
@@ -30,6 +31,9 @@ inline GtkWidget *shell = nullptr, *canvas = nullptr, *status = nullptr, *window
 inline SDL_Window *desktop = nullptr;
 inline std::function<void(const std::vector<std::string> &)> dropped; // instead of opening them
 inline bool bare = false; // the desktop session: a window of Windows alone, without the bars
+inline int bar_height = 0; // the session in a window has the menu bar above the screen of Windows
+inline GtkWidget *bar_window = nullptr;
+inline const char *Name() { return bare ? "Memphix" : "Neo98"; }
 inline bool ready = false, updating = false, seamless = false, embedded = false;
 // The shell covers the screen (GDK_WINDOW_STATE_FULLSCREEN, as the window
 // manager has made it, not as asked).
@@ -96,7 +100,7 @@ inline void Ask(const char *title, const char *message, const std::vector<std::s
     GtkWidget *dialog = gtk_message_dialog_new(shell ? GTK_WINDOW(shell) : nullptr, GTK_DIALOG_DESTROY_WITH_PARENT,
                                                GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", title);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", message);
-    gtk_window_set_title(GTK_WINDOW(dialog), "Neo98");
+    gtk_window_set_title(GTK_WINDOW(dialog), Name());
     for (size_t i = buttons.size(); i-- > 0;)
         gtk_dialog_add_button(GTK_DIALOG(dialog), buttons[i].c_str(), int(i));
     gtk_dialog_set_default_response(GTK_DIALOG(dialog), 0);
@@ -127,7 +131,8 @@ inline void Choose(const std::string &action)
                                                                    ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
                                                                    : GTK_FILE_CHOOSER_ACTION_OPEN,
                                                                "Open", "Cancel");
-    auto *name = new std::string(action == "cdrom-folder" ? "cdrom" : action);
+    // The session mounts an image in a drive of its own (HostMenu::Action::Open).
+    auto *name = new std::string(action == "cdrom-folder" ? "cdrom" : bare && action == "cdrom" ? "open" : action);
     g_signal_connect_data(
         dialog, "response", G_CALLBACK(+[](GtkNativeDialog *dialog, gint response, gpointer data) {
             if (response == GTK_RESPONSE_ACCEPT)
@@ -177,7 +182,7 @@ inline void ComDialog(unsigned port)
 inline void Preferences()
 {
     GtkWidget *dialog =
-        gtk_dialog_new_with_buttons("Neo98 settings", shell ? GTK_WINDOW(shell) : nullptr,
+        gtk_dialog_new_with_buttons((std::string(Name()) + " settings").c_str(), shell ? GTK_WINDOW(shell) : nullptr,
                                     GTK_DIALOG_DESTROY_WITH_PARENT, "Close", GTK_RESPONSE_CLOSE, nullptr);
     GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     gtk_container_set_border_width(GTK_CONTAINER(box), 20);
@@ -191,12 +196,15 @@ inline void Preferences()
             }),
             g_strdup(action), +[](gpointer name, GClosure *) { g_free(name); }, GConnectFlags(0));
     };
+    if (!bare)
+    {
     toggle("Show guest windows on the Linux desktop", "seamless", current.seamless);
     toggle("Show Windows 98 taskbar", "seamless-taskbar", current.seamless_taskbar);
     toggle("One host window per guest window", "seamless-windows", current.seamless_windows);
     toggle("Show Windows 98 desktop icons", "seamless-icons", current.seamless_icons);
     toggle("Show programs in Dock", "seamless-dock", current.seamless_dock);
     toggle("Pause when focus is lost", "pause-unfocused", current.pause_unfocused);
+    }
     toggle("Mouse wheel scrolls the focused guest window", "wheel-focus", current.wheel_focus);
     toggle("Network connected", "network", current.online);
     toggle("Allow LAN connections for new game ports", "network-listen", current.net_listen.compare(0, 4, "127.") != 0);
@@ -265,10 +273,11 @@ inline void Activate(const std::string &action)
     else if (action.size() == 4 && action.compare(0, 3, "com") == 0)
         ComDialog(unsigned(action[3] - '0'));
     else if (action == "about")
-        Notice("About Neo98",
-               ((version.empty() ? std::string("Neo98") : "Neo98 " + version) +
-                "\nWindows 98 programs on your Linux desktop.\n\nCtrl+Shift+M opens the "
-                "machine menu.\nCtrl+Shift+S toggles seamless mode.\nF11 toggles fullscreen.").c_str());
+        Notice((std::string("About ") + Name()).c_str(),
+               ((version.empty() ? std::string(Name()) : Name() + (" " + version)) +
+                (bare ? "\nWindows 98 as the desktop of Linux, based on Neo98."
+                      : "\nWindows 98 programs on your Linux desktop.\n\nCtrl+Shift+M opens the "
+                        "machine menu.\nCtrl+Shift+S toggles seamless mode.\nF11 toggles fullscreen.")).c_str());
     else
         HostMenu::Perform(action.c_str(), nullptr);
     // GTK has turned the check mark of the item over by itself; a choice that
@@ -289,7 +298,7 @@ inline GtkWidget *Item(GtkWidget *menu, const char *label, const std::string &ac
     if (check)
         checks[action] = item;
     if (action == "state-save" || action == "state-load" || action == "states" || action == "dos-settings" ||
-        action == "update") checks[action] = item;
+        action == "update" || action == "reboot" || action == "cdrom") checks[action] = item;
     return item;
 }
 inline void Separator(GtkWidget *menu)
@@ -422,8 +431,37 @@ inline GtkWidget *MenuBar()
     // Hidden in a build that does not update itself (Update).
     for (GtkWidget *item : {Item(menu, "", "update"), Item(menu, "_Install updates automatically", "update-automatic", true)})
         gtk_widget_set_no_show_all(item, TRUE);
-    Item(menu, "_About Neo98", "about");
+    Item(menu, (std::string("_About ") + Name()).c_str(), "about");
     return bar;
+}
+// The desktop session has no use for some items: Windows, its taskbar and its
+// Control Panel do that there. In the tray, away from a window, for some more.
+// True when something of the menu is left.
+inline bool Fit(GtkWidget *menu)
+{
+    static const std::set<std::string> never = {"game-create", "game-list", "open-ask", "pause-unfocused", "state-save", "state-load", "states",
+        "seamless", "seamless-taskbar", "seamless-windows", "seamless-icons", "seamless-dock", "fullscreen", "scale1", "scale2",
+        "drive-d", "cdrom-folder", "eject", "minimize", "start-menu"},
+        in_window = {"quit", "cut", "copy", "paste", "pause", "ctrl-break", "mouse-release"};
+    GtkWidget *line = nullptr; // a separator, shown when something follows it
+    bool some = false;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(menu));
+    for (GList *at = children; at; at = at->next)
+    {
+        GtkWidget *item = GTK_WIDGET(at->data), *below = gtk_menu_item_get_submenu(GTK_MENU_ITEM(item));
+        if (gtk_widget_get_no_show_all(item)) continue; // shown by Update
+        const char *action = static_cast<const char *>(g_object_get_data(G_OBJECT(item), "neo98-action"));
+        const bool separator = GTK_IS_SEPARATOR_MENU_ITEM(item);
+        const bool shown = separator ? false : below ? Fit(below)
+                                                     : !action || (!never.count(action) && (bar_height || !in_window.count(action)));
+        if (!shown) { gtk_widget_set_no_show_all(item, TRUE); gtk_widget_hide(item); }
+        if (separator) { if (some) line = item; continue; }
+        if (!shown) continue;
+        if (line) { gtk_widget_set_no_show_all(line, FALSE); gtk_widget_show(line); line = nullptr; }
+        some = true;
+    }
+    g_list_free(children);
+    return some;
 }
 inline void Check(const char *name, bool value)
 {
@@ -562,9 +600,9 @@ inline void FocusCanvas()
 // back (HostMenu::ShowLinux), and a choice in it hides it again.
 inline void Bars(bool shown)
 {
-    if (!embedded || !menu_bar || !status)
+    if (!embedded || !menu_bar || !status || bare)
         return;
-    if (shown && !bare)
+    if (shown)
     {
         gtk_widget_show(menu_bar);
         gtk_widget_show(status);
@@ -603,7 +641,25 @@ inline bool Create(SDL_Window *window)
     }
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(shell), box);
-    gtk_box_pack_start(GTK_BOX(box), MenuBar(), FALSE, FALSE, 0);
+    MenuBar();
+    if (bare)
+    {
+        gtk_menu_item_set_label(GTK_MENU_ITEM(checks["reboot"]), "_Restart Windows");
+        gtk_menu_item_set_label(GTK_MENU_ITEM(checks["cdrom"]), "Mount _disc image…");
+        Fit(menu_bar);
+        gtk_widget_show_all(menu_bar); // the tray asks what is visible
+    }
+    if (bar_height)
+    {
+        int screen = 0; SDL_GetWindowSize(window, &screen, nullptr);
+        bar_window = gtk_window_new(GTK_WINDOW_POPUP);
+        gtk_window_set_title(GTK_WINDOW(bar_window), "Memphix");
+        gtk_widget_set_size_request(menu_bar, screen, bar_height);
+        gtk_container_add(GTK_CONTAINER(bar_window), menu_bar);
+        gtk_window_move(GTK_WINDOW(bar_window), 0, 0);
+        gtk_widget_show_all(bar_window);
+    }
+    else gtk_box_pack_start(GTK_BOX(box), menu_bar, FALSE, FALSE, 0);
     canvas = gtk_drawing_area_new();
     gtk_widget_set_has_window(canvas, TRUE);
     gtk_box_pack_start(GTK_BOX(box), canvas, TRUE, TRUE, 0);
@@ -642,7 +698,7 @@ inline bool Create(SDL_Window *window)
                      }),
                      nullptr);
     g_signal_connect(menu_bar, "deactivate", G_CALLBACK(+[](GtkMenuShell *, gpointer) {
-                         if (full_screen) gtk_widget_hide(menu_bar);
+                         if (full_screen && !bare) gtk_widget_hide(menu_bar);
                      }),
                      nullptr);
     GtkTargetEntry drop_target{const_cast<char *>("text/uri-list"), 0, 1};
@@ -672,7 +728,7 @@ inline bool Create(SDL_Window *window)
                      nullptr);
     if (bare)
     {
-        gtk_widget_set_no_show_all(menu_bar, TRUE);
+        if (!bar_height) { gtk_widget_set_no_show_all(menu_bar, TRUE); gtk_widget_hide(menu_bar); }
         gtk_widget_set_no_show_all(status, TRUE);
         // The colour of the desktop until Windows draws it.
         GtkCssProvider *teal = gtk_css_provider_new();

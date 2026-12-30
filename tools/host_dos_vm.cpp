@@ -773,17 +773,19 @@ class Machine
         std::lock_guard<std::mutex> guard(lock);
         snprintf(name, capacity, "%s", program);
     }
-    bool WindowsProgram(char *program, unsigned pc, char *arguments, unsigned ac, char *directory, unsigned dc, bool &wait)
+    bool WindowsProgram(DosVm::WindowsLaunch &launch)
     {
         std::lock_guard<std::mutex> guard(lock);
         if (windows.empty()) return false;
-        const auto &w = windows.front();
-        snprintf(program, pc, "%s", w.program.c_str());
-        snprintf(arguments, ac, "%s", w.arguments.c_str());
-        snprintf(directory, dc, "%s", w.directory.c_str());
-        wait = w.wait;
+        launch = windows.front();
         windows.erase(windows.begin());
         return true;
+    }
+    void ConsoleOutput(const DosVm::ConsoleScreen &screen)
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        console_screen = screen;
+        console_new = true;
     }
     // Paste: the text waits here and goes into the ring of the core before
     // every frame (FeedPaste), as much as fits; the core types it. CR LF is
@@ -918,11 +920,40 @@ class Machine
         voodoo_room.notify_all();
     }
     DosVoodooReadback *VoodooReadback() { return voodoo_host ? &core.state()->voodoo_readback : nullptr; }
-    void WindowsProgramDone(unsigned exit_code)
+    void WindowsProgramDone(unsigned exit_code, bool interrupted, const unsigned positions[3])
     {
+        std::lock_guard<std::mutex> guard(lock);
+        windows_code = exit_code;
+        windows_interrupted = interrupted;
+        for (unsigned i = 0; i < 3; ++i) windows_positions[i] = positions[i];
+        windows_ended = true;
+    }
+    // The screen of the console program and its end, while the DOS thread
+    // stands: the end after the last screen.
+    void FeedConsole()
+    {
+        std::lock_guard<std::mutex> guard(lock);
         auto *state = core.state();
-        state->windows_exit_code = exit_code;
-        state->windows_done = true;
+        if (console_new)
+        {
+            console_new = false;
+            state->console_columns = console_screen.columns;
+            state->console_rows = console_screen.rows;
+            state->console_column = console_screen.column;
+            state->console_row = console_screen.row;
+            state->console_start = console_screen.start;
+            state->console_end = console_screen.end;
+            memcpy(state->console_cells, console_screen.cells, sizeof state->console_cells);
+            ++state->console_serial;
+        }
+        if (windows_ended)
+        {
+            windows_ended = false;
+            for (unsigned i = 0; i < 3; ++i) state->windows_standard[i].position = windows_positions[i];
+            state->windows_exit_code = windows_code;
+            state->windows_interrupted = windows_interrupted;
+            state->windows_done = true;
+        }
     }
     bool Finished(unsigned &code, bool &crash, char *message, unsigned capacity)
     {
@@ -1637,8 +1668,11 @@ class Machine
     std::string answer; // the value GET_VARIABLE hands out last
     char program[9] = {};
     retro_keyboard_event_t keyboard = nullptr;
-    struct WindowsLaunch { std::string program, arguments, directory; bool wait; };
-    std::vector<WindowsLaunch> windows;
+    std::vector<DosVm::WindowsLaunch> windows;
+    // The console program DOS waits for: its new screen and its end.
+    DosVm::ConsoleScreen console_screen;
+    bool console_new = false, windows_ended = false, windows_interrupted = false;
+    unsigned windows_code = 0, windows_positions[3] = {};
     unsigned windows_seen = 0;
     unsigned text_columns = 0, text_rows = 0;
     unsigned short text_cells[80 * 50] = {};
@@ -1846,6 +1880,7 @@ class Machine
                 if (keyboard) keyboard(event.down, event.key, 0, 0);
             }
             FeedPaste();
+            FeedConsole();
             const auto run_start = std::chrono::steady_clock::now();
             core.run();
             const double run_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - run_start).count();
@@ -1904,8 +1939,26 @@ class Machine
                 state->windows_seen = windows_seen;
                 Logf("DOSVM windows program=\"%s\" arguments=\"%s\" directory=\"%s\"", state->windows_program,
                      state->windows_arguments, state->windows_directory);
+                DosVm::WindowsLaunch launch;
+                snprintf(launch.program, sizeof launch.program, "%s", state->windows_program);
+                snprintf(launch.arguments, sizeof launch.arguments, "%s", state->windows_arguments);
+                snprintf(launch.directory, sizeof launch.directory, "%s", state->windows_directory);
+                launch.wait = state->windows_wait;
+                for (unsigned i = 0; launch.wait && i < 3; ++i)
+                {
+                    const auto &from = state->windows_standard[i];
+                    auto &to = launch.standard[i];
+                    to.kind = from.kind;
+                    to.same = from.same;
+                    to.position = from.position;
+                    to.read = from.read;
+                    to.write = from.write;
+                    snprintf(to.path, sizeof to.path, "%s", from.path);
+                    if (to.kind == DosVm::StandardHandle::File)
+                        Logf("DOSVM windows program standard handle %u is \"%s\" at %u", i, to.path, to.position);
+                }
                 std::lock_guard<std::mutex> guard(lock);
-                windows.push_back({state->windows_program, state->windows_arguments, state->windows_directory, state->windows_wait});
+                windows.push_back(launch);
             }
             // `win` in MS-DOS mode: the machine ends there, as after `exit`.
             if (state->windows_again && !state->finished)
@@ -2553,14 +2606,17 @@ bool ProviderIllegal(void *, DosVm::Session *session, unsigned &reason, char *pl
 {
     return reinterpret_cast<Machine *>(session)->Illegal(reason, place, capacity);
 }
-bool ProviderWindowsProgram(void *, DosVm::Session *session, char *program, unsigned pc, char *arguments, unsigned ac,
-                            char *directory, unsigned dc, bool &wait)
+bool ProviderWindowsProgram(void *, DosVm::Session *session, DosVm::WindowsLaunch &launch)
 {
-    return reinterpret_cast<Machine *>(session)->WindowsProgram(program, pc, arguments, ac, directory, dc, wait);
+    return reinterpret_cast<Machine *>(session)->WindowsProgram(launch);
 }
-void ProviderWindowsProgramDone(void *, DosVm::Session *session, unsigned exit_code)
+void ProviderConsoleOutput(void *, DosVm::Session *session, const DosVm::ConsoleScreen &screen)
 {
-    reinterpret_cast<Machine *>(session)->WindowsProgramDone(exit_code);
+    reinterpret_cast<Machine *>(session)->ConsoleOutput(screen);
+}
+void ProviderWindowsProgramDone(void *, DosVm::Session *session, unsigned exit_code, bool interrupted, const unsigned positions[3])
+{
+    reinterpret_cast<Machine *>(session)->WindowsProgramDone(exit_code, interrupted, positions);
 }
 void ProviderPasteText(void *, DosVm::Session *session, const char *text) { reinterpret_cast<Machine *>(session)->PasteText(text); }
 bool ProviderPasting(void *, DosVm::Session *session) { return reinterpret_cast<Machine *>(session)->Pasting(); }
@@ -2698,6 +2754,7 @@ void Install(Logger log, const Drive *drives, unsigned count)
     provider.Finished = ProviderFinished;
     provider.Illegal = ProviderIllegal;
     provider.WindowsProgram = ProviderWindowsProgram;
+    provider.ConsoleOutput = ProviderConsoleOutput;
     provider.WindowsProgramDone = ProviderWindowsProgramDone;
     provider.PasteText = ProviderPasteText;
     provider.Pasting = ProviderPasting;

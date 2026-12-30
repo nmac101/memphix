@@ -4990,6 +4990,7 @@ void Application::Run()
     if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==0x71000f10)RunShellThread();
     if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==0x71000f20)RunMultimediaTimerThread();
     if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==0x71000f30)RunWin16MmThread();
+    if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==ConsoleControlThread)RunConsoleControlThread();
     while (state != Failed && state != Exited && !threads[current_thread].done)
     {
         if (!Step())
@@ -5920,7 +5921,7 @@ void Application::RawKey(unsigned key, unsigned character, bool down, unsigned s
     // The hot keys and the Windows key as the key happens, before any
     // queue (and a console) takes it (User::KeyEventHotKeys).
     if (User::KeyEventHotKeys(packet)) return;
-    if(console && !User::WindowProcess(User::GetFocus()))
+    if(console && !dos_vm && !User::WindowProcess(User::GetFocus()))
     {
         ConsoleKey(key,character,down,scan,extended);
         return;

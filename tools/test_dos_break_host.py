@@ -56,7 +56,7 @@ STEPS = [
 
 # At the prompt: a line that is dropped, a batch file that never ends, one that
 # waits at PAUSE; `Y` answers COMMAND.COM's question in English.
-PROMPT = ['type=echo no>C:\\DROPPED.TXT', *CTRL_C, 'type=C:\\ENDLESS.BAT', 'key=0d', 'idle=1500', *BREAK, 'idle=600', 'type=y', 'idle=600',
+PROMPT = ['type=C:\\LONG.BAT', 'key=0d', 'idle=1500', 'type=echo no>C:\\DROPPED.TXT', *CTRL_C, 'type=C:\\ENDLESS.BAT', 'key=0d', 'idle=1500', *BREAK, 'idle=600', 'type=y', 'idle=600',
           'type=C:\\PAUSED.BAT', 'key=0d', 'idle=1500', *CTRL_C, 'idle=600', 'type=y', 'idle=600', 'type=echo yes>C:\\AFTER.TXT', 'key=0d']
 
 
@@ -70,6 +70,10 @@ def main():
     subprocess.run(['nasm', '-f', 'bin', '-o', str(drive / 'BREAK.COM'),
                     str(ROOT / 'tools/dos_break_fixture.asm')], check=True)
     (drive / 'ENDLESS.BAT').write_bytes(b'@echo off\r\n:again\r\necho again\r\ngoto again\r\n')
+    # 259 bytes of a batch file are left for COMMAND.COM to read, which answers
+    # AX=0103h: that is no character of function 01h.
+    rest = b'echo yes>C:\\LONG.TXT\r\n'
+    (drive / 'LONG.BAT').write_bytes(b'@echo off\r\nver | find "9" >NUL\r\n' + rest + b'rem ' + b'x' * (259 - len(rest) - 6) + b'\r\n')
     (drive / 'PAUSED.BAT').write_bytes(b'@echo off\r\npause\r\necho no>C:\\PAUSED.TXT\r\n')
 
     def run(name, program, steps):
@@ -105,10 +109,11 @@ def main():
         passed = noted.get(name) == expected
         good += passed
         print('ok  ' if passed else 'FAIL', label, '' if passed else f'({noted.get(name)}, not {expected})', flush=True)
-    there = {name: win98_c.path(f'C:\\{name}.TXT', drive) is not None for name in ('DROPPED', 'PAUSED', 'AFTER')}
+    there = {name: win98_c.path(f'C:\\{name}.TXT', drive) is not None for name in ('DROPPED', 'PAUSED', 'AFTER', 'LONG')}
     checks = {'the prompt goes on after Ctrl+C and Break': there['AFTER'],
               'Ctrl+C drops the line at the prompt': there['AFTER'] and not there['DROPPED'],
               'Ctrl+C ends a batch file that waits at PAUSE': there['AFTER'] and not there['PAUSED'],
+              'a read of 259 bytes is no Ctrl+C': there['LONG'],
               'no fault box': all('FAULT BOX' not in p.read_text(errors='replace') for p in (log_path, prompt_log))}
     for label, passed in checks.items():
         good += passed

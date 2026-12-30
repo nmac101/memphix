@@ -736,6 +736,52 @@ void Neo98DosParameters(PhysPt at, Bit8u drive, bool fat32)
 }
 }
 
+// The standard handles of the program that starts another one, for a console
+// program of Windows (Neo98DbpState::windows_standard): the console, a device
+// or a file, with the place DOS has in it. Seek also writes what the file
+// still has in a buffer here.
+static void DBP_Neo98StandardHandles()
+{
+	for (unsigned i = 0; i < 3; ++i)
+	{
+		auto& out = DBP_Neo98.windows_standard[i];
+		out = Neo98DbpState::Standard();
+		out.same = i;
+		const Bit8u at = RealHandle((Bit16u)i);
+		if (at >= DOS_FILES || !Files[at]) continue;
+		for (unsigned j = 0; j < i; ++j) if (RealHandle((Bit16u)j) == at) { out.same = j; break; }
+		out.kind = Neo98DbpState::Standard::Console;
+		DOS_File* f = Files[at];
+		if (f->GetInformation() & 0x80)
+		{
+			if (f->GetInformation() & 3) continue;
+			safe_strncpy(out.path, f->GetName(), sizeof out.path);
+			out.read = out.write = true;
+		}
+		else
+		{
+			Bit32u at_now = 0;
+			if (f->GetDrive() >= DOS_DRIVES || !f->GetName() || !f->Seek(&at_now, DOS_SEEK_CUR)) continue;
+			snprintf(out.path, sizeof out.path, "%c:\\%s", 'A' + f->GetDrive(), f->GetName());
+			out.position = at_now;
+			out.read = OPEN_IS_READING(f->flags);
+			out.write = OPEN_IS_WRITING(f->flags);
+		}
+		out.kind = Neo98DbpState::Standard::File;
+	}
+}
+static void DBP_Neo98StandardHandlesBack()
+{
+	for (unsigned i = 0; i < 3; ++i)
+	{
+		const auto& in = DBP_Neo98.windows_standard[i];
+		const Bit8u at = RealHandle((Bit16u)i);
+		if (in.kind != Neo98DbpState::Standard::File || in.same != i || at >= DOS_FILES || !Files[at]) continue;
+		Bit32u to = in.position;
+		if (!(Files[at]->GetInformation() & 0x80)) Files[at]->Seek(&to, DOS_SEEK_SET);
+	}
+}
+
 // Whether nobody has taken a vector: it still leads to a callback of DOSBox,
 // or INT 23h to the INT 20h at the start of the shell's PSP.
 bool DBP_Neo98Unhandled(Bit8u vector)
@@ -775,13 +821,28 @@ bool DBP_Neo98CtrlC()
 	CPU_SW_Interrupt(0x23, reg_eip - 4); // back to the callback of INT 21h
 	return true;
 }
-// A handle of the console that reads and writes lines (not raw).
+// A handle of the console that reads and writes lines (not raw): a 3 of a
+// file is no Ctrl+C.
 bool DBP_Neo98ConsoleHandle(Bit16u handle)
 {
 	const Bit8u at = RealHandle(handle);
 	if (at >= DOS_FILES || !Files[at]) return false;
 	const Bit16u info = Files[at]->GetInformation();
 	return (info & 0x80) && (info & 3) && !(info & 0x20);
+}
+// A Windows program ended by Ctrl+C: the DOS program that waited for it gets
+// the Ctrl+C too, at a call of its own after it has asked how the program
+// ended (4Dh), whatever call that is, as with BREAK on. COMMAND.COM then asks
+// whether its batch file ends: a loop of such programs with ECHO OFF makes
+// none of the calls that look for the key. Its resident part, whose code lies
+// in the segment of the PSP, still takes the end for one of a program.
+static Bit8u neo98_ctrl_c_once; // 1: before 4Dh, 2: after it
+void DBP_Neo98CtrlCOnce() { neo98_ctrl_c_once = 1; }
+static bool Neo98CtrlCOnce()
+{
+	if (reg_ah == 0x4d && neo98_ctrl_c_once) neo98_ctrl_c_once = 2;
+	else if (neo98_ctrl_c_once == 2 && real_readw(SegValue(ss), reg_sp + 2) != dos.psp()) { neo98_ctrl_c_once = 0; return true; }
+	return false;
 }
 // The calls that look for Ctrl+C before they do anything: input and output of
 // characters, but not the raw ones 06h and 07h, and lines of the console; all
@@ -791,6 +852,10 @@ static bool Neo98CtrlCWaits()
 	switch (reg_ah)
 	{
 	case 0x00: case 0x06: case 0x07: case 0x4c: case 0x50: case 0x51: case 0x62: return false;
+	}
+	if (Neo98CtrlCOnce()) return true;
+	switch (reg_ah)
+	{
 	case 0x01: case 0x02: case 0x08: case 0x09: case 0x0a: case 0x0b: break;
 	case 0x3f: case 0x40: if (DBP_Neo98ConsoleHandle(reg_bx)) break; // fallthrough
 	default: if (!dos.breakcheck) return false;
@@ -917,8 +982,6 @@ bool DBP_Neo98Dos21()
 }
 void DBP_Neo98Dos21After()
 {
-	// The character that was read is Ctrl+C.
-	if ((reg_ah == 0x01 || reg_ah == 0x08) && reg_al == 3 && DBP_Neo98Active() && DBP_Neo98CtrlC()) return;
 	const Bit16u call = neo98_after_ax;
 	neo98_after_ax = 0;
 	// The carry of the call is in the flags of its frame (CALLBACK_SCF).

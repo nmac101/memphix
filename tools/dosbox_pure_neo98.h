@@ -203,6 +203,28 @@ struct Neo98DbpState
     bool windows_wait = false;
     volatile bool windows_done = false;
     volatile unsigned windows_exit_code = 0;
+    volatile bool windows_interrupted = false; // it ended by Ctrl+C or Break
+    // The standard handles DOS has for the program it waits for: input,
+    // output, errors. Where COMMAND.COM (or another program) led one into a
+    // file, the program gets that file, and its place in it goes back to DOS
+    // in `position` before `windows_done`.
+    struct Standard
+    {
+        enum : unsigned { Closed, Console, File };
+        unsigned kind = Closed;
+        unsigned same = 0;       // the first of the three with the same open file
+        unsigned position = 0;
+        bool read = false, write = false;
+        char path[270] = {};     // "C:\\OUT.TXT", or the name of a device ("NUL")
+    } windows_standard[3];
+    // The screen of the console while DOS waits: the host writes it between
+    // two calls of retro_run and counts `console_serial`; the core puts it
+    // on the text screen. The rows of `console_cells` are `console_columns`
+    // long; a cursor that starts at 20h is hidden, one at ~0 stays as it is.
+    unsigned console_serial = 0;
+    unsigned console_columns = 0, console_rows = 0, console_column = 0, console_row = 0;
+    unsigned console_start = 0, console_end = 0;
+    unsigned short console_cells[80 * 50] = {};
     // Paste: OEM text with carriage returns for the line ends. The host
     // writes the characters and then `paste_tail`, the core reads them and
     // then `paste_head`, both with release and acquire; a longer text waits

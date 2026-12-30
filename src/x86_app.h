@@ -45,6 +45,8 @@ namespace Win98MessageBox {struct Parameters;struct Buttons;}
 namespace Sound {struct Format;}
 namespace DosVm
 {
+struct ConsoleScreen;
+struct WindowsLaunch;
 struct ClipboardCall;
 struct Frame;
 struct Launch;
@@ -2219,7 +2221,14 @@ private:
     void DosVmPaste();
     void DosVmClipboardCall(DosVm::ClipboardCall &call);
     bool DosVmWindowsPath(const char *dos, char (&out)[260]);
-    void DosVmRunWindowsProgram(const char *program, const char *arguments, const char *directory, bool wait);
+    void DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch);
+    // The console of the console program DOS waits for (struct DosConsole).
+    bool DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned (&handles)[3]);
+    void DosConsoleShow();
+    bool DosConsoleKey(unsigned vk, unsigned lp, bool down);
+    bool DosConsolePaste(const char *text);
+    void DosConsoleEnd(unsigned code);
+    void DosConsoleDrop(bool terminate);
     void DosVmTitle();
     void DosVmExit(unsigned code);
     void DosVmKeepPlace();
@@ -3937,6 +3946,15 @@ private:
     unsigned ConsoleApi(ApiName, const unsigned *);
     bool ConsoleReady() const;
     void ConsoleKey(unsigned,unsigned,bool,unsigned,bool);
+    bool OpenConsoleScreen(const DosVm::ConsoleScreen &from, const char *title);
+    void ConsoleScreenNow(DosVm::ConsoleScreen &out, char *title, unsigned capacity) const;
+    bool TakeConsoleKey(unsigned &key, unsigned &scan, bool &extended, bool &down);
+    unsigned ConsoleKeyRoom() const;
+    bool ConsoleProcessesInput() const; // ENABLE_PROCESSED_INPUT
+    void ConsoleControlAll(unsigned event, bool terminate);
+    void ConsoleControl(unsigned event);
+    static constexpr unsigned ConsoleControlThread = 0x71000f60;
+    void RunConsoleControlThread();
     void FreeConsoleState();
     unsigned ProcessDwordApi(const unsigned *);
     // KERNEL32 ordinal-only exports 61..122.

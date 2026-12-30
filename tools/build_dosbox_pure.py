@@ -207,6 +207,12 @@ static void DBP_Neo98Lines(Program** make) { *make = new DBP_Neo98LinesImpl; }
 // NEO98: DOS was asked to run a Windows program. Record it for the host with
 // the DOS current directory; the DOS side goes on as if the program had
 // returned at once, which is what a DOS box under Win98 does as well.
+bool DBP_Neo98TextScreen(unsigned *columns, unsigned *rows, unsigned short *cells, unsigned capacity);
+void DBP_Neo98PutScreen(unsigned columns, unsigned rows, const unsigned short *cells, unsigned column, unsigned row, unsigned start, unsigned end);
+static void DBP_Neo98StandardHandles();
+static void DBP_Neo98StandardHandlesBack();
+static void DBP_Neo98ScreenHook();
+void DBP_Neo98CtrlCOnce(); // neo98_files.inc
 void DBP_Neo98LaunchWindows(const char* program, const char* arguments, bool wait)
 {
 	// One request at a time: a batch file that starts two Windows programs
@@ -220,11 +226,35 @@ void DBP_Neo98LaunchWindows(const char* program, const char* arguments, bool wai
 	DBP_Neo98.windows_wait = wait;
 	DBP_Neo98.windows_done = false;
 	DBP_Neo98.windows_exit_code = 0;
+	unsigned shown = DBP_Neo98.console_serial;
+	if (wait)
+	{
+		// The console of the program is this screen, as it is now.
+		DBP_Neo98StandardHandles();
+		if (!DBP_Neo98TextScreen(&DBP_Neo98.text_columns, &DBP_Neo98.text_rows, DBP_Neo98.text_cells, sizeof(DBP_Neo98.text_cells) / 2)) INT10_SetVideoMode(3);
+		DBP_Neo98ScreenHook();
+	}
 	DBP_Neo98.windows_request++;
 	// A console program: the DOS side waits, the frames go on meanwhile.
-	if (wait) while (!DBP_Neo98.windows_done && !first_shell->exit) CALLBACK_Idle();
+	while (wait && !first_shell->exit)
+	{
+		const bool done = DBP_Neo98.windows_done;
+		if (shown != DBP_Neo98.console_serial)
+		{
+			shown = DBP_Neo98.console_serial;
+			DBP_Neo98PutScreen(DBP_Neo98.console_columns, DBP_Neo98.console_rows, DBP_Neo98.console_cells, DBP_Neo98.console_column, DBP_Neo98.console_row, DBP_Neo98.console_start, DBP_Neo98.console_end);
+		}
+		if (done)
+		{
+			DBP_Neo98StandardHandlesBack();
+			if (DBP_Neo98.windows_interrupted) DBP_Neo98CtrlCOnce();
+			break;
+		}
+		CALLBACK_Idle();
+	}
 }
 unsigned DBP_Neo98WindowsExitCode() { return DBP_Neo98.windows_exit_code; }
+bool DBP_Neo98WindowsInterrupted() { return DBP_Neo98.windows_interrupted; }
 
 // NEO98: MS-DOS mode ends when DOS is asked to run Windows' WIN.COM (`win`
 // at the prompt): Windows 98 starts again. The host ends the machine; the
@@ -301,13 +331,16 @@ static bool DBP_Neo98Capital()
 // NEO98: Windows itself, for a program that asks whether it runs under it
 // (WIN.COM: "You are already running Windows."). A DOS box of Windows 98 SE
 // answered INT 2Fh AX=1600h with AX=0A04h (enhanced mode, 4.10) and AX=160Ah
-// with AX=0, BX=040Ah and CX=3 (tools/dos_probe_fixture.asm, R). In MS-DOS
+// with AX=0, BX=040Ah and CX=3 (tools/dos_probe_fixture.asm, R).
+// AX=1684h asks for the entry of a virtual device: none has one, ES:DI is 0
+// (NBTSTAT called what it had there before and hung). In MS-DOS
 // mode, and with the PIF's "Prevent MS-DOS-based programs from detecting
 // Windows", there is no answer.
 static bool DBP_Neo98WindowsThere()
 {
-	if (reg_ax != 0x1600 && reg_ax != 0x160a) return false;
+	if (reg_ax != 0x1600 && reg_ax != 0x160a && reg_ax != 0x1684) return false;
 	if (DBP_Neo98.dos_mode || DBP_Neo98.hide_windows) return false;
+	if (reg_ax == 0x1684) { SegSet16(es, 0); reg_di = 0; return true; }
 	if (reg_ax == 0x1600) { reg_ax = 0x0a04; return true; }
 	reg_ax = 0; reg_bx = 0x040a; reg_cx = 3;
 	return true;
@@ -749,6 +782,7 @@ def patch_execute(text):
 bool DBP_Neo98Active();
 void DBP_Neo98LaunchWindows(const char* program, const char* arguments, bool wait);
 unsigned DBP_Neo98WindowsExitCode();
+bool DBP_Neo98WindowsInterrupted();
 void DBP_Neo98ProgramCode(Bit16u psp, Bit8u code);
 bool DBP_Neo98WindowsAgain(const char* name);
 ''')
@@ -817,7 +851,8 @@ bool DOS_Execute(char * name,PhysPt block_pt,Bit8u flags) {
 						}
 						DOS_CloseFile(fhandle);
 						DBP_Neo98LaunchWindows(full, tail[0] == ' ' ? tail + 1 : tail, console);
-						dos.return_code = console ? (Bit8u)DBP_Neo98WindowsExitCode() : 0; dos.return_mode = RETURN_EXIT;
+						dos.return_code = console ? (Bit8u)DBP_Neo98WindowsExitCode() : 0;
+						dos.return_mode = console && DBP_Neo98WindowsInterrupted() ? RETURN_CTRLC : RETURN_EXIT;
 						DBP_Neo98ProgramCode(0, dos.return_code);
 						return true;
 					}
@@ -857,6 +892,21 @@ bool DBP_Neo98TextScreen(unsigned *columns, unsigned *rows, unsigned short *cell
 	}
 	*columns = w; *rows = h;
 	return true;
+}
+// NEO98: the other way, the console of a Windows program DOS waits for: its
+// cells into page 0, and the cursor, whose lines count as in CGA (06h to 07h;
+// ~0 leaves them as they are).
+void DBP_Neo98PutScreen(unsigned columns, unsigned rows, const unsigned short *cells, unsigned column, unsigned row, unsigned start, unsigned end)
+{
+	if (!CurMode || CurMode->type != M_TEXT || !columns || !rows) return;
+	const unsigned w = (unsigned)CurMode->twidth, h = (unsigned)phys_readb(PhysMake(BIOSMEM_SEG, BIOSMEM_NB_ROWS)) + 1;
+	const Bitu base = vga.svga.bank_read_full;
+	for (unsigned y = 0; y < rows && y < h; y++)
+		for (unsigned x = 0; x < columns && x < w; x++)
+			host_writew(vga.mem.linear + ((base + (y * w + x) * 2) & (vga.vmemwrap - 1)), cells[y * columns + x]);
+	INT10_SetCursorPos((Bit8u)(row < h ? row : h - 1), (Bit8u)(column < w ? column : w - 1), 0);
+	const Bit16u shape = (Bit16u)(start << 8 | end);
+	if (start != ~0u && phys_readw(PhysMake(BIOSMEM_SEG, BIOSMEM_CURSOR_TYPE)) != shape) INT10_SetCursorShape((Bit8u)start, (Bit8u)end);
 }
 // NEO98: the cursor of page 0: its cell from the BIOS, its scan lines as the
 // VGA draws them and the height of a character cell in scan lines. The BIOS
@@ -2128,11 +2178,30 @@ def patch_dos_resume(text):
 			for(;!DBP_IsShuttingDown();) { // DBP: Added exit check to support shutdown/restart
 				DOS_ReadFile(STDIN,&c,&n);
 				if (c == 13 && DBP_Neo98CloseLine()) read = 0; // NEO98: the line of a Close, empty
-				if (c == 3 && DBP_Neo98CtrlC()) { DBP_Neo98LineInput(false); return CBRET_NONE; } // NEO98
+				if (c == 3 && DBP_Neo98ConsoleHandle(STDIN) && DBP_Neo98CtrlC()) { DBP_Neo98LineInput(false); return CBRET_NONE; } // NEO98
 ''')
     text = replace_once(text, '''			mem_writeb(data+1,read);
 ''', '''			DBP_Neo98LineInput(false); // NEO98
 			mem_writeb(data+1,read);
+''')
+    # The character functions 01h and 08h read is Ctrl+C.
+    text = replace_once(text, '''			DOS_ReadFile(STDIN,&c,&n);
+			reg_al=c;
+			dos.echo=false;
+''', '''			DOS_ReadFile(STDIN,&c,&n);
+			dos.echo=false;
+			if (c == 3 && DBP_Neo98ConsoleHandle(STDIN) && DBP_Neo98CtrlC()) return CBRET_NONE; // NEO98
+			reg_al=c;
+''')
+    text = replace_once(text, '''	case 0x08:		/* Direct Character Input, without echo (checks for breaks officially :)*/
+		{
+				Bit8u c;Bit16u n=1;
+				DOS_ReadFile (STDIN,&c,&n);
+''', '''	case 0x08:		/* Direct Character Input, without echo (checks for breaks officially :)*/
+		{
+				Bit8u c=0;Bit16u n=1;
+				DOS_ReadFile (STDIN,&c,&n);
+				if (c == 3 && DBP_Neo98ConsoleHandle(STDIN) && DBP_Neo98CtrlC()) return CBRET_NONE; // NEO98
 ''')
     text = replace_once(text, '''			if (DOS_ReadFile(reg_bx,dos_copybuf,&toread)) {
 ''', '''			if (DOS_ReadFile(reg_bx,dos_copybuf,&toread)) {

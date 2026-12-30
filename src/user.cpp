@@ -397,6 +397,15 @@ inline bool TaskSlot(unsigned i)
 // task nor its windows; TaskSlot still decides.
 inline unsigned FirstTaskSlot() { return active_thread ? OwnerChain(active_thread) : 0; }
 inline unsigned NextTaskSlot(unsigned i) { return active_thread ? window_owners[i].next : i + 1; }
+// The same for a walk whose callbacks can end slot i or give it to another.
+unsigned TaskSlotAfter(unsigned i)
+{
+    if (!active_thread) return i + 1;
+    if (window_owners[i].used && &OwnerChain(window_owners[i].thread) == &OwnerChain(active_thread)) return window_owners[i].next;
+    unsigned next = FirstTaskSlot();
+    while (next <= i) next = window_owners[next].next;
+    return next;
+}
 ProcessContext* Process(unsigned pid){for(auto*p=processes;p;p=p->next)if(p->pid==pid&&pid)return p;return nullptr;}
 
 Win98Activation::Queue activation_queue;
@@ -8142,7 +8151,7 @@ unsigned ServeControlPaints()
     unsigned painted = 0;
     // Callbacks can create or destroy windows. Resolve every handle again
     // before painting. Every paint below is for a window of the bound task.
-    for (unsigned i = 0; i < window_top; ++i)
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = TaskSlotAfter(i))
     {
         if (!TaskSlot(i)) continue;
         const auto h = Handle(i);
@@ -8196,7 +8205,7 @@ unsigned ServeDragIcons()
     if (!drag_icon || serving_controls || serving_drag_icons || rendering) return 0;
     serving_drag_icons = true;
     unsigned asked = 0;
-    for (unsigned i = 0; i < window_top; ++i)
+    for (unsigned i = FirstTaskSlot(); i < window_top; i = TaskSlotAfter(i))
     {
         if (!TaskSlot(i)) continue;
         const auto h = Handle(i);
@@ -8232,22 +8241,27 @@ unsigned ServeDragIcons()
 // surface. Render settles visible regions, draws the desktop, USER-owned
 // window content and popup menus, then publishes the host image.
 #include "user_desktop.inc"
+// The picture waits for a program in the middle of drawing. Nothing may wake
+// a thread to compose meanwhile (ComposeDue): it would find Render refusing,
+// and be woken for it again at once.
+bool RenderWaits()
+{
+    // Another thread's frame in the middle of a list's paint made the overlay
+    // capture the list without its rows. Bounded: a program that hangs in its
+    // paint must not stop the screen.
+    if(screen_held&&MessageClock()-screen_hold<500)return true;
+    // Bounded too: a long paint shows as it goes, and one without its end waits once.
+    if(!painting||!Find(painting))return false;
+    if(!painting_waited)painting_waited=MessageClock()|1;
+    return int(MessageClock()-painting_waited)<100;
+}
 bool Render()
 {
     if(!screen||rendering||serving_controls)return false;
     // Do not draw while another thread holds a DirectDraw primary surface
     // lock. Leave the request pending.
     if(ScreenLockedElsewhere(CurrentProcess(),CurrentThread()))return false;
-    // Another thread's frame in the middle of a list's paint made the overlay
-    // capture the list without its rows. Bounded: a program that hangs in its
-    // paint must not stop the screen.
-    if(screen_held&&MessageClock()-screen_hold<500)return false;
-    // Bounded too: a long paint shows as it goes, and one without its end waits once.
-    if(painting&&Find(painting))
-    {
-        if(!painting_waited)painting_waited=MessageClock()|1;
-        if(int(MessageClock()-painting_waited)<100)return false;
-    }
+    if(RenderWaits())return false;
     painting=0;painting_waited=0;
     SettleGeometry();
     if(veil_count)LiftVeils(painting);

@@ -132,9 +132,9 @@ unsigned ServeOwnerBars(HWND only)
     // One window: its slot alone; all: the bound task's windows in the
     // order of the slots.
     // window_top is read again for each slot: a callback may create windows.
-    const unsigned first=only?(only&1023)-1:0;
+    const unsigned first=only?(only&1023)-1:FirstTaskSlot();
     unsigned painted=0;
-    for(unsigned slot=first;slot<(only?first+1:window_top)&&slot<MaxWindows;++slot){
+    for(unsigned slot=first;slot<(only?first+1:window_top)&&slot<MaxWindows;slot=only?slot+1:TaskSlotAfter(slot)){
         if(!TaskSlot(slot))continue;
         const HWND h=Handle(slot);if((only&&h!=only)||!OwnerBarDue(slot))continue;
         const auto *w=Find(h);

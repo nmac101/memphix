@@ -816,10 +816,22 @@ class DirectCpu final : public NativeCpu
         const unsigned count = state.ldtr.base ? std::min(4096u, (state.ldtr.limit + 1) / 8) : 0;
         const auto *table =
             count ? static_cast<const unsigned char *>(HostPointer(state.ldtr.base, count * 8)) : nullptr;
-        // This runs at every entry. The table of flat code is all zero: held
-        // against itself it takes half the memory of a look at both tables,
-        // which are together as large as the first cache of a Core 2.
-        const auto zero = [&] { return !table[0] && !memcmp(table, table + 1, count * 8 - 1); };
+        // This runs at every entry. The table of flat code is all zero, and
+        // is read alone and in whole words: with its snapshot it is as large
+        // as the first cache of a Core 2, where a memcmp against itself, a
+        // byte further, is slow as well.
+        const auto zero = [&] {
+            const auto *words = reinterpret_cast<const unsigned long long *>(table);
+            for (unsigned i = 0; i < count;)
+            {
+                unsigned long long any = 0;
+                for (const unsigned end = std::min(count, i + 64); i < end; ++i)
+                    any |= words[i];
+                if (any)
+                    return false;
+            }
+            return true;
+        };
         if (ldt_seen == arena.ldt_changes && ldt_snapshot_base == state.ldtr.base && ldt_snapshot_count == count &&
             (!count || (table && (ldt_empty ? zero() : !memcmp(ldt_snapshot, table, count * 8)))))
             return CpuError::Ok;

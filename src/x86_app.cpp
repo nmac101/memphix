@@ -4643,13 +4643,13 @@ void Application::Suspend(State reason)
     // A polling thread may never enter a message wait. Publish its screen
     // writes at the display cadence even if another window still owes a
     // WM_PAINT: that window must not hold back completed video frames.
-    const bool animation=reason==Running&&(User::Dirty() || (vga && vga->active))&&Now()-root->last_compose>=ComposeMicroseconds();
+    const bool animation=reason==Running&&((User::Dirty() && !User::RenderWaits()) || (vga && vga->active))&&Now()-root->last_compose>=ComposeMicroseconds();
     // Composition makes no guest callbacks and needs no guest thread or
     // critical-section exception. An open paint does not stall presentation:
     // drawing already reaches framebuffer memory, so even a long WM_PAINT
     // becomes visible incrementally.
     if ((reason == Idle || animation) && state != Failed && state != Exited && block != 5 && block != 6)
-        ComposeIfQuiet();
+        Compose();
     if (state == Failed || state == Exited)
         return;
     t.block = block ? block : (reason == Idle ? 1 : 0);
@@ -5016,93 +5016,48 @@ void Application::HandSendOver(unsigned index)
 }
 // Windows draw directly into the shared screen. Render publishes these bytes
 // and paints USER's own decorations; guest paint callbacks run separately on
-// their owner threads. Publish when work settles, or at the display cadence
-// while threads keep running. The old per-window compositor's 100/500 ms wait
+// their owner threads. The old per-window compositor's 100/500 ms wait
 // for pending paints would freeze unrelated screen writes.
-// Whether any other thread of any process still has work of its own. A thread
-// that only waits for messages and is runnable because the screen is dirty is
-// not work: asking that question here would ask it about this composition, so
-// compose_probe takes the screen out of the answer while it is being computed.
-bool Application::compose_probe = false;
-bool Application::ComposeQuiet()
-{
-    const bool saved = compose_probe;
-    compose_probe = true;
-    // The partner of a SendMessage between two processes first, the one
-    // thread that is most likely to go on: the sender the running turn
-    // answers (HandSendOver), or the receiver this thread waits for. The
-    // answer is the same, and the walk over every thread of every process
-    // below is skipped.
-    auto partner = [&](Application *process, unsigned index) {
-        return process && process->state != Exited && process->state != Failed &&
-               (process != this || index != current_thread) && process->Runnable(index);
-    };
-    unsigned receiver = 0;
-    Application *other = SendReceiver(current_thread, receiver);
-    if (partner(handoff_sender, handoff_sender_thread) || partner(other, receiver))
-    {
-        compose_probe = saved;
-        return false;
-    }
-    // Every process of the session, not only the first program and its
-    // children: a child's child that is about to go on (the setup engine of
-    // InstallShield waits in SendMessage while a window of Explorer answers)
-    // is work too, and the screen was composed after every one of its
-    // thousands of messages a second.
-    bool quiet = true;
-    for (auto *process : session_processes)
-        if (process && process->state != Exited && process->state != Failed && process->AnyRunnableExcept(this, current_thread))
-        {
-            quiet = false;
-            break;
-        }
-    compose_probe = saved;
-    return quiet;
-}
-// Whether a composition would really run right now. Runnable asks before it
-// wakes a thread that waits for messages: without this the thread is runnable
-// again the moment ComposeIfQuiet declines, and the scheduler spins through it
-// without dispatching a single call. Two processes in that state keep each
-// other from ever being quiet.
+// Whether a composition would really run right now: one for each picture of
+// the display, at once after a rest. More are never seen. Runnable asks before
+// it wakes a thread that waits for messages: without this the thread is
+// runnable again the moment Compose declines, and the scheduler spins through
+// it without dispatching a single call.
 bool Application::ComposeDue()
 {
-    if (compose_probe) return false;
-    if (ComposeQuiet()) return true;
+    if (User::RenderWaits()) return false;
     Application *root = this;
     while (root->parent_process) root = root->parent_process;
     return Now() - root->last_compose >= ComposeMicroseconds();
 }
-void Application::ComposeIfQuiet()
+void Application::Compose()
 {
     Application *root = this;
     while (root->parent_process) root = root->parent_process;
-    const bool quiet = ComposeQuiet();
     const auto now = Now();
-    if (!quiet && now - root->last_compose < ComposeMicroseconds()) return;
+    if (now - root->last_compose < ComposeMicroseconds()) return;
+    // A pass that found nothing to show, or could not paint what is dirty (the
+    // screen is locked), counts as the frame of this interval too. Otherwise
+    // every later suspend of a busy session tried again: during the start of
+    // InstallShield 5 three thousand empty passes a second.
+    root->last_compose = now;
     if (log && trace_calls && api_calls >= trace_from)
     {
         unsigned first = 0;
         const unsigned pending = User::PendingPaintWindows(&first);
         char text[120];
-        snprintf(text, sizeof text, "COMPOSE %u quiet=%d pending=%u first=%08x thread=%u", api_calls, quiet ? 1 : 0, pending, first, ThreadId());
+        snprintf(text, sizeof text, "COMPOSE %u pending=%u first=%08x thread=%u", api_calls, pending, first, ThreadId());
         log(text);
     }
-    if (VgaScanout()) { root->last_compose = now; return; }
+    if (VgaScanout()) return;
     // Resolve one remaining invalidation before yielding. Render does not
     // dispatch guest callbacks; controls still paint on their owning thread.
-    bool painted = User::Render();
+    const bool painted = User::Render();
     if (painted && User::Dirty()) User::Render();
     // Applications in their own display mode often write directly through a
     // surface lock. Scanout must publish those pixels even without USER
     // painting.
-    if (!painted) painted = User::ScanoutScreen();
-    // A pass that found nothing to show counts as the frame of this
-    // interval too. Otherwise every later suspend of a busy session tried
-    // again: during the start of InstallShield 5 three thousand empty passes
-    // a second, each with its quiet check over all processes. A pass that
-    // could not paint what is dirty (the screen is locked, a render is
-    // already running) still tries at the next suspend.
-    if (painted || quiet || !User::Dirty()) root->last_compose = now;
+    if (!painted) User::ScanoutScreen();
 }
 void Application::Run()
 {

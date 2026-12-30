@@ -979,6 +979,7 @@ void HostOutput(int &width, int &height);
 void SetGammaRamp(const unsigned short *ramp);
 void GammaRamp(unsigned short *ramp);
 bool Dirty();
+bool RenderWaits();
 unsigned FrameSerial();
 void DrawingChanged(Gdi::HDC); // Direct drawing updates pixels without requesting scene repaint.
 unsigned LiveWindows();

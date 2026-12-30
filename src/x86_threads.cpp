@@ -107,12 +107,25 @@ void Application::TestTurnPause() const
     struct timespec time = {long(pause / 1000000ul), long(pause % 1000000ul) * 1000l};
     while (nanosleep(&time, &time) == -1 && errno == EINTR) {}
 }
+// While one stands, Now is the first reading made under it: a look at every
+// thread of every process asks for the time some dozens of times, each a
+// system call while guest code runs on the thread (TurnNow).
+namespace
+{
+thread_local unsigned clock_holds = 0;
+thread_local unsigned long long clock_held = 0;
+}
+Application::ClockHold::ClockHold() { if (!clock_holds++) clock_held = 0; }
+Application::ClockHold::~ClockHold() { --clock_holds; }
 unsigned long long Application::Now()
 {
+    if (clock_holds && clock_held) return clock_held;
     // A host thread beside the main loop may read the clock as well.
     const unsigned long long start = MachineStart(HostNow);
     const unsigned long long began = __atomic_load_n(&pause_began, __ATOMIC_RELAXED);
-    return (began ? began : HostNow()) - start - __atomic_load_n(&pause_total, __ATOMIC_RELAXED);
+    const auto now = (began ? began : HostNow()) - start - __atomic_load_n(&pause_total, __ATOMIC_RELAXED);
+    if (clock_holds) clock_held = now;
+    return now;
 }
 void Application::AdvanceClock(unsigned long long microseconds)
 {
@@ -421,20 +434,15 @@ bool Application::HoldsCriticalSection()
 }
 bool Application::AnyRunnable()
 {
+    const ClockHold hold;
     for (unsigned i = 0; i < thread_top; ++i)
         if (Runnable(i)) return true;
-    return false;
-}
-bool Application::AnyRunnableExcept(const Application *app, unsigned thread)
-{
-    for (unsigned i = 0; i < thread_top; ++i)
-        if ((this != app || i != thread) && Runnable(i)) return true;
     return false;
 }
 bool Application::Runnable(unsigned i)
 {
     if(debug_stopped)return false;
-    // An empty or finished slot first: the scheduler and the quiet check ask
+    // An empty or finished slot first: the scheduler asks
     // about all ThreadCapacity slots of every process, and the timers, the
     // network and the task binding below are for threads that exist.
     auto &t = threads[i];

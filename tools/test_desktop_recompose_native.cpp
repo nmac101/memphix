@@ -3,7 +3,7 @@
  */
 // Two applications share a desktop. After one exits, its windows disappear
 // and normal composition must restore the exposed desktop. Exercise
-// ComposeIfQuiet from Application::Suspend; do not bypass that path with an
+// Compose from Application::Suspend; do not bypass that path with an
 // explicit Render call.
 #include "../src/x86_app.h"
 #include <cassert>

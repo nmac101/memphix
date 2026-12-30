@@ -3,6 +3,7 @@
 // move/size loop and the scrollbar loop, and the two messages that carry a
 // rectangle into guest memory.
 #include "x86_app.h"
+#include <algorithm>
 namespace X86 {
 // The same shape as RunMenuLoop: the loop owns its own wait, keeps timers
 // running and gives the tracker first refusal on every retrieved message.
@@ -112,5 +113,14 @@ void Application::FrameTrackCommit(unsigned hwnd, int x, int y, int width, int h
     if (!User::IsWindow(hwnd)) return;
     unsigned position[1][7] = {{hwnd, 0, (unsigned)x, (unsigned)y, (unsigned)width, (unsigned)height, flags}};
     PositionWindows(1, position);
+    // WM_PAINT comes after all input, and a move owes the topmost window of
+    // the tree a paint again: while the pointer kept moving, the contents that
+    // came back from behind the edge of the screen stayed blank. They get
+    // their turn here, half of the time at most.
+    if (User::SizeMoveWindow() != hwnd || Now() < drag_paint_after) return;
+    const auto start = Now();
+    RedrawImmediate(hwnd, 1, 8);
+    const auto end = Now();
+    drag_paint_after = end + std::max(end - start, RefreshMicroseconds());
 }
 } // namespace X86

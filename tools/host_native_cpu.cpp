@@ -56,15 +56,17 @@ thread_local bool neo98_direct_clock_trap = false;
 // on CPUID: the guest sees the clock of the machine and a processor of its
 // time (NativeCpu::CpuidInstruction), host code the real ones.
 constexpr int ArchSetCpuid = 0x1012;
+// A processor without it (before Ivy Bridge) refuses every time: asked once.
+std::atomic<bool> cpuid_traps{true};
 inline int GuestTraps(bool on)
 {
     if (!on)
     {
-        syscall(SYS_arch_prctl, ArchSetCpuid, 1);
+        if (cpuid_traps.load(std::memory_order_relaxed)) syscall(SYS_arch_prctl, ArchSetCpuid, 1);
         return prctl(PR_SET_TSC, PR_TSC_ENABLE);
     }
     if (prctl(PR_SET_TSC, PR_TSC_SIGSEGV)) return -1;
-    syscall(SYS_arch_prctl, ArchSetCpuid, 0);
+    if (cpuid_traps.load(std::memory_order_relaxed) && syscall(SYS_arch_prctl, ArchSetCpuid, 0)) cpuid_traps = false;
     return 0;
 }
 thread_local unsigned char *neo98_direct_dispatch_selector = nullptr;

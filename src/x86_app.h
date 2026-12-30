@@ -3556,6 +3556,7 @@ private:
     // runs through it and belongs to the wall clock alone. PauseMachine is
     // the one switch of the pause (src/x86_threads.cpp).
     static unsigned long long Now();
+    struct ClockHold { ClockHold(); ~ClockHold(); ClockHold(const ClockHold &) = delete; };
     // The clock of a paused machine set to a value: a loaded state goes on
     // at the time it was saved at (src/x86_state_machine.cpp).
     static void SetNow(unsigned long long machine_microseconds);
@@ -4662,15 +4663,12 @@ public:
     bool startup_position_used = false, startup_size_used = false;
     Application *parent_process = nullptr; // set for child processes; only the root composes the screen
     unsigned long long last_compose = 0;
-    // Set while ComposeQuiet asks who else is runnable; see ComposeDue.
-    static bool compose_probe;
+    unsigned long long drag_paint_after = 0; // FrameTrackCommit
     bool AnyRunnable();
     unsigned ThreadEip(unsigned index); // EIP of a thread, live or from its saved context
     // Any thread of this process or of a live descendant is runnable.
     bool SystemRunnable();
-    bool AnyRunnableExcept(const Application *app, unsigned thread);
-    void ComposeIfQuiet();
-    bool ComposeQuiet();
+    void Compose();
     bool ComposeDue();
     unsigned size_reported = 0; // window DefWindowProc last sent WM_SIZE to (WM_WINDOWPOSCHANGED)
     // Window and nonclient hit location of the last WM_NCRBUTTONDOWN.

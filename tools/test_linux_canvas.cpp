@@ -47,4 +47,19 @@ int main()
         r = c.Next(b.data(), 8, 8, 0, 0);
         assert(r.x == 3 && r.y == 2 && r.w == 3 && r.h == 5);
     }
+    // The window's own picture, with longer rows, is the last one.
+    {
+        LinuxCanvas::Changes c;
+        std::vector<uint32_t> a(8 * 8, 1), shown(11 * 8, 9);
+        for (int round = 0; round < 500; ++round)
+        {
+            c.Next(a.data(), 8, 8, 0, 8, shown.data(), 11);
+            for (int y = 0; y < 8; ++y)
+            {
+                assert(!memcmp(&shown[y * 11], &a[y * 8], 32));
+                assert(shown[y * 11 + 8] == 9);
+            }
+            for (int n = rand() % 4; n; --n) a[size_t(rand()) % 64] = unsigned(rand() % 3);
+        }
+    }
 }

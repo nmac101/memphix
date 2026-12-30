@@ -414,6 +414,7 @@ def run(home, machines):
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))
         assert 'Memphix DOS' in output('env', f'FONTCONFIG_FILE={home}/config/memphix/fonts.conf', 'fc-match', 'Memphix DOS')
         assert b'ENCODING 227\n' in read(home / 'config/memphix/fonts/dos.bdf'), 'code page 437 alone'
+        until('the terminal has the keys', lambda: 'Linux Prompt' in output('xdotool', 'getwindowfocus', 'getwindowname'))
         output('xdotool', 'type', 'exit')
         key('Return')
         until('the terminal closed', lambda: 'Linux Prompt' not in output('wmctrl', '-l'))

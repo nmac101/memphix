@@ -163,7 +163,7 @@ inline void Root(Display *display)
     for (const auto &shape : shapes) renew(shape.names);
     for (const auto &drag : drags) renew(drag.names);
 }
-// Pointer trails over Linux windows, whose movements Windows does not see: up
+// Pointer trails: the pointer is the X server's, so Windows cannot draw them. Up
 // to `length` - 1 windows with the picture the pointer had there. Like the
 // driver of Windows, one that rests loses the oldest every 55 ms.
 class Trails
@@ -206,11 +206,10 @@ class Trails
         return window;
     }
 public:
-    // `windows` is the X11 window with the desktop of Windows, which draws its own.
-    void Pump(Display *display, Window windows, unsigned length)
+    void Pump(Display *display, unsigned length)
     {
         Window at = 0, over = 0; int x = 0, y = 0, u = 0, v = 0; unsigned mask = 0;
-        if (length < 2 || !XQueryPointer(display, DefaultRootWindow(display), &at, &over, &x, &y, &u, &v, &mask) || !over || over == windows)
+        if (length < 2 || !XQueryPointer(display, DefaultRootWindow(display), &at, &over, &x, &y, &u, &v, &mask))
         {
             while (!shadows.empty()) Drop(display);
             known = false;

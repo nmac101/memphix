@@ -323,6 +323,33 @@ struct CopyBatch
         const int bytes = s.depth / 8;
         if (!s.bits || !count || bytes <= 0) return;
         Gdi::GuardScreenBits(s.bits, true);
+        bool together = true;
+        for (unsigned i = 1; i < count; ++i) together &= moves[i].dx == moves[0].dx && moves[i].dy == moves[0].dy;
+        if (together && moves[0].dy)
+        {
+            // One window moves: row by row from the side it moves to, so that no
+            // row is written before it was read. No buffer of its size.
+            const int dx = moves[0].dx, dy = moves[0].dy;
+            int top = s.height, bottom = 0;
+            for (unsigned i = 0; i < count; ++i)
+            {
+                const auto &t = moves[i].target;
+                if (t.top < top) top = t.top;
+                if (t.bottom > bottom) bottom = t.bottom;
+            }
+            for (int k = 0; k < bottom - top; ++k)
+            {
+                const int y = dy > 0 ? bottom - 1 - k : top + k;
+                unsigned char *to = s.bits + (long)y * s.stride;
+                const unsigned char *from = to - (long)dy * s.stride - (long)dx * bytes;
+                for (unsigned i = 0; i < count; ++i)
+                {
+                    const auto &t = moves[i].target;
+                    if (y >= t.top && y < t.bottom) memcpy(to + (long)t.left * bytes, from + (long)t.left * bytes, size_t(t.right - t.left) * bytes);
+                }
+            }
+            return;
+        }
         size_t total = 0;
         for (unsigned i = 0; i < count; ++i)
             total += size_t(moves[i].target.right - moves[i].target.left) * size_t(moves[i].target.bottom - moves[i].target.top) * bytes;
@@ -395,8 +422,10 @@ void DropSaved(ShownRecord &s) { delete[] s.saved; s.saved = nullptr; s.saved_va
 // size retains their regions and converts the backups with the framebuffer.
 // A dialog closing during ChangeDisplaySettings can then restore its old
 // background, including the transparent controls behind it.
+void DropBottomPicture();
 void ReformatSaved(int old_depth, const unsigned *old_colors, int depth, const unsigned *colors)
 {
+    DropBottomPicture();
     for (auto &s : shown)
     {
         if (!s.saved || !s.saved_valid) continue;
@@ -417,6 +446,7 @@ void ReformatSaved(int old_depth, const unsigned *old_colors, int depth, const u
 void ResetShown()
 {
     for (auto &s : shown) { delete[] s.rects; DropSaved(s); s = ShownRecord{}; }
+    DropBottomPicture();
     GeometryChanged();
 }
 HWND ShownHandle(unsigned index) { return index == MaxWindows ? Desktop : Handle(index); }
@@ -454,8 +484,11 @@ int CompareWindowOrder(HWND parent, HWND first, HWND second, unsigned depth = 0)
     }
     return parent == first ? 1 : parent == second ? -1 : 0;
 }
-void UnderlyingChanged(HWND h, const Gdi::RECT &screen_area, unsigned above_order = ~0u)
+void BottomChanged(HWND h, const Gdi::RECT &screen_area);
+void UnderlyingChanged(HWND h, const Gdi::RECT &screen_area, unsigned above_order = ~0u, bool repaint = false)
 {
+    // What a paint DC draws was invalidated before: what is covered stays as it was.
+    if (!repaint) BottomChanged(h, screen_area);
     for (unsigned i = 0; i <= MaxWindows; ++i)
     {
         auto &s = shown[i];
@@ -491,7 +524,210 @@ void UnderlyingChanged(HWND h, const Gdi::RECT &screen_area, unsigned above_orde
         }
     }
 }
-bool AnySaved() { for (const auto &s : shown) if (s.saved_valid) return true; return false; }
+// The covered pixels of the window at the bottom, the desktop of Explorer.
+// Windows 98 has it repaint what another window uncovers; as a web page that
+// takes longer than the steps of a dragged window, which left a trail of
+// itself. Kept under the rules of the pixels beneath a CS_SAVEBITS window:
+// what is drawn or invalidated there makes them old. Old ones still go back, so
+// that no piece of the other window stays, and the desktop repaints them.
+// The windows between (covered_picture) get theirs back too, each pixel under
+// the slot of its window, and repaint all of it: programs are told of every
+// uncovered part, as on Windows.
+struct CoveredPicture
+{
+    enum : unsigned short { Unknown, Known, Old, Slots };
+    unsigned char *bits = nullptr;
+    unsigned short *state = nullptr; // of each pixel
+    int width = 0, height = 0, bytes = 0;
+    unsigned tree = 0; // its windows, their places and regions
+    bool any = false;
+    void Forget() { if (any) memset(state, Unknown, size_t(width) * height * sizeof *state); any = false; }
+    void Forget(unsigned short owner)
+    {
+        for (size_t at = 0, end = any ? size_t(width) * height : 0; at < end; ++at)
+            if (state[at] == owner) state[at] = Unknown;
+    }
+    void Fit(int w, int h, int depth_bytes)
+    {
+        if (bits && w == width && h == height && depth_bytes == bytes) return;
+        delete[] bits; delete[] state;
+        width = w; height = h; bytes = depth_bytes; any = false;
+        bits = new unsigned char[size_t(w) * h * depth_bytes];
+        state = new unsigned short[size_t(w) * h]{};
+    }
+    bool Clip(Gdi::RECT &r) const
+    {
+        const Gdi::RECT all{0, 0, width, height}, before = r;
+        return Win98::IntersectRect(&r, &before, &all) != 0;
+    }
+    void Age(Gdi::RECT r)
+    {
+        if (!any || !Clip(r)) return;
+        for (int y = r.top; y < r.bottom; ++y)
+            for (unsigned short *at = state + size_t(y) * width + r.left, *end = at + (r.right - r.left); at < end; ++at)
+                if (*at) *at = Old;
+    }
+    template<class Surface> void Take(const Surface &s, Gdi::RECT r, unsigned short owner = Known, bool same = false)
+    {
+        if (!Clip(r)) return;
+        for (int y = r.top; y < r.bottom; ++y)
+        {
+            const size_t at = size_t(y) * width + r.left, n = size_t(r.right - r.left);
+            if (!same) memcpy(bits + at * bytes, s.bits + (long)y * s.stride + (long)r.left * bytes, n * bytes);
+            for (size_t x = 0; x < n; ++x) state[at + x] = owner;
+        }
+        any = true;
+    }
+    // Puts `area` back and leaves what the window has to paint in it. `back`
+    // is what went back.
+    template<class Surface> void Restore(const Surface &s, RectList &area, unsigned short owner = Known, RectList *back = nullptr)
+    {
+        RectList put, known;
+        for (unsigned i = 0; any && i < area.n; ++i)
+        {
+            Gdi::RECT r = area.r[i];
+            if (!Clip(r)) continue;
+            const size_t w = size_t(r.right - r.left);
+            for (int y = r.top; y < r.bottom;)
+            {
+                const unsigned short *row = state + size_t(y) * width + r.left;
+                int end = y + 1;
+                while (end < r.bottom && !memcmp(row, state + size_t(end) * width + r.left, w * sizeof *row)) ++end;
+                for (size_t x = 0; x < w;)
+                {
+                    size_t to = x + 1;
+                    while (to < w && row[to] == row[x]) ++to;
+                    const Gdi::RECT piece{r.left + int(x), y, r.left + int(to), end};
+                    if (row[x] == owner || (row[x] == Old && owner == Known)) put.Append(piece);
+                    if (row[x] == Known) known.Append(piece);
+                    x = to;
+                }
+                y = end;
+            }
+        }
+        for (unsigned i = 0; i < put.n; ++i)
+        {
+            const auto &r = put.r[i];
+            const size_t n = size_t(r.right - r.left);
+            for (int y = r.top; y < r.bottom; ++y)
+            {
+                const size_t at = size_t(y) * width + r.left;
+                memcpy(s.bits + (long)y * s.stride + (long)r.left * bytes, bits + at * bytes, n * bytes);
+                memset(state + at, Unknown, n * sizeof *state);
+            }
+            DrawnRows(r.top, r.bottom);
+        }
+        area.Subtract(known);
+        if (put.n) screen_touched = true;
+        if (back) *back = put;
+    }
+} bottom_picture, covered_picture;
+// The top-level windows with pixels in covered_picture, and where they were.
+struct { HWND handle; Gdi::RECT place; } covered[MaxWindows];
+// What a window between got back it erases and paints again, as on Windows, one
+// after the other: it flickered beside a dragged window. Until it has painted,
+// the monitor keeps showing its pixels from covered_picture.
+constexpr unsigned MaxVeils = 512;
+struct { HWND top; Gdi::RECT area; unsigned since; } veils[MaxVeils];
+unsigned veil_count = 0;
+void Veil(HWND top, const Gdi::RECT &area)
+{
+    // A drag uncovers strip after strip: one veil that grows, not one for each.
+    for (unsigned i = 0; i < veil_count; ++i)
+    {
+        auto &v = veils[i];
+        if (v.top != top) continue;
+        const bool beside = v.area.top == area.top && v.area.bottom == area.bottom && v.area.left <= area.right && v.area.right >= area.left;
+        const bool below = v.area.left == area.left && v.area.right == area.right && v.area.top <= area.bottom && v.area.bottom >= area.top;
+        if (!beside && !below) continue;
+        if (area.left < v.area.left) v.area.left = area.left;
+        if (area.top < v.area.top) v.area.top = area.top;
+        if (area.right > v.area.right) v.area.right = area.right;
+        if (area.bottom > v.area.bottom) v.area.bottom = area.bottom;
+        v.since = MessageClock();
+        return;
+    }
+    if (veil_count < MaxVeils) veils[veil_count++] = {top, area, MessageClock()};
+}
+HWND TopLevel(HWND h);
+void Unveil(unsigned i)
+{
+    DrawnRows(veils[i].area.top, veils[i].area.bottom);
+    screen_touched = true;
+    veils[i] = veils[--veil_count];
+}
+// Takes `area` off the veils of `top`: `kept` is what they covered of it.
+void CutVeils(HWND top, const RectList &area, RectList &kept)
+{
+    for (unsigned i = veil_count; i-- > 0;)
+    {
+        if (veils[i].top != top) continue;
+        RectList left; left.Append(veils[i].area);
+        for (unsigned k = 0; k < area.n; ++k)
+        {
+            Gdi::RECT both{};
+            if (Win98::IntersectRect(&both, &veils[i].area, &area.r[k])) kept.Append(both);
+        }
+        left.Subtract(area);
+        const unsigned since = veils[i].since;
+        veils[i] = veils[--veil_count];
+        for (unsigned k = 0; k < left.n && veil_count < MaxVeils; ++k) veils[veil_count++] = {top, left.r[k], since};
+    }
+}
+// Takes away the veils whose windows have painted; a program
+// that does not paint shows its old picture for a second at most.
+void LiftVeils(HWND painting)
+{
+    HWND checked = 0; bool owes = false;
+    for (unsigned i = veil_count; i-- > 0;)
+    {
+        if (veils[i].top != checked)
+        {
+            checked = veils[i].top; owes = painting && TopLevel(painting) == checked;
+            for (unsigned k = 0; k < MaxWindows && !owes; ++k)
+            {
+                const auto &w = windows[k];
+                owes = w.used && (w.update.count || w.sync_due || w.sync_posted || w.frame_update_pending) && ShowsTree(Handle(k)) && TopLevel(Handle(k)) == checked;
+            }
+        }
+        if (!owes || MessageClock() - veils[i].since >= 1000) Unveil(i);
+    }
+}
+void DropBottomPicture() { veil_count = 0; bottom_picture.Forget(); covered_picture.Forget(); for (auto &c : covered) c.handle = 0; }
+HWND TopLevel(HWND h)
+{
+    for (const Window *w; (w = Find(h)) && w->parent && w->parent != Desktop;) h = w->parent;
+    return h;
+}
+HWND BottomWindow()
+{
+    HWND h = desktop.last;
+    for (const Window *w; h && (w = Find(h)); h = w->previous)
+        if (w->visible) return h;
+    return 0;
+}
+void BottomChanged(HWND h, const Gdi::RECT &screen_area)
+{
+    if (bottom_picture.any && ShownInside(h, BottomWindow())) bottom_picture.Age(screen_area);
+}
+void HashTree(HWND h, unsigned &hash)
+{
+    const auto mix = [&](unsigned v) { hash = (hash ^ v) * 16777619u; };
+    for (const Window *w; h && (w = Find(h)); h = w->next)
+    {
+        const auto r = WindowScreenRect(*w);
+        const unsigned facts[] = {unsigned(h), unsigned(r.left), unsigned(r.top), unsigned(r.right), unsigned(r.bottom), unsigned(w->visible), w->region};
+        for (const unsigned v : facts) mix(v);
+        HashTree(w->first, hash);
+        mix(1);
+    }
+}
+bool AnySaved()
+{
+    if (bottom_picture.any) return true;
+    for (const auto &s : shown) if (s.saved_valid) return true;
+    return false;
+}
 // Preserve the previous front-to-back order even after DestroyWindow has
 // unlinked a window. Children are in front of their parent's own surface.
 void RememberShownOrder(HWND parent, unsigned &order, unsigned depth = 0)
@@ -561,6 +797,82 @@ void SettleGeometry()
         fresh[i].list = new RectList;
         fresh[i].shows = true;
         WindowVisible(h, WindowScreenRect(*w), true, *fresh[i].list);
+    }
+    // 1b. The pixels the bottom window loses to others now.
+    const HWND bottom = settle_quietly ? 0 : BottomWindow();
+    if (bottom && surface.bits && surface.depth >= 8)
+    {
+        auto &picture = bottom_picture;
+        int width = 0, height = 0;
+        ScreenSize(width, height);
+        picture.Fit(width, height, surface.depth / 8);
+        unsigned tree = 2166136261u;
+        HashTree(bottom, tree); // nothing visible comes after it
+        if (tree != picture.tree) picture.Age({0, 0, width, height});
+        {
+            RectList lost, still;
+            Gdi::GuardScreenBits(surface.bits, false);
+            for (unsigned i = 0; i < MaxWindows; ++i)
+            {
+                const auto &s = shown[i];
+                if (!s.handle || !fresh[i].shows || s.handle != ShownHandle(i) || !ShownInside(s.handle, bottom)) continue;
+                lost.Clear();
+                for (unsigned k = 0; k < s.count; ++k) lost.Append(s.rects[k]);
+                still = *fresh[i].list;
+                lost.Cancel(still);
+                lost.Subtract(still);
+                for (unsigned k = 0; k < lost.n; ++k) picture.Take(surface, lost.r[k]);
+                // What it has still to paint is not its picture.
+                if (!lost.n) continue;
+                const auto &w = *ShownWindow(i);
+                const auto client = ClientScreenRect(w);
+                for (unsigned k = 0; k < w.update.count; ++k)
+                {
+                    const auto &r = w.update.rectangles[k];
+                    picture.Age({client.left + r.left, client.top + r.top, client.left + r.right, client.top + r.bottom});
+                }
+            }
+        }
+        picture.tree = tree;
+        auto &between = covered_picture;
+        between.Fit(width, height, surface.depth / 8);
+        for (unsigned i = 0; i < MaxWindows; ++i)
+        {
+            auto &c = covered[i];
+            if (!c.handle) continue;
+            const auto *w = Find(c.handle);
+            if (w && ShowsTree(c.handle) && SameRect(c.place, WindowScreenRect(*w))) continue;
+            between.Forget((unsigned short)(CoveredPicture::Slots + i));
+            for (unsigned k = veil_count; k-- > 0;) if (veils[k].top == c.handle) Unveil(k);
+            c.handle = 0;
+        }
+        RectList lost, still;
+        for (unsigned i = 0; i < MaxWindows; ++i)
+        {
+            const auto &s = shown[i];
+            if (!s.handle || !s.count || !fresh[i].shows || s.handle != ShownHandle(i) || !SameRect(s.window, WindowScreenRect(*ShownWindow(i)))) continue;
+            still = *fresh[i].list;
+            bool same = still.n == s.count;
+            for (unsigned k = 0; same && k < s.count; ++k) same = SameRect(still.r[k], s.rects[k]);
+            if (same || ShownInside(s.handle, bottom)) continue;
+            const HWND top = TopLevel(s.handle);
+            const unsigned slot = (top & 1023) - 1;
+            if (slot >= MaxWindows || shown[slot].handle != top) continue;
+            const auto place = WindowScreenRect(*Find(top));
+            if (!SameRect(shown[slot].window, place)) continue; // it moves itself
+            lost.Clear();
+            for (unsigned k = 0; k < s.count; ++k) lost.Append(s.rects[k]);
+            lost.Cancel(still);
+            lost.Subtract(still);
+            if (!lost.n) continue;
+            covered[slot] = {top, place};
+            // What is not painted yet is covered again: its picture is still the kept one.
+            RectList kept;
+            CutVeils(top, lost, kept);
+            if (kept.n) lost.Subtract(kept);
+            for (unsigned k = 0; k < lost.n; ++k) between.Take(surface, lost.r[k], (unsigned short)(CoveredPicture::Slots + slot));
+            for (unsigned k = 0; k < kept.n; ++k) between.Take(surface, kept.r[k], (unsigned short)(CoveredPicture::Slots + slot), true);
+        }
     }
     // 2. Discard saved pixels beneath windows that disappear or move.
     auto record_of = [&](unsigned i) -> ShownRecord * {
@@ -737,11 +1049,31 @@ void SettleGeometry()
             }
         }
         exposed->Subtract(*restored);
+        if (bottom && exposed->n && i < MaxWindows && bottom_picture.any && ShownInside(h, bottom))
+        {
+            Gdi::GuardScreenBits(surface.bits, true);
+            bottom_picture.Restore(surface, *exposed);
+        }
+        else if (bottom && exposed->n && i < MaxWindows && covered_picture.any)
+        {
+            const HWND top = TopLevel(h);
+            const unsigned slot = (top & 1023) - 1;
+            if (slot < MaxWindows && covered[slot].handle == top)
+            {
+                RectList veiled;
+                Gdi::GuardScreenBits(surface.bits, true);
+                covered_picture.Restore(surface, *exposed, (unsigned short)(CoveredPicture::Slots + slot), &veiled);
+                for (unsigned k = 0; k < veiled.n; ++k) Veil(top, veiled.r[k]);
+            }
+        }
         USER_TRACE("SETTLE hwnd=%u known=%u fresh=%u exposed=%u client=%d,%d,%d,%d\n", h, s ? 1u : 0u, fresh[i].list->n, exposed->n, client.left, client.top, client.right, client.bottom);
         if (!exposed->n) continue;
         exposed_any = true;
         w->native_invalid = true;
         w->native_exposed = true;
+        // Its next paint draws the frame too. A drop-down list paints before
+        // the composition would owe it, and slid in without its border.
+        if (i < MaxWindows && ControlContent(*w) && !ThreadFrame(h, *w)) w->frame_owed = w->needs_paint = true;
         // A window that paints through its queue owes its frame and erase
         // at the end of the SetWindowPos that uncovered it (TakeSyncPaints).
         if (i < MaxWindows && h != Desktop && w->thread && (Custom(*w) || ThreadFrame(h, *w))) w->sync_due = true;

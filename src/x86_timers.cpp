@@ -159,6 +159,18 @@ bool Application::TimerMessage(User::Message &message, unsigned hwnd, unsigned m
     }
     return false;
 }
+// The activations other threads posted to this one, carried out when it reads
+// its queue. Runnable wakes a thread for them, so every loop must take them.
+void Application::ServeQueueActivation()
+{
+    if (const unsigned posted = User::TakeQueueActivation(ThreadId()))
+        if (User::IsWindow(posted) && User::ForegroundQueue() == ThreadId())
+            ActivateInQueue(ThreadId(), posted, 2);
+    if (User::TakeQueueLeave(ThreadId())) LeaveForeground();
+    unsigned clicked = 0; bool take_focus = false;
+    if (User::TakeQueueMouseActivation(ThreadId(), clicked, take_focus) && User::IsWindow(clicked))
+        MouseFocus(clicked, take_focus);
+}
 // The original DialogBox and menu loops call GetMessage, which reads the queue
 // and the timer list. The native modal loops own their own wait, so they must
 // read both sources too; otherwise a due WM_TIMER keeps the thread runnable
@@ -180,6 +192,8 @@ bool Application::ModalMessage(User::Message &message, bool remove)
         if (User::TakeQueueDeactivation(ThreadId(), by, window)) DeactivateQueue(by, window);
         if (state == Failed || state == Exited) return false;
     }
+    ServeQueueActivation();
+    if (state == Failed || state == Exited) return false;
     if (User::PeekMessage(&message, 0, 0, 0, remove, current_thread != InputThread() || !InputPending()))
         return true;
     // Packets held back behind an unread press of another thread of this

@@ -579,6 +579,21 @@ Modes::Surface ShownSurface()
     return s;
 }
 } // namespace
+void DrawVeils(unsigned char *frame, int width, int height)
+{
+    const auto &from = covered_picture;
+    if (!veil_count || from.bytes != 4 || from.width != width || from.height != height) return;
+    for (unsigned i = 0; i < veil_count; ++i)
+    {
+        const auto &r = veils[i].area;
+        for (int y = r.top; y < r.bottom; ++y)
+        {
+            const size_t at = (size_t(y) * width + r.left) * 4;
+            memcpy(frame + at, from.bits + at, size_t(r.right - r.left) * 4);
+        }
+        TouchRows(r.top, r.bottom);
+    }
+}
 // Refresh the host image from the screen surface. Copy matching modes
 // directly; scale other modes and expand indexed pixels through the palette.
 void PublishScreenBytes(int top = 0, int bottom = 0x7fffffff)
@@ -599,6 +614,7 @@ void PublishScreenBytes(int top = 0, int bottom = 0x7fffffff)
                 memcpy(published_frame + y * row, bits + y * row, row);
                 TouchRows(y, y + 1);
             }
+        DrawVeils(published_frame, published_width, published_height);
         ApplyGamma();
         // The copy took the pointer with it, as below. A caller that is not
         // Render (ScreenChanged after a DirectDraw blit to the primary

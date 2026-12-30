@@ -1351,21 +1351,33 @@ bool HaveLayout()
 {
     return layout != nullptr;
 }
-void Region(const char *name, void *base, unsigned long long bytes)
+namespace
 {
+void AddRegion(const char *name, void *base, unsigned long long bytes, bool import)
+{
+    // The hashes of the names that were added (two alike only cost a search):
+    // the imported ones are thousands, and looking for each among all before it
+    // took a good part of the start on an old computer.
+    static std::unordered_set<uint64_t> names;
     auto &regions = Regions();
-    bool imported = false;
-    for (auto it = regions.begin(); it != regions.end(); ++it)
-        if (it->name == name)
-        {
-            imported = it->imported;
-            regions.erase(it);
-            break;
-        }
+    bool imported = import;
+    if (!names.insert(std::hash<std::string>()(name)).second)
+        for (auto it = regions.begin(); it != regions.end(); ++it)
+            if (it->name == name)
+            {
+                imported |= it->imported;
+                regions.erase(it);
+                break;
+            }
     const uint64_t address = reinterpret_cast<uint64_t>(base);
     auto at = std::lower_bound(regions.begin(), regions.end(), address,
                                [](const RegionRecord &r, uint64_t value) { return r.base < value; });
     regions.insert(at, {name, address, bytes, imported});
+}
+}
+void Region(const char *name, void *base, unsigned long long bytes)
+{
+    AddRegion(name, base, bytes, false);
 }
 FieldNumbers LastFields()
 {
@@ -1380,9 +1392,7 @@ const char *SymbolOf(unsigned long long address)
 }
 void ImportedRegion(const char *name, const void *base, unsigned long long bytes)
 {
-    Region(name, const_cast<void *>(base), bytes);
-    for (auto &region : Regions())
-        if (region.name == name) region.imported = true;
+    AddRegion(name, const_cast<void *>(base), bytes, true);
 }
 bool HaveImportedRegion(const char *name, unsigned long long bytes)
 {

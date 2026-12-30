@@ -9503,15 +9503,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
                 DeactivateQueue(by, window);
             if (state == Failed || state == Exited) return 0;
         }
-        if (const unsigned posted = User::TakeQueueActivation(ThreadId()))
-            if (User::IsWindow(posted) && User::ForegroundQueue() == ThreadId())
-                ActivateInQueue(ThreadId(), posted, 2);
-        if (User::TakeQueueLeave(ThreadId())) LeaveForeground();
-        {
-            unsigned clicked = 0; bool take_focus = false;
-            if (User::TakeQueueMouseActivation(ThreadId(), clicked, take_focus) && User::IsWindow(clicked))
-                MouseFocus(clicked, take_focus);
-        }
+        ServeQueueActivation();
         User::NoteQueueRead(ThreadId(), Now());   // IsHungThread, USER
         if (state == Failed || state == Exited)
             return 0;

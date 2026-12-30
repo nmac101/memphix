@@ -170,6 +170,14 @@ Settings are in `~/.config/memphix/settings.ini`.
   Shift+Insert in xterm pastes the clipboard. Ctrl+C and Ctrl+V are not affected.
 - **Dropped files.** What is dragged from a Linux program to Explorer, the
   desktop or a Windows program is dropped there by OLE, always as a copy.
+- **Picture.** The desktop is drawn by the processor straight into its X window,
+  without OpenGL, which on older graphics cards held pictures back after a change
+  of the monitor's mode. The monitor takes the mode Windows asks for: that of a
+  full screen saver, game or MS-DOS program, and back. While a window is dragged,
+  the wallpaper and the windows below come from a kept copy of what was covered
+  (`CoveredPicture` in `src/user_visible.inc`), and a window that is erased and
+  painted again keeps its old picture on the monitor until it has painted, for a
+  second at most (`veils`); Windows itself flickers there.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written
   to `~/.icons/Memphix` as an X cursor theme, and Linux programs get it through
   `XCURSOR_THEME`, and by the resource `Xcursor.theme` of the X server, the only

@@ -150,11 +150,12 @@ void Application::SlideWindowIn(unsigned hwnd, const unsigned (&show)[7], bool u
         return;
     }
     const int height = rect.bottom - rect.top;
-    // Nothing of the list yet; the composition takes its picture.
-    User::ShowScreenOverlay(rect, under, 0, height, 0, 0, picture);
+    // Nothing of the list yet; the composition takes its picture once it is painted.
     User::HoldScreen(true);
+    User::ShowScreenOverlay(rect, under, 0, height, 0, 0);
     Api("SetWindowPos", show);
     User::UpdateControl(hwnd);
+    User::ShowScreenOverlay(rect, under, 0, height, 0, 0, picture);
     User::HoldScreen(false);
     User::Render();
     const unsigned long long start = Now();
@@ -193,9 +194,10 @@ void Application::SmoothScroll(unsigned hwnd, unsigned before, const Gdi::RECT &
         else User::ShowScreenOverlay(rect, after, total - offset, offset, before, 0);
     };
     // The old picture while the composition takes the new one.
-    User::ShowScreenOverlay(rect, before, 0, height, 0, 0, after);
     User::HoldScreen(true);
+    User::ShowScreenOverlay(rect, before, 0, height, 0, 0);
     User::UpdateControl(hwnd);
+    User::ShowScreenOverlay(rect, before, 0, height, 0, 0, after);
     User::HoldScreen(false);
     User::Render();
     constexpr unsigned time = 200;

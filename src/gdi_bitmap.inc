@@ -71,6 +71,9 @@ struct BitmapStore
     // Region boolean operations alternate between input and scratch ranges.
     // A single last-read pointer made each switch scan the whole mapping table.
     Range *recent[4] = {};
+    // Where an address was found last: a paint goes through many bitmaps, and a
+    // miss of the few above read the whole table. An entry is only a guess.
+    Range *places[256] = {};
     U next_recent = 0;
     U allocated = 0;
     U next_base = 0x10000, free_hint = 0; // placement past the last range, first free slot
@@ -95,7 +98,7 @@ struct BitmapStore
             auto *more=new(std::nothrow) Range[count];if(!more)return 0;
             for(U i=0;i<range_capacity;++i)more[i]=ranges[i];
             // Only these private address caches retain Range pointers.
-            read_cache=write_cache=nullptr;for(auto *&entry:recent)entry=nullptr;
+            read_cache=write_cache=nullptr;for(auto *&entry:recent)entry=nullptr;for(auto *&entry:places)entry=nullptr;
             delete[] ranges;ranges=more;range_capacity=count;
         }
         // Behind everything placed so far is free, so the common case needs no
@@ -148,9 +151,12 @@ struct BitmapStore
             return cache;
         for (auto *entry : recent)
             if (entry && contains(*entry)) return cache = entry;
+        auto *&place = places[address >> 4 & 255];
+        if (place && contains(*place)) return cache = recent[next_recent++ & 3] = place;
         for (U i=0;i<range_capacity;++i)
             if (auto &r=ranges[i]; contains(r))
             {
+                place = &r;
                 recent[next_recent++ & 3] = &r;
                 return cache = &r;
             }

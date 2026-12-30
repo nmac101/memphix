@@ -1267,6 +1267,7 @@ private:
     unsigned ShowPropertySheet(unsigned);
     bool PropertySheetMessage(unsigned,unsigned,unsigned,unsigned,unsigned&);
     bool PropertySheetWindow(unsigned);
+    void ServeQueueActivation();
     bool ModalMessage(User::Message &message, bool remove = true);
     unsigned PropertySheetProcedure(unsigned,unsigned,unsigned,unsigned);
     unsigned CommonInitApi(ApiName name,const unsigned *args);
@@ -2271,6 +2272,7 @@ private:
     // Whether the DOS window has the full screen (Alt+Enter), and the wish
     // of a loaded state for it.
     bool DosVmFullscreenNow() const;
+    static Application *FullscreenDosVm(); // of the whole session, each DOS program is a process
     void DosVmWantFullscreen(bool on);
     bool Win16Machinery();
     bool Win16Task(Win16Module &, const char *command);

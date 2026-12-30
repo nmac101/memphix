@@ -1684,6 +1684,8 @@ private:
         return true;
     }
     LinuxDialog::Dialogs dialogs;
+    // The monitor is in the mode of a program, which is no setting of anybody.
+    void Borrowed(bool now) { panel.borrowed = now; }
     // The child of the root window that holds `window`.
     Window Top(Window window)
     {
@@ -1737,8 +1739,7 @@ private:
         Area(Screen());
         Layout();
         Look(app);
-        const unsigned length = User::PointerTrails();
-        trails.Pump(display, length < 2 ? 0 : Top(canvas_id), length); // Top asks the X server
+        trails.Pump(display, User::PointerTrails());
         if (!agent) return;
         volume.Pump();
         const SDL_Rect screen = Screen();

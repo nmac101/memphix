@@ -602,6 +602,7 @@ public:
     std::map<std::string, std::string> strings;
     std::string kde;
     bool relook = true; // the monitor is in another mode
+    bool borrowed = false; // for a while only
     bool relayout = true; // the keyboard of Linux has another layout
     int screens = 0; // the first event of XRandR
     void Start(Display *to)
@@ -626,7 +627,7 @@ public:
         Access(linux_window);
         if (ticked && g_get_monotonic_time() / 1000 - ticked < 500) return false;
         ticked = std::max(1u, unsigned(g_get_monotonic_time() / 1000));
-        Idle(app); Clock(); Name(); Mouse(); Keyboard(); Monitor(width, height); Rates(width, height); Internet();
+        Idle(app); Clock(); Name(); Mouse(); Keyboard(); if (!borrowed) { Monitor(width, height); Rates(width, height); } Internet();
         bool changed = Sounds();
         const int blink = Number(User, "Control Panel\\Desktop", "CursorBlinkRate", 500);
         numbers = {{"Net/DoubleClickTime", int(User::GetDoubleClickTime())}, {"Net/CursorBlink", blink > 0}, {"Net/CursorBlinkTime", 2 * std::max(100, blink)},

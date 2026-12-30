@@ -2922,6 +2922,7 @@ void *PrepareLegacyBitmapRanges(unsigned count)
     bitmap_store.range_capacity = count;
     bitmap_store.read_cache = bitmap_store.write_cache = nullptr;
     for (auto *&entry : bitmap_store.recent) entry = nullptr;
+    for (auto *&entry : bitmap_store.places) entry = nullptr;
     bitmap_store.next_recent = 0;
     return ranges;
 }

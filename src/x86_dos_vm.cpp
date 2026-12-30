@@ -2799,6 +2799,12 @@ bool Application::DosVmPicture(const unsigned *&pixels, unsigned &width, unsigne
     return true;
 }
 bool Application::DosVmFullscreenNow() const { return dos_vm && dos_vm->fullscreen; }
+Application *Application::FullscreenDosVm()
+{
+    for (auto *process : session_processes)
+        if (process && process->DosVmFullscreenNow() && User::IsVisible(process->dos_vm->window)) return process;
+    return nullptr;
+}
 void Application::DosVmWantFullscreen(bool on)
 {
     if (dos_vm && dos_vm->fullscreen != on) dos_vm->wanted_fullscreen = on ? 1 : 0;

@@ -547,15 +547,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", SDL_GetError());
         return 1;
     }
-    SDL_Renderer *made = SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_ACCELERATED);
+    // The desktop is a finished picture: X copies what changed of it. OpenGL drew
+    // all of it again, and the driver of an old card (nouveau) kept the last
+    // picture back after another program asked for the monitors.
+    if (options.desktop_session) SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+    SDL_Renderer *made = options.desktop_session ? nullptr : SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_ACCELERATED);
     if (!made)
         made = SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE);
-    else if (options.desktop_session && LinuxCanvas::SoftwareGl(made))
-    {
-        SDL_DestroyRenderer(made);
-        SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
-        made = SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE);
-    }
     SDL_RendererInfo drawn_by{};
     if (made) SDL_GetRendererInfo(made, &drawn_by);
     const bool software = drawn_by.flags & SDL_RENDERER_SOFTWARE;
@@ -674,7 +672,8 @@ int main(int argc, char **argv)
         return 1;
     }
     // MS-DOS mode has the monitor in the mode of the program, as Setup does.
-    MonitorMode dos_monitor;
+    MonitorMode monitor_mode;
+    std::chrono::steady_clock::time_point monitor_returns{};
     LinuxHost::Script input;
     // A person sits in front of this host: an unhandled exception shows the
     // error box of Win98 and ends only its process.
@@ -1021,6 +1020,7 @@ int main(int argc, char **argv)
     auto start = std::chrono::steady_clock::now();
     auto last_present = start - std::chrono::milliseconds(16);
     bool texture_dirty = true, display_dirty = true;
+    bool uncovered = false; // the window lost pixels, the texture did not
     // A new canvas size (a display mode, the desktop's size): the window
     // follows it, as the Mac window does. False when SDL has no texture of
     // that size.
@@ -1487,13 +1487,17 @@ int main(int argc, char **argv)
         {
             static SDL_Rect screen = usable;
             const SDL_Rect now = LinuxDesktop::Desktop::Screen();
-            if ((now.w != screen.w || now.h != screen.h) && !X86::Application::DosModeBoot() && !X86::Application::HostDisplayPending())
+            // Back from the mode of a program; GDK hears of it a little later.
+            if (now.w == screen.w && now.h == screen.h) monitor_returns = {};
+            if ((now.w != screen.w || now.h != screen.h) && !monitor_mode.Changed() && std::chrono::steady_clock::now() >= monitor_returns && !X86::Application::DosModeBoot() && !X86::Application::HostDisplayPending())
             {
                 screen = now;
                 X86::Application::SetHostDisplay(now.w, now.h, true);
             }
             static bool agent_asked = false;
-            const unsigned taskbar = agent_asked ? 0 : User::FindWindow("Shell_TrayWnd", nullptr);
+            static unsigned agent_tried = 0;
+            const unsigned taskbar = agent_asked || (agent_tried && SDL_GetTicks() - agent_tried < 1000) ? 0 : User::FindWindow("Shell_TrayWnd", nullptr);
+            if (taskbar && User::IsVisible(taskbar)) agent_tried = SDL_GetTicks() | 1;
             if (taskbar && User::IsVisible(taskbar) && HostDeviceService::Service::SeedFiles())
             {
                 agent_asked = true;
@@ -1651,8 +1655,8 @@ int main(int argc, char **argv)
                         : event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ? event.key.keysym.sym
                                                                                : event.button.button,
                         SDL_GetKeyboardFocus() ? SDL_GetWindowID(SDL_GetKeyboardFocus()) : 0);
-            if (event.type == SDL_WINDOWEVENT && (event.window.event == SDL_WINDOWEVENT_EXPOSED ||
-                                                  event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_EXPOSED) uncovered = true;
+            if (event.type == SDL_WINDOWEVENT && (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
                                                   event.window.event == SDL_WINDOWEVENT_RESTORED))
                 display_dirty = true;
             // The window has the screen: where the picture is in it, as the
@@ -2449,23 +2453,43 @@ int main(int argc, char **argv)
         }
         else if (!User::DeferScreenRead())
             pixels = User::Pixels();
-        // MS-DOS mode: the monitor in the mode of the program, and on it the
-        // picture of the machine instead of the one stretched for Windows.
+        // A DOS program on the whole screen: the monitor in its mode, and on it
+        // the picture of the machine instead of the one stretched for Windows.
         const unsigned *dos_picture = nullptr; unsigned dos_w = 0, dos_h = 0;
-        if (options.desktop_session && X86::Application::DosModeBoot() && !User::DisplayPower() && session.app->DosVmFullscreenNow() &&
-            session.app->DosVmPicture(dos_picture, dos_w, dos_h))
+        const auto *dos = options.desktop_session && !User::DisplayPower() ? X86::Application::FullscreenDosVm() : nullptr;
+        if (dos && dos->DosVmPicture(dos_picture, dos_w, dos_h))
         {
             // The text and the 200 lines of VGA are 400 lines on the monitor.
             int w = int(dos_w), h = int(dos_h), x = 0, y = 0;
             if (h == 400 || h == 200) { w = 720; h = 400; }
             else if (h < 480) { w = 640; h = 480; }
-            if (dos_monitor.Set(w, h, x, y)) { printf("NEO98 HOST MS-DOS mode %dx%d for %ux%u\n", w, h, dos_w, dos_h); fflush(stdout); display_dirty = true; }
-            if (dos_monitor.Changed())
+            if (monitor_mode.Set(w, h, x, y)) { printf("NEO98 HOST DOS mode %dx%d for %ux%u\n", w, h, dos_w, dos_h); fflush(stdout); display_dirty = true; }
+            if (monitor_mode.Changed())
             {
                 pixels = reinterpret_cast<const unsigned char *>(dos_picture);
                 width = int(dos_w); height = int(dos_h);
             }
         }
+        // The mode a game or a screen saver chose for itself. One the user chose
+        // is no longer the size of the host (LinuxControl::Panel::Monitor).
+        else if (options.desktop_session && !X86::Application::DosModeBoot() && !User::DisplayPower())
+        {
+            int own_w = 0, own_h = 0, w = 0, h = 0, depth = 0, x = 0, y = 0;
+            X86::Application::HostDisplay(own_w, own_h);
+            User::ScreenMode(w, h, depth);
+            if (own_w && !X86::Application::HostDisplayPending() && (w != own_w || h != own_h))
+            {
+                if (monitor_mode.Set(w, h, x, y, false)) { printf("NEO98 HOST monitor %dx%d\n", w, h); fflush(stdout); display_dirty = true; }
+            }
+            else if (monitor_mode.Changed())
+            {
+                monitor_mode.Restore();
+                monitor_returns = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                display_dirty = true;
+            }
+            else monitor_mode.Restore(); // the next one asks again
+        }
+        desktop.Borrowed(monitor_mode.Changed() || std::chrono::steady_clock::now() < monitor_returns);
         if (resize_after_frame && !menu.paused && !auto_paused)
         {
             frame_window(width, height, true);
@@ -2526,7 +2550,8 @@ int main(int argc, char **argv)
             const auto now = std::chrono::steady_clock::now();
             if (now - last_present >= present_interval)
             {
-                seamless.Present(window.get(), menu, pixels, texture_dirty || display_dirty);
+                seamless.Present(window.get(), menu, pixels, texture_dirty || display_dirty || uncovered);
+                uncovered = false;
                 last_present = now;
                 texture_dirty = display_dirty = false;
                 if (const char *path = getenv("NEO98_SEAMLESS_DUMP"))
@@ -2573,7 +2598,7 @@ int main(int argc, char **argv)
         const bool video_new = false;
 #endif
         const auto now = std::chrono::steady_clock::now();
-        if ((texture_dirty || display_dirty) && (uncapped || video_new || now - last_present >= present_interval))
+        if ((texture_dirty || display_dirty || uncovered) && (uncapped || video_new || now - last_present >= present_interval))
         {
             bool gpu_shown = false;
 #ifdef NEO98_WITH_VULKAN
@@ -2658,27 +2683,29 @@ int main(int argc, char **argv)
                     {
                         int shown_w = 0, shown_h = 0;
                         SDL_GetWindowSize(window.get(), &shown_w, &shown_h);
-                        const bool copy = software && shown_w == width && shown_h == height && host_shot_path.empty();
-                        if (copy != copied || display_dirty) changes.Forget();
+                        SDL_Surface *surface = software && shown_w == width && shown_h == height && host_shot_path.empty() ? LinuxCanvas::Surface(window.get(), width, height) : nullptr;
+                        const bool copy = surface;
+                        if (copy != copied || display_dirty || (copy && uncovered)) changes.Forget();
                         copied = copy;
                         int top = 0, bottom = height;
                         if (pixels == User::Pixels()) User::TakeTouchedRows(top, bottom);
-                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, top, bottom);
-                        shown = !part.h || (copy && LinuxCanvas::Copy(window.get(), reinterpret_cast<const uint32_t *>(pixels), width, height, part));
+                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, top, bottom,
+                                            copy ? static_cast<uint32_t *>(surface->pixels) : nullptr, copy ? size_t(surface->pitch) / 4 : 0);
+                        shown = (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
                         if (copy && !shown) changes.Forget();
                     }
                     if ((texture_dirty || options.desktop_session) && !shown && !LinuxGtk::wayland_canvas)
                     {
-                        SDL_UpdateTexture(texture.get(), &part, pixels + (size_t(part.y) * width + part.x) * 4, width * 4);
+                        if (part.h) SDL_UpdateTexture(texture.get(), &part, pixels + (size_t(part.y) * width + part.x) * 4, width * 4);
                         ++uploads;
                     }
                     if (!shown && !LinuxGtk::wayland_canvas)
                     {
                         // A monitor of that time shows any mode on all of its glass.
-                        if (dos_monitor.Changed()) SDL_RenderSetLogicalSize(renderer.get(), 0, 0);
+                        if (monitor_mode.Changed()) SDL_RenderSetLogicalSize(renderer.get(), 0, 0);
                         SDL_RenderClear(renderer.get());
                         SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
-                        if (dos_monitor.Changed()) SDL_RenderSetLogicalSize(renderer.get(), width, height);
+                        if (monitor_mode.Changed()) SDL_RenderSetLogicalSize(renderer.get(), width, height);
                     }
                 }
                 if (!host_shot_path.empty() && !LinuxGtk::wayland_canvas)
@@ -2704,7 +2731,7 @@ int main(int argc, char **argv)
             }
             ++presentations;
             last_present = now;
-            texture_dirty = display_dirty = false;
+            texture_dirty = display_dirty = uncovered = false;
         }
         if (options.seconds &&
             std::chrono::steady_clock::now() - start >= std::chrono::seconds(options.seconds))
@@ -2728,7 +2755,7 @@ int main(int argc, char **argv)
             // of a second, and by 4 % (30 ms at most) after that.
             const int rest = int(std::max(std::min<long long>(quiet / std::chrono::milliseconds(4), 10),
                                           std::min<long long>(quiet / std::chrono::milliseconds(25), 30)));
-            if (options.desktop_session && !texture_dirty && !display_dirty && rest > 1) desktop.Rest(rest);
+            if (options.desktop_session && !texture_dirty && !display_dirty && !uncovered && rest > 1) desktop.Rest(rest);
             else SDL_Delay(1);
         }
     }
@@ -2775,7 +2802,7 @@ int main(int argc, char **argv)
     // The report of a stop was written when it happened (the crash hook).
     if (session.app->Status() == X86::Application::Failed)
         fprintf(stderr, "%s\n", session.app->Error());
-    dos_monitor.Restore();
+    monitor_mode.Restore();
     if (options.desktop_session && windows_ended && !relaunch) desktop.CloseAll();
     if (options.desktop_session)
     {

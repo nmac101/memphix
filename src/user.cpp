@@ -3400,8 +3400,13 @@ void ShowScreenOverlay(const Gdi::RECT &rect, unsigned first, int first_row, int
     dirty = true;
 }
 void EndScreenOverlay() { screen_overlay = ScreenOverlay{}; dirty = true; }
-static unsigned screen_hold = 0;
-void HoldScreen(bool hold) { screen_hold = hold ? MessageClock() | 1 : 0; }
+static bool screen_held = false;
+static unsigned screen_hold = 0; // since when
+// The window between its BeginPaint and EndPaint. A picture taken there shows it
+// erased: windows flickered while another one was dragged off them.
+static HWND painting = 0;
+static unsigned painting_waited = 0; // since when a picture waits for it
+void HoldScreen(bool hold) { screen_held = hold; screen_hold = MessageClock(); }
 bool IsVisible(HWND h) {if(!Find(h))return false;for(unsigned n=0;h&&n<MaxWindows;++n){auto *w=Find(h);if(!w||!w->visible)return false;h=w->parent;}return true;}
 bool IsEnabled(HWND h) {auto *w=Find(h);return w&&w->enabled;}
 bool ReceivesInput(HWND h) {if(!Find(h))return false;for(unsigned n=0;h&&n<MaxWindows;++n){auto *w=Find(h);if(!w||!w->enabled)return false;h=w->parent;}return true;}
@@ -5890,12 +5895,14 @@ Gdi::HDC BeginPaint(HWND h,Paint &paint)
     // Consume before calling WM_ERASEBKGND: reinvalidation during that callback
     // belongs to the next paint and must survive EndPaint.
     w->update.Clear();w->erase_pending=false;w->frame_update_pending=false;w->frame_update.Clear();w->internal_paint=false;
+    painting=h;
     return dc;
 }
 bool EndPaint(HWND h,const Paint &paint)
 {
     auto *w=Find(h);
     if(!w||!Release(*w,paint.dc,true))return false;
+    if(painting==h)painting=0;
     // A subclass can receive WM_PAINT directly (DispatchMessage/UpdateWindow),
     // without PaintControlSurface. Its completed paint also consumes the
     // native control's pending paint; otherwise the empty stock STATIC
@@ -8133,8 +8140,16 @@ bool Render()
     // Another thread's frame in the middle of a list's paint made the overlay
     // capture the list without its rows. Bounded: a program that hangs in its
     // paint must not stop the screen.
-    if(screen_hold&&MessageClock()-screen_hold<500)return false;
+    if(screen_held&&MessageClock()-screen_hold<500)return false;
+    // Bounded too: a long paint shows as it goes, and one without its end waits once.
+    if(painting&&Find(painting))
+    {
+        if(!painting_waited)painting_waited=MessageClock()|1;
+        if(int(MessageClock()-painting_waited)<100)return false;
+    }
+    painting=0;painting_waited=0;
     SettleGeometry();
+    if(veil_count)LiftVeils(painting);
     // USER paints in every display mode, clipped to visible regions. An
     // exclusive DirectDraw window covers the screen, leaving no visible area
     // for other windows.
@@ -8247,7 +8262,9 @@ void DrawingChanged(Gdi::HDC dc)
         // regions. For USER drawing paths without collected bounds, use the
         // whole rectangle.
         Gdi::RECT area=WindowScreenRect(w),cut{};
+        bool repaint=false;
         for(unsigned i=0;i<w.leases;++i)if(w.lease[i].dc==dc&&w.lease[i].paint_clip){
+            repaint=true;
             const auto client=ClientScreenRect(w);
             auto update=w.lease[i].paint_clip->Bounds();
             const Gdi::RECT on_screen{update.left+client.left,update.top+client.top,update.right+client.left,update.bottom+client.top};
@@ -8261,7 +8278,7 @@ void DrawingChanged(Gdi::HDC dc)
             if(!Win98::IntersectRect(&cut,&area,&drawn))return;
             area=cut;
         }
-        UnderlyingChanged(h,area);
+        UnderlyingChanged(h,area,~0u,repaint);
     };
     // A window DC already draws into screen memory; Render publishes the next
     // frame.

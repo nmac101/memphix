@@ -10,6 +10,7 @@
 #include "../src/gdi_truetype.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #ifndef NEO98_RUNTIME_CONTENT
 namespace GdiTrueType {
@@ -129,6 +130,90 @@ static void compare_walks(const char *when)
     User::BindTask(0, 0);
 }
 
+static unsigned pixel(int x, int y)
+{
+    unsigned value = 0;
+    const auto screen = User::ScreenBitmapView();
+    std::memcpy(&value, screen.bits + (long)y * screen.stride + (long)x * 4, 4);
+    return value & 0xffffff;
+}
+// A list shown again paints its frame with its rows, before the composition:
+// the slide of a combo box takes its picture then (Application::SlideWindowIn).
+static void list_frame_again()
+{
+    User::BindTask(1, 11);
+    const unsigned list = User::CreateWindow("LISTBOX", "", 0x80800000u, 300, 300, 120, 80, 0, 0, 0, 11, 0);
+    require(list != 0);
+    User::CompleteCreation(list);
+    for (unsigned round = 0; round < 3; ++round) {
+        User::ShowWindow(list, 4);
+        User::UpdateControl(list);
+        check(pixel(300, 340) == 0 && pixel(419, 340) == 0 && pixel(360, 379) == 0, "a list shown again has its border at once");
+        User::Render();
+        User::ShowWindow(list, 0);
+        User::Render();
+        check(pixel(300, 340) != 0, "a hidden list leaves nothing");
+    }
+    User::DestroyWindow(list);
+    User::BindTask(0, 0);
+}
+// The bottom window gets back what a window above it covered, and has nothing
+// to paint there; what changed meanwhile goes back as well and is painted.
+static void bottom_picture()
+{
+    User::BindTask(1, 11);
+    const unsigned under = User::CreateWindow("Owners", "", 0x90000000u, 0, 0, 800, 600, 0, 0, 0, 11, 0);
+    require(under != 0);
+    User::CompleteCreation(under);
+    User::Render();
+    User::ValidateRect(under, nullptr);
+    auto paint = [](unsigned colour) {
+        const auto screen = User::ScreenBitmapView();
+        for (int y = 0; y < 600; ++y) for (int x = 0; x < 800; ++x)
+            std::memcpy(screen.bits + (long)y * screen.stride + (long)x * 4, &colour, 4);
+    };
+    paint(0x123456);
+    const unsigned over = User::CreateWindow("Owners", "", 0x90000000u, 100, 100, 200, 100, 0, 0, 0, 11, 0);
+    require(over != 0);
+    User::CompleteCreation(over);
+    User::Render();
+    auto move = [](unsigned h, int x) { User::MoveWindow(h, x, 100, 200, 100); User::Render(); };
+    move(over, 150);
+    check(pixel(110, 150) == 0x123456, "the uncovered part is back");
+    check(!User::Find(under)->update.count, "and owes no paint");
+    const Gdi::RECT all{0, 0, 800, 600};
+    User::InvalidateRect(under, &all, false);
+    User::ValidateRect(under, nullptr);
+    move(over, 200);
+    check(pixel(160, 150) == 0x123456, "an old part is back too");
+    check(User::Find(under)->update.count != 0, "and is painted again");
+    // A window between: its pixels go back as well, and it is told to paint them.
+    paint(0x654321);
+    User::ValidateRect(over, nullptr);
+    const unsigned third = User::CreateWindow("Owners", "", 0x90000000u, 200, 100, 200, 100, 0, 0, 0, 11, 0);
+    require(third != 0);
+    User::CompleteCreation(third);
+    User::Render();
+    move(third, 300);
+    check(pixel(210, 150) == 0x654321, "a window between is back");
+    check(User::Find(over)->update.count != 0, "and is told to paint");
+    // Erased and painted anew: shown when it is done.
+    auto shown = [](int x, int y) { unsigned p = 0; std::memcpy(&p, User::Pixels() + (y * 800 + x) * 4, 4); return p & 0xffffff; };
+    auto redraw = [] { User::DrawnRows(0, 600); User::screen_touched = true; User::Render(); };
+    paint(0x111111);
+    redraw();
+    check(shown(210, 150) == 0x654321, "its erased part is not shown");
+    check(shown(10, 10) == 0x111111, "the rest is");
+    const unsigned all_three[] = {under, over, third};
+    for (const unsigned h : all_three) { User::ValidateRect(h, nullptr); User::Find(h)->sync_due = User::Find(h)->frame_update_pending = false; }
+    redraw();
+    check(shown(210, 150) == 0x111111, "until it has painted");
+    User::DestroyWindow(third);
+    User::DestroyWindow(over);
+    User::DestroyWindow(under);
+    User::BindTask(0, 0);
+}
+
 int main()
 {
 #ifdef NEO98_RUNTIME_CONTENT
@@ -146,6 +231,10 @@ int main()
     }
     User::BindTask(0, 0);
     check(User::window_top == 0 && User::OwnersMatchRecords(), "no window: no slot in use");
+
+    list_frame_again();
+    bottom_picture();
+    check(User::window_top == 0 && User::OwnersMatchRecords(), "their slots are free again");
 
     // Top-level windows of three threads in two processes, each with a
     // button and a static, so that controls owe paints in many slots.

@@ -831,6 +831,13 @@ void SettleGeometry()
                     const auto &r = w.update.rectangles[k];
                     picture.Age({client.left + r.left, client.top + r.top, client.left + r.right, client.top + r.bottom});
                 }
+                // Nor what it paints right now: BeginPaint took that off the update region.
+                for (unsigned p = 0; p < w.leases; ++p)
+                    for (unsigned k = 0; w.lease[p].paint_clip && k < w.lease[p].paint_clip->count; ++k)
+                    {
+                        const auto &r = w.lease[p].paint_clip->rectangles[k];
+                        picture.Age({client.left + r.left, client.top + r.top, client.left + r.right, client.top + r.bottom});
+                    }
             }
         }
         picture.tree = tree;

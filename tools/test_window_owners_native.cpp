@@ -188,6 +188,14 @@ static void bottom_picture()
     move(over, 200);
     check(pixel(160, 150) == 0x123456, "an old part is back too");
     check(User::Find(under)->update.count != 0, "and is painted again");
+    // Covered between its BeginPaint and its drawing: what lies there is not its picture.
+    User::Paint open{};
+    require(User::BeginPaint(under, open) != 0);
+    User::MoveWindow(over, 150, 100, 200, 100);
+    User::SettleGeometry();
+    User::EndPaint(under, open);
+    move(over, 200);
+    check(User::Find(under)->update.count != 0, "a part covered in the middle of its paint is painted again");
     // A window between: its pixels go back as well, and it is told to paint them.
     paint(0x654321);
     User::ValidateRect(over, nullptr);

@@ -23,7 +23,7 @@ def main():
     subprocess.run([compiler, '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined',
                     str(ROOT / 'tools/test_opengl_packed_pixels.cpp'), str(ROOT / 'src/opengl_context.cpp'), '-o', str(binary)], check=True)
     # The program can use the types only if the driver says that it has them.
-    names = re.search(r'"NEO98 ICD", "1\.1\.0", "([^"]*)"', (ROOT / 'src/x86_opengl.cpp').read_text())
+    names = re.search(r'"OpenGL ICD", "1\.1\.0", "([^"]*)"', (ROOT / 'src/x86_opengl.cpp').read_text())
     listed = names and 'GL_EXT_packed_pixels' in names[1].split()
     if not listed:
         print('FAIL GL_EXT_packed_pixels is not among the extensions')

@@ -6111,6 +6111,16 @@ void Application::RawKey(unsigned key, unsigned character, bool down, unsigned s
     }
     EnqueueInput(packet);
 }
+// Machine > Send Ctrl+Break. Route VK_CANCEL through normal keyboard
+// focus, and release only a Control key the menu pressed itself.
+void Application::SendCtrlBreak()
+{
+    const bool press = !User::PhysicalKeyDown(0xa2) && !User::PhysicalKeyDown(0xa3);
+    if (press) RawKey(0xa2, 0, true, 0x1d, false);
+    RawKey(0x03, 0, true, 0x46, true);
+    RawKey(0x03, 0, false, 0x46, true);
+    if (press) RawKey(0xa2, 0, false, 0x1d, false);
+}
 void Application::KeyboardModifiers(unsigned mask)
 {
     static const unsigned vk[] = {0xa2, 0xa0, 0xa4, 0x5b, 0xa3, 0xa1, 0xa5, 0x5c};

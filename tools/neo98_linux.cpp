@@ -2053,6 +2053,13 @@ int main(int argc, char **argv)
                     fprintf(stderr, "NEO98 game machine created name=%s folder=%s\n", result.name.c_str(),
                             result.folder.c_str());
             }
+            else if (request.action == Action::CtrlBreak)
+            {
+                X86::Application::HostActivation(true);
+                session.app->SendCtrlBreak();
+                if (menu.seamless) seamless.Raise();
+                else LinuxGtk::FocusCanvas();
+            }
             else if (request.action == Action::CtrlAltDelete)
                 X86::Application::RequestCtrlAltDelete();
             else if (request.action == Action::Fullscreen)

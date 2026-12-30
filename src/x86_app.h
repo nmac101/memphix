@@ -303,6 +303,7 @@ class Application final : private Pe32::AddressSpace
     unsigned typed_named_key = 0, typed_key = 0;
     void RawKey(unsigned key, unsigned character, bool down, unsigned scan = 0, bool extended = false);
     void KeyboardModifiers(unsigned usb_mask);
+    void SendCtrlBreak();
     void Mouse(int x, int y, bool down, bool up);
     void MouseButtons(int x, int y, unsigned buttons, const Gdi::POINT *motion = nullptr);
     void PointerMoveInPlace();

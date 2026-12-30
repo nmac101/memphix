@@ -79,6 +79,7 @@ inline bool Perform(const char *name, const char *path)
     else if (action == "update") request.action = Action::Update;
     else if (action == "update-automatic") { request.action = Action::UpdateAutomatic; request.value = !linux_state.update_automatic; }
     else if (action == "ctrl-alt-delete") request.action = Action::CtrlAltDelete;
+    else if (action == "ctrl-break") request.action = Action::CtrlBreak;
     else if (action == "seamless") request.action = Action::Seamless;
     else if (action == "seamless-taskbar") request.action = Action::SeamlessTaskbar;
     else if (action == "seamless-windows") request.action = Action::SeamlessWindows;
@@ -101,7 +102,7 @@ inline bool Perform(const char *name, const char *path)
 inline std::string Describe()
 {
     return "File/open\nFile/quit\nEdit/cut\nEdit/copy\nEdit/paste\n"
-           "Machine/pause\nMachine/pause-unfocused\nMachine/reboot\nMachine/reboot-safe\nMachine/report\nMachine/ctrl-alt-delete\n"
+           "Machine/pause\nMachine/pause-unfocused\nMachine/reboot\nMachine/reboot-safe\nMachine/report\nMachine/ctrl-alt-delete\nMachine/ctrl-break\n"
            "Machine/state-save\nMachine/state-load\nMachine/states\n"
            "File/dos-settings\n"
            "Machine/mouse-release\nMachine/wheel-focus\nMachine/microphone\nMachine/soundfont-none\nMachine/soundfont-included\nMachine/soundfont\nMachine/extra-soundfont-none\nMachine/extra-soundfont\nView/seamless\nView/seamless-taskbar\n"

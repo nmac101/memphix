@@ -2102,6 +2102,34 @@ def patch_resume_busy(text):
     return replace_once(text, 'PAGING_NEO98_InFault() ? 1 : 0;', '(PAGING_NEO98_InFault() || !Neo98ResumeSafe()) ? 1 : 0;')
 
 
+def patch_ctrl_break_keyboard(text):
+    # Ctrl+Pause sends the entire Break sequence on make. Leave Pause up
+    # in the controller, so its later release does not send the E1 suffix.
+    return replace_once(text, 'void KEYBOARD_AddKey(KBD_KEYS keytype,bool pressed) {', '''void KEYBOARD_AddKey(KBD_KEYS keytype,bool pressed) {
+	if (keytype == KBD_pause && pressed &&
+	    ((keyb.down[KBD_leftctrl >> 3] & (1 << (KBD_leftctrl & 7))) ||
+	     (keyb.down[KBD_rightctrl >> 3] & (1 << (KBD_rightctrl & 7))))) {
+		KEYBOARD_AddBuffer(0xe0); KEYBOARD_AddBuffer(0x46);
+		KEYBOARD_AddBuffer(0xe0); KEYBOARD_AddBuffer(0xc6);
+		return;
+	}''')
+
+
+def patch_ctrl_break_bios(text):
+    # INT 09h: an extended 46h is Break. Empty the BIOS key queue, set
+    # 0040:0071, call the program's INT 1Bh and leave a zero keystroke.
+    # Neither half of this sequence toggles Scroll Lock.
+    text = replace_once(text, 'case 0x46:flags2 |=0x10;break;', '''case 0x46:
+		if (flags3 & 2) {
+			mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, mem_readw(BIOS_KEYBOARD_BUFFER_TAIL));
+			mem_writeb(BIOS_KEYBOARD_FLAGS, mem_readb(BIOS_KEYBOARD_FLAGS) | 0x80);
+			CALLBACK_RunRealInt(0x1b);
+			BIOS_AddKeyToBuffer(0);
+		} else flags2 |= 0x10;
+		break;''')
+    return replace_once(text, 'case 0xc6:flags1 ^=0x10;', 'case 0xc6:if (flags3 & 2) break; flags1 ^=0x10;')
+
+
 def patch_paste_keyboard(text):
     return text + '\nunsigned KEYBOARD_Neo98Free() { return KEYBUFSIZE - keyb.used; }\nbool KEYBOARD_Neo98Empty() { return keyb.used == 0; }\n'
 
@@ -2149,8 +2177,8 @@ def patch_paste_int16(text):
                         '\tif (reg_ah == 0x00 || reg_ah == 0x01 || reg_ah == 0x10 || reg_ah == 0x11) DBP_Neo98PasteAsked();\n')
 
 
-PATCHES['src/hardware/keyboard.cpp'] = patch_paste_keyboard
-PATCHES['src/ints/bios_keyboard.cpp'] = patch_paste_int16
+PATCHES['src/hardware/keyboard.cpp'] = chain(patch_paste_keyboard, patch_ctrl_break_keyboard)
+PATCHES['src/ints/bios_keyboard.cpp'] = chain(patch_paste_int16, patch_ctrl_break_bios)
 PATCHES['src/cpu/callback.cpp'] = chain(PATCHES['src/cpu/callback.cpp'], patch_callback_resume)
 PATCHES['src/dos/dev_con.h'] = patch_console_resume
 PATCHES['src/dos/dos.cpp'] = patch_dos_resume
@@ -2323,13 +2351,14 @@ RESUME_COMPAT_EXTRA = {
 #   takes over the descriptors of an older state (DpmiOldTable).
 # - 0.2.42: the host's look between two frames, DOS_Execute for Borland's DOS
 #   extender and the PSP calls of the DPMI host are code only.
+# - Ctrl+Break uses the existing BIOS data area; no archive fields change.
 # - The text-mode pointer calculation changes no serialized fields.
 # - Wildcard deletion keeps an unlink error in a local variable and reports
 #   it through LfnFail; no serialized fields or callbacks change.
 # Not here: the drive of the machine moved from Z: to Y: (own_drive). An older
 # state has its shell and its environment on Z:, so it is refused.
 COMPATIBLE_KEYS = {
-    '05137dd04c97': 'bc5fabe34d71', # Linux, since the drive is Y:
+    '7722c56aa75f': 'bc5fabe34d71', # Linux, since the drive is Y:
 }
 
 

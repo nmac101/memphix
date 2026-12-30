@@ -97,6 +97,8 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Mouse liberado (haz clic en la ventana para capturarlo)",
         @"Send Ctrl+Alt+Delete" :
             @"Enviar Ctrl+Alt+Supr",
+        @"Send Ctrl+Break" :
+            @"Enviar Ctrl+Pausa",
         @"Mount ISO, CUE, NRG or folder as CD-ROM …" :
             @"Montar ISO, CUE, NRG o carpeta como CD-ROM…",
         @"Eject CD-ROM" :

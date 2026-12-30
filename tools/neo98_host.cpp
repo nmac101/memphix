@@ -4693,6 +4693,11 @@ int main(int real_argc, char **real_argv)
             case HostMenu::Action::GameList:
             case HostMenu::Action::GameLaunch:
                 break;
+            case HostMenu::Action::CtrlBreak:
+                host_activation(true, "Ctrl+Break from the menu");
+                a->SendCtrlBreak();
+                nudge();
+                break;
             case HostMenu::Action::CtrlAltDelete: {
                 host_activation(true, "Strg+Alt+Entf from the menu");
                 X86::Application::RequestCtrlAltDelete();

@@ -209,6 +209,8 @@ std::string com_endpoints[4];
         Push(Action::MouseRelease);
     else if ([name isEqualToString:@"ctrl-alt-delete"])
         Push(Action::CtrlAltDelete);
+    else if ([name isEqualToString:@"ctrl-break"])
+        Push(Action::CtrlBreak);
     else if ([name isEqualToString:@"pause"])
         Push(Action::Pause);
     else if ([name isEqualToString:@"pause-unfocused"])
@@ -572,6 +574,7 @@ bool Install()
         mouse_item = Item(machine, @"Release mouse (Ctrl+Option)", @"mouse-release", nil);
         Item(machine, @"Send Ctrl+Alt+Delete", @"ctrl-alt-delete", @"\x7f",
              NSEventModifierFlagControl | NSEventModifierFlagOption);
+        Item(machine, @"Send Ctrl+Break", @"ctrl-break", nil);
         [machine addItem:[NSMenuItem separatorItem]];
         Item(machine, @"Mount ISO, CUE, NRG or folder as CD-ROM …", @"cdrom-insert", nil);
         eject_item = Item(machine, @"Eject CD-ROM", @"cdrom-eject", nil);

@@ -94,6 +94,7 @@ const D3DFormat d3d_formats[] = {
     {28, Surface3D},                                                        // A8
     {50, Surface3D},                                                        // L8
     {51, Surface3D},                                                        // A8L8
+    {Direct3DState::Grey16FourCC, Surface3D},                               // L16
     {60, Op::Texture | Op::BumpMap},                                        // V8U8
     {61, Op::Texture | Op::BumpMap},                                        // L6V5U5
     {62, Op::Texture | Op::BumpMap},                                        // X8L8V8U8
@@ -139,6 +140,8 @@ Format FormatOf(const unsigned char *pf)
     if (f.flags & H::PixelFormat::FourCCFlag) f.fourcc = get(H::PixelFormat::FourCC);
     if ((f.flags & H::PixelFormat::FourCCFlag) && f.fourcc == Direct3DState::SignedBytesFourCC)
         return Direct3DState::signed_bytes_format;
+    if ((f.flags & H::PixelFormat::FourCCFlag) && f.fourcc == Direct3DState::Grey16FourCC)
+        return Direct3DState::grey16_format;
     // One mask is enough for DDPF_LUMINANCE, and DDPF_ALPHA has only a depth.
     if (f.flags & H::PixelFormat::Luminance) f.g = f.b = f.r;
     if (f.flags & H::PixelFormat::Alpha) f.r = f.g = f.b = 0, f.a = f.bits < 32 ? (1u << f.bits) - 1 : ~0u;
@@ -2218,6 +2221,7 @@ unsigned Application::HalCreateSurface(unsigned data)
             if (Read32(gbl + H::SurfaceGlobal::PixelFormat + H::PixelFormat::Flags) & H::PixelFormat::FourCCFlag)
                 fourcc = Read32(gbl + H::SurfaceGlobal::PixelFormat + H::PixelFormat::FourCC);
             if (fourcc == Direct3DState::SignedBytesFourCC) { fourcc = 0; bits = 32; }
+            if (fourcc == Direct3DState::Grey16FourCC) { fourcc = 0; bits = 16; }
         }
         const unsigned size = Read32(gbl + H::SurfaceGlobal::Height);
         const unsigned w = size >> 16, h = size & 0xffff;

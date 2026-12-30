@@ -8,7 +8,7 @@ import shutil, subprocess, tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6', 'libxext6', 'libxrandr2', 'libxss1',
-           'libxcursor1', 'libxi6', 'libxfixes3', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
+           'libxcursor1', 'libxi6', 'libxfixes3', 'libxcomposite1', 'libxdamage1', 'libxtst6', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'python3')
 # What Setup needs to install Windows from an ISO, and a login screen.
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'cabextract', 'nasm', '7zip', 'alsa-utils', 'xserver-xorg', 'xserver-xephyr', 'xauth', 'xterm', 'x11-xkb-utils',

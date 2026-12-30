@@ -24,10 +24,12 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xfixes.h>
 #include <X11/extensions/shape.h>
 #include <X11/keysym.h>
 #include "host_media_keys_linux.h"
 #include "host_windows_linux.h"
+#include "host_xembed_linux.h"
 #include <algorithm>
 #include <deque>
 #include <gio/gdesktopappinfo.h>
@@ -423,6 +425,7 @@ class Desktop final : public HostDevices::Desktop
         }
         XWindowAttributes now{};
         if (!XGetWindowAttributes(display, window, &now) || now.override_redirect || now.c_class == InputOnly) return;
+        if (!Property(window, "_XEMBED_INFO").empty()) return; // a tray icon that looks for its tray
         if (Holds(window, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_DESKTOP"}))
         { XMapWindow(display, window); return; }
         Client c;
@@ -629,8 +632,8 @@ class Desktop final : public HostDevices::Desktop
         Window at = 0, over = 0; int x = 0, y = 0; unsigned mask = 0;
         if (XQueryPointer(display, root, &at, &over, &x, &y, &x, &y, &mask) && (mask & (Button1Mask | Button2Mask | Button3Mask))) return;
         // SDL lets the keys go that are down when the canvas loses the keyboard;
-        // here a window of Windows loses it.
-        if (clients.count(want) && windows.Of(focused)) SDL_ResetKeyboard();
+        // here a window of Windows loses it, perhaps by closing.
+        if (clients.count(want) && !clients.count(focused)) SDL_ResetKeyboard();
         focused = want;
         XWMHints *hints = want ? XGetWMHints(display, want) : nullptr;
         if (!want) XSetInputFocus(display, canvas_id, RevertToParent, CurrentTime);
@@ -881,6 +884,7 @@ private:
     void Event(XEvent &event)
     {
         if (event.type == PropertyNotify && event.xproperty.atom == Name("_XKB_RULES_NAMES")) panel.relayout = true;
+        if (older.Event(event)) return;
         const auto *pane = windows.Of(event.xany.window);
         switch (event.type)
         {
@@ -1113,6 +1117,8 @@ private:
             Press(SDL_SCANCODE_ESCAPE, KMOD_LCTRL, false); Press(SDL_SCANCODE_LCTRL, 0, false);
         }
     }
+    PointerBarrier walls[4]{};
+    SDL_Rect confined{};
     unsigned media_key = 0; // the one that is down
     bool Media(const XKeyEvent &event, KeySym symbol)
     {
@@ -1195,8 +1201,6 @@ private:
     }
 
     // --- Tray icons: org.kde.StatusNotifierItem --------------------------------
-    // Icons of the older XEmbed kind arrive here too: memphix-session starts
-    // xembedsniproxy, which turns them into items of this kind.
     struct Item { Desktop *owner; unsigned id; std::string bus, path, menu; bool only_menu = false; guint watch = 0, signals = 0; };
     std::map<unsigned, std::unique_ptr<Item>> items;
     unsigned next_item = 1;
@@ -1250,6 +1254,16 @@ private:
     {
         if (!tray.erase(id)) return;
         AH_Desktop gone{}; gone.op = AH_DESK_TRAY_GONE; gone.id = id; Send(gone);
+    }
+    LinuxXEmbed::Tray older; // the icons that are windows
+    void ShowOlder(unsigned id, unsigned long window, GdkPixbuf *picture)
+    {
+        AH_Desktop record{}; record.op = AH_DESK_TRAY; record.id = id;
+        Icon(record, LinuxIcons::Drawn(Own(picture), 16));
+        Text(record, Title(window));
+        AH_Desktop &shown = tray[id];
+        if (!memcmp(&shown, &record, sizeof record)) return;
+        shown = record; Send(record);
     }
     void Load(Item &item)
     {
@@ -1422,6 +1436,7 @@ private:
     }
     void Click(unsigned id, unsigned button, int x, int y)
     {
+        { Quiet quiet(display); if (older.Click(id, button == 1 ? 1 : button == 2 ? 3 : 2)) return; }
         const auto at = items.find(id);
         if (at == items.end()) return;
         Item &item = *at->second;
@@ -1782,6 +1797,10 @@ private:
         if (LinuxGtk::bar_window) windows.above = gdk_x11_window_get_xid(gtk_widget_get_window(LinuxGtk::bar_window));
         Area(Screen());
         Adopt();
+        older.next = [this] { return next_item++; };
+        older.show = [this](unsigned id, Window window, GdkPixbuf *picture) { ShowOlder(id, window, picture); };
+        older.hide = [this](unsigned id) { DropTray(id); };
+        older.Start(display);
         Grab();
         HostDevices::desktop = this;
         LinuxCounters::Publish(Registry::System());
@@ -1852,6 +1871,30 @@ private:
         poll(ears, count, most);
     }
     Uint32 paced = 0;
+    // ClipCursor for the pointer of X: a window that is dragged stops it at the
+    // taskbar. The server holds it, so it neither shakes nor waits for Windows.
+    // shortcut: only a real mouse; add a warp if a tablet or Xephyr needs it.
+    void Confine(const SDL_Rect &area)
+    {
+        if (SDL_RectEquals(&area, &confined)) return;
+        confined = area;
+        for (auto &wall : walls) if (wall) XFixesDestroyPointerBarrier(display, std::exchange(wall, 0));
+        if (area.w > 0 && area.h > 0)
+        {
+            const int right = area.x + area.w, bottom = area.y + area.h;
+            Window at = 0, over = 0; int x = 0, y = 0; unsigned mask = 0;
+            if (XQueryPointer(display, root, &at, &over, &x, &y, &x, &y, &mask))
+            {
+                const int cx = std::clamp(x, area.x, right - 1), cy = std::clamp(y, area.y, bottom - 1);
+                if (cx != x || cy != y) XWarpPointer(display, 0, root, 0, 0, 0, 0, cx, cy);
+            }
+            walls[0] = XFixesCreatePointerBarrier(display, root, area.x, area.y, area.x, bottom, 0, 0, nullptr);
+            walls[1] = XFixesCreatePointerBarrier(display, root, right, area.y, right, bottom, 0, 0, nullptr);
+            walls[2] = XFixesCreatePointerBarrier(display, root, area.x, area.y, right, area.y, 0, 0, nullptr);
+            walls[3] = XFixesCreatePointerBarrier(display, root, area.x, bottom, right, bottom, 0, 0, nullptr);
+        }
+        XFlush(display);
+    }
     void Pump(X86::Application &app)
     {
         if (agent && !User::IsWindow(agent))
@@ -1877,6 +1920,7 @@ private:
             const bool icon = memcmp(&c.icon, &before.icon, sizeof c.icon);
             if (icon || (c.flags ^ before.flags) & AH_DESK_PLAIN || c.title != before.title || memcmp(c.limits, before.limits, sizeof c.limits)) SendWindow(id, c, icon);
         }
+        older.Pump();
         Area(Screen());
         Layout();
         Look(app);

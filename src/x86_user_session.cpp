@@ -535,6 +535,9 @@ unsigned Application::SessionBroadcast(unsigned message, unsigned wp, unsigned l
         char klass[64] = {};
         User::GetClassName(windows[i], klass, sizeof klass);
         window.excluded = !strcmp(klass, "#32768");
+        // SYSTRAY.EXE takes its volume icon away even when the session goes on.
+        if (!query && !wp && !strcmp(klass, "SystemTray_Main"))
+            continue;
         if (!Win98Broadcast::Accepts(request, window))
             continue;
         // USER includes BSF_NOHANG | BSF_FORCEIFHUNG when it

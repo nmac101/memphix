@@ -1432,6 +1432,20 @@ int main(int argc, char **argv)
                 }
             }
             desktop.Pump(*session.app);
+            SDL_Rect wall{};
+            if (Gdi::RECT clip{}; !mouse_hold.released && User::PointerClipActive() && User::PointerClip(&clip))
+            {
+                int gw = 0, gh = 0, depth = 0, cw = 0, ch = 0, right = 0, bottom = 0;
+                User::ScreenMode(gw, gh, depth);
+                User::PixelsSize(cw, ch);
+                int l = clip.left, t = clip.top, r = clip.right, b = clip.bottom;
+                GuestScreenScale::GuestToCanvas(l, t, gw, gh, cw, ch);
+                GuestScreenScale::GuestToCanvas(r, b, gw, gh, cw, ch);
+                SDL_RenderLogicalToWindow(renderer.get(), float(l), float(t), &wall.x, &wall.y);
+                SDL_RenderLogicalToWindow(renderer.get(), float(r), float(b), &right, &bottom);
+                wall.w = right - wall.x; wall.h = bottom - wall.y;
+            }
+            desktop.Confine(wall);
         }
         if (dump_requested)
         {

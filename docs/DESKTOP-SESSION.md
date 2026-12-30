@@ -67,8 +67,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   the active window minimizes it, the next one restores it. Cascade, Tile and Minimize All
   include it. Full screen covers everything until another window is in front.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
-  Electron) appear beside the Windows ones, with their menus. Older XEmbed icons
-  appear when `xembedsniproxy` (part of KDE Plasma) is installed.
+  Electron) appear beside the Windows ones, with their menus. Icons of
+  the older XEmbed kind are there too; their menu is the program's own.
 - **Memphix icon.** The computer in the tray has the menu of Memphix: open a program
   or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, serial
   ports, network. Seamless mode of the plain host has the same icon, in the tray of the
@@ -212,6 +212,7 @@ loses little.
   one that Qt 6 reads. A scheme chosen in the Control Panel shows in open programs
   too, when the pointer next enters a window; animated ones move there, and pointer trails follow them.
   A drag shows the pointers of `OLE32.DLL`: move, copy, link and not here.
+  While a window is dragged, the pointer stops at the taskbar, as in Windows.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
   scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`), and both the fonts of drive C:

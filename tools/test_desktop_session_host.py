@@ -88,7 +88,7 @@ def ends(home):
     """What memphix-session does with the computer, with a stand-in for Windows."""
     home.mkdir()
     for name, text in (('host', f'echo x >> {home}/starts; [ $(wc -l < {home}/starts) -gt 1 ] && exit 0; exit $CODE'),
-                       ('systemctl', f'echo "$@" >> {home}/asked'), ('xsetroot', ':'), ('xembedsniproxy', ':'),
+                       ('systemctl', f'echo "$@" >> {home}/asked'), ('xsetroot', ':'),
                        ('dbus-update-activation-environment', ':')):
         (home / name).write_text(f'#!/bin/sh\n{text}\n')
         (home / name).chmod(0o755)
@@ -101,6 +101,15 @@ def ends(home):
         assert (read(home / 'asked'), len(read(home / 'starts').splitlines())) == (asked, starts), (login, code)
 
 
+OLDER = '''import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import GdkPixbuf, Gtk
+picture = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 16, 16)
+picture.fill(0xff00ffff)
+icon = Gtk.StatusIcon.new_from_pixbuf(picture)
+icon.connect('activate', lambda *_: print('activate', flush=True))
+Gtk.main()
+'''
 KILLER = '''#define API __declspec(dllimport)
 API void *__stdcall FindWindowA(const char *, const char *); API unsigned __stdcall GetWindowThreadProcessId(void *, unsigned *);
 API void *__stdcall OpenProcess(unsigned, int, unsigned); API int __stdcall TerminateProcess(void *, unsigned); API void __stdcall ExitProcess(unsigned);
@@ -245,6 +254,15 @@ def run(home, machines):
             time.sleep(.1)
         output('xdotool', 'mouseup', '1')
         until('its title bar moves it', lambda: place() == (x + 100, y + 50))
+        # As in Windows, the pointer stops at the taskbar while a window is dragged.
+        start = (str(x + 200), str(y + 40))
+        output('xdotool', 'mousemove', *start, 'mousedown', '1', 'mousemove_relative', '0', '60', 'sleep', '.5')
+        for _ in range(4):
+            output('xdotool', 'mousemove_relative', '0', '200', 'sleep', '.1')
+        reached = output('xdotool', 'getmouselocation')
+        output('xdotool', 'mousemove', *start, 'sleep', '.3', 'mouseup', '1')
+        assert ' y:739 ' in reached, reached
+        until('it is back', lambda: place() == (x + 100, y + 50))
         output('wmctrl', '-r', TITLE, '-b', 'add,maximized_vert,maximized_horz')
         until('Windows maximizes it', lambda: 'MAXIMIZED' in prop('_NET_WM_STATE') and place()[0] == 0)
         # Another window, then Alt+Tab to this one and back.
@@ -450,6 +468,19 @@ def run(home, machines):
         until('About', lambda: 'About Memphix' in output('wmctrl', '-l'))
         output('wmctrl', '-c', 'About Memphix')
         until('it closed', lambda: 'About Memphix' not in output('wmctrl', '-l'))
+        # An icon of the older kind, a window of its program, is in the tray and gets the clicks.
+        def in_tray(colour):
+            strip = subprocess.run(['import', '-window', 'root', '-crop', '240x28+784+740', '+repage', '-depth', '8', 'rgb:-'], env=env, capture_output=True).stdout
+            at = [i // 3 % 240 for i in range(0, len(strip), 3) if strip[i:i + 3] == colour]
+            return 784 + sum(at) // len(at) if at else 0
+        with open(home / 'older', 'w') as told:
+            older = subprocess.Popen([sys.executable, '-W', 'ignore', '-c', OLDER], env=env, stdout=told, stderr=log)
+        until('the older icon', lambda: in_tray(b'\xff\0\xff'))
+        output('xdotool', 'mousemove', str(in_tray(b'\xff\0\xff')), '755', 'sleep', '.3', 'click', '1')
+        until('its click', lambda: b'activate' in read(home / 'older'))
+        older.kill()
+        older.wait()
+        until('it left', lambda: not in_tray(b'\xff\0\xff'))
         def dialog(method, options, keys):
             asked = subprocess.Popen(['env', bus, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.impl.portal.desktop.memphix', '--object-path',
                                       '/org/freedesktop/portal/desktop', '--method', f'org.freedesktop.impl.portal.FileChooser.{method}', '/a', 'app', '', 'A dialog', options],
@@ -499,7 +530,11 @@ def run(home, machines):
         def menus():
             return [line.split()[0] for line in output('xwininfo', '-root', '-children').splitlines() if line.strip().startswith('0x')
                     and 'MENU' in output('xprop', '-id', line.split()[0], '_NET_WM_WINDOW_TYPE') and 'IsViewable' in output('xwininfo', '-id', line.split()[0])]
-        output('xdotool', 'mousemove', '500', '200', 'click', '3', 'sleep', '1.5', 'mousemove', '520', '212', 'sleep', '.1', 'mousemove', '522', '213')
+        time.sleep(2) # Win+M goes on with the other windows
+        output('xdotool', 'mousemove', '500', '200', 'click', '3')
+        until('the menu of the desktop', lambda: len(menus()) == 1)
+        time.sleep(1)
+        output('xdotool', 'mousemove', '520', '212', 'sleep', '.1', 'mousemove', '522', '213')
         until('the submenu', lambda: len(menus()) == 2)
         opened = menus()
         output('xdotool', 'mousedown', '1', 'sleep', '.7')
@@ -595,6 +630,14 @@ def run(home, machines):
         # The question about Linux programs has the dots of Windows behind it too.
         assert output('xdotool', 'search', '--name', '^Memphix$'), 'no question'
         assert sorted(dots('300+250')) == [0] * 3 + [255] * 3, 'the question is not dimmed'
+        # "No" goes on with everything there, the volume icon too.
+        key('alt+n')
+        until('the question is gone', lambda: dots('300+250') == b'\xff' * 6)
+        time.sleep(2)
+        assert in_tray(b'\xff\xff\0'), 'the volume icon left'
+        for name in ('super', 'u', 'r', 'Return'):
+            key(name)
+            time.sleep(2)
         key('alt+y')
         another.wait(20)
         # The registry is saved when Windows ends, so Welcome is back.

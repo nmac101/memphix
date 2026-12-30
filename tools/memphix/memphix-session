@@ -103,14 +103,11 @@ done
 if [ -r "$config/keyboard" ] && { read -r layout variant < "$config/keyboard" || [ -n "$layout" ]; }; then setxkbmap -layout "$layout" -variant "${variant-}" 2>/dev/null || :; fi
 
 command -v xsetroot >/dev/null && xsetroot -solid '#008080' -cursor_name left_ptr
-started=
-# Icons of the older XEmbed kind become StatusNotifier items (part of KDE Plasma).
-if command -v xembedsniproxy >/dev/null; then xembedsniproxy & started=$!; fi
 # The programs of the login start once, when the taskbar is there.
 [ -n "$login" ] && export MEMPHIX_AUTOSTART=1
 host=
 # Windows saves its registry on TERM, so it goes first and gets the time for it.
-trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }; [ -z "$started" ] || kill "$started" 2>/dev/null; [ -z "$server" ] || { kill "$server" 2>/dev/null; rm -rf "$private"; }' EXIT
+trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }; [ -z "$server" ] || { kill "$server" 2>/dev/null; rm -rf "$private"; }' EXIT
 trap 'exit 143' TERM INT HUP
 
 # If Windows crashes the Linux programs live on, and Windows starts again:

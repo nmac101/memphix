@@ -16,6 +16,7 @@
 // the machine. The runner thread of this file does exactly that and nothing
 // else. Everything the guest touches is a copy behind a mutex.
 #include "host_dos_vm.h"
+#include "host_cd_image.h"
 #include "../src/sound_synth.h"
 #include "../src/sound.h"
 #include "dosbox_pure_neo98.h"
@@ -438,7 +439,10 @@ extern const SlotCallbacks slot_callbacks[MaxSessions];
 // One DOS session: a slot with its own image of the core.
 // The drives of Install when they changed since `seen` (the number of their
 // last change): copied into `out`, with that number. Defined with them below.
-bool LatestDrives(unsigned seen, unsigned &generation, Neo98DbpDrive *out, unsigned &count);
+// The CDs the host reads for the core come with it (HostDisc).
+struct HostDisc;
+using HostDiscs = std::vector<std::shared_ptr<HostDisc>>;
+bool LatestDrives(unsigned seen, unsigned &generation, Neo98DbpDrive *out, unsigned &count, HostDiscs &discs);
 
 class Machine
 {
@@ -476,6 +480,9 @@ class Machine
     // change of Install's list they are.
     Neo98DbpDrive drives[Neo98DbpState::DriveCapacity];
     unsigned drive_count = 0, drive_generation = 0;
+    // Every CD image this session was given: a drive that DOS has mounted
+    // stays, also when Install has another list by now.
+    HostDiscs discs;
 
     bool Start(const DosVm::Launch &launch, char *error, unsigned capacity)
     {
@@ -738,6 +745,7 @@ class Machine
         core.unload_game();
         core.deinit();
         core.state()->active = false;
+        discs.clear(); // the core has closed its drives
         // The DOS thread has ended: the network goes with the machine.
         modem.reset();
         router.reset();
@@ -1908,7 +1916,7 @@ class Machine
             // Windows 98 sees a drive that came after it.
             {
                 unsigned generation = 0, count = 0;
-                if (LatestDrives(drive_generation, generation, drives, count))
+                if (LatestDrives(drive_generation, generation, drives, count, discs))
                 {
                     drive_generation = generation;
                     drive_count = count;
@@ -2306,13 +2314,45 @@ const SlotCallbacks slot_callbacks[MaxSessions] = {Slot<0>::callbacks, Slot<1>::
 std::mutex slots_lock;
 Neo98DbpDrive configured_drives[Neo98DbpState::DriveCapacity];
 unsigned configured_drive_count = 0, configured_generation = 0;
-bool LatestDrives(unsigned seen, unsigned &generation, Neo98DbpDrive *out, unsigned &count)
+// A CUE sheet or an NRG image as a CD-ROM of the DOS machines. The image is
+// opened apart from the one of the Windows side: it stays as long as a session
+// has it. Reading keeps no state, so several sessions can share it.
+struct HostDisc
+{
+    HostCdImage::Image image;
+    Neo98DbpDisc disc;
+    bool Open(const char *path, std::string &error)
+    {
+        if (!image.Open(path, error)) return false;
+        disc.owner = &image;
+        disc.tracks = image.Tracks();
+        disc.lead_out = image.LeadOut();
+        disc.track = [](void *owner, unsigned index, Neo98DbpTrack &out) {
+            const auto &from = *static_cast<HostCdImage::Image *>(owner);
+            CdAudio::Track track;
+            if (!from.TrackAt(index, track)) return false;
+            out.audio = track.audio;
+            out.mode2 = from.Mode2(index);
+            out.start = track.start;
+            out.length = track.length;
+            out.sector_bytes = from.SectorBytes(index);
+            return true;
+        };
+        disc.read = [](void *owner, unsigned track, unsigned offset, void *buffer, unsigned size) {
+            return static_cast<HostCdImage::Image *>(owner)->ReadTrack(track, offset, static_cast<unsigned char *>(buffer), size);
+        };
+        return true;
+    }
+};
+HostDiscs configured_discs;
+bool LatestDrives(unsigned seen, unsigned &generation, Neo98DbpDrive *out, unsigned &count, HostDiscs &discs)
 {
     std::lock_guard<std::mutex> guard(slots_lock);
     if (seen == configured_generation) return false;
     generation = configured_generation;
     count = configured_drive_count;
     for (unsigned i = 0; i < count; ++i) out[i] = configured_drives[i];
+    discs.insert(discs.end(), configured_discs.begin(), configured_discs.end());
     return true;
 }
 
@@ -2486,6 +2526,7 @@ DosVm::Session *ProviderStart(void *, const DosVm::Launch &launch, char *error, 
                 m.drive_count = configured_drive_count;
                 m.drive_generation = configured_generation;
                 for (unsigned i = 0; i < m.drive_count; ++i) m.drives[i] = configured_drives[i];
+                m.discs = configured_discs;
                 m.in_use = true;
                 break;
             }
@@ -2612,15 +2653,28 @@ void Install(Logger log, const Drive *drives, unsigned count)
             for (unsigned i = 0; i < count; ++i) there |= drives[i].volume && drives[i].volume == kept.volume && (drives[i].letter & 0x5f) == kept.letter;
             if (kept.volume && !there) give(kept, nullptr);
         }
+        configured_discs.clear();
         for (unsigned i = 0; i < count && configured_drive_count < Neo98DbpState::DriveCapacity; ++i)
         {
             if ((!drives[i].directory && !drives[i].volume) || !drives[i].letter) continue;
             if (drives[i].cdrom && (!drives[i].directory || strlen(drives[i].directory) >= sizeof configured_drives[0].directory))
                 continue;
+            std::shared_ptr<HostDisc> disc;
+            if (drives[i].cdrom && drives[i].tracks)
+            {
+                disc = std::make_shared<HostDisc>();
+                if (std::string error; !disc->Open(drives[i].directory, error))
+                {
+                    Logf("DOSVM CD image %c: %s", drives[i].letter, error.c_str());
+                    continue;
+                }
+                configured_discs.push_back(disc);
+            }
             auto &d = configured_drives[configured_drive_count++];
             d = Neo98DbpDrive();
             d.letter = drives[i].letter;
             d.cdrom = drives[i].cdrom;
+            d.disc = disc ? &disc->disc : nullptr;
             if (const unsigned index = unsigned((d.letter & 0x5f) - 'A'); (drives[i].volume || drives[i].removable) && index < 26)
             {
                 // A machine that runs keeps the pointer to this record.

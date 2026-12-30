@@ -2011,7 +2011,7 @@ int main(int real_argc, char **real_argv)
                 const auto &source = host_sources[i];
                 const auto &path = source.path.empty() ? dos_directories[i] : source.path;
                 if (HostVolume::DosCdrom(path, source.format))
-                    dos_drives.push_back({letter, path.c_str(), false, nullptr, nullptr, true});
+                    dos_drives.push_back({letter, path.c_str(), false, nullptr, nullptr, true, false, HostVolume::DosTracks(source.format)});
             } else if (!dos_directories[i].empty())
                 dos_drives.push_back({letter, dos_directories[i].c_str(), false});
         }

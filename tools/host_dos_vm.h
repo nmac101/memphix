@@ -45,6 +45,9 @@ struct Drive
     bool cdrom = false;
     // A drive whose `volume` comes and goes: none is an empty drive.
     bool removable = false;
+    // The CD-ROM is a CUE sheet or an NRG image: the host opens it for the
+    // DOS machines and reads its tracks, the music too.
+    bool tracks = false;
 };
 // Removable drives, asked by the host. Wanted: a DOS program waits for a disk
 // in the empty drive; Install with one, or Refuse, answers it. InUse: a DOS

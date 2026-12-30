@@ -109,12 +109,14 @@ int main(int argc, char **argv)
     char image[PATH_MAX], cue[PATH_MAX];
     assert(realpath(argv[3], image) && realpath(argv[6], cue));
     assert(HostVolume::DosCdrom(image, HostVolume::DiscFormat(argv[3])));
-    assert(!HostVolume::DosCdrom(cue, HostVolume::DiscFormat(argv[6])));
+    assert(HostVolume::DosCdrom(cue, HostVolume::DiscFormat(argv[6])));
+    assert(HostVolume::DosTracks(HostVolume::DiscFormat(argv[6])) && !HostVolume::DosTracks(HostVolume::DiscFormat(argv[3])));
     // The Linux folder picker accepts directories regardless of suffix.
     assert(HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Folder));
     assert(HostVolume::DosCdrom(argv[4]));
     assert(HostVolume::DosCdrom(argv[3]));
-    assert(!HostVolume::DosCdrom(argv[6]));
+    assert(HostVolume::DosCdrom(argv[6]));
+    assert(HostVolume::DosTracks(std::string(argv[6])) && !HostVolume::DosTracks(std::string(argv[3])) && !HostVolume::DosTracks(std::string(argv[4])));
     assert(!HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Iso));
     HostDosVm::Drive drives[26]{};
     drives[0] = {'G', argv[1], false};
@@ -137,6 +139,10 @@ int main(int argc, char **argv)
     ended(start("H:\\", "DONE.COM"), 42);
     // An unreadable disc must not leave an MSCDEX registration behind.
     drives[2] = {'D', argv[5], false, nullptr, nullptr, true};
+    HostDosVm::Install(nullptr, drives, 3);
+    ended(start("G:\\", "DISC.COM"), 1);
+    // Nor does a CUE sheet that cannot be read.
+    drives[2] = {'D', argv[6], false, nullptr, nullptr, true, true};
     HostDosVm::Install(nullptr, drives, 3);
     ended(start("G:\\", "DISC.COM"), 1);
     // A new session sees both an ISO and a CD folder as read-only CDs.

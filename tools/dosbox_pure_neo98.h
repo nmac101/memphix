@@ -49,6 +49,27 @@ struct Neo98DbpFiles
     char label[12] = {};
 };
 
+// A CD the host reads itself: the disc of a CUE sheet or an NRG image, whose
+// tracks lie in files of their own or behind each other in one file. The core
+// asks for the tracks once, when it mounts the drive, and then for bytes of
+// them: data on the DOS thread, music wherever it mixes its sound. `read` is
+// given a place inside the track as the image holds it (sector_bytes a
+// sector) and answers false beyond the end of the track.
+struct Neo98DbpTrack
+{
+    bool audio = false;
+    bool mode2 = false;            // raw data sectors with a subheader (CD-ROM XA)
+    unsigned start = 0, length = 0; // logical block address and sectors
+    unsigned sector_bytes = 0;     // 2048, or 2352 with the header and the checksum
+};
+struct Neo98DbpDisc
+{
+    void *owner = nullptr;
+    unsigned tracks = 0, lead_out = 0;
+    bool (*track)(void *owner, unsigned index, Neo98DbpTrack &out) = nullptr;
+    bool (*read)(void *owner, unsigned track, unsigned offset, void *buffer, unsigned size) = nullptr;
+};
+
 struct Neo98DbpDrive
 {
     char letter = 0;               // 'C' to 'Z'
@@ -60,6 +81,7 @@ struct Neo98DbpDrive
     // that ends with the session. The Win98 tree is mounted this way.
     bool memory_overlay = false;
     bool cdrom = false;            // directory names a CD folder or an ISO file
+    const Neo98DbpDisc *disc = nullptr; // the host reads this CD; `directory` only names it
     // A host directory over the read-only one that takes the writes and
     // keeps them: the same directory the Windows side writes its C: to, so
     // DOS and Windows programs see each other's files.

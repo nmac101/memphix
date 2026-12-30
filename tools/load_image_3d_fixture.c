@@ -78,6 +78,21 @@ void mainCRTStartup(void)
     check(mapped != 0, 1);
     pixels(dc, mapped, got);
     check(got[0], RGB(255, 0, 255)); check(got[1], shadow); check(got[2], face);
+    /* A black and white picture stays monochrome, either way round, so a mask
+       takes the colours of the DC; one with another colour does not. */
+    static unsigned char mask[14 + 40 + 8 + 8];
+    for (int i = 0; i < 54; ++i) mask[i] = file[i];
+    ((BITMAPFILEHEADER *)mask)->bfSize = sizeof mask; ((BITMAPFILEHEADER *)mask)->bfOffBits = 62;
+    ((BITMAPINFOHEADER *)(mask + 14))->biBitCount = 1; ((BITMAPINFOHEADER *)(mask + 14))->biClrUsed = 2;
+    for (int way = 0; way < 3; ++way)
+    {
+        *(DWORD *)(mask + 54) = way == 1 ? 0xffffff : 0;
+        *(DWORD *)(mask + 58) = way == 0 ? 0xffffff : way == 1 ? 0 : 0xff0000;
+        write("C:\\MASK.BMP", mask, sizeof mask);
+        BITMAP size = {0};
+        GetObjectA(LoadImageA(0, "C:\\MASK.BMP", IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE), sizeof size, &size);
+        check(size.bmBitsPixel, way < 2 ? 1 : GetDeviceCaps(screen, BITSPIXEL));
+    }
     DeleteDC(dc);
     ReleaseDC(0, screen);
 

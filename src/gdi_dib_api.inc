@@ -689,7 +689,7 @@ struct DibRleImage {
 };
 unsigned CreateDibDdb(BitmapIO &io, unsigned dc, unsigned header,
                       unsigned flags, unsigned bits, unsigned info,
-                      unsigned usage) {
+                      unsigned usage, bool monochrome = false) {
   if ((usage & 65535) > 1) {
     io.Error(87);
     return 0;
@@ -710,8 +710,9 @@ unsigned CreateDibDdb(BitmapIO &io, unsigned dc, unsigned header,
   // add a device class to its strip of icons, and SelectObject refuses a
   // device bitmap of another depth.
   const unsigned depth =
-      context ? Find(context->current.bitmap, BitmapObject)->bitmap.depth
-              : unsigned(display_depth);
+      monochrome ? 1
+      : context ? Find(context->current.bitmap, BitmapObject)->bitmap.depth
+                : unsigned(display_depth);
   // A palettized target is a bitmap of the palettized display: its pixels are
   // slots of the system palette. Any other one has no table to write into.
   const bool device = (depth == 4 || depth == 8) && PaletteDisplay() && int(depth) == display_depth;
@@ -1503,6 +1504,14 @@ HBITMAP CreateResourceBitmap(const unsigned char *resource, unsigned bytes,
     errors.Error(87);
     return 0;
   }
+  // USER keeps a black and white resource monochrome: such a mask takes the
+  // text and background colours of the DC (FoxTrot and Garfield savers).
+  bool monochrome = false;
+  if (format.depth == 1 && format.colors == 2) {
+    const unsigned first = format.Read32(0x100 + format.palette) & 0xffffff,
+                   second = format.Read32(0x104 + format.palette) & 0xffffff;
+    monochrome = (!first && second == 0xffffff) || (first == 0xffffff && !second);
+  }
   return CreateDibDdb(memory, 0, 0x10000, 4, 0x10000 + header_bytes, 0x10000,
-                      0);
+                      0, monochrome);
 }

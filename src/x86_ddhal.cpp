@@ -1273,11 +1273,16 @@ unsigned Application::HalMapFunction(const HalDeclaration9 &declaration, const H
     for (unsigned &u : usage_of) u = ~0u;
     // The dcl instructions stand at the start: the instruction, the usage
     // token (usage in bits 0 to 4, index in 16 to 19), the input register.
+    // The constants a shader brings along (def, defi, defb) stand there too,
+    // before, between or after them: some shaders of 3DMark03 begin with one.
     for (unsigned at = 1; at + 2 < function.count;)
     {
         const unsigned token = function.tokens[at];
         if ((token & 0xffff) == 0xfffe) { at += 1 + ((token >> 16) & 0x7fff); continue; }
-        if ((token & 0xffff) != 31) break;
+        const unsigned opcode = token & 0xffff;
+        if (opcode == 81 || opcode == 48) { at += 6; continue; }   // def, defi: the register and four values
+        if (opcode == 47) { at += 3; continue; }                   // defb: the register and one value
+        if (opcode != 31) break;
         const unsigned usage = function.tokens[at + 1], reg = function.tokens[at + 2];
         if ((((reg >> 28) & 7) | ((reg >> 8) & 0x18)) == 1 && (reg & 0x7ff) < 16)
             usage_of[reg & 0x7ff] = (usage & 31) | (((usage >> 16) & 15) << 8);

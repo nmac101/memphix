@@ -1011,10 +1011,8 @@ void Application::HalSync(const unsigned char *bits, bool will_write)
     gpu_backend->Sync(view, will_write);
 }
 
-// A saved state carries the bytes of every surface, and the rasterizer may
-// hold a newer picture for them than the bytes do (it writes back when the
-// CPU reads, HalSync): the picture of each surface this driver knows goes
-// into its bytes. The rasterizer keeps what it has. src/x86_state_machine.cpp.
+// The rasterizer may hold a newer picture of a surface than its bytes do (it
+// writes back when the CPU reads, HalSync): every surface's goes into its bytes.
 void Application::HalSyncAll()
 {
     if (!gpu_backend || !ddhal) return;
@@ -1027,7 +1025,6 @@ void Application::HalSyncAll()
     }
     HalSync(User::ScreenBits(), false);
 }
-
 void Application::FreeDirectDrawHal()
 {
     if (!ddhal) return;

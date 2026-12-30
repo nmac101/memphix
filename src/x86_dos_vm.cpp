@@ -19,7 +19,6 @@
 #include "x86_address_space.h"
 #include "jit_memory.h"
 #include "dos_vm.h"
-#include "x86_state_dos_ui.h"
 #include "win98_pifmgr.h"
 #include "win98_ne_image.h"
 #include "dos_vm_truetype.h"
@@ -3182,99 +3181,6 @@ void Application::RunDosVm()
         [](void *owner, short *out, unsigned frames) { static_cast<DosVm::SoundPacer *>(owner)->Render(out, frames); },
         &d.sound_pacer);
     RunDosVmLoop();
-}
-bool Application::SavedDosUiThread(unsigned index) const
-{
-    if (index || !dos_vm || !dos_vm->window || !User::IsWindow(dos_vm->window)) return false;
-    const auto &t = threads[0];
-    return t.host_frame_count && t.host_frames[0].kind == HostDosUiRoot && t.host_frames[0].d == 1 &&
-           t.host_frames[0].a == dos_vm->window;
-}
-bool Application::DosUiStateReady(char *why, size_t bytes, bool require_session) const
-{
-    const char *error = nullptr;
-    if (!dos_vm || !SavedDosUiThread(0)) error = "the native DOS UI root is not initialized";
-    else if (require_session && !dos_vm->session) error = "the DOS provider is not attached";
-    else if (dos_vm->finished || dos_vm->closed || dos_vm->waiting_process) error = "the DOS UI is ending or owns a Windows child";
-    else if (!cpu || (cpu->Backend() != CpuBackend::None && cpu->Backend() != CpuBackend::Unicorn && cpu->Backend() != CpuBackend::Native)) error = "the DOS UI uses an unsupported processor";
-#ifdef NEO98_DOS_VOODOO
-    else if (dos_vm->voodoo && !dos_vm->voodoo->Healthy()) error = "the DOS UI Voodoo renderer failed to draw its buffers";
-    else if (dos_vm->voodoo_overlay) error = "the DOS UI Voodoo renderer overlay is outside this provider";
-#endif
-    if (!error)
-        for (unsigned i = 1; i < 16; ++i)
-            if (threads[i].fiber && !threads[i].fiber->Finished()) { error = "the DOS UI has another native thread"; break; }
-    if (!error)
-        for (unsigned i = 1; i < threads[0].host_frame_count; ++i)
-            if (!MachineState::DosUiInnerFrameSupported(threads[0].host_frames[i].kind, threads[0].host_frames[i].d))
-            { if (getenv("NEO98_STATE_PROBE")) fprintf(stderr,"NEO98 DOS UI frame kind=%u phase=%u\n",threads[0].host_frames[i].kind,threads[0].host_frames[i].d);
-              error = "the DOS UI has an unsupported inner host continuation"; break; }
-    if (!error)
-    {
-        const auto &t = threads[0];
-        for (unsigned i = 1; i < t.host_frame_count; ++i)
-            if (t.host_frames[i].kind == 61 || (t.host_frames[i].kind == 40 && t.host_frames[i].d == 2))
-            {
-                const unsigned api = t.host_frames[i].kind == 61 ? i - 1 : i;
-                if (api + 3 >= t.host_frame_count ||
-                    !MachineState::DosUiCollectedSheet(t.host_frames[api], t.host_frames[api+1],
-                                                      t.host_frames[api+2], t.host_frames[api+3]) ||
-                    !PropertyWorkRecorded(0, api+2, HostPropertySheet, 1))
-                { error = "the DOS UI has an incomplete PIF collection continuation"; break; }
-            }
-    }
-    if (why && bytes) snprintf(why, bytes, "%s", error ? error : "");
-    return !error;
-}
-void Application::DrainDosUiGraphics()
-{
-#ifdef NEO98_DOS_VOODOO
-    if (!dos_vm || !dos_vm->session || !gpu_backend) return;
-    const auto *provider = DosVm::Current();
-    if (!provider || !dos_vm->launch.voodoo_host) return;
-    // While USER and guest fibers stand at the captured call boundary, the
-    // core may still ask for the GPU buffers of its current frame. Update
-    // only this derived renderer, never FontBox/Scale or window callbacks.
-    const unsigned scale = dos_vm->voodoo ? dos_vm->voodoo->Scale() : 1;
-    DosVoodoo::Drain(*provider, dos_vm->session, *gpu_backend, process_id | 0x20000000u,
-                           dos_vm->voodoo, scale);
-#endif
-}
-bool Application::ExportDosLaunch(DosVm::Launch &launch) const
-{
-    if (!dos_vm) return false;
-    launch = dos_vm->launch;
-    return true;
-}
-bool Application::BindRestoredDosVm(DosVm::Session *session, const DosVm::Launch &launch)
-{
-    if (!session || !dos_vm || dos_vm->session || !SavedDosUiThread(0)) return false;
-    const auto &saved = dos_vm->launch;
-    if (strcmp(saved.command, launch.command) || strcmp(saved.directory, launch.directory) ||
-        saved.memory_mb != launch.memory_mb || saved.xms != launch.xms || saved.ems != launch.ems ||
-        saved.conventional_top != launch.conventional_top || saved.xms_kb != launch.xms_kb ||
-        saved.dpmi != launch.dpmi || saved.dpmi_kb != launch.dpmi_kb || saved.ems_kb != launch.ems_kb ||
-        saved.fullscreen != launch.fullscreen || saved.close_on_exit != launch.close_on_exit ||
-        saved.idle_sensitivity != launch.idle_sensitivity || strcmp(saved.keyboard_layout, launch.keyboard_layout) ||
-        strcmp(saved.prelude, launch.prelude) || saved.lines != launch.lines || saved.fast_paste != launch.fast_paste ||
-        saved.dos_mode != launch.dos_mode || saved.hide_windows != launch.hide_windows ||
-        strcmp(saved.options, launch.options) || saved.voodoo_host != launch.voodoo_host) return false;
-    dos_vm->session = session;
-#ifdef NEO98_DOS_VOODOO
-    // The restored GPU owner starts with the core's first restore packet.
-    dos_vm->voodoo_time = 0;
-    dos_vm->voodoo_read = 0;
-#endif
-    return true;
-}
-void Application::ResumeDosVm()
-{
-    auto &t = threads[0];
-    t.host_resume = true; t.host_resume_at = 1; t.host_resume_top = depth; t.host_resume_level = 0; t.tail = TailNone;
-    if (t.host_frame_count > 1 || depth) ResumeInner();
-    PopHostFrame();
-    t.host_resume = false;
-    if (state != Failed && state != Exited && dos_vm && dos_vm->session) RunDosVmLoop();
 }
 void Application::RunDosVmLoop()
 {

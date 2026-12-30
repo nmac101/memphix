@@ -266,7 +266,7 @@ inline bool FirstRun(int argc, char **argv)
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return true;
         if (!strcmp(argv[i], "--setup-linux")) force = app_mode = true;
         if (!strcmp(argv[i], "--desktop-session")) session = true;
-        if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--game-machine")) explicit_root = true;
+        if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree")) explicit_root = true;
     }
     if (!app_mode || (!force && (explicit_root || (getenv("NEO98_WIN98_ROOT") && Valid(getenv("NEO98_WIN98_ROOT")))))) return true;
     const std::string config = HostSettings::Directory() + "/machine-path";

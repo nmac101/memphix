@@ -117,14 +117,6 @@ void Application::AdvanceClock(unsigned long long microseconds)
     // Now is the host's clock less the pauses: a shorter sum of pauses is a later Now.
     __atomic_fetch_sub(&pause_total, microseconds, __ATOMIC_RELAXED);
 }
-void Application::SetNow(unsigned long long machine_microseconds)
-{
-    // Now is the moment the pause began less the start and the sum of the
-    // pauses; the sum may wrap, the difference does not.
-    const unsigned long long start = MachineStart(HostNow), now = HostNow();
-    __atomic_store_n(&pause_began, now ? now : 1, __ATOMIC_RELAXED);
-    __atomic_store_n(&pause_total, (now ? now : 1) - start - machine_microseconds, __ATOMIC_RELAXED);
-}
 bool Application::MachinePaused() { return __atomic_load_n(&pause_began, __ATOMIC_RELAXED) != 0; }
 unsigned long long Application::PausedMicroseconds()
 {

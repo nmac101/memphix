@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 import neo98
 
-sources = ['x86_vga', 'x86_state', 'x86_state_fields', 'x86_state_machine', 'x86_state_resume', 'x86_screen_lock', 'glide_context', 'x86_glide', 'x86_desktop', 'x86_screen_saver', 'x86_winhelp', 'x86_host_open', 'win16_config_manager', 'win16_common_controls', 'win16_property_sheet', 'x86_dinput_vxd', 'x86_dsound_vxd', 'x86_drwatson', 'x86_ndphlpr', 'x86_shrinker_vxd', 'x86_device_change', 'x86_inet16', 'x86_tsp3216s', 'x86_crypto_provider', 'x86_wsock2', 'win16_toolhelp', 'x86_mscdex', 'cd_audio', 'win16_mmthread', 'win16_mmio', 'win16_mmsystem', 'win16_gdi_entries', 'win16_driver', 'win16_capture', 'x86_thunk_hosted', 'x86_mm_driver', 'x86_print_setup', 'x86_print_draw', 'x86_print_shapes', 'x86_print_bitmaps', 'x86_print_document', 'config_manager', 'x86_kernel_lpt', 'x86_print_spool', 'win16_print', 'gdi_truetype', 'truetype_machine', 'opengl_context', 'x86_opengl', 'x86_print_driver', 'x86_win16_hosted', 'x86_user32_gates', 'x86_gdi32_gates', 'x86_comdlg32_completion', 'x86_win_event', 'x86_registry_hives', 'x86_mmio', 'x86_winmm_completion', 'x86_gdi32_completion', 'x86_user32_completion', 'dos_vm_truetype', 'x86_static_control', 'x86_pif_pages', 'x86_pif_options', 'x86_ddhal', 'x86_pifmgr', 'x86_mixer', 'dos_vm', 'dos_voodoo', 'x86_dos_vm', 'x86_census_imports', 'x86_scroll_dc', 'x86_mci', 'sound_synth', 'x86_midi_out', 'x86_dmusic16', 'win16_sound', 'win16_commdlg', 'x86_session_arena', 'x86_interrupts', 'sound_mixer', 'sound_microphone', 'pc_speaker', 'x86_wave_out', 'x86_wave_in', 'ne_loader', 'win16_dos', 'win16_user', 'win16_metafile', 'win16_shell', 'x86_module_image', 'x86_ddraw_driver', 'x86_mm_timer', 'x86_mm_devices', 'x86_advapi_registry', 'x86_advapi_crypto', 'x86_mdi', 'x86_gdi_fonts', 'x86_gdi_device', 'x86_gdi_paths', 'x86_gdi_metafile', 'x86_user_arrange', 'x86_window_exports', 'x86_window_icon', 'x86_window_info', 'x86_dlgdir', 'x86_user_draw_state', 'x86_user_session', 'x86_gdi_imports', 'x86_accelerators', 'x86_keyboard_translate', 'x86_user_regions', 'x86_dde_params', 'x86_user32_imports', 'x86_cursor', 'x86_animation', 'x86_frame_track', 'x86_kernel_ordinals_b', 'x86_kernel_pipes', 'x86_kernel_ordinals_a', 'x86_dde', 'x86_change_notification', 'x86_process_dword', 'x86_local_handles', 'x86_flat_thunk', 'x86_version16', 'x86_ddraw16', 'x86_dciman16', 'x86_dskapi16', 'x86_tooltip', 'x86_updown', 'x86_property_sheet', 'x86_tab', 'x86_message_box', 'x86_crt_output', 'x86_coordinates', 'x86_monitors', 'x86_multiwait', 'x86_font_create', 'x86_caret', 'x86_edit_menu', 'x86_font_charset', 'x86_font_width', 'x86_font_query', 'x86_shell_search', 'x86_shell_path_syntax', 'x86_keyboard_layout', 'x86_profile', 'profile_files', 'x86_menu_tracking', 'x86_common_init', 'x86_shell_registry', 'x86_shell_icons', 'x86_environment', 'x86_pointer_probe', 'x86_clipboard', 'x86_thread_control', 'x86_time', 'x86_kernel_paths', 'x86_thread_crt', 'x86_properties', 'x86_mapping', 'x86_kernel_objects', 'x86_semaphore', 'win98_crt_args', 'x86_args', 'win98_crt_locale', 'x86_locale', 'x86_hooks', 'virtual_memory', 'x86_memory', 'x86_mutex', 'x86_resources', 'x86_datafile', 'x86_critical', 'x86_activation', 'x86_atoms', 'x86_windows', 'x86_shell', 'x86_listbox', 'x86_combobox', 'x86_window_text', 'x86_user', 'win98_parameters', 'x86_gdi', 'x86_modules', 'win98_nls', 'x86_nls', 'win98_find', 'x86_find', 'x86_heap', 'win98_kernel', 'files', 'system_tree', 'volume', 'x86_files', 'win98_paths', 'win98_printf', 'x86_timers', 'win98_strings', 'x86_position', 'registry', 'registry_persist', 'x86_registry', 'x86_status', 'x86_list', 'win98_tree', 'tree_model', 'x86_tree', 'win_image', 'x86_image', 'win98_arrays', 'x86_common', 'win98_crt', 'fiber', 'win98_dialog', 'dialog_template', 'x86_dialog', 'x86_static_tls', 'x86_threads', 'x86_format', 'x86_crt', 'gdi_font_catalog', 'x86_font_catalog', 'x86_cpu_dual', 'x86_address_space', 'x86_app', 'crash_report', 'crash_collect', 'win98_exports', 'pe32', 'user', 'user_draw', 'gdi', 'dib_text', 'dibeng', 'win98_rect', 'text_edit', 'x86_cpu']
+sources = ['x86_vga', 'x86_state_resume', 'x86_screen_lock', 'glide_context', 'x86_glide', 'x86_desktop', 'x86_screen_saver', 'x86_winhelp', 'x86_host_open', 'win16_config_manager', 'win16_common_controls', 'win16_property_sheet', 'x86_dinput_vxd', 'x86_dsound_vxd', 'x86_drwatson', 'x86_ndphlpr', 'x86_shrinker_vxd', 'x86_device_change', 'x86_inet16', 'x86_tsp3216s', 'x86_crypto_provider', 'x86_wsock2', 'win16_toolhelp', 'x86_mscdex', 'cd_audio', 'win16_mmthread', 'win16_mmio', 'win16_mmsystem', 'win16_gdi_entries', 'win16_driver', 'win16_capture', 'x86_thunk_hosted', 'x86_mm_driver', 'x86_print_setup', 'x86_print_draw', 'x86_print_shapes', 'x86_print_bitmaps', 'x86_print_document', 'config_manager', 'x86_kernel_lpt', 'x86_print_spool', 'win16_print', 'gdi_truetype', 'truetype_machine', 'opengl_context', 'x86_opengl', 'x86_print_driver', 'x86_win16_hosted', 'x86_user32_gates', 'x86_gdi32_gates', 'x86_comdlg32_completion', 'x86_win_event', 'x86_registry_hives', 'x86_mmio', 'x86_winmm_completion', 'x86_gdi32_completion', 'x86_user32_completion', 'dos_vm_truetype', 'x86_static_control', 'x86_pif_pages', 'x86_pif_options', 'x86_ddhal', 'x86_pifmgr', 'x86_mixer', 'dos_vm', 'dos_voodoo', 'x86_dos_vm', 'x86_census_imports', 'x86_scroll_dc', 'x86_mci', 'sound_synth', 'x86_midi_out', 'x86_dmusic16', 'win16_sound', 'win16_commdlg', 'x86_session_arena', 'x86_interrupts', 'sound_mixer', 'sound_microphone', 'pc_speaker', 'x86_wave_out', 'x86_wave_in', 'ne_loader', 'win16_dos', 'win16_user', 'win16_metafile', 'win16_shell', 'x86_module_image', 'x86_ddraw_driver', 'x86_mm_timer', 'x86_mm_devices', 'x86_advapi_registry', 'x86_advapi_crypto', 'x86_mdi', 'x86_gdi_fonts', 'x86_gdi_device', 'x86_gdi_paths', 'x86_gdi_metafile', 'x86_user_arrange', 'x86_window_exports', 'x86_window_icon', 'x86_window_info', 'x86_dlgdir', 'x86_user_draw_state', 'x86_user_session', 'x86_gdi_imports', 'x86_accelerators', 'x86_keyboard_translate', 'x86_user_regions', 'x86_dde_params', 'x86_user32_imports', 'x86_cursor', 'x86_animation', 'x86_frame_track', 'x86_kernel_ordinals_b', 'x86_kernel_pipes', 'x86_kernel_ordinals_a', 'x86_dde', 'x86_change_notification', 'x86_process_dword', 'x86_local_handles', 'x86_flat_thunk', 'x86_version16', 'x86_ddraw16', 'x86_dciman16', 'x86_dskapi16', 'x86_tooltip', 'x86_updown', 'x86_property_sheet', 'x86_tab', 'x86_message_box', 'x86_crt_output', 'x86_coordinates', 'x86_monitors', 'x86_multiwait', 'x86_font_create', 'x86_caret', 'x86_edit_menu', 'x86_font_charset', 'x86_font_width', 'x86_font_query', 'x86_shell_search', 'x86_shell_path_syntax', 'x86_keyboard_layout', 'x86_profile', 'profile_files', 'x86_menu_tracking', 'x86_common_init', 'x86_shell_registry', 'x86_shell_icons', 'x86_environment', 'x86_pointer_probe', 'x86_clipboard', 'x86_thread_control', 'x86_time', 'x86_kernel_paths', 'x86_thread_crt', 'x86_properties', 'x86_mapping', 'x86_kernel_objects', 'x86_semaphore', 'win98_crt_args', 'x86_args', 'win98_crt_locale', 'x86_locale', 'x86_hooks', 'virtual_memory', 'x86_memory', 'x86_mutex', 'x86_resources', 'x86_datafile', 'x86_critical', 'x86_activation', 'x86_atoms', 'x86_windows', 'x86_shell', 'x86_listbox', 'x86_combobox', 'x86_window_text', 'x86_user', 'win98_parameters', 'x86_gdi', 'x86_modules', 'win98_nls', 'x86_nls', 'win98_find', 'x86_find', 'x86_heap', 'win98_kernel', 'files', 'system_tree', 'volume', 'x86_files', 'win98_paths', 'win98_printf', 'x86_timers', 'win98_strings', 'x86_position', 'registry', 'registry_persist', 'x86_registry', 'x86_status', 'x86_list', 'win98_tree', 'tree_model', 'x86_tree', 'win_image', 'x86_image', 'win98_arrays', 'x86_common', 'win98_crt', 'fiber', 'win98_dialog', 'dialog_template', 'x86_dialog', 'x86_static_tls', 'x86_threads', 'x86_format', 'x86_crt', 'gdi_font_catalog', 'x86_font_catalog', 'x86_cpu_dual', 'x86_address_space', 'x86_app', 'crash_report', 'crash_collect', 'win98_exports', 'pe32', 'user', 'user_draw', 'gdi', 'dib_text', 'dibeng', 'win98_rect', 'text_edit', 'x86_cpu']
 
 # A case of an API switch that does not return must say break; falling into the
 # next API's handler would be silent otherwise.
@@ -117,11 +117,7 @@ def cached_runner(binary, flags, compile_flags, source, inputs, link_flags, env,
     inputs = [Path(i) for i in inputs if i is not None]
     # Explicit file operands on the link line include runtime objects.
     files = [runner, *inputs, *[Path(i) for i in link_flags if Path(i).is_file()]]
-    files += [Path(__file__), ROOT / 'tools/native_build.py',
-              ROOT / 'tools/state_layout.py', ROOT / 'tools/state_layout_elf.py',
-              ROOT / 'tools/state_frames.py',
-              *sorted((ROOT / 'src/state_rules').glob('*')),
-              *sorted(Path(env.get('NEO98_STATE_RULES') or ROOT / 'src/state_rules').glob('*'))]
+    files += [Path(__file__), ROOT / 'tools/native_build.py']
     key = _identity({'flags': flags, 'compile_flags': compile_flags,
                      'link_flags': list(map(str, link_flags)), 'inputs': list(map(str, inputs)),
                      'environment': build_environment(env), 'response_files': _response_files([*flags, *map(str, link_flags)], ROOT),
@@ -148,11 +144,6 @@ def cached_runner(binary, flags, compile_flags, source, inputs, link_flags, env,
                            cwd=ROOT, env=env, check=True)
             yield temporary
             outputs = [binary, *[Path(str(binary) + suffix) for suffix in sidecars]]
-            if '.layout' in sidecars:
-                layout = Path(str(binary) + '.layout')
-                if layout.is_file():
-                    identity = layout.read_bytes()[28:44].hex()
-                    outputs.append(binary.parent / '.state-layouts' / (identity + '.layout'))
             if all(p.is_file() for p in outputs):
                 pending = Path(str(temporary) + '.link.json')
                 pending.write_text(json.dumps({'key': key, 'outputs': {
@@ -160,21 +151,6 @@ def cached_runner(binary, flags, compile_flags, source, inputs, link_flags, env,
                 os.replace(pending, stamp)
         finally:
             temporary.unlink(missing_ok=True)
-
-
-def retain_layout(layout):
-    """Publish the validated table by image identity before publishing its image.
-
-    Old hosts may ask for their table after another build replaces the host.
-    Keep these immutable tables for the lifetime of the build tree.
-    """
-    identity = layout.read_bytes()[28:44].hex()
-    directory = layout.parent / '.state-layouts'
-    directory.mkdir(exist_ok=True)
-    target = directory / (identity + '.layout')
-    temporary = directory / f'.{identity}.{os.getpid()}'
-    shutil.copyfile(layout, temporary)
-    os.replace(temporary, target)
 
 
 def stamp_flags(flags):
@@ -290,56 +266,7 @@ def build_test(source, name, *, prepare_assets=True, dos_vm=False, vulkan=None):
     return binary
 
 
-# The chain of a waiting thread (MachineState::Chains, the step wstate=chains)
-# follows the frame pointers of its host stack, which -O2 drops.
-FAST_FLAGS = ['-std=c++17', '-O2', '-g', '-Werror=implicit-fallthrough',
-              '-fno-omit-frame-pointer', '-mno-omit-leaf-frame-pointer']
-# The sources of src/ in the optimised builds keep every variable with static
-# storage whole and at one address: the layout table of a saved state reads
-# them out of the debug information (tools/state_layout.py). LLVM 18 runs O2
-# through an explicit pipeline without globalopt, so the globals retain the
-# objects described by their DWARF types.
-STATE_FLAGS = ['-fstandalone-debug', '--neo98-state-layout']
-
-
-def state_guards(binary, env, frames=True, output=None):
-    """Run the two guards of saved states; what they miss, as lines.
-
-    The table (tools/state_layout.py) is written beside the binary or to
-    output. The second guard: every function that runs the guest, calls into
-    it or suspends a thread has its line in src/state_rules/frames.calls,
-    which says what a saved state does with a thread inside it
-    (tools/state_frames.py)."""
-    found = []
-    # readelf, nm and objdump in English: a German locale writes "Build-ID".
-    env = dict(env, LC_ALL='C')
-    command = [sys.executable, str(ROOT / 'tools/state_layout.py'), '--binary', str(binary)]
-    result = subprocess.run([*command, *(['--output', str(output)] if output else [])],
-                            env=env, capture_output=True, text=True)
-    if result.returncode:
-        found.append('state layout: add a rule in src/state_rules/ or type the pointer')
-        found += (result.stdout + result.stderr).splitlines()
-    if frames:
-        result = subprocess.run([sys.executable, str(ROOT / 'tools/state_frames.py'), '--binary', str(binary)],
-                                env=env, capture_output=True, text=True)
-        if result.returncode:
-            found.append('state frames: give the function its line in src/state_rules/frames.calls '
-                         '')
-            found += (result.stdout + result.stderr).splitlines()
-    return found
-
-
-def state_problems(binary, found):
-    """Without a complete table the host keeps no Windows states and says why."""
-    problems = Path(str(binary) + '.layout-problems')
-    problems.unlink(missing_ok=True)
-    if not found:
-        return
-    Path(str(binary) + '.layout').unlink(missing_ok=True)
-    problems.write_text('\n'.join(found) + '\n')
-    print(f'warning: {Path(binary).name} cannot save Windows programs; see {problems}', file=sys.stderr)
-    for line in found[:12]:
-        print('  ' + line, file=sys.stderr)
+FAST_FLAGS = ['-std=c++17', '-O2', '-g', '-Werror=implicit-fallthrough']
 
 
 def release_dependencies(objects, cache, binary):
@@ -407,23 +334,20 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
     objects = compile_objects(ROOT,
         [fiber_source(), *[ROOT / 'src' / f'{s}.cpp' for s in runtime_sources()
                            if not (content and s == 'registry') and f'{s}.cpp' not in replaced]],
-        [*fast_flags, *STATE_FLAGS], env, out / 'object-cache-fast')
+        [*fast_flags], env, out / 'object-cache-fast')
     if replaced:
-        objects += compile_objects(ROOT, list(replaced.values()), [*fast_flags, *STATE_FLAGS, '-I', str(ROOT / 'src')],
+        objects += compile_objects(ROOT, list(replaced.values()), [*fast_flags, '-I', str(ROOT / 'src')],
                                    env, out / 'object-cache-fast')
     if content:
-        objects += compile_objects(ROOT, [ROOT / 'src/registry.cpp'], [*fast_flags, *STATE_FLAGS, '-DNEO98_NO_REGISTRY_IMAGE'], env, out / 'object-cache-fast')
-    engine = [*cpu_objects(fast_flags, out / 'object-cache-fast'),
-              *compile_objects(ROOT, [ROOT / 'tools/host_state_alloc_linux.cpp'], fast_flags, env, out / 'object-cache-fast')]
+        objects += compile_objects(ROOT, [ROOT / 'src/registry.cpp'], [*fast_flags, '-DNEO98_NO_REGISTRY_IMAGE'], env, out / 'object-cache-fast')
+    engine = cpu_objects(fast_flags, out / 'object-cache-fast')
     binary = out / name
     if product:
         release_dependencies(objects, out / 'object-cache-fast', binary)
-    desktop = source == 'neo98_linux.cpp'
-    sidecars = ('.objects.json', '.layout') if desktop else ('.objects.json',)
     with cached_runner(binary, fast_flags, [*stamp_flags(fast_flags), *compile_flags],
                        source, [*engine, *extra_inputs],
                        ['-ldl', '-pthread', *map(str, objects), *link_flags], env,
-                       out / 'object-cache-fast', sidecars) as temporary:
+                       out / 'object-cache-fast', ('.objects.json',)) as temporary:
         if temporary is None:
             return binary
         records = []
@@ -434,16 +358,11 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
             if str(obj) in linked: records.append({'source': record['source'], 'object': str(obj)})
         manifest = Path(str(temporary) + '.objects.json')
         manifest.write_text(json.dumps(records))
-        layout = Path(str(temporary) + '.layout')
         try:
-            found = state_guards(temporary, env, output=layout) if desktop else []
-            if layout.exists() and not found: retain_layout(layout)
             os.replace(temporary, binary)
             os.replace(manifest, Path(str(binary) + '.objects.json'))
-            if layout.exists() and not found: os.replace(layout, Path(str(binary) + '.layout'))
-            if desktop: state_problems(binary, found)
         finally:
-            temporary.unlink(missing_ok=True); manifest.unlink(missing_ok=True); layout.unlink(missing_ok=True)
+            temporary.unlink(missing_ok=True); manifest.unlink(missing_ok=True)
     return binary
 
 

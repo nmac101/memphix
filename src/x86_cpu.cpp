@@ -66,45 +66,6 @@ unsigned Cpu::ImageDataWriteWatch(bool active)
     image_data_watched = active;
     return active ? RevokeImageData(0, 1ull << 32) : unsigned(CpuError::Ok);
 }
-bool Cpu::SavedRegions(RegionVisitor visitor, void *context)
-{
-    struct Walk { Cpu &cpu; RegionVisitor visitor; void *context; } walk{*this, visitor, context};
-    return Regions([](void *opaque, unsigned address, unsigned size, unsigned prot, void *host) {
-        auto &w = *static_cast<Walk *>(opaque);
-        const auto end = static_cast<unsigned long long>(address) + size;
-        for (unsigned long long at = address; at < end;)
-        {
-            auto stop = end;
-            unsigned flags = prot;
-            for (auto *group = w.cpu.image_data_groups; group; group = group->next)
-                for (unsigned page = 0; page < 4; ++page)
-                    if (group->read_only & (1u << page))
-                    {
-                        const auto start = static_cast<unsigned long long>(group->base) + page * 4096;
-                        if (at >= start && at < start + 4096)
-                        {
-                            flags |= SavedImageReadOnly;
-                            if (stop > start + 4096) stop = start + 4096;
-                        }
-                        else if (at < start && stop > start) stop = start;
-                    }
-            w.visitor(w.context, (unsigned)at, (unsigned)(stop - at), flags,
-                      host ? static_cast<unsigned char *>(host) + (at - address) : nullptr);
-            at = stop;
-        }
-    }, &walk);
-}
-unsigned Cpu::MapSaved(unsigned address, unsigned size, unsigned prot)
-{
-    if ((prot & SavedImageReadOnly) &&
-        (ImageDataPageSize() != 16384 || prot != (SavedImageReadOnly | Prot::Read | Prot::Write)))
-        return CpuError::Argument;
-    const unsigned error = Map(address, size, prot & ~SavedImageReadOnly);
-    if (!error && (prot & SavedImageReadOnly))
-        for (unsigned long long at = address; at < static_cast<unsigned long long>(address) + size; at += 4096)
-            RememberImageData((unsigned)at & ~16383u, 1u << ((at >> 12) & 3));
-    return error;
-}
 const char *CpuErrorText(unsigned error)
 {
     switch (error)

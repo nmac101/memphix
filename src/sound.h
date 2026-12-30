@@ -215,9 +215,6 @@ class Mixer
     // whose driver is opened (DirectSoundCreate) runs before its first buffer
     // plays. True without a provider as well; false when the device fails.
     bool StartOutput();
-    // After a saved state was loaded: the host device runs again when a
-    // source is open.
-    void StateBind();
 
   private:
     struct Block
@@ -377,9 +374,6 @@ unsigned long long Received();
 // Drops every stream and closes the host device. Runners call it between
 // two guests.
 void ResetAll();
-// After a saved state was loaded: the streams came with the state, the
-// device of the host did not. A stream that was recording opens it again.
-void StateBind();
 } // namespace Microphone
 
 // PC speaker emulation. Windows 98 programs use 8253 channel 2 through ports

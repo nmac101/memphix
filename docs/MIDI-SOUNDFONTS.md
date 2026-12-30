@@ -12,8 +12,7 @@ same notes sound with the instruments of that file.
   tones goes back. The change also applies to music that is playing.
 - **Setting:** `audio.soundfont = /path/to/file.sf2` in `settings.ini`, or
   `--soundfont FILE.SF2` on the command line; `included` in place of the path
-  is the included one. A game machine takes the choice
-  of the machine it is made from. If the file is missing at the start, the
+  is the included one. If the file is missing at the start, the
   built-in tones play and the setting stays.
 - **Extra sounds for a song:** some music brings a small SoundFont of its own, such as the
   demo songs on the CD of the Sound Blaster AWE64. Machine > MIDI instruments >
@@ -59,13 +58,8 @@ or of controller 32 while 0 is zero. It counts from the next program change on,
 except for an instrument of the extra file, which plays at once: HINDI.MID of
 the AWE64 CD names the bank after the program.
 
-A saved state has the channels of a synthesizer but not its player, which
-belongs to the host (`src/state_rules/state.rules`). After the load the next
-message makes a new one, with the SoundFont chosen then, or the built-in tones
-play on.
-
 Tests: `tools/test_included_soundfont.py` (the download),
 `tools/test_soundfont.py` (the player, damaged files, two threads),
 `tools/test_soundfont_host.py` (menu, settings and sound of the Mac app) and
-`tools/test_linux_soundfont.py` (the same under Linux, saved states and MS-DOS
+`tools/test_linux_soundfont.py` (the same under Linux, and MS-DOS
 programs). All use the small generated file of `tools/soundfont_fixture.py`.

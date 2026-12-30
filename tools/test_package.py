@@ -20,7 +20,7 @@ class PackageTest(unittest.TestCase):
                 path.write_text('')
             for name in ('tools/direct_setup', 'tools/memphix', 'LICENSES'):
                 (root / name).mkdir()
-            for name in ('COPYING', 'THIRD_PARTY.md', 
+            for name in ('COPYING', 'THIRD_PARTY.md',
                          'third_party/dosbox-pure/LICENSE', 'core.so'):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)

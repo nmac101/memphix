@@ -271,48 +271,6 @@ class Cpu
     // answer takes it away.
     virtual bool LateTick() { return false; }
     virtual unsigned AddTrace(TraceKind, unsigned begin, unsigned end, TraceHook, void *context) = 0;
-
-    // Saved states (src/x86_state.h). A state
-    // carries of a processor its guest memory and its registers, both read
-    // through this interface, and makes a new processor of the same kind
-    // when it is loaded; translated code is not part of it.
-    // Null when the engine can be saved as it stands, else the reason.
-    virtual const char *StateRefusal() const { return "its engine cannot be saved"; }
-    // A saved context may belong to a different engine from the live one.
-    // Check it separately before writing its portable register state.
-    virtual const char *ContextStateRefusal(const CpuContext *) const { return StateRefusal(); }
-    // Every run of mapped guest pages with the same rights and the same
-    // backing: host is null for pages of the engine's own and else the host
-    // bytes MapHost was given for the first page of the run.
-    using RegionVisitor = void (*)(void *context, unsigned address, unsigned bytes, unsigned prot, void *host);
-    virtual bool Regions(RegionVisitor, void *context)
-    {
-        (void)context;
-        return false;
-    }
-    // Saved memory also carries the provenance of relaxed read-only pages,
-    // so a VirtualProtect after restore still revokes the whole exception.
-    static constexpr unsigned SavedImageReadOnly = 0x100;
-    bool SavedRegions(RegionVisitor, void *context);
-    unsigned MapSaved(unsigned address, unsigned size, unsigned prot);
-    // The bytes of a saved register state, for an engine whose registers
-    // cannot be set one by one from outside (Unicorn at privilege three).
-    // They mean something to a processor of the same engine and build only.
-    // Zero bytes: the state travels register by register (Get, Set).
-    virtual unsigned ContextBytes() { return 0; }
-    // A pair may keep a flat context portably and a secondary context with
-    // hidden segment caches. ContextBytes still gives the import envelope.
-    virtual unsigned ContextStateBytes(const CpuContext *) { return ContextBytes(); }
-    virtual bool ContextExport(const CpuContext *, void *out)
-    {
-        (void)out;
-        return false;
-    }
-    virtual bool ContextImport(CpuContext *, const void *in)
-    {
-        (void)in;
-        return false;
-    }
   private:
     struct ImageDataGroup { unsigned base, read_only; ImageDataGroup *next; };
     ImageDataGroup *image_data_groups = nullptr;

@@ -108,11 +108,6 @@ not count; with them the ring did not fit beside the renderer. The block of host
 memory file or allocator pages that the host fills only where the guest
 touches them.
 
-A saved state writes the block of a ring once, as an object of the state,
-and the load maps the new block into both halves again: the ring is one
-memory afterwards and code 2 frees it. Before, a machine with a ring could
-not be saved at all (the block was nobody's object).
-
 Measured in Windows 98 SE under QEMU with `tools/quartz_vxd_fixture.c`:
 rings of one and of four pages below 80000000h, zeroed, a byte written into
 either half seen in the other, freed (the address then free), the answers

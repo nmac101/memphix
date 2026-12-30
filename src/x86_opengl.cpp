@@ -121,8 +121,6 @@ struct Application::OpenGLState
     unsigned batch_common = 0;
 };
 
-// A saved state carries the buffers of every context as bytes
-// (src/x86_state_machine.cpp).
 void Application::OpenGLRelease()
 {
     if (opengl && opengl->scanout && User::ScanoutBits() == opengl->scanout) User::SettleScanout();
@@ -295,14 +293,6 @@ OpenGL::Context *Application::OpenGLContext(unsigned dhglrc)
     return opengl->contexts[dhglrc - 1].get();
 }
 
-void Application::OpenGLStateSync()
-{
-    if (!opengl) return;
-    OpenGLGuest guest(*this, opengl->strings);
-    for (const auto &batch : opengl->batches) guest.Drain(batch.first);
-    for (auto &context : opengl->contexts)
-        if (context) context->StateSync();
-}
 
 // The client area of a window, the size the buffers of a context follow. One
 // that covers the screen and goes on past its edges has buffers of the size of
@@ -612,6 +602,5 @@ unsigned Application::OpenGLApi(unsigned, const unsigned *) { return 0; }
 OpenGL::Context *Application::OpenGLContext(unsigned) { return nullptr; }
 void Application::OpenGLPresent(unsigned, const OpenGL::Picture &) {}
 void Application::OpenGLRelease() { delete opengl; opengl = nullptr; }
-void Application::OpenGLStateSync() {}
 } // namespace X86
 #endif

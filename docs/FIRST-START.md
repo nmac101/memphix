@@ -146,8 +146,7 @@ first call of each that faults (`LearnGate16` in
 of setup's drive takes about 9.8 s of the processor instead of 10.9 s.
 
 The numbers come from counting the calls of each gate in a build of the
-host made for that (an object of static storage cannot stay in the host:
-a saved state takes every such object of `src/` with it), and from
+host made for that, and from
 `NEO98_NATIVE_STATS=1`, with which the Linux x64 host writes the entries
 into the guest, the gates and the signals of each process when it ends.
 

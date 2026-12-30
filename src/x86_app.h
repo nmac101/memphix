@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <stddef.h>
 #include "fiber.h"
-#include "x86_state.h"
 #include "api_name.h"
 #include "win98_selector_table.h"
 #include "pe32.h"
@@ -38,7 +38,6 @@
 #include "x86_cpu.h"
 namespace PcVga { struct Device; }
 namespace Gpu { class Backend; struct Surface; }
-namespace MachineState { struct Machine; }
 namespace Win98Nls { struct Table; }
 namespace Win98KeyboardXlat { struct Tables; }
 namespace OpenGL { class Context; struct Picture; }
@@ -62,9 +61,6 @@ namespace X86
 {
 class Application final : private Pe32::AddressSpace
 {
-    // The saved state of a machine reads and binds every part of a process
-    // (src/x86_state_machine.cpp).
-    friend struct MachineState::Machine;
   public:
     // Where the guest code and the record arena of critical sections lie in
     // every process (src/x86_critical.cpp).
@@ -76,8 +72,7 @@ class Application final : private Pe32::AddressSpace
     // the handles of its finished install threads, and a finished thread
     // keeps its record while a handle names it. The first sixteen
     // stacks lie in the port's reservation at 20000000h, the others in the
-    // private arena (Application::CreateThread). A saved state carries the
-    // first sixteen; a process that uses more is not saved.
+    // private arena (Application::CreateThread).
     static constexpr unsigned ThreadCapacity = 128, FixedStackSlots = 16;
     // Kernel handles of one process. Win98 grows the handle table of a
     // process as needed; 128 ran out under the IE 5 setup, which keeps an
@@ -1093,12 +1088,6 @@ private:
         auto &t = threads[current_thread];
         t.tail = t.tail == TailFresh ? tail : 0;
     }
-    // A saved state is wanted (MachineState::WantSavePoint): every thread
-    // stops where it comes back to the loop of its routine, between two
-    // calls of the system and with no callback open, which is a place a
-    // thread can be saved at. Without it a program that spends its time
-    // inside window procedures is rarely found at such a place.
-    static bool state_point_wanted;
     bool Step();
     bool Service();
     void Suspend(State);
@@ -1443,11 +1432,6 @@ private:
     static void ReportDosFailure(const char *path, const char *error);
     void ServeOpenRequests(bool recorded = false);
     bool HasDosSettingsRequests() const;
-    static bool DosSettingsStateOpen();
-    bool DosUiStateReady(char *why, size_t bytes, bool require_session = true) const;
-    bool ExportDosLaunch(DosVm::Launch &launch) const;
-    void DrainDosUiGraphics();
-    bool BindRestoredDosVm(DosVm::Session *session, const DosVm::Launch &launch);
     unsigned SystemParametersWrite(const unsigned *);
     // The accessibility settings, SPI 32h to 47h (src/x86_accessibility.inc).
     unsigned AccessibilityParameters(const unsigned *);
@@ -1848,7 +1832,6 @@ private:
     OpenGL::Context *OpenGLContext(unsigned dhglrc);
     void OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture);
     void OpenGLRelease();
-    void OpenGLStateSync();   // before a saved state: src/x86_opengl.cpp
     // src/x86_glide.cpp: GLIDE2X.DLL, the Glide 2 driver of a 3dfx card, on
     // the same rasterizer.
     struct GlideState;
@@ -1862,7 +1845,6 @@ private:
     static bool GlideFastEntry(unsigned ordinal);
     unsigned GlideApi(unsigned ordinal, const unsigned *args);
     void GlideRelease();
-    void GlideStateSync();   // before a saved state: src/x86_glide.cpp
     bool GlideRegistryString(const char *value, char *out, unsigned capacity);
     // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "Glide" of the display
     // properties, a shell extension of DESK.CPL. Its entries take the route
@@ -1932,7 +1914,7 @@ private:
     unsigned HalBlt(unsigned data);
     void HalReleaseAll();
     void HalSync(const unsigned char *bits, bool will_write);
-    void HalSyncAll();   // before a saved state: src/x86_ddhal.cpp
+    void HalSyncAll();
     void HalShowIfVisible(HalContext &);
     void HalTextureBlt(unsigned dest_handle, unsigned source_handle, const int *point, const int *rect);
     bool HalPlaneOf(unsigned lcl, HalPlane &plane);
@@ -2757,7 +2739,6 @@ private:
     void FinishWin16HostedCall(unsigned frame, bool returned);
     void DropWin16HostedContext(CpuContext *context);
     void DiscardSavedWin16HostedLoads();
-    bool Win16HostedWorkRecorded(unsigned key, unsigned kind, unsigned module, unsigned phase) const;
     bool Win16HostedEnter(Win16Module &module, unsigned &error);
     bool Win16HostedArea(unsigned &stack, unsigned &sp, unsigned &low);
     void Win16HostedSetLow(unsigned low);
@@ -3378,16 +3359,12 @@ private:
     unsigned FinishCommConfigDialog(unsigned result, unsigned module);
     unsigned ConfirmEndTask(unsigned owner, unsigned task, bool recorded);
     unsigned FinishEndTask(unsigned result, unsigned task);
-    bool SavedCloseProgramThread(unsigned index) const;
-    void ResumeCloseProgramDialog();
     unsigned FinishCloseProgramDialog(unsigned answer, unsigned previous);
     void FinishPifPropertySheet(unsigned resources);
     void FinishPifAdvancedDialog();
     void FinishPifAdvancedMessage(unsigned index, unsigned hwnd);
     void FinishDosVmToolbar(unsigned window);
-    bool SavedDosUiThread(unsigned index) const;
     void RunDosVmLoop();
-    void ResumeDosVm();
     bool SavedFaultBoxThread(unsigned index) const;
     bool ResumeFaultBox();
     void DiscardSavedMessageBoxes();
@@ -3408,7 +3385,6 @@ private:
     void FinishWin16FilePreparation(unsigned hwnd);
     struct Win16FileWork;
     unsigned ResumeWin16FileWork(unsigned kind, unsigned index);
-    bool Win16FileWorkRecorded(unsigned thread, unsigned index, unsigned kind, unsigned phase) const;
     bool Win16FileDispatchResumable(unsigned hwnd, unsigned message) const;
     unsigned FinishDialogInit(unsigned hwnd, unsigned first, bool visible, unsigned result);
     unsigned ContinueCreateWindow(bool resumed);
@@ -3494,9 +3470,6 @@ private:
     // the one switch of the pause (src/x86_threads.cpp).
     static unsigned long long Now();
     struct ClockHold { ClockHold(); ~ClockHold(); ClockHold(const ClockHold &) = delete; };
-    // The clock of a paused machine set to a value: a loaded state goes on
-    // at the time it was saved at (src/x86_state_machine.cpp).
-    static void SetNow(unsigned long long machine_microseconds);
     static unsigned long long HostNow();
     // The clock of the turns of the threads (turn_start): the host's clock
     // in microseconds, at the grain of its scheduler tick where a finer

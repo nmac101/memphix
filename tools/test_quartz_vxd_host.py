@@ -14,13 +14,6 @@ with VFW_E_BADALIGN), writes into each half and reads the other, frees them,
 and tries an unknown code and a short output. The answers are those Windows
 98 SE gave under QEMU (128 MB of memory).
 
-The state case allocates a ring of sixteen pages, the size QUARTZ.DLL asks
-for, with a mark in its first half, saves the machine (wstate=save), loads
-it in a new host and presses a key: the fixture then finds the mark in the
-second half, a write into either half in the other, and frees the ring. It
-needs an X server for the host's menu bar (xvfb-run) and is skipped without
-one.
-
     build/analysis-venv/bin/python tools/test_quartz_vxd_host.py [--no-build]
 """
 from __future__ import annotations
@@ -68,34 +61,6 @@ def host(binary, out, name, drive, steps, options):
     return text
 
 
-def state_case(out, binary):
-    """The ring of a saved machine after the load: (passed, what)."""
-    folder = out / 'state'
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-    drive, state = folder / 'c', folder / 'machine.state'
-    pristine = win98_c.use_pristine()
-    subprocess.run(['cp', '-a', '--reflink=auto', str(pristine), str(drive)], check=True)
-    if drive.is_symlink():
-        raise SystemExit(f'{drive} is a link')
-    if win98_c.journal(pristine).is_file():
-        shutil.copy2(win98_c.journal(pristine), win98_c.journal(drive))
-    shell_fixture.build('quartz_vxd_fixture.c', drive / 'QTZVXD.EXE', ('kernel32', 'user32'))
-    before = host(binary, folder, 'save', drive,
-                  ['0:wait=QtzRing|QtzRing ready', '1:pause=1', '1.5:wstate=save', '3:menu=quit'],
-                  ['--exe', 'C:\\QTZVXD.EXE', '--command', 'QTZVXD.EXE state', '--state-save', str(state)])
-    saved = re.search(r'^NEO98 HOST state saved ', before, re.M) is not None
-    after = host(binary, folder, 'load', drive, ['1:pause=0', '2:key=41', '6:menu=quit'],
-                 ['--state-load', str(state)]) if saved and state.is_file() else ''
-    loaded = re.search(r'^NEO98 HOST state loaded ', after, re.M) is not None
-    written = win98_c.path('C:\\QTZVXD\\STATE.TXT', drive)
-    line = written.read_text().strip() if written else None
-    shutil.rmtree(drive, ignore_errors=True)
-    win98_c.journal(drive).unlink(missing_ok=True)
-    state.unlink(missing_ok=True)
-    return saved and loaded and line == 'state=1,1,1,10000', f'saved={saved} loaded={loaded} {line}'
-
-
 def main():
     out = neo98.output_directory('quartz-vxd')
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()
@@ -104,11 +69,6 @@ def main():
     lines = dict(line.split('=', 1) for line in got if '=' in line)
     checks = {f'{name}: {lines.get(name)} (Windows 98: {value})': lines.get(name) == value
               for name, value in EXPECTED.items()}
-    if os.environ.get('DISPLAY') and Path(str(binary) + '.layout').is_file():
-        passed, what = state_case(out, binary)
-        checks[f'a ring of 16 pages after a saved state is loaded: one memory, freed ({what})'] = passed
-    else:
-        print('skip state: needs an X server (xvfb-run) and a host that saves', flush=True)
     for name, passed in checks.items():
         print('ok  ' if passed else 'FAIL', name, flush=True)
     print(f'quartz vxd host: {sum(checks.values())} of {len(checks)} checks passed')

@@ -12,7 +12,6 @@
 // src/x86_kernel_objects.cpp: a block belongs to the session, a process only
 // holds a reference to it.
 #include "x86_app.h"
-#include "x86_state_parts.h"
 #include "linux_shared_memory.h"
 #include <string.h>
 #include <sys/mman.h>
@@ -34,9 +33,8 @@ unsigned char *WindowStorage(unsigned address, unsigned size)
 {
     if (!session_window)
     {
-        // A saved state knows the window by its name (src/x86_state.cpp).
-        void *reserved = MachineState::ReserveWindow("session arena", 1ull << 32);
-        if (!reserved) return nullptr;
+        void *reserved = mmap(nullptr, 1ull << 32, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+        if (reserved == MAP_FAILED) return nullptr;
         if (ProcessCpuBackend() == CpuBackend::Native && !LinuxSharedMemory::Allocate(1ull << 32, reserved, PROT_NONE)) return nullptr;
         session_window = static_cast<unsigned char *>(reserved);
     }

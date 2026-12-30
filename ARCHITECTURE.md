@@ -92,11 +92,6 @@ time set in Windows is kept the same way, as the distance to the host's clock
 in a small file next to the drive (`tools/clock_file.h`); the host's own
 clock is never set.
 
-A game machine (`tools/host_game_machine.h`) puts a private write layer over
-drive C:. The game sees the normal drive, but everything it writes stays in
-the game machine. Save states store a machine's memory and execution state
-so a game can continue exactly where it stopped.
-
 DOS programs run in DOSBox Pure, which Neo98 drives through its libretro
 interface (`tools/host_dos_vm.cpp`). Their settings live in the usual PIF
 property pages.

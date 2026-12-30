@@ -834,14 +834,6 @@ U Call(U entry, const U *arguments, U count, bool &ok)
     return Register(X86::Reg::Eax);
 }
 
-// Saved states (src/x86_state_machine.cpp): the engine of the machine, which
-// a loaded state makes anew, and the hooks of this file on the new one.
-X86::Cpu *&StateCpu() { return machine.cpu; }
-bool StateBind()
-{
-    return machine.cpu && machine.cpu->SetGateHook(Traps, Traps + TrapBytes - 1, TrapHook, nullptr) == X86::CpuError::Ok &&
-           machine.cpu->SetFaultHook(FaultHook, nullptr) == X86::CpuError::Ok;
-}
 
 U Allocate(U bytes) { return machine.started ? HeapAllocate(bytes) : 0; }
 void Release(U address)

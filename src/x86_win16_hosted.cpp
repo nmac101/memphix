@@ -100,14 +100,6 @@ struct Application::HostedRecord
     bool kept;
     ~HostedRecord() { if (kept) { app.TakeTail(); app.PopHostFrame(); } }
 };
-bool Application::Win16HostedWorkRecorded(unsigned key, unsigned kind, unsigned module, unsigned phase) const
-{
-    const auto *frame = HostedLoadOf(this, key);
-    if (!frame || !frame->recorded || !win16.state || !win16.state->hosted) return false;
-    if (kind == HostWin16HostedLoad) return !frame->owns;
-    if (kind == HostWin16HostedLibrary) return frame->cursor <= win16.state->module_count;
-    return kind == HostWin16HostedEnter && module < win16.state->module_count && (phase == 1 || phase == 2);
-}
 void Application::DiscardSavedWin16HostedLoads()
 {
     for (auto *f = Win16HostedLoadFrame::head, *next = f; f; f = next)

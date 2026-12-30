@@ -38,29 +38,8 @@ class Fiber
         return active;
     }
     void Run();
-    // The stack, for a saved state: it is not part of one (src/x86_state.h).
-    const unsigned char *StackBase() const
-    {
-        return stack;
-    }
-    unsigned StackBytes() const
-    {
-        return size;
-    }
-    // A fiber made in the place of one that had run to its end (a loaded
-    // state): it is never resumed.
-    void Retire()
-    {
-        finished = true;
-    }
-    // Where a fiber that has yielded stands on its own stack: its frame
-    // pointer and the address it goes on at. For the one who wants to know
-    // which host functions a waiting thread is inside (MachineState::Chains).
-    void SavedFrame(unsigned long long &frame, unsigned long long &address) const
-    {
-        frame = callee.words[10];
-        address = callee.words[11];
-    }
+    const unsigned char *StackBase() const { return stack; }
+    unsigned StackBytes() const { return size; }
     // Whether the entry has begun to run.
     bool Started() const
     {

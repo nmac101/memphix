@@ -8,9 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import neo98
 sys.path.insert(0, str(ROOT / 'tools'))
-import state_layout
-clock_variable = 'HostClock::Microseconds()::divisor@x86_threads.cpp'
-assert clock_variable not in state_layout.read_rules()['var']
 out = ROOT / 'build/api-speed-test'
 out.mkdir(parents=True, exist_ok=True)
 env = neo98.tool_environment()

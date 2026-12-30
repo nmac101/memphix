@@ -46,34 +46,6 @@ class AddressSpace final : public Cpu
         }
     }
     CpuBackend Backend() const override { return CpuBackend::None; }
-    const char *StateRefusal() const override { return nullptr; }
-    const char *ContextStateRefusal(const CpuContext *context) const override
-    { return context == reinterpret_cast<const CpuContext *>(&empty_context) ? nullptr : "an invalid empty context"; }
-    unsigned ContextBytes() override { return 8; }
-    bool ContextExport(const CpuContext *context, void *out) override
-    {
-        if (ContextStateRefusal(context)) return false;
-        const unsigned long long tag = 0x31585443454e4f4eull; // NONECTX1
-        memcpy(out, &tag, sizeof tag); return true;
-    }
-    bool ContextImport(CpuContext *context, const void *in) override
-    {
-        unsigned long long tag = 0; memcpy(&tag, in, sizeof tag);
-        return !ContextStateRefusal(context) && tag == 0x31585443454e4f4eull;
-    }
-    bool Regions(RegionVisitor visitor, void *context) override
-    {
-        unsigned first = 0, length = 0, prot = 0;
-        Block *block = nullptr; unsigned char *backing = nullptr;
-        auto flush = [&]() { if (length) visitor(context, first, length, prot, block ? nullptr : backing); };
-        Each([&](unsigned address, const Page &page) {
-            if (length && (length > 0xffffffffu - PageBytes || static_cast<unsigned long long>(first) + length != address || prot != page.prot ||
-                           block != page.block || backing + length != page.host)) { flush(); length = 0; }
-            if (!length) { first = address; prot = page.prot; block = page.block; backing = page.host; }
-            length += PageBytes;
-        });
-        flush(); return true;
-    }
 
     // No registers, no run, no hooks: the process has no processor. The
     // contexts are empty, one shared token for all of them.

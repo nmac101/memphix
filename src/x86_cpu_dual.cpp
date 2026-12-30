@@ -18,7 +18,6 @@
 // remembers which engine it came from, so a restore makes that engine active
 // again.
 #include "x86_cpu.h"
-#include "x86_cpu_state.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -114,94 +113,6 @@ class DualCpu final : public Cpu
     Cpu &Main() const { return *engines[0]; }
     Cpu &Active() { return *engines[active]; }
     CpuBackend Backend() const override { return engines[0]->Backend(); }
-    // A dormant second engine is a cache over the main engine's memory.
-    // Its next entry carries the flat registers across and remaps those
-    // same bytes, so merely having used it does not prevent a state.
-    // The state supplier also checks every saved thread context: none may
-    // still name a 16-bit code segment when this engine is reconstructed.
-    static constexpr unsigned OpaqueLimit = 16384;
-    struct SecondaryState
-    {
-        unsigned magic = 0x32554344, version = 1, engine = 1, bytes = 0, ring0_bytes = 0;
-        CpuPortableRegisters flat;
-        unsigned char secondary[OpaqueLimit] = {}, ring0[OpaqueLimit] = {};
-    };
-    const char *StateRefusal() const override
-    {
-        if (const char *why = Main().StateRefusal()) return why;
-        return active && (!engines[1] || engines[1]->StateRefusal()) ?
-            "the secondary engine has no register codec" : nullptr;
-    }
-    const char *ContextStateRefusal(const CpuContext *context) const override
-    {
-        const auto *dual = reinterpret_cast<const DualContext *>(context);
-        if (!dual) return nullptr;
-        if (dual->engine < 0 || dual->engine > 1 || !dual->part[dual->engine]) return "an invalid paired context";
-        if (!dual->engine) return Main().ContextStateRefusal(dual->part[0]);
-        if (!engines[1] || !dual->part[0] || engines[1]->ContextStateRefusal(dual->part[1]) ||
-            !engines[1]->ContextBytes() || engines[1]->ContextBytes() > OpaqueLimit)
-            return "a secondary context has no complete typed register state";
-        return nullptr;
-    }
-    unsigned ContextBytes() override { return sizeof(SecondaryState); }
-    unsigned ContextStateBytes(const CpuContext *context) override
-    { return reinterpret_cast<const DualContext *>(context)->engine ? sizeof(SecondaryState) : 0; }
-    bool Portable(CpuContext *context, CpuPortableRegisters &state, bool importing)
-    {
-        CpuContext *live = nullptr;
-        if (Main().NewContext(live) || Main().Save(live)) { if (live) Main().FreeContext(live); return false; }
-        bool okay = true;
-        if (importing)
-        {
-            WriteCpuPortableRegisters(Main(), state);
-            okay = Main().Save(context) == CpuError::Ok;
-        }
-        else
-        {
-            okay = Main().Restore(context) == CpuError::Ok;
-            if (okay) ReadCpuPortableRegisters(Main(), state);
-        }
-        okay = Main().Restore(live) == CpuError::Ok && okay;
-        Main().FreeContext(live);
-        return okay;
-    }
-    bool ContextExport(const CpuContext *context, void *out) override
-    {
-        const auto *dual = reinterpret_cast<const DualContext *>(context);
-        if (!dual || dual->engine != 1 || ContextStateRefusal(context)) return false;
-        auto *state = static_cast<SecondaryState *>(out);
-        *state = {};
-        state->bytes = engines[1]->ContextBytes();
-        if (!Portable(dual->part[0], state->flat, false) ||
-            !engines[1]->ContextExport(dual->part[1], state->secondary)) return false;
-        if (ring0[1])
-        {
-            state->ring0_bytes = state->bytes;
-            if (!engines[1]->ContextExport(ring0[1], state->ring0)) return false;
-        }
-        return true;
-    }
-    bool ContextImport(CpuContext *context, const void *in) override
-    {
-        const auto &state = *static_cast<const SecondaryState *>(in);
-        if (state.magic != 0x32554344 || state.version != 1 || state.engine != 1 ||
-            !state.bytes || state.bytes > OpaqueLimit ||
-            (state.ring0_bytes && state.ring0_bytes != state.bytes) || !Second() ||
-            Sync() || engines[1]->ContextBytes() != state.bytes) return false;
-        auto *dual = reinterpret_cast<DualContext *>(context);
-        CpuPortableRegisters flat = state.flat;
-        if (!Portable(dual->part[0], flat, true)) return false;
-        if (!dual->part[1] && engines[1]->NewContext(dual->part[1])) return false;
-        if (!engines[1]->ContextImport(dual->part[1], state.secondary)) return false;
-        if (state.ring0_bytes)
-        {
-            if (!ring0[1] && engines[1]->NewContext(ring0[1])) return false;
-            if (!engines[1]->ContextImport(ring0[1], state.ring0)) return false;
-        }
-        dual->engine = 1;
-        return true;
-    }
-    bool Regions(RegionVisitor each, void *context) override { return engines[0]->Regions(each, context); }
     unsigned ImageDataPageSize() const override { return engines[0]->ImageDataPageSize(); }
     bool Runs16Bit() const override { return true; }
 

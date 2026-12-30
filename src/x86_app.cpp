@@ -2112,11 +2112,7 @@ unsigned Application::AllocateThreadIdentity()
 // ReturnZeroPages hands the pages that hold nothing but zeros back; they read
 // as zero as before and cost memory when something is written to them. The
 // storage is whole pages of the allocator, so that those pages can go back
-// and the whole object does when the process ends. It is a block of the
-// allocator, not a mapping of its own: a saved state knows the blocks of the
-// allocator (tools/host_state_alloc_linux.cpp) and saves a process object
-// with every live child, and a loaded state gives such an object back as a
-// block of the allocator, which the end of the process then frees as any.
+// and the whole object does when the process ends.
 static constexpr size_t ProcessBytes = (sizeof(Application) + 4095) & ~size_t(4095);
 void *Application::ProcessStorage()
 {
@@ -2228,7 +2224,7 @@ Application::~Application()
             mark = {};
         }
         t.host_frame_count = t.depth = t.pending = 0;
-        t.host_waiting = t.host_resume = false;
+        t.host_waiting = false;
         if (t.context)
             cpu->FreeContext(t.context);
         t.context = nullptr;
@@ -2869,8 +2865,6 @@ char *Application::StringSlot()
     const unsigned index = next_string++ % 16;
     if (!strings[index])
     {
-        // Zeroed: a saved state carries the buffer, and what the last owner
-        // of that memory left in it is not the machine's.
         strings[index] = static_cast<char *>(calloc(1, StringCapacity));
         if (!strings[index])
         {
@@ -3529,8 +3523,7 @@ void Application::DirectGate(unsigned address)
     // Step, up to the Run of the engine. A sleep the call left behind is
     // slept there, outside the engine.
     const bool late = TurnOver(true), used_up = slice_stop || (late && TurnOver(false));
-    if ((used_up && !budget) || turn_lost || Register(Reg::Eip) == 0 || threads[current_thread].sleep_after_call ||
-        (state_point_wanted && !depth))
+    if ((used_up && !budget) || turn_lost || Register(Reg::Eip) == 0 || threads[current_thread].sleep_after_call)
     {
         cpu->Stop();
         return;
@@ -4367,11 +4360,6 @@ bool Application::Dispatch()
         // thread has the primary surface locked; nothing else does
         // (src/x86_screen_lock.cpp). The wait leaves `waiting` set and the call undone.
         const ApiName name(item.name, item.id);
-        // A thread out of a saved state that stood in this call: the call
-        // is not made again, its frames are entered where they were.
-        if (threads[current_thread].host_resume)
-            value = ResumeHostCall();
-        else
         {
         // A call a saved state can take up again says so to its handler.
         if (!item.tail_gate) item.tail_gate = TailGate(item.dll, item.name, item.id, false) ? 2 : 1;
@@ -4927,22 +4915,6 @@ void Application::Run()
     // window procedure) and whose handle is still open would keep a depth
     // without marks.
     struct Ended { Application &app; ~Ended() { app.threads[app.current_thread].depth = app.depth; } } ended{*this};
-    // A thread out of a saved state has started long ago: it goes on in its
-    // routine (a native one begins its loop again, which keeps nothing on
-    // the stack between two turns) or in the loop below, with the call it
-    // stood in still pending (src/x86_state_machine.cpp).
-    const bool resumed = threads[current_thread].state_resumed;
-    threads[current_thread].state_resumed = false;
-    if (resumed)
-    {
-        if (!current_thread && threads[0].host_frame_count && threads[0].host_frames[0].kind == HostDosUiRoot)
-        { ResumeDosVm(); return; }
-        if (SavedCloseProgramThread(current_thread)) { ResumeCloseProgramDialog(); return; }
-        if (!depth && Register(Reg::Eip) == 0x71000f20) RunMultimediaTimerThread();
-        else if (!ResumeThread()) return RunEnd();
-    }
-    else
-    {
     // KERNEL32's system UI thread is not an application DLL thread. It must
     // remain independent of a loader lock held by a stopped application.
     if (current_thread && Register(Reg::Eip) == CloseProgramThread)
@@ -4978,7 +4950,6 @@ void Application::Run()
     if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==0x71000f10)RunShellThread();
     if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==0x71000f20)RunMultimediaTimerThread();
     if(current_thread&&state!=Failed&&state!=Exited&&!threads[current_thread].done&&Register(Reg::Eip)==0x71000f30)RunWin16MmThread();
-    }
     while (state != Failed && state != Exited && !threads[current_thread].done)
     {
         if (!Step())
@@ -4995,13 +4966,6 @@ void Application::Run()
         }
         if (pending && !Service())
             break;
-        if (state_point_wanted && !threads[current_thread].done && state != Failed && state != Exited)
-        {
-            // The turn ends here, so the host gets to look at the machine.
-            budget = 0;
-            threads[current_thread].block = 0;
-            Suspend(Running);
-        }
     }
     RunEnd();
 }
@@ -5969,7 +5933,7 @@ void Application::KeyUp(unsigned key, bool shift, bool control)
 namespace
 {
 void (*host_cursor_move)(void *, int, int) = nullptr;
-void *host_cursor_context = nullptr; // of the host (src/state_rules/state.rules)
+void *host_cursor_context = nullptr; // of the host
 } // namespace
 void Application::SetHostCursorProvider(void *context, void (*move)(void *, int, int))
 {

@@ -35,8 +35,7 @@ inline bool Perform(const char *name, const char *path)
     static const std::pair<const char *, const char *> mac[] = {
         {"scale-1", "scale1"}, {"scale-2", "scale2"}, {"cdrom-insert", "cdrom"}, {"cdrom-eject", "eject"},
         {"edit-cut", "cut"}, {"edit-copy", "copy"}, {"edit-paste", "paste"}, {"network-online", "network"},
-        {"open-program", "open"}, {"state-list", "states"}, {"settings", "preferences"},
-        {"game-machine-create", "game-create"}, {"guest-window", "window"}};
+        {"open-program", "open"}, {"settings", "preferences"}, {"guest-window", "window"}};
     for (const auto &[from, to] : mac)
         if (action == from) { action = to; break; }
     Request request;
@@ -45,14 +44,6 @@ inline bool Perform(const char *name, const char *path)
     else if (action == "reboot-safe") { request.action = Action::Reboot; request.value = 1; }
     else if (action == "report") request.action = Action::Report;
     else if (action == "preferences") request.action = Action::Preferences;
-    else if (action == "open-ask") { request.action = Action::Preferences; request.value = 1; }
-    else if (action == "game-create") request.action = Action::GameCreate;
-    else if (action == "open-normal") { request.action = Action::Open; request.value = 1; }
-    else if (action == "game-list") request.action = Action::GameList;
-    else if (action == "game-launch") request.action = Action::GameLaunch;
-    else if (action == "state-save") request.action = Action::StateSave;
-    else if (action == "state-load") request.action = Action::StateLoad;
-    else if (action == "states") request.action = Action::StateList;
     // dos-settings-file: "Configure another DOS file", the file named
     // by the caller (a script) instead of the one running.
     else if (action == "dos-settings" || action == "dos-settings-file") request.action = Action::DosSettings;
@@ -101,7 +92,6 @@ inline std::string Describe()
 {
     return "File/open\nFile/quit\nEdit/cut\nEdit/copy\nEdit/paste\n"
            "Machine/pause\nMachine/pause-unfocused\nMachine/reboot\nMachine/reboot-safe\nMachine/report\nMachine/ctrl-alt-delete\nMachine/ctrl-break\n"
-           "Machine/state-save\nMachine/state-load\nMachine/states\n"
            "File/dos-settings\n"
            "Machine/mouse-release\nMachine/wheel-focus\nMachine/microphone\nMachine/soundfont-none\nMachine/soundfont-included\nMachine/soundfont\nMachine/extra-soundfont-none\nMachine/extra-soundfont\nView/seamless\nView/seamless-taskbar\n"
            "View/seamless-windows\nView/seamless-icons\nView/seamless-dock\nView/fullscreen\n"

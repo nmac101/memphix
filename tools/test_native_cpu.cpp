@@ -451,15 +451,6 @@ int main(int argc, char **argv)
     okay(cpu->Set(Reg::Fpcw, 0x67f)); okay(cpu->Save(context));
     okay(cpu->Set(Reg::Eax, 2)); okay(cpu->Set(Reg::Fpcw, 0xa7f)); okay(cpu->Restore(context));
     okay(cpu->Get(Reg::Eax, got)); assert(got == 98); okay(cpu->Get(Reg::Fpcw, got)); assert(got == 0x67f);
-    assert(!cpu->StateRefusal() && !cpu->ContextStateRefusal(context));
-    std::vector<unsigned char> saved(cpu->ContextBytes());
-    assert(!saved.empty() && cpu->ContextExport(context, saved.data()));
-    cpu->FreeContext(context);
-    okay(cpu->NewContext(context));
-    assert(cpu->ContextImport(context, saved.data()));
-    okay(cpu->Set(Reg::Eax, 3)); okay(cpu->Set(Reg::Fpcw, 0xa7f)); okay(cpu->Restore(context));
-    okay(cpu->Get(Reg::Eax, got)); assert(got == 98);
-    okay(cpu->Get(Reg::Fpcw, got)); assert(got == 0x67f);
     cpu->FreeContext(context);
     // A guest INT 80h must stop before Linux executes the requested exit.
     okay(cpu->SetInterruptHook(Interrupt, &seen));
@@ -530,23 +521,8 @@ int main(int argc, char **argv)
     value = 456; memcpy(shared + 4, &value, 4);
     okay(Access(*cpu, 0xa1, 0xa0004)); okay(cpu->Get(Reg::Eax, got)); assert(got == value);
     okay(cpu->Set(Reg::Eax, 789)); okay(Access(*cpu, 0xa3, 0xa1004)); memcpy(&got, shared + 4100, 4); assert(got == 789);
-    struct Mapping { unsigned address, bytes, prot; void *host; };
-    std::vector<Mapping> regions;
-    auto record = +[](void *ctx,unsigned a,unsigned n,unsigned p,void *host) {
-        static_cast<std::vector<Mapping> *>(ctx)->push_back({a,n,p,host});
-    };
-    assert(cpu->Regions(record,&regions));
-    auto mapping = [&](unsigned a) -> Mapping {
-        for (auto r : regions) if (r.address == a) return r;
-        assert(false); return {};
-    };
-    assert(mapping(0xa0000).bytes == 8192 && mapping(0xa0000).host == shared);
     okay(cpu->Unmap(0xa0000, 4096));
-    regions.clear(); assert(cpu->Regions(record,&regions));
-    assert(mapping(0xa1000).bytes == 4096 && mapping(0xa1000).host == shared+4096);
     okay(cpu->Protect(0xa1000,4096,Prot::Read));
-    regions.clear(); assert(cpu->Regions(record,&regions));
-    assert(mapping(0xa1000).prot == Prot::Read && mapping(0xa1000).host == shared+4096);
     okay(cpu->Unmap(0xa1000, 4096));
     // Files allocated after both forks are shared without copying at stops.
     Cpu *other_made = nullptr; okay(CreateCpu(CpuBackend::Native, other_made)); std::unique_ptr<Cpu> other(other_made);

@@ -152,19 +152,6 @@ void Mixer::WakeOutput()
     Unlock();
     StartOutput();
 }
-// A mixer out of a saved state (src/x86_state_machine.cpp): its sources came
-// with the state, the device of the host did not. A source that is open has
-// started it once and never will again.
-void Mixer::StateBind()
-{
-    silent_started = false;
-    for (const auto &source : sources)
-        if (source.open)
-        {
-            StartOutput();
-            return;
-        }
-}
 
 // What the wave driver of a Windows 98 sound card accepts, and what this mixer
 // converts: PCM, one or two channels, eight or sixteen bits, and a rate the

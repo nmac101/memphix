@@ -394,8 +394,7 @@ unsigned Application::NlsExtendedApi(ApiName name,const unsigned *a){
         if(date)if(const char *set=LocaleOverride(lcid,(type&11)==2?0x20:(type&11)==8?0x1006:0x1f))
             if(*set&&strlen(set)<sizeof own)strcpy(own,set);
         unsigned buffer=Allocate(256);if(!buffer)return bad(8);
-        // The user's picture, then the list without it, in one loop with one
-        // call into the program (src/state_rules/frames.calls counts it).
+        // The user's picture, then the list without it, in one loop.
         for(unsigned i=*own?0:1;i<=count;++i){
             const char *value=i?values[i-1]:own;
             if(i&&*own&&!strcmp(own,value))continue;

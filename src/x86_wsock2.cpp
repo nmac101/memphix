@@ -15,7 +15,6 @@
 // The host writes it, the guest only reads.
 #include "neo98_hardware.h"
 #include "x86_app.h"
-#include "x86_state_parts.h"
 #include "net_host.h"
 #include "user.h"
 #include <stdio.h>
@@ -122,30 +121,6 @@ struct Waiter
 Native natives[Slots];
 Waiter waiters[256];
 } // namespace
-} // namespace X86
-// Saved states (src/x86_state_machine.cpp): a socket of the host is not part
-// of one. The sockets of a loaded machine have lost theirs: the next call on
-// one fails as on a network that went away, and a program that only opened a
-// socket and never used it notices nothing.
-unsigned MachineState::OpenSockets()
-{
-    unsigned open = 0;
-    for (const auto &native : X86::natives)
-        if (native.used && native.host >= 0)
-            ++open;
-    return open;
-}
-void MachineState::DropSockets()
-{
-    for (auto &native : X86::natives)
-        if (native.used)
-        {
-            native.host = -1;
-            native.lookup = -1;
-        }
-}
-namespace X86
-{
 namespace
 {
 unsigned char *arena = nullptr;

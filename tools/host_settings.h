@@ -22,19 +22,6 @@
 // cdrom = /path/to.iso the disc in the CD-ROM drive
 // drive.D = /path/to/folder further fixed drives, D: to Z:
 // com.2 = tcp:127.0.0.1:7898 where COM1 to COM4 lead
-// open.ask = 1 a program opened from the Finder is asked about once:
-// normally or as a game machine (docs/BUILDING.md, "Double-click")
-// open.normal = /pfad/zu/SPIEL.EXE one line per program that was answered "normally"
-// A game machine (tools/host_game_machine.h) is a
-// machine folder with a settings.ini of its own in it, which the host reads
-// in place of the one above (FileOverride). It has these lines as well:
-// game.name = Kroko-Mania the name of the game machine
-// game.program = C:\SPIELE\KROKO.EXE the one program it runs
-// game.arguments = -window what follows the program on its command line
-// game.directory = C:\SPIELE the folder it starts in; without it the program's
-// game.file = /path/to/Neo98/C/SPIELE/KROKO.EXE the program file on this Mac
-// game.source = /path/to/Neo98 the machine folder it was made from
-// drives.readonly = 1 D: to Z: are mounted read-only
 // The machine folder holds drive C: as the ordinary folder `C`, the registry
 // journal `C.registry` beside it and the print jobs under `Print Output`. A
 // folder that is itself a Win98 folder of setup (it has.neo98-setup.json,
@@ -89,20 +76,6 @@ struct Settings
     // Machine > Serial ports: the endpoint of COM1 to COM4, empty
     // for a port that leads nowhere outside.
     std::string com[4];
-    // A game machine: the one program it runs. Empty
-    // game_program for a normal machine.
-    std::string game_name, game_program, game_arguments, game_directory, game_source;
-    // The program file of the game on this Mac, by which a file opened in the
-    // Finder finds its game machines.
-    std::string game_file;
-    // A program opened from the Mac (a double click in the Finder) is asked
-    // about once: normally or as a game machine. open_normal lists the
-    // program files that were answered "normally" (docs/BUILDING.md).
-    bool open_ask = true;
-    std::vector<std::string> open_normal;
-    // The drives D: to Z: are mounted read-only (a game machine uses those of
-    // the normal machine and must not change them).
-    bool drives_readonly = false;
     bool found = false;     // settings.ini existed
 };
 
@@ -129,7 +102,7 @@ inline std::string LogDirectory()
     const std::string base = xdg && *xdg ? std::string(xdg) : Home() + "/.local/state";
     return LegacyData::MigrateDirectory(base + "/" + LegacyData::Brand(true), base + "/neo98");
 }
-// The settings.ini of a game machine, read and written in place of the app's.
+// The settings.ini beside a drive C: named on the command line, in place of the user's.
 inline std::string &FileOverride()
 {
     static std::string file;
@@ -265,27 +238,6 @@ inline bool Load(Settings &settings)
             settings.pause_unfocused = atoi(value.c_str()) != 0;
         else if (name == "cdrom")
             settings.cdrom = value;
-        else if (name == "game.name")
-            settings.game_name = value;
-        else if (name == "game.program")
-            settings.game_program = value;
-        else if (name == "game.arguments")
-            settings.game_arguments = value;
-        else if (name == "game.directory")
-            settings.game_directory = value;
-        else if (name == "game.source")
-            settings.game_source = value;
-        else if (name == "game.file")
-            settings.game_file = value;
-        else if (name == "open.ask")
-            settings.open_ask = atoi(value.c_str()) != 0;
-        else if (name == "open.normal")
-        {
-            if (!value.empty())
-                settings.open_normal.push_back(value);
-        }
-        else if (name == "drives.readonly")
-            settings.drives_readonly = atoi(value.c_str()) != 0;
         else if (name.size() == 7 && !name.compare(0, 6, "drive."))
         {
             const char letter = char(name[6] & ~0x20);
@@ -336,24 +288,6 @@ inline bool Save(const Settings &settings)
     for (int port = 0; port < 4; ++port)
         if (!settings.com[port].empty())
             fprintf(file, "com.%d = %s\n", port + 1, settings.com[port].c_str());
-    if (!settings.game_program.empty())
-    {
-        fprintf(file, "# Game machine settings\n");
-        fprintf(file, "game.name = %s\n", settings.game_name.c_str());
-        fprintf(file, "game.program = %s\n", settings.game_program.c_str());
-        if (!settings.game_arguments.empty()) fprintf(file, "game.arguments = %s\n", settings.game_arguments.c_str());
-        if (!settings.game_directory.empty()) fprintf(file, "game.directory = %s\n", settings.game_directory.c_str());
-        if (!settings.game_file.empty()) fprintf(file, "game.file = %s\n", settings.game_file.c_str());
-        fprintf(file, "game.source = %s\n", settings.game_source.c_str());
-    }
-    else
-    {
-        // The question of the Finder belongs to the normal machine.
-        fprintf(file, "open.ask = %d\n", settings.open_ask ? 1 : 0);
-        for (const auto &program : settings.open_normal)
-            fprintf(file, "open.normal = %s\n", program.c_str());
-    }
-    if (settings.drives_readonly) fprintf(file, "drives.readonly = 1\n");
     const bool okay = fclose(file) == 0;
     return okay && !rename(temporary.c_str(), path.c_str());
 }

@@ -178,19 +178,6 @@ void Store::Flush()
         if (volume.backend)
             volume.backend->Flush();
 }
-// A store out of a saved state (src/x86_state_machine.cpp): the handles came
-// with the state, with their nodes and positions; what a provider holds for
-// an open file (Volume::Backend::Retain) is of the process that saved. Every
-// open handle holds its file again, as Session::Open made it.
-void Store::StateBind()
-{
-    for (auto &h : handles)
-    {
-        char held[260];
-        if (h.owner && h.node != Invalid && Live(h.node) && Path(h.node, held))
-            Provider(h.node)->Retain(held);
-    }
-}
 // A volatile provider (src/volume.h): its entries can change without this
 // node table having done it. The drive below the write layer of a game
 // machine belongs to the normal machine, and a DOS program of the game

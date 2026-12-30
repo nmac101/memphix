@@ -20,7 +20,7 @@ def main():
     out = ROOT / 'build/ddraw-reposition-host'
     out.mkdir(parents=True, exist_ok=True)
     env = dict(neo98.tool_environment(), SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy',
-               NEO98_HOST_INPUT='5:wstate=chains;6:tops=1', NEO98_HOST_DEADLINE='40', NEO98_SETTINGS_DIR=str(out/'settings'), NEO98_LOG_DIR=str(out/'logs'))
+               NEO98_HOST_INPUT='6:tops=1', NEO98_HOST_DEADLINE='40', NEO98_SETTINGS_DIR=str(out/'settings'), NEO98_LOG_DIR=str(out/'logs'))
     imports = {'KERNEL32': ['ExitProcess@4', 'GetModuleHandleA@4', 'GetCommandLineA@0',
         'GetModuleFileNameA@12', 'CreateProcessA@40', 'Sleep@4', 'GetTickCount@0',
         'WaitForSingleObject@8', 'GetExitCodeProcess@8'],

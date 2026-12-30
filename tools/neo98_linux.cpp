@@ -20,11 +20,9 @@
 #include "guest_screen_scale.h"
 #include "linux_session.h"
 #include "../src/neo98_touch_abi.h"
-#include "host_states_linux.h"
 #include "host_pause_mark.h"
 #include "host_setup_linux.h"
 #include "host_soundfont.h"
-#include "host_machine_state.h"
 #include "host_devices/service.h"
 #include "host_hang.h"
 #include "host_pacing.h"
@@ -181,7 +179,7 @@ std::string GuestPath(const std::string &path, const std::map<char, std::string>
     return {};
 }
 // The desktop size that fills the screen in full screen, one canvas pixel
-// per point: the whole display, since the menu bar and the status line make
+// per point: the whole display, since the menu bar makes
 // way in full screen (LinuxGtk::Bars). The display driver offers it as a
 // mode like any other, as on the Mac (tools/neo98_host.cpp, FullscreenArea).
 // Before the window exists it is the first display, where the window opens.
@@ -200,25 +198,17 @@ SDL_Rect FullscreenArea(SDL_Window *window)
 
 int main(int argc, char **argv)
 {
-    // The game machines and their states from the command line, as on
-    // macOS; no machine runs for these.
-    if (const int code = LinuxHost::GameMachineCommand(argc, argv); code >= 0) return code;
-    if (const int code = LinuxHost::GameMachineStateCommand(argc, argv); code >= 0) return code;
     LinuxHost::UseSettingsMachine(argc, argv);
     if (!LinuxSetup::FirstRun(argc, argv)) return 1;
     LinuxHost::Options options;
     LinuxHost::Preferences preferences;
     if (!preferences.Load(argc, argv, options))
         return 2;
-    if (!preferences.Game().empty())
-        HostSettings::RedirectLog();
     if (!LinuxHost::Parse(argc, argv, options))
     {
         LinuxHost::Help(true);
         return 2;
     }
-    HostState::save_path = options.state_save;
-    HostState::load_path = options.state_load;
     if (options.help)
     {
         LinuxHost::Help(true);
@@ -335,10 +325,8 @@ int main(int argc, char **argv)
     }
     static LinuxHost::Session session(argc, argv, options);
     struct SessionCleanup { LinuxHost::Session &session; ~SessionCleanup() { session.Stop(); } } session_cleanup{session};
-    LinuxHost::States states(preferences.Game());
     static SessionEnd session_end;
     X86::Application::SetSessionEndHook(&session_end, EndSession);
-    // Sound::Output keeps this provider by symbol across a machine load.
     static HostAudio::Device audio;
     audio.Install();
     auto *gpu_backend = HostGpu::Install();
@@ -353,42 +341,13 @@ int main(int argc, char **argv)
         if (drive.below) printf("NEO98 HOST drive %c: below %s\n", drive.letter, drive.below);
     }
     fflush(stdout);
-    DosVm::EndWithProgram(!preferences.Game().empty() || X86::Application::DosModeBoot());
-    if (!session.Start(true, [&]() { return states.Prepare(options.load_state); },
-        [&](X86::Application &app, const unsigned short *clock) {
-            // The machine of a game-machine state, or of --state-load FILE
-            // (tools/host_state.h), in the place of the started program.
-            if (const int made = states.BeforeStart(app, clock)) return made;
-            return HostState::LoadMachine(app) ? 1 : 0;
-        }))
-    {
-        if (states.LoadRefused())
-        {
-            std::vector<std::string> arguments;
-            for (int i = 0; i < argc; ++i)
-            {
-                if (!strcmp(argv[i], "--load-state") && i + 1 < argc) { ++i; continue; }
-                arguments.emplace_back(argv[i]);
-            }
-            std::vector<char *> again;
-            for (auto &argument : arguments) again.push_back(argument.data());
-            again.push_back(nullptr);
-            // No destructor may see the half-loaded machine; the lock of
-            // drive C: goes over to the new image.
-            printf("NEO98 HOST restart reason=state not loaded\n");
-            session.PrepareRestart();
-            fflush(stdout);
-            fflush(stderr);
-            execvp(again[0], again.data());
-            fprintf(stderr, "Restart failed: %s\n", strerror(errno));
-            _exit(23);
-        }
+    DosVm::EndWithProgram(X86::Application::DosModeBoot());
+    if (!session.Start(true))
         return session.forwarded ? 0 : 1;
-    }
     // Windows starts here, not a program: MSGSRV32 plays the sound of the
     // scheme's "SystemStart" before the shell, as on macOS. A program
-    // started on its own, and a machine out of a saved state, has none.
-    if (!states.Rebuilt() && !HostState::loaded && options.command.empty() && !strcasecmp(options.exe.c_str(), "C:\\WINDOWS\\EXPLORER.EXE"))
+    // started on its own has none.
+    if (options.command.empty() && !strcasecmp(options.exe.c_str(), "C:\\WINDOWS\\EXPLORER.EXE"))
     {
         // The levels first: a change under the sound is a jump in its loudness.
         session.app->PrepareStartupSound();
@@ -396,16 +355,15 @@ int main(int argc, char **argv)
         session.app->PlayStartupSound();
     }
     // --directory names the folder itself (LinuxHost::Session::Start enters
-    // it); otherwise a game machine starts where its game did, and any other
-    // program in its own folder.
-    std::string launch_directory = options.directory.empty() ? preferences.StartDirectory() : std::string();
-    if (options.directory.empty() && launch_directory.empty() && HostSystemFont::GuestPath(options.exe.c_str()))
+    // it); otherwise a program starts in its own folder.
+    std::string launch_directory;
+    if (options.directory.empty() && HostSystemFont::GuestPath(options.exe.c_str()))
     {
         const auto slash = options.exe.rfind('\\');
         if (slash != std::string::npos)
             launch_directory = options.exe.substr(0, slash == 2 ? 3 : slash);
     }
-    if (!states.Rebuilt() && !HostState::loaded && !launch_directory.empty() && session.app->files.SetDirectory(launch_directory.c_str()))
+    if (!launch_directory.empty() && session.app->files.SetDirectory(launch_directory.c_str()))
         fprintf(stderr, "Could not open guest working directory: %s\n", launch_directory.c_str());
     // The monitor takes the mode of a game or a screen saver, so its picture stays in that size too.
     if (options.desktop_session) User::SetHostFrameFollowsMode(true);
@@ -576,8 +534,8 @@ int main(int argc, char **argv)
         if (step.kind == HostWheelStep::Notches) session.app->MouseWheel(step.steps);
         else if (step.kind == HostWheelStep::Scroll) session.app->MouseScroll(step.out.y, step.out.x, step.out.flags);
     };
-    if (!options.open_host.empty() && (preferences.Game().empty() || options.program_action.empty()))
-        HostMenu::Perform(options.program_action.empty() ? "open" : "open-normal", options.open_host.c_str());
+    if (!options.open_host.empty())
+        HostMenu::Perform("open", options.open_host.c_str());
     menu.scale = options.scale;
     menu.fullscreen = options.fullscreen;
     menu.refresh = options.desktop_session ? HostRefresh::Monitor : options.refresh;
@@ -637,14 +595,12 @@ int main(int argc, char **argv)
     menu.seamless_windows = options.seamless_windows;
     menu.seamless_icons = options.seamless_icons;
     menu.seamless_dock = options.seamless_dock;
-    LinuxDock::machine = HostSettings::DriveC(preferences.Game().empty() ? HostVolume::DefaultDriveC() : preferences.SourceMachine());
+    LinuxDock::machine = HostSettings::DriveC(HostVolume::DefaultDriveC());
     for (int i = 1; i + 1 < argc; ++i) if (!strcmp(argv[i], "--drive-c")) LinuxDock::machine = argv[i + 1];
-    LinuxDock::game = preferences.Game();
     menu.pause_unfocused = options.pause_unfocused;
     menu.wheel_focus = options.wheel_focus;
     // NEO98_WHEEL_FOCUS=1 is --wheel-focus for a test, as on the Mac.
     if (const char *wanted = getenv("NEO98_WHEEL_FOCUS"); wanted && *wanted == '1') menu.wheel_focus = true;
-    LinuxGtk::Check("open-ask", preferences.AskEnabled());
     for (unsigned port = 0; port < 4; ++port)
         if (const char *value = getenv(("NEO98_COM" + std::to_string(port + 1)).c_str()))
             menu.com[port] = value;
@@ -659,10 +615,6 @@ int main(int argc, char **argv)
     }
     if (options.fullscreen)
         LinuxGtk::Fullscreen(true);
-    if (!preferences.Game().empty())
-    {
-        gtk_window_set_title(GTK_WINDOW(LinuxGtk::shell), preferences.GameName().c_str());
-    }
     std::unique_ptr<HostCdImage::Image> cd;
     std::vector<std::unique_ptr<HostVolume::Drive>> clipboard_drives;
     std::string added_drive_d;
@@ -841,7 +793,6 @@ int main(int argc, char **argv)
         }
     } stop_session{session};
     bool running = true, reboot = false, safe_mode_next = false, expired = false, exitwindows_reboot = false, power_off = false, restart_pc = false, relaunch = false, windows_ended = false, dos_mode_next = false, dos_mode_end = false;
-    std::string state_restart;
     unsigned buttons = 0;
     int texture_width = 0, texture_height = 0;
     if (options.desktop_width)
@@ -965,9 +916,6 @@ int main(int argc, char **argv)
     bool resize_after_frame = false;
     bool fullscreen_from_seamless = restore_seamless_after_fullscreen;
     bool machine_paused = false;
-    // The machine stands after the load of a game machine's state until the
-    // person goes on (states.stand, state_go_on).
-    bool standing = false;
     // Whether the picture of the current pause was drawn (its probe line).
     bool pause_drawn = false;
     // The focus as the script step focus= gives it; a window without a
@@ -990,8 +938,7 @@ int main(int argc, char **argv)
     struct HeldKey { unsigned vk = 0, scan = 0; bool extended = false; };
     std::map<int, HeldKey> held_keys;
     // pause_took_mouse: the pause let go a mouse the guest held, and gives it
-    // back when it ends (as on the Mac). `why` goes into the line the macOS
-    // host writes as well; the tests of the saved states read it.
+    // back when it ends (as on the Mac). `why` goes into the log line.
     bool pause_took_mouse = false;
     auto pause_started = std::chrono::steady_clock::now();
     auto pause_machine = [&](bool value, const char *why = "the host") {
@@ -1009,7 +956,6 @@ int main(int argc, char **argv)
         HostDosVm::Pause(value);
         if (!value)
         {
-            standing = false;
             // A key that went up during the pause goes up for the guest
             // now; one that went down during it is not pressed afterwards.
             int count = 0;
@@ -1136,31 +1082,7 @@ int main(int argc, char **argv)
         return false;
     };
     struct HostStepEnd { ~HostStepEnd() { LinuxHost::host_step = nullptr; } } host_step_end;
-    states.Attach(*session.app, [&](bool value, const char *why) {
-        pause_machine(value || menu.paused || auto_paused || states.ListOpen(), why);
-    }, [&](const std::string &id) { state_restart = id; reboot = true; running = false; });
-    states.stand = [&] {
-        standing = true;
-        menu.paused = true;
-        pause_machine(true, "a state was loaded");
-    };
-    // After a load the machine stands until the person goes on: any key or a
-    // click, or Pause in the menu.
-    auto state_go_on = [&](const char *why) {
-        if (!standing || !machine_paused || states.ListOpen()) return false;
-        menu.paused = false;
-        pause_machine(false, why);
-        return true;
-    };
-    // A machine out of --state-load stands paused until a step or the menu
-    // lets it go on, as on macOS (tools/host_state.h).
-    if (HostState::loaded)
-    {
-        standing = true;
-        menu.paused = true;
-        pause_machine(true, "state loaded");
-    }
-    LinuxHost::hold_steps = [&] { return !running || states.NeedsRun(); };
+    LinuxHost::hold_steps = [&] { return !running; };
     auto deliver_touch = [&](unsigned long long device, unsigned long long finger, unsigned phase,
                              int x, int y, int pressure, unsigned timestamp) {
         if (machine_paused) return;
@@ -1196,24 +1118,6 @@ int main(int argc, char **argv)
             // it go on.
             menu.paused = atoi(value.c_str()) != 0;
             pause_machine(menu.paused || auto_paused, "script");
-        }
-        else if (action == "wstate")
-            HostState::Step(*session.app, value, [&](bool on, const char *why) {
-                menu.paused = on;
-                pause_machine(on || auto_paused, why);
-            }, machine_paused, [&] { session.app->Pump(8); });
-        else if (action == "state")
-        {
-            // state=save[:NAME], state=quick, state=load:ID,
-            // state=loadname:NAME, state=last: what the items of Machine >
-            // states do in a game machine.
-            const auto colon = value.find(':');
-            const std::string what = value.substr(0, colon), argument = colon == std::string::npos ? "" : value.substr(colon + 1);
-            if (what == "save") states.Save(argument, {}, "manual");
-            else if (what == "quick") states.Save("");
-            else if (what == "load") states.Load(argument);
-            else if (what == "loadname") states.Load(states.IdByName(argument));
-            else if (what == "last") states.Load("");
         }
     };
     auto show_seamless = [&](bool value) {
@@ -1282,7 +1186,6 @@ int main(int argc, char **argv)
     const char *deadline = getenv("NEO98_HOST_DEADLINE");
     const char *stats = getenv("NEO98_HOST_STATS");
     auto next_stats = start + std::chrono::seconds(1);
-    auto next_state_menu = start;
     // Hang observation, as on macOS: the guest has had input it did not
     // answer, or a runnable thread, and made no API call for three seconds.
     unsigned last_calls = HostPacing::TotalCalls(*session.app);
@@ -1337,7 +1240,7 @@ int main(int argc, char **argv)
     while (running && !interrupted && !quit_requested && !session.Finished())
     {
         if (deadline && *deadline &&
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() - HostSaveState::SaveSeconds() >=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() >=
                 double(strtol(deadline, nullptr, 10)))
         {
             printf("NEO98 HOST deadline %s s reached\n", deadline);
@@ -1346,8 +1249,8 @@ int main(int argc, char **argv)
         }
         // Without a screen nobody can close the window: as on the Mac, the
         // host ends when its first program has, whatever that started (the
-        // dummy driver of the tests). A game machine runs on with it.
-        if (headless && preferences.Game().empty() &&
+        // dummy driver of the tests).
+        if (headless &&
             (session.app->Status() == X86::Application::Exited || session.app->Status() == X86::Application::Failed))
             break;
         menu_script();
@@ -1368,7 +1271,7 @@ int main(int argc, char **argv)
         }
         audio.Rest();
         if(HostDosVm::Wanted('A')&&!(Volume::Wake&&Volume::Wake('A')))HostDosVm::Refuse('A');
-        hardware.Pump(*session.app,preferences.Game().empty()&&!options.safe_mode);
+        hardware.Pump(*session.app,!options.safe_mode);
         if (options.desktop_session)
         {
             static SDL_Rect screen = usable;
@@ -1503,13 +1406,6 @@ int main(int argc, char **argv)
             for (unsigned i = 0; i < guest_count; ++i)
                 if (User::IsVisible(guest_windows[i]) && (active_dos = X86::Application::DosSettingsPath(guest_windows[i]))) break;
         menu.dos_program = active_dos ? active_dos : "";
-        if (std::chrono::steady_clock::now() >= next_state_menu)
-        {
-            menu.states = !preferences.Game().empty();
-            menu.states_blocked = states.Blocked();
-            menu.states_last = menu.states && !states.NeedsRun() && !states.Last().empty();
-            next_state_menu = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-        }
         HostMenu::Update(menu);
         HostMenu::Pump();
         if (frame_stats)
@@ -1541,16 +1437,6 @@ int main(int argc, char **argv)
                               int(event.tfinger.pressure * 1024), event.tfinger.timestamp);
                 continue;
             }
-            if (event.type == SDL_KEYDOWN && !event.key.repeat && standing && machine_paused)
-            {
-                const auto sym = event.key.keysym.sym;
-                const bool modifier = sym == SDLK_LSHIFT || sym == SDLK_RSHIFT || sym == SDLK_LCTRL || sym == SDLK_RCTRL ||
-                                      sym == SDLK_LALT || sym == SDLK_RALT || sym == SDLK_LGUI || sym == SDLK_RGUI ||
-                                      sym == SDLK_CAPSLOCK;
-                // That key is the person's word to the host, not the game's.
-                if (!modifier && !(event.key.keysym.mod & KMOD_CTRL) && state_go_on("a key after the load")) continue;
-            }
-            if (event.type == SDL_MOUSEBUTTONDOWN && state_go_on("a click after the load")) continue;
             if (getenv("NEO98_INPUT_TRACE") &&
                 (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP || event.type == SDL_WINDOWEVENT ||
                  event.type == SDL_MOUSEBUTTONDOWN))
@@ -1766,9 +1652,6 @@ int main(int argc, char **argv)
                         request.value, request.path.c_str());
             if (request.action == Action::Quit)
                 running = false;
-            else if (request.action == Action::StateSave) states.Save(request.path);
-            else if (request.action == Action::StateLoad) states.Load(request.path);
-            else if (request.action == Action::StateList) states.Open();
             else if (request.action == Action::DosSettings)
             {
                 std::string path = request.path.empty() ? menu.dos_program : request.path;
@@ -1839,98 +1722,7 @@ int main(int argc, char **argv)
                 session.Report("host-request");
             else if (request.action == Action::Preferences)
             {
-                if (request.value == 1) { preferences.ToggleAsk(menu); LinuxGtk::Check("open-ask", preferences.AskEnabled()); }
-                else LinuxGtk::Preferences();
-            }
-            else if (request.action == Action::GameList)
-            {
-                const std::string machine =
-                    preferences.Game().empty() ? roots['C'] : preferences.SourceMachine();
-                GtkWidget *dialog = gtk_dialog_new_with_buttons("Game machines", GTK_WINDOW(LinuxGtk::shell),
-                                                                GTK_DIALOG_DESTROY_WITH_PARENT, "Close",
-                                                                GTK_RESPONSE_CLOSE, nullptr);
-                GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-                gtk_container_set_border_width(GTK_CONTAINER(box), 16);
-                const auto games = HostGameMachine::List(machine);
-                if (games.empty())
-                    gtk_box_pack_start(
-                        GTK_BOX(box),
-                        gtk_label_new("No game machines yet. Choose File, Open as game machine."),
-                        FALSE, FALSE, 8);
-                for (const auto &game : games)
-                {
-                    GtkWidget *button =
-                        gtk_button_new_with_label((game.name + (game.running ? " · running" : "")).c_str());
-                    gtk_box_pack_start(GTK_BOX(box), button, FALSE, FALSE, 4);
-                    gtk_widget_set_sensitive(button, !game.running);
-                    g_signal_connect_data(
-                        button, "clicked", G_CALLBACK(+[](GtkButton *, gpointer folder) {
-                            HostMenu::Perform("game-launch", static_cast<const char *>(folder));
-                        }),
-                        g_strdup(game.folder.c_str()), +[](gpointer folder, GClosure *) { g_free(folder); },
-                        GConnectFlags(0));
-                }
-                g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint, gpointer) {
-                                     gtk_widget_destroy(GTK_WIDGET(dialog));
-                                 }),
-                                 nullptr);
-                gtk_widget_show_all(dialog);
-            }
-            else if (request.action == Action::GameLaunch)
-            {
-                const auto folder = HostGameMachine::Resolve(request.path, roots['C']);
-                if (folder.empty() ||
-                    !HostGameMachine::Spawn({HostSettings::Executable(), "--game-machine", folder}, {}))
-                    LinuxGtk::Notice("Game machine", "Could not start the game machine.");
-            }
-            else if (request.action == Action::GameCreate)
-            {
-                if (!preferences.Game().empty())
-                {
-                    LinuxGtk::Notice("Game machine", "Create game machines from the main machine.");
-                    continue;
-                }
-                HostGameMachine::Request make;
-                std::string path = request.path;
-                const auto separator = path.find('|');
-                const bool scripted = separator != std::string::npos;
-                if (scripted) { make.name = path.substr(separator + 1); path.resize(separator); }
-                make.machine = HostSettings::DriveC(LinuxHost::MachineFolder()) == LinuxHost::RealPath(roots['C'])
-                                   ? LinuxHost::MachineFolder() : roots['C'];
-                const bool guest_path = HostSystemFont::GuestPath(path.c_str());
-                make.program = guest_path ? path : GuestPath(path, roots);
-                if (make.program.empty()) map_host_file(path, make.program, true);
-                if (!guest_path) make.program_file = path;
-                make.source.scale = menu.scale;
-                make.source.refresh = menu.refresh;
-                make.source.soundfont = menu.soundfont_kept;
-                make.source.extra_soundfont = menu.extra_soundfont_kept;
-                make.source.seamless = menu.seamless;
-                make.source.online = menu.online;
-                make.source.net_listen = menu.net_listen;
-                make.source.seamless_windows = menu.seamless_windows;
-                make.source.pause_unfocused = menu.pause_unfocused;
-                for (const auto &root : roots)
-                    if (root.first > 'C' && Volume::Type(root.first) != Volume::Cdrom)
-                        make.source.drives[root.first - 'A'] = root.second;
-                for (unsigned port = 0; port < 4; ++port)
-                    make.source.com[port] = menu.com[port];
-                Registry::Flush();
-                HostGameMachine::Result result;
-                if (!HostGameMachine::Create(make, HostSettings::Executable(), result))
-                    LinuxGtk::Notice("Game machine", result.error.c_str());
-                else if (scripted) {
-                    printf("NEO98 HOST game machine created name=%s program=%s folder=%s\n",
-                           result.name.c_str(), make.program.c_str(), result.folder.c_str());
-                    fflush(stdout);
-                }
-                else if (!HostGameMachine::Spawn(
-                             {HostSettings::Executable(), "--game-machine", result.folder}, {}))
-                    LinuxGtk::Notice("Game machine",
-                                     "The game machine was created but could not be started.");
-                else
-                    fprintf(stderr, "NEO98 game machine created name=%s folder=%s\n", result.name.c_str(),
-                            result.folder.c_str());
+                LinuxGtk::Preferences();
             }
             else if (request.action == Action::CtrlBreak)
             {
@@ -2089,28 +1881,6 @@ int main(int argc, char **argv)
                 }
                 if (HostCdImage::IsImage(request.path))
                 { HostMenu::Perform("cdrom", request.path.c_str()); continue; }
-                if (!request.value && preferences.Game().empty() && !options.desktop_session &&
-                    HostGameMachine::ProgramName(request.path) && !HostGameMachine::InstallerName(request.path))
-                {
-                    const auto games = HostGameMachine::FindFor(roots['C'], request.path, request.path);
-                    if (games.size() == 1) { HostMenu::Perform("game-launch", games.front().folder.c_str()); continue; }
-                    if (games.size() > 1 && LinuxGtk::ready)
-                    {
-                        std::vector<std::pair<std::string,std::string>> choices;
-                        for (const auto &game : games) choices.emplace_back(game.name, game.folder);
-                        LinuxGtk::ChooseGame(choices); continue;
-                    }
-                    if (preferences.AskOpen(request.path) && LinuxGtk::ready)
-                    {
-                        LinuxGtk::AskOpen(request.path, [&, path = request.path](int answer, bool never) {
-                            if (answer != 1 && answer != 2) return;
-                            preferences.RememberOpen(answer == 1 ? path : "", never, menu);
-                            LinuxGtk::Check("open-ask", preferences.AskEnabled());
-                            HostMenu::Perform(answer == 1 ? "open-normal" : "game-create", path.c_str());
-                        });
-                        continue;
-                    }
-                }
                 auto guest = HostSystemFont::GuestPath(request.path.c_str()) ? request.path
                                                                              : GuestPath(request.path, roots);
                 if (guest.empty())
@@ -2228,16 +1998,10 @@ int main(int argc, char **argv)
             auto_paused = pause_now;
             pause_machine(menu.paused || auto_paused, pause_now ? "NEO98 lost the focus" : "NEO98 has the focus again");
         }
-        {
-            // A state that waits for the current call lets a paused machine
-            // run on until its threads stand well (tools/host_states_linux.h).
-            const bool hold = states.HoldUi() || (!states.NeedsRun() && (menu.paused || auto_paused || states.ListOpen()));
-            pause_machine(hold, !hold && states.NeedsRun() ? "a state waits for the current call" : "the host");
-        }
+        pause_machine(menu.paused || auto_paused, "the host");
         const auto pump_begin = frame_stats ? std::chrono::steady_clock::now() : start;
-        if (!states.HoldUi() && (states.NeedsRun() || (!menu.paused && !auto_paused && !states.ListOpen())))
+        if (!menu.paused && !auto_paused)
             session.app->Pump(8);
-        HostState::ProbeTurn(*session.app);
         if (frame_stats)
             frame_pump_ms += std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - pump_begin).count();
@@ -2273,7 +2037,7 @@ int main(int argc, char **argv)
             // The window title says it, as on macOS.
             if (LinuxGtk::shell && (stalled != hang_now || stalled_seconds != hang_seconds_shown))
             {
-                const std::string name = preferences.Game().empty() ? "Neo98" : preferences.GameName();
+                const std::string name = "Neo98";
                 const std::string title =
                     stalled ? name + " [unresponsive for " + std::to_string(stalled_seconds) + " s]" : name;
                 gtk_window_set_title(GTK_WINDOW(LinuxGtk::shell), title.c_str());
@@ -2281,7 +2045,6 @@ int main(int argc, char **argv)
             hang_now = stalled;
             hang_seconds_shown = stalled_seconds;
         }
-        states.Poll();
         std::vector<std::pair<std::string, std::string>> failures;
         failures.swap(dos_failures);
         for (const auto &failure : failures)
@@ -2662,8 +2425,6 @@ int main(int argc, char **argv)
             else SDL_Delay(1);
         }
     }
-    HostState::ProbeReport();
-    HostState::ExitTrace();
     if (menu.paused || auto_paused)
         pause_machine(false);
     auto saved_view = menu;
@@ -2682,13 +2443,6 @@ int main(int argc, char **argv)
                session.app->Status() == X86::Application::Exited ? "exited" : "failed", session.app->ExitCode(),
                session.app->ApiCalls(), session.app->Error() ? session.app->Error() : "(null)");
         fflush(stdout);
-        // A game machine ends with its game, as on macOS.
-        if (!preferences.Game().empty() && session.Finished())
-        {
-            printf("NEO98 HOST game machine ends (%s)\n",
-                   session.app->Status() == X86::Application::Exited ? "the game has ended" : "the game failed");
-            fflush(stdout);
-        }
     }
     // MS-DOS mode ends with its program (`exit`, `win`): Windows boots
     // again, as WIN.COM starts it.
@@ -2771,12 +2525,11 @@ int main(int argc, char **argv)
         arguments.emplace_back("--scale");
         arguments.emplace_back(std::to_string(menu.scale));
         arguments.insert(arguments.end(), {"--refresh-rate", HostRefresh::Text(menu.refresh)});
-        if (!state_restart.empty()) { arguments.emplace_back("--load-state"); arguments.push_back(state_restart); }
         std::vector<char *> again;
         for (auto &argument : arguments)
             again.push_back(argument.data());
         again.push_back(nullptr);
-        printf("NEO98 HOST restart reason=%s\n", state_restart.empty() ? (getenv("NEO98_LINUX_STATE_ERROR") ? "state not loaded" : exitwindows_reboot ? "exitwindows" : dos_mode_end ? "ms-dos mode" : safe_mode_next ? "safe mode" : "menu") : "load state");
+        printf("NEO98 HOST restart reason=%s\n", exitwindows_reboot ? "exitwindows" : dos_mode_end ? "ms-dos mode" : safe_mode_next ? "safe mode" : "menu");
         fflush(stdout);
         // The new image starts from the drive and the registry's journal:
         // what Windows wrote goes there first, as on macOS. exec runs no

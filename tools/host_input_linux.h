@@ -5,7 +5,6 @@
 #include "../src/usb_keys.h"
 #include "host_menu_linux.h"
 #include "guest_screen_scale.h"
-#include "host_savestate.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
@@ -26,7 +25,7 @@ inline std::function<void(const std::string &)> mask_shot;
 // (window points). The value is the step's text after the =, x and y its
 // first two numbers. True when the host took the step.
 inline std::function<bool(const std::string &action, const std::string &value, int x, int y)> host_step;
-// pause=1 and pause=0, wstate=... and state=...: the steps that act on the
+// pause=1 and pause=0: the steps that act on the
 // machine as a whole, which the host serves (tools/neo98_linux.cpp).
 inline std::function<void(const std::string &action, const std::string &value)> machine_step;
 // menu=describe prints the items of the menu bar (tools/host_gtk_linux.h).
@@ -34,8 +33,7 @@ inline std::function<void()> describe_menu;
 // focus=0 and focus=1: the window loses and gets the keyboard focus, as the
 // macOS host's script step has it.
 inline std::function<void(bool)> focus_input;
-// No step while a state is being taken or put in, or once the host is about
-// to start over: the next one meets the machine as it is afterwards.
+// No step once the host is about to start over.
 inline std::function<bool()> hold_steps;
 // NEO98_HOST_INPUT="seconds:action=value;..." is the input script of the
 // macOS host (tools/neo98_host.cpp) with the same steps and the same lines
@@ -193,7 +191,7 @@ class Script
         const unsigned language = HostKeymap::Language();
         const auto now = std::chrono::steady_clock::now();
         if (at < steps.size() && app.SystemRunnable()) busy_at = now; // only the steps ask
-        const double real = std::chrono::duration<double>(now - start).count() - HostSaveState::SaveSeconds();
+        const double real = std::chrono::duration<double>(now - start).count();
         while (at < steps.size() && real - paused >= steps[at].time && !(hold_steps && hold_steps()))
         {
             const auto &step = steps[at];
@@ -237,10 +235,8 @@ class Script
                 Next(real);
                 continue;
             }
-            if (machine_step && (step.action == "pause" || step.action == "wstate" || step.action == "state" || step.action == "touch" || step.action == "touchcancel"))
+            if (machine_step && (step.action == "pause" || step.action == "touch" || step.action == "touchcancel"))
             {
-                // A copy: a state step pumps the machine, and the script
-                // may be read again meanwhile.
                 const std::string action = step.action, value = step.value;
                 Next(real);
                 fprintf(stderr, "NEO98 Linux input %s=%s\n", action.c_str(), value.c_str());
@@ -248,9 +244,6 @@ class Script
                 // A burst of touch input is one unread packet, as with SDL
                 // events on macOS. Let the guest run after the whole burst.
                 if (action == "touch" || action == "touchcancel") continue;
-                // State scans and saves can take substantial host time. The
-                // next step must observe a fresh clock and runnable status,
-                // as it does after the deferred state steps on macOS.
                 return;
             }
             Next(real);
@@ -467,10 +460,8 @@ class Script
             else if (step.action == "redraw")
                 Say("NEO98 HOST redraw %d\n", User::RedrawWindow(User::GetDesktopWindow(), nullptr, 0, 0x485) ? 1 : 0);
             else if (step.action == "guestopen") X86::Application::RequestOpen(step.value.c_str());
-            // open=PATH: a file of the host opened from outside, as File >
-            // Open program does, without the question about a game machine
-            // that a script cannot answer.
-            else if (step.action == "open") HostMenu::Perform("open-normal", step.value.c_str());
+            // open=PATH: a file of the host opened from outside, as File > Open program does.
+            else if (step.action == "open") HostMenu::Perform("open", step.value.c_str());
             else if (step.action == "close")
             {
                 // close=TITLE: the close button of the window of that title

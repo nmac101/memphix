@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-#include "host_game_machine.h"
+#include "host_settings.h"
+#include "host_volume.h"
+#include <fstream>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <chrono>
 #include <map>
@@ -8,7 +10,7 @@
 
 namespace LinuxDock
 {
-inline std::string machine, game;
+inline std::string machine;
 inline std::map<std::string, std::string> written;
 using Clock = std::chrono::steady_clock;
 inline std::map<std::string, Clock::time_point> added; // launchers the desktop did not have before
@@ -43,7 +45,7 @@ inline std::string Quote(const std::string &text)
 inline std::string Identity(const std::string &program)
 {
     unsigned long long hash = 1469598103934665603ull;
-    for (unsigned char c : machine + "\n" + game + "\n" + program) { hash ^= unsigned(tolower(c)); hash *= 1099511628211ull; }
+    for (unsigned char c : machine + "\n\n" + program) { hash ^= unsigned(tolower(c)); hash *= 1099511628211ull; }
     char id[48]; snprintf(id, sizeof id, "neo98-program-%016llx", hash);
     return id;
 }
@@ -55,11 +57,12 @@ inline std::string Ensure(const std::string &program, const char *name, int widt
     const auto desktop_program = HostVolume::ToHost(program);
     const std::string data = getenv("XDG_DATA_HOME") ? getenv("XDG_DATA_HOME") : std::string(getenv("HOME")) + "/.local/share";
     const auto directory = data + "/applications", icon = data + "/icons/neo98/" + id + ".png";
-    const auto arguments = game.empty() ? " --drive-c " + Quote(machine) : " --game-machine " + Quote(game);
+    const auto arguments = " --drive-c " + Quote(machine);
     // GLib validates argv[0] before expanding %% in field codes. Keep that
     // executable free of field codes even when the bundle path contains %.
     const auto command = "/usr/bin/env -- " + Quote(HostSettings::Executable()) + arguments;
-    std::string title = HostVolume::ToHost(HostGameMachine::Leaf(name));
+    std::string title = HostVolume::ToHost(name);
+    title.erase(0, title.find_last_of("/\\") + 1);
     if (const auto dot = title.rfind('.'); dot != std::string::npos && dot) title.resize(dot);
     if (std::none_of(title.begin(), title.end(), [](unsigned char c) { return c >= 'a' && c <= 'z'; }))
         for (size_t i = 1; i < title.size(); ++i) if (title[i] >= 'A' && title[i] <= 'Z') title[i] += 'a' - 'A';
@@ -92,7 +95,8 @@ inline std::string Ensure(const std::string &program, const char *name, int widt
     }
     const auto entry = directory + "/" + id + ".desktop", temporary = entry + "." + std::to_string(getpid());
     const bool known = !access(entry.c_str(), F_OK);
-    if (HostGameMachine::WriteText(temporary, text, 0644) && !rename(temporary.c_str(), entry.c_str()))
+    std::ofstream file(temporary, std::ios::binary); file << text; file.close();
+    if (file && !rename(temporary.c_str(), entry.c_str()))
     {
         written[id] = std::move(signature);
         if (!known) added[id] = Clock::now();

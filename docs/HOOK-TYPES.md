@@ -72,9 +72,7 @@ thread before it opens a property frame and gives the frame its caption at
 `WM_INITDIALOG`.
 
 Neo98 called the receiving thread's `WH_CALLWNDPROC` with wParam 1 for
-every sent message and had no return hook. A window procedure with a return
-hook waiting is no tail of its gate, so a saved state waits until it has
-returned (`CallWindowProcedure`, `SendDispatch` in the state frame lists).
+every sent message and had no return hook.
 
 ## WH_SHELL
 

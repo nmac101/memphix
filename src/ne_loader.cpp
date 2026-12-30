@@ -2333,15 +2333,6 @@ bool Application::Win16Transition(Import &item)
     win16_gate_dll = item.dll;
     win16_gate_name = item.name;
     bool answered = true;
-    if (threads[current_thread].host_resume)
-    {
-        // A thread out of a saved state that stood in this call: the call
-        // is not made again, its frames are entered where they were
-        // (Application::ResumeHostCall).
-        words = Win16StateWords(item);
-        result = ResumeHostCall();
-    }
-    else
     {
         // A call a saved state can take up again says so to its handler.
         if (!item.tail_gate) item.tail_gate = TailGate(item.dll, item.name, item.id, true) ? 2 : 1;

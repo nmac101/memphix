@@ -371,26 +371,6 @@ unsigned Application::FinishCloseProgramDialog(unsigned answer, unsigned previou
     }
     return 0;
 }
-bool Application::SavedCloseProgramThread(unsigned index) const
-{
-    const auto &t = threads[index];
-    if (!index || !t.host_waiting || t.host_frame_count < 2 || t.id != close_program_system_thread ||
-        t.id != close_program_thread_id) return false;
-    const auto &frame = t.host_frames[0];
-    return frame.kind == HostCloseProgram && frame.d == 1 && frame.a &&
-           frame.a == close_program_window && close_program_active && User::IsWindow(frame.a);
-}
-void Application::ResumeCloseProgramDialog()
-{
-    auto &t = threads[current_thread];
-    t.host_resume = true; t.host_resume_at = 0; t.host_resume_top = depth; t.host_resume_level = 0; t.tail = TailNone;
-    ResumeHostCall();
-    t.host_resume = false;
-    const unsigned result = 0;
-    ThreadApi("ExitThread", &result);
-    EndThreadStaticTls(current_thread);
-}
-
 unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message, unsigned wp, unsigned lp)
 {
     const unsigned item_args[] = {hwnd, 3};

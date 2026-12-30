@@ -643,14 +643,6 @@ unsigned Application::PifPropertySheet(const char *path, unsigned owner, unsigne
     if (kept) { threads[current_thread].host_frames[frame_at].d = 1; GiveTail(TailFresh); }
     return PropertySheetApi("PropertySheetA", &memory);
 }
-bool Application::DosSettingsStateOpen()
-{
-    for (const auto *process : session_processes)
-        if (process && process->dos_vm && process->pif_pages)
-            for (const auto &sheet : process->pif_pages->sheets)
-                if (sheet.used) return true;
-    return false;
-}
 void Application::FinishPifPropertySheet(unsigned resources)
 {
     if (!resources) return;

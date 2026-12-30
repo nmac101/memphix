@@ -18,9 +18,7 @@ the rate of a machine nobody changed.
 **View > Refresh rate** gives Windows another one: 75, 85, 100, 120 or
 144 Hz, as far as the monitor goes, or the monitor's own. It works at once
 and is kept in `settings.ini` as `display.refresh`, a rate from 60 to 240 or
-`monitor`; `--refresh-rate` takes the same for one start. A game machine is
-made with the rate of the machine it comes from and keeps its own, so a game
-that counts pictures can stay at 60 beside one that does not.
+`monitor`; `--refresh-rate` takes the same for one start.
 
 What the rate changes in Windows (`RefreshHertz`, `src/x86_app.h`):
 

@@ -160,7 +160,7 @@ class UnicornCpu final : public Cpu
         }
     }
     CpuBackend Backend() const override { return CpuBackend::Unicorn; }
-    // Saved states (src/x86_state.h). Unicorn does not say which of its
+    // Unicorn does not say which of its
     // regions the caller backs with bytes of its own, so MapHost and Unmap
     // keep that list here.
     struct HostMap
@@ -220,69 +220,6 @@ class UnicornCpu final : public Cpu
                 self.device_access(self.device_context, self.device_base + unsigned(offset),
                                    reinterpret_cast<unsigned char *>(&value), size, true);
             }, this);
-    }
-    const char *StateRefusal() const override { return nullptr; }
-    bool Regions(RegionVisitor each, void *context) override
-    {
-        uc_mem_region *regions = nullptr;
-        uint32_t count = 0;
-        if (uc_mem_regions(uc, &regions, &count) != UC_ERR_OK)
-            return false;
-        for (uint32_t r = 0; r < count; ++r)
-        {
-            // Device bytes live in the application's typed device state.
-            if (device_access && regions[r].begin == device_base) continue;
-            unsigned long long at = regions[r].begin;
-            const unsigned long long end = regions[r].end + 1;
-            while (at < end)
-            {
-                unsigned long long stop = end;
-                unsigned char *host = nullptr;
-                for (unsigned i = 0; i < host_map_count; ++i)
-                {
-                    const auto &map = host_maps[i];
-                    if (at >= map.begin && at < map.end)
-                    {
-                        host = map.host + (at - map.begin);
-                        stop = map.end < end ? map.end : end;
-                        break;
-                    }
-                    if (map.begin > at && map.begin < stop)
-                        stop = map.begin;
-                }
-                each(context, (unsigned)at, (unsigned)(stop - at), regions[r].perms & 7, host);
-                at = stop;
-            }
-        }
-        uc_free(regions);
-        return true;
-    }
-    // A context is the register file of the engine up to the end of what a
-    // reset clears, behind a head of the library's own.
-    unsigned ContextBytes() override
-    {
-        uc_context *probe = nullptr;
-        if (uc_context_alloc(uc, &probe) != UC_ERR_OK)
-            return 0;
-        const size_t bytes = *reinterpret_cast<const size_t *>(probe);
-        uc_context_free(probe);
-        return bytes < uc_context_size(uc) ? (unsigned)bytes : 0;
-    }
-    bool ContextExport(const CpuContext *context, void *out) override
-    {
-        const size_t bytes = *reinterpret_cast<const size_t *>(context), whole = uc_context_size(uc);
-        if (bytes >= whole)
-            return false;
-        memcpy(out, reinterpret_cast<const char *>(context) + (whole - bytes), bytes);
-        return true;
-    }
-    bool ContextImport(CpuContext *context, const void *in) override
-    {
-        const size_t bytes = *reinterpret_cast<const size_t *>(context), whole = uc_context_size(uc);
-        if (bytes >= whole)
-            return false;
-        memcpy(reinterpret_cast<char *>(context) + (whole - bytes), in, bytes);
-        return true;
     }
     unsigned Open()
     {

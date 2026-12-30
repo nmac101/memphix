@@ -42,8 +42,7 @@ right at the next look.
 ## Drive C: over another folder
 
 Drive C: is normally the Windows folder itself. It can also be a folder of
-its own above the Windows folder (`--drive-c` beside `--system-tree`, and
-the hard disk of a game machine): the Windows folder below is then never
+its own above the Windows folder (`--drive-c` beside `--system-tree`): the Windows folder below is then never
 written, and everything Windows changes lands in the folder above, the
 layer. A file of the folder below that Windows deletes stays there; the
 layer's `.neo98-index` keeps a line for it marked as removed (a tombstone),

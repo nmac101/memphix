@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SysV x86_64 cooperative contexts. Slots 10, 11 and 12 retain the frame,
-// continuation and stack conventions used by Fiber::SavedFrame.
+// continuation and stack conventions.
 .text
 .p2align 4
 .globl neo98_switch_context

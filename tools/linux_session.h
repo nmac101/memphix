@@ -1,6 +1,6 @@
 #ifdef NEO98_RUNTIME_CONTENT
 #include "host_windows_data.h"
-#include "host_windows_state_data.h"
+#include "host_windows_data.h"
 #endif
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Shared Linux launch, drive, registry, network, serial and printing providers.
@@ -45,16 +45,12 @@ namespace LinuxHost
 constexpr int ExitPowerOff = 10, ExitRestart = 11;
 struct Options
 {
-    std::string exe = "C:\\WINDOWS\\EXPLORER.EXE", command, font, screenshot, game_machine, load_state;
+    std::string exe = "C:\\WINDOWS\\EXPLORER.EXE", command, font, screenshot;
     std::string reports = "build/crash-reports", printer = "build/print-output";
     std::string open_host, open_in, program_action, net_listen = "127.0.0.1";
     // --directory PATH: the guest directory the program starts in, as on
     // macOS; without it a program starts in its own folder.
     std::string directory;
-    // --state-save FILE and --state-load FILE, the test switches of a saved
-    // machine (tools/host_state.h), as on macOS; only the graphical host
-    // takes them.
-    std::string state_save, state_load;
     // --native-module NAME: a module of the port in place of the file of the
     // drive (X86::Application::AddNativeModule), as on macOS.
     std::vector<std::string> native_modules;
@@ -121,9 +117,9 @@ inline bool Parse(int argc, char **argv, Options &out)
         else if (option == "--wheel-focus") out.wheel_focus = true;
         else if (option == "--wheel-pointer") out.wheel_focus = false;
         else if (option == "--ram-drive" || option == "--no-registry-file" || option == "--setup-linux" || option == "--host-clock") {}
-        else if (option == "--exe" || option == "--open-host" || option == "--open-in" || option == "--activate-program" || option == "--quit-program" || option == "--command" || option == "--font" || option == "--time-limit" || option == "--game-machine" || option == "--load-state" ||
+        else if (option == "--exe" || option == "--open-host" || option == "--open-in" || option == "--activate-program" || option == "--quit-program" || option == "--command" || option == "--font" || option == "--time-limit" ||
                  option == "--scale" || option == "--screenshot" || option == "--crash-report-dir" || option == "--printer-output" ||
-                 option == "--state-save" || option == "--state-load" || option == "--native-module" || option == "--directory")
+                 option == "--native-module" || option == "--directory")
         {
             const char *value = next(); if (!value) return false;
             if (option == "--exe") out.exe = value;
@@ -136,15 +132,11 @@ inline bool Parse(int argc, char **argv, Options &out)
             }
             else if (option == "--activate-program" || option == "--quit-program")
             { out.program_action = option == "--activate-program" ? "activate" : "quit"; out.open_host = value; }
-            else if (option == "--game-machine") out.game_machine = value;
-            else if (option == "--load-state") out.load_state = value;
             else if (option == "--command") out.command = value;
             else if (option == "--font") out.font = value;
             else if (option == "--screenshot") out.screenshot = value;
             else if (option == "--crash-report-dir") out.reports = value;
             else if (option == "--printer-output") out.printer = value;
-            else if (option == "--state-save") out.state_save = value;
-            else if (option == "--state-load") out.state_load = value;
             else if (option == "--native-module") out.native_modules.push_back(value);
             else if (option == "--directory") out.directory = value;
             else
@@ -191,8 +183,6 @@ inline void Help(bool window)
     printf("Neo98 on Linux x64, native x86 execution\n"
            "Usage: %s --exe 'C:\\WINDOWS\\NOTEPAD.EXE' [options]\n"
            "  --drive-c FOLDER       Drive C:; defaults to NEO98_WIN98_ROOT or build/win98-c\n"
-           "  --game-machine FOLDER  Start a game machine\n"
-           "  --load-state ID        Load a game-machine state (graphical host)\n"
            "  --setup-linux          Open Linux setup (graphical host)\n"
            "  --drive D=FOLDER       Additional drives\n"
            "  --cdrom IMAGE         Mount an ISO, CUE, NRG or folder as CD-ROM\n"
@@ -212,9 +202,6 @@ inline void Help(bool window)
            "  --verbose             Log API calls\n", window ? "neo98-host" : "neo98-cli");
     if (window) puts("  --seamless             Show guest windows on the Linux desktop\n"
                      "  --no-seamless          Show the guest desktop in one window\n"
-                     "  --game-machine FOLDER  Game machine with separate write layers\n"
-                     "  --state-save FILE      Where the test step wstate=save writes the machine\n"
-                     "  --state-load FILE      Start the machine from such a file\n"
                      "  Ctrl+Shift+M opens the machine menu; Ctrl+Shift+S toggles seamless view.\n"
                      "  F11 toggles full screen.");
 }
@@ -319,7 +306,7 @@ class Session
         if (!locked_root.empty()) { HostSingle::Release(locked_root); locked_root.clear(); }
         PrinterPort::Install(nullptr); NetHost::Install(nullptr);
     }
-    bool Start(bool allow_forward = false, std::function<bool()> before_mount = {}, std::function<int(X86::Application &, const unsigned short *)> before_start = {})
+    bool Start(bool allow_forward = false)
     {
         verbose = !options.quiet;
         auto tree = SystemTreeHost::Scan(argc, argv);
@@ -356,7 +343,7 @@ class Session
                     }
                     if (resolved && !strcmp(executable, own) &&
                         HostSingle::Hand(drive, !options.open_host.empty() ? options.open_in.empty() ? options.open_host : options.open_in + " " + options.open_host :
-                            !options.game_machine.empty() || !strcasecmp(options.exe.c_str(), "C:\\WINDOWS\\EXPLORER.EXE") ? "" : options.exe,
+                            !strcasecmp(options.exe.c_str(), "C:\\WINDOWS\\EXPLORER.EXE") ? "" : options.exe,
                             options.program_action.empty() ? options.open_in.empty() || options.open_host.empty() ? "open" : "in" : options.program_action.c_str()))
                     { forwarded = true; return false; }
                 }
@@ -366,7 +353,6 @@ class Session
             }
             locked_root = drive;
         }
-        if (before_mount && !before_mount()) return false;
         if (!SystemTreeHost::Mount(root) || !HostVolume::Mount(drives, root))
         { fprintf(stderr, "Could not open drive C: %s\n", root); return false; }
         // The drives of the computer are there with nothing in them; what is
@@ -386,9 +372,6 @@ class Session
                 return HostRegistry::ReadGuestFile(files, path, bytes);
             }, error)) { fprintf(stderr, "Neo98: %s\n", error.c_str()); return false; }
         }
-        // A saved machine names the imported tables instead of carrying
-        // them, as on macOS (MachineState::ImportedRegion).
-        HostWindowsData::RegisterStateData();
 #endif
         RegistryFile::Attach(argc, argv, drives.drive_c ? drives.drive_c : root);
         // The date and time set in an earlier run, beside the journal.
@@ -476,7 +459,6 @@ class Session
         app->ConfigureKeyboardLayout(HostKeymap::Machine(status_stream).map);
         for (const auto &name : options.native_modules)
             if (!app->AddNativeModule(name.c_str())) { fprintf(stderr, "Cannot override %s\n", name.c_str()); return false; }
-        if (before_start) { const int result = before_start(*app, fields); if (result) return result > 0; }
         if (SystemTreeHost::GuestPath(options.exe.c_str()))
         { if (!SystemTreeHost::ReadGuest(options.exe.c_str(), exe)) { fprintf(stderr,"Could not read program: %s\n",options.exe.c_str()); return false; } }
         else exe = ReadFile(options.exe.c_str());

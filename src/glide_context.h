@@ -72,9 +72,6 @@ class Context
     // close it.
     bool Open() const { return open; }
     void Close(Host &host);
-    // Before a saved state: what the rasterizer holds of the two colour
-    // buffers and of the depth buffer goes into their bytes.
-    void StateSync();
 
   private:
     struct Buffer

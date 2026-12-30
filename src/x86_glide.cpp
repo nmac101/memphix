@@ -206,12 +206,6 @@ class GlideHost final : public Glide::Host
     Application::GlideState &state;
 };
 
-// A saved state carries the buffers of the card as bytes; the rasterizer
-// holds the newer picture (src/x86_state_machine.cpp).
-void Application::GlideStateSync()
-{
-    if (glide && glide->context) glide->context->StateSync();
-}
 void Application::GlideRelease()
 {
     if (!glide) return;
@@ -261,7 +255,6 @@ const char *Application::GlideExportName(unsigned) { return nullptr; }
 bool Application::GlideAvailable() { return false; }
 bool Application::GlideFastEntry(unsigned) { return false; }
 void Application::GlideRelease() {}
-void Application::GlideStateSync() {}
 unsigned Application::GlideApi(unsigned, const unsigned *) { return 0; }
 bool Application::GlideRegistryString(const char *, char *, unsigned) { return false; }
 const char *Application::GlidePageModule() { return "GLIDEPAG.DLL"; }

@@ -75,9 +75,6 @@ class Context
     bool Front(Picture &picture);
     // Everything queued goes to the backend now.
     void Flush();
-    // Before a saved state: what was queued is drawn, and what the
-    // rasterizer holds of the colour buffers goes into their bytes.
-    void StateSync();
     // wglShareLists: this context uses the lists and textures of `other`.
     bool ShareWith(Context &other);
     const Format &PixelFormat() const { return format; }

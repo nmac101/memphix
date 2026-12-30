@@ -111,9 +111,7 @@ void *Application::DdeInstance(unsigned id)
         return nullptr;
     return &record;
 }
-// Not inlined, so that every compiler has its one callback once
-// (src/state_rules/frames.calls).
-__attribute__((noinline)) unsigned Application::DdeCallback(unsigned instance_index, unsigned type, unsigned format, unsigned conv,
+unsigned Application::DdeCallback(unsigned instance_index, unsigned type, unsigned format, unsigned conv,
                                   unsigned hsz1, unsigned hsz2, unsigned data, unsigned d1, unsigned d2)
 {
     auto &record = Dde().instances[instance_index];

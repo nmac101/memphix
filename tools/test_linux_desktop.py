@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Exercise file associations, opening decisions and per-program dock actions."""
+"""Exercise file associations and per-program dock actions."""
 import json
-from contextlib import contextmanager
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,21 +23,6 @@ def wait(check, seconds=15):
 
 
 
-@contextmanager
-def game_cleanup(folder):
-    try: yield
-    finally:
-        for entry in Path('/proc').iterdir():
-            if not entry.name.isdigit(): continue
-            try:
-                command=(entry/'cmdline').read_bytes()
-                if str(folder).encode() not in command or b'--game-machine\0' not in command: continue
-                pid=int(entry.name);os.kill(pid,15)
-                try:wait(lambda:not entry.exists() or (entry/'stat').read_text().split()[2]=='Z',5)
-                except AssertionError:os.kill(pid,9)
-            except (PermissionError,FileNotFoundError,ProcessLookupError):pass
-
-
 def main():
     import importlib.util
     if importlib.util.find_spec('gi') is None:
@@ -49,10 +32,10 @@ def main():
     out=ROOT/'build/native-linux/desktop';out.mkdir(parents=True,exist_ok=True)
     x=X11(); reports={}
     (out/'results.json').unlink(missing_ok=True)
-    with tempfile.TemporaryDirectory(prefix='neo98 desktop $ % ',dir=out) as temporary, game_cleanup(Path(temporary)):
+    with tempfile.TemporaryDirectory(prefix='neo98 desktop $ % ',dir=out) as temporary:
         folder=Path(temporary); drive=folder/'C'
         subprocess.run(['cp','-a','--reflink=auto',str(source),str(drive)],check=True)
-        settings=folder/'settings.ini';settings.write_text('open.ask = 1\n')
+        settings=folder/'settings.ini';settings.write_text('seamless = 0\n')
         env=dict(os.environ,NEO98_WIN98_ROOT=str(drive),NEO98_SETTINGS_FILE=str(settings),
             XDG_DATA_HOME=str(folder/'data'),SDL_AUDIODRIVER='dummy',NEO98_CLIPBOARD='private',NEO98_LOG_TO_FILE='0')
         for name in ('SDL_VIDEODRIVER','GDK_BACKEND','NEO98_HOST_INPUT','NEO98_HOST_MENU','NEO98_HOST_INPUT_ONCE'):
@@ -74,68 +57,14 @@ def main():
             log.close()
         p,log=launch('open-normal','--exe',r'C:\WINDOWS\CALC.EXE','--open-host',copied.as_uri())
         try:
-            question=wait(lambda: next((w for w in x.windows(p.pid) if w['title']=='Open program'),None))
-            x.capture(question['id'],out/'open-question.png')
-            x.activate(question['id']);x.chord('Return')
-            wait(lambda: 'open.normal = '+str(copied) in settings.read_text())
             wait(lambda:(out/'opened.txt').exists() and (out/'opened.txt').read_text()=='hello')
             # A second launch hands this host an external file without starting
-            # a second machine or asking again about the remembered file.
+            # a second machine.
             second=subprocess.run([str(binary),'--drive-c',str(drive),'--open-host',str(copied)],env=env,cwd=ROOT,capture_output=True,timeout=15)
             assert second.returncode==0,second.stderr
-            time.sleep(1)
-            assert not any(w['title']=='Open program' for w in x.windows(p.pid))
-            reports['open']={'file_uri':True,'remembered_normal':True,'external_folder':True,'single_instance':True}
+            reports['open']={'file_uri':True,'external_folder':True,'single_instance':True}
         finally:stop(p,log)
-        settings.write_text('open.ask = 1\nseamless = 0\n')
-        p,log=launch('open-game','--exe',r'C:\WINDOWS\CALC.EXE','--open-host',str(copied),'--seamless')
-        try:
-            question=wait(lambda:next((w for w in x.windows(p.pid) if w['title']=='Open program'),None))
-            x.activate(question['id']);x.chord('Escape')
-            wait(lambda:not any(w['title']=='Open program' for w in x.windows(p.pid)))
-            assert 'open.normal' not in settings.read_text()
-            subprocess.run([str(binary),'--drive-c',str(drive),'--open-host',str(copied)],env=env,check=True,timeout=15)
-            question=wait(lambda:next((w for w in x.windows(p.pid) if w['title']=='Open program'),None))
-            x.click(question['x']+22,question['y']+question['height']-95)
-            # The rightmost response creates a game machine.
-            x.click(question['x']+question['width']-95,question['y']+question['height']-22)
-            wait(lambda:'NEO98 game machine created name=' in (out/'open-game.log').read_text())
-            assert 'open.ask = 0' in settings.read_text()
-            game=Path(re.search(r'NEO98 game machine created name=.* folder=(.*)',(out/'open-game.log').read_text())[1])
-            lock=Path(str(game/'C-Schicht')+'.host-lock')
-            game_pid=wait(lambda:int(lock.read_text().strip()) if lock.exists() and lock.read_text().strip() else None)
-            def guest_windows():
-                return [w for w in x.windows(game_pid) if 'Notepad' in w['title'] and b'neo98-program-' in x.property(w['id'],'WM_CLASS')]
-            wait(guest_windows)
-            subprocess.run([str(binary),'--drive-c',str(drive),'--open-host',str(copied)],env=env,check=True,timeout=15)
-            time.sleep(1)
-            assert len(guest_windows())==1,guest_windows()
-            assert not any(w['title']=='Open program' for w in x.windows(p.pid))
-            entries=list((folder/'data/applications').glob('neo98-program-*.desktop'))
-            game_entry=next(path for path in entries if '--game-machine' in path.read_text())
-            subprocess.run(['desktop-file-validate',str(game_entry)],check=True)
-            app=Gio.DesktopAppInfo.new_from_filename(str(game_entry));assert app
-            app.launch_action('Activate',context);time.sleep(.6)
-            assert len(guest_windows())==1,guest_windows()
-            app.launch_action('Quit',context)
-            wait(lambda:not Path(f'/proc/{game_pid}').exists() or Path(f'/proc/{game_pid}/stat').read_text().split()[2]=='Z')
-            app.launch_action('Activate',context)
-            game_pid=wait(lambda:int(lock.read_text().strip()) if lock.exists() and lock.read_text().strip() and int(lock.read_text().strip())!=game_pid else None)
-            wait(guest_windows);assert len(guest_windows())==1,guest_windows()
-            app.launch_action('Quit',context)
-            wait(lambda:not Path(f'/proc/{game_pid}').exists() or Path(f'/proc/{game_pid}/stat').read_text().split()[2]=='Z')
-            reports['game_choice']={'cancel':True,'never_ask_persisted':True,'existing_game_reused':True,'unicode_dock':True,'pinned_game_reopened':True}
-        finally:stop(p,log)
-        # Stop only the game instances this test created, before removing C:.
-        for lock in folder.rglob('*.host-lock'):
-            try:
-                pid=int(lock.read_text().strip())
-                command=Path(f'/proc/{pid}/cmdline').read_bytes()
-                if b'--game-machine' in command and str(folder).encode() in command:
-                    os.kill(pid,15)
-                    wait(lambda:not Path(f'/proc/{pid}').exists() or Path(f'/proc/{pid}/stat').read_text().split()[2]=='Z')
-            except (ValueError,FileNotFoundError,ProcessLookupError):pass
-        settings.write_text('open.ask = 0\nseamless = 1\n')
+        settings.write_text('seamless = 1\n')
         p,log=launch('dock','--exe',r'C:\WINDOWS\NOTEPAD.EXE','--seamless')
         try:
             window=wait(lambda:next((w for w in x.windows(p.pid) if 'Notepad' in w['title']),None))
@@ -156,6 +85,6 @@ def main():
         finally:stop(p,log)
     assert not win98_c.pristine_problems(source)
     (out/'results.json').write_text(json.dumps(reports,indent=2)+'\n')
-    print('LINUX DESKTOP PASS: file handlers, opening decisions, remembered choices, dock activate/quit')
+    print('LINUX DESKTOP PASS: file handlers, dock activate/quit')
 
 if __name__=='__main__':raise SystemExit(main())

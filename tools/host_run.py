@@ -99,7 +99,6 @@ def main():
                         help='start in the seamless view: the windows of the guest beside the '
                              'host windows ')
     parser.add_argument('--no-seamless', action='store_true', help='start with the guest desktop in one window')
-    parser.add_argument('--game-machine', metavar='FOLDER', help='start a game machine with its own write layers')
     args = parser.parse_args()
     try:
         target, gpu = configure(args.target, args.gpu)
@@ -145,13 +144,6 @@ def main():
     from app_programs import application
     from native_app import build_host
     binary = ROOT / 'build/native-app/neo98-host' if args.no_build else build_host(vulkan=gpu == 'vulkan')
-    if args.game_machine:
-        command = [str(binary), '--game-machine', args.game_machine]
-        if args.scale is not None: command += ['--scale', str(args.scale)]
-        if args.net_listen: command += ['--net-listen', args.net_listen]
-        if args.seamless: command.append('--seamless')
-        if args.no_seamless: command.append('--no-seamless')
-        return run_logged(command)
     # The system font: the file the import tools make, or else the drive's
     # VGAFIX.FON by its guest path, as the app names it.
     font = str(win98_c.SYSTEM_FONT) if win98_c.SYSTEM_FONT.is_file() else 'C:\\WINDOWS\\FONTS\\VGAFIX.FON'

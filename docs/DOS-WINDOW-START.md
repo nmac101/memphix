@@ -61,9 +61,8 @@ windows of programs started by WinExec, ShellExecute and CreateProcess):
   (`docs/DOS-WINDOW-MEMORY.md`). The window ends with the code of the
   batch file's last program, as before; a batch file of ECHO on ends with
   COMMAND.COM's prompt line, which keeps the window as "Finished - ". What
-  the machine's shell still runs, the autoexec with the PIF's batch file and
-  the batch file of a game machine (its states start it over through that
-  shell), answers in Windows' words. Before, a
+  the machine's shell still runs, the autoexec with the PIF's batch file,
+  answers in Windows' words. Before, a
   batch file ran in the machine's shell, COMSPEC named it
   (Z:\COMMAND.COM) and PATH ended with its drive Z:, so `mount` worked in
   a batch file or a program's "DOS shell".
@@ -73,7 +72,7 @@ windows of programs started by WinExec, ShellExecute and CreateProcess):
   98. A letter the window has already stays as it is, also when the host
   puts another folder behind it (a program may run from it): only windows
   started after that see the new folder, unless the Windows side keeps the
-  drive's files (a game machine's layers), which follow the medium. Before,
+  drive's files (a layer), which follow the medium. Before,
   a window had only the drives there were when it started.
 - **The end.** When the program ends, the window closes if "Close on exit"
   is set; otherwise it stays as "Finished - " only when the program has put

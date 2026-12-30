@@ -11,7 +11,6 @@
 // the host page refuses (see the memory section).
 #include "../src/win98_session_arena.h"
 #include "../src/x86_cpu.h"
-#include "../src/x86_state.h"
 
 #include <FEXCore/Config/Config.h>
 #include <FEXCore/Core/Context.h>
@@ -432,9 +431,6 @@ class FexCpu final : public Cpu
     }
     CpuBackend Backend() const override { return CpuBackend::Fex; }
     unsigned ImageDataPageSize() const override { return host_page_bits == 14 ? 16384 : 0; }
-    // Saved states (src/x86_state.h). The guest memory and the registers go
-    // through this interface; translated code, the side tables of the
-    // window and the 80-bit form of the x87 registers are made anew.
     DeviceAccess device_access = nullptr;
     void *device_context = nullptr;
     unsigned device_base = 0, device_size = 0;
@@ -448,49 +444,6 @@ class FexCpu final : public Cpu
         device_base = address; device_size = size; device_access = access; device_context = context;
         for (uint64_t h = address >> host_page_bits; h < (uint64_t(address) + size) >> host_page_bits; ++h) ApplyHost(h);
         return CpuError::Ok;
-    }
-    const char *StateRefusal() const override { return nullptr; }
-    bool Regions(RegionVisitor each, void *context) override
-    {
-        const uint64_t page_bytes = 1ull << GuestPageBits, host_mask = HostPageBytes() - 1;
-        uint64_t begin = 0, expected_host = 0;
-        unsigned run_prot = 0;
-        void *run_host = nullptr;
-        bool open = false;
-        auto close = [&](uint64_t end) {
-            if (open)
-                each(context, (unsigned)(begin << GuestPageBits), (unsigned)((end - begin) << GuestPageBits), run_prot, run_host);
-            open = false;
-        };
-        for (uint64_t p = 0; p < GuestPages; ++p)
-        {
-            if (!(pages[p] & PageMapped) || DevicePage(unsigned(p)))
-            {
-                close(p);
-                continue;
-            }
-            const unsigned prot = pages[p] & 7;
-            uint64_t host = 0;
-            if (pages[p] & PageShared)
-            {
-                auto found = shared_source.find((p << GuestPageBits) >> host_page_bits);
-                if (found == shared_source.end())
-                    return false;
-                host = found->second + ((p << GuestPageBits) & host_mask);
-            }
-            if (open && (prot != run_prot || (host != 0) != (run_host != nullptr) || (host && host != expected_host)))
-                close(p);
-            if (!open)
-            {
-                open = true;
-                begin = p;
-                run_prot = prot;
-                run_host = reinterpret_cast<void *>(host);
-            }
-            expected_host = host ? host + page_bytes : 0;
-        }
-        close(GuestPages);
-        return true;
     }
 
     unsigned Open()

@@ -258,13 +258,6 @@ void Context::Close(Host &host)
     host.CloseScreen();
 }
 
-void Context::StateSync()
-{
-    if (!open) return;
-    gpu.Sync(color[0].surface, false);
-    gpu.Sync(color[1].surface, false);
-    if (!depth_bytes.empty()) gpu.SyncDepth(depth);
-}
 
 void Context::PresentFront(Host &host)
 {

@@ -210,7 +210,6 @@ class NativeCpu : public Cpu
     bool zero_on_map = false;
     struct Shared { unsigned address, size; unsigned char *host; };
     std::vector<Shared> shared;
-    std::vector<Shared> state_shared;
     std::unique_ptr<HostLdt> own_ldt;
     HostLdt *host_ldt = nullptr;
     unsigned long long ldt_snapshot[4096] = {};
@@ -1252,15 +1251,12 @@ class NativeCpu : public Cpu
                 { Syscall(SYS_munmap, address, size); return CpuError::Map; }
                 for (unsigned long long a = address; a < static_cast<unsigned long long>(address) + size; a += Page)
                     rights[a / Page] = prot | Mapped;
-                const unsigned result = Protect(address, size, prot);
-                if (!result) state_shared.push_back({address, size, static_cast<unsigned char *>(host)});
-                return result;
+                return Protect(address, size, prot);
             }
         }
         unsigned error = Map(address, size, prot);
         if (!error)
         {
-            state_shared.push_back({address, size, static_cast<unsigned char *>(host)});
             shared.push_back({address, size, static_cast<unsigned char *>(host)}); memcpy(bytes + address, host, size);
             for (unsigned long long a = address; a < static_cast<unsigned long long>(address) + size; a += Page) Access(a / Page);
         }
@@ -1292,9 +1288,8 @@ class NativeCpu : public Cpu
     void ForgetMapping(unsigned address, unsigned size)
     {
         const unsigned long long end = static_cast<unsigned long long>(address) + size;
-        auto forget = [&](std::vector<Shared> &ranges) {
         std::vector<Shared> kept;
-        for (auto s : ranges)
+        for (auto s : shared)
         {
             const unsigned long long se = static_cast<unsigned long long>(s.address) + s.size;
             if (se <= address || s.address >= end) kept.push_back(s);
@@ -1304,9 +1299,7 @@ class NativeCpu : public Cpu
                 if (se > end) kept.push_back({static_cast<unsigned>(end), static_cast<unsigned>(se - end), s.host + end - s.address});
             }
         }
-        ranges.swap(kept);
-        };
-        forget(shared); forget(state_shared);
+        shared.swap(kept);
         for (unsigned long long a = address; a < end; a += Page)
         { rights[a / Page] = 0; Access(a / Page); }
     }
@@ -1637,31 +1630,6 @@ class NativeCpu : public Cpu
             return CpuError::Resource;
         instruction_traces.push_back({begin, hook, context});
         return CpuError::Ok;
-    }
-    const char *StateRefusal() const override { return nullptr; }
-    unsigned ContextBytes() override { return sizeof(NativeContext); }
-    bool ContextExport(const CpuContext *context, void *out) override
-    { if (!context || !out) return false; memcpy(out, context, sizeof(NativeContext)); return true; }
-    bool ContextImport(CpuContext *context, const void *in) override
-    { if (!context || !in) return false; memcpy(context, in, sizeof(NativeContext)); return true; }
-    bool Regions(RegionVisitor visitor, void *context) override
-    {
-        for (unsigned p = 0; p < Pages;)
-        {
-            if (!(rights[p] & Mapped)) { ++p; continue; }
-            unsigned end = p + 1;
-            auto host_at = [&](unsigned page) -> unsigned char * {
-                for (const auto &range : state_shared)
-                    if (uint64_t(page) * Page >= range.address && uint64_t(page) * Page < uint64_t(range.address) + range.size)
-                        return range.host + uint64_t(page) * Page - range.address;
-                return nullptr;
-            };
-            unsigned char *host = host_at(p);
-            while (end < Pages && rights[end] == rights[p] && host_at(end) == (host ? host + uint64_t(end - p) * Page : nullptr)) ++end;
-            visitor(context, p * Page, (end - p) * Page, rights[p] & 7, host);
-            p = end;
-        }
-        return true;
     }
 };
 #include "host_direct_cpu.inc"

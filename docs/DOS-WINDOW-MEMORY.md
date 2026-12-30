@@ -118,7 +118,7 @@ same selectors included. The client runs in ring 3 with selectors of an
 LDT; the host's code, tables, locked stack and LDT lie in 80 KB of extended
 memory of their own, its entries are callbacks of the core, and every
 switch between the modes is made inside one of them and undone by the
-entry the other mode returns to, so a saved state holds the host as it is.
+entry the other mode returns to.
 Interrupts the client did not take go to the vectors of real mode;
 hardware interrupts and INT 1Ch, 23h and 24h of real mode go to a handler
 the client set; an exception without a handler goes to real mode (00h-05h,
@@ -361,5 +361,5 @@ answered 7100h there). AX after a call is what Windows left (3900h, 4100h,
 that count on, one more for each search, none used again after 71A1h
 ended it (Windows 98: 029Ah, 029Bh, 029Ch, then 029Dh with 029Bh ended; a
 box's first was between 0262h and 02A1h, Neo98's is 0262h; before, the
-handles were 1 and up and used again); a saved state keeps the searches.
+handles were 1 and up and used again).
 Not served: 71A8h and 71AAh.

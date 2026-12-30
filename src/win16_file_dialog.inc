@@ -1010,17 +1010,6 @@ bool Application::Win16FileDispatchResumable(unsigned hwnd,unsigned message) con
     }
     return false;
 }
-bool Application::Win16FileWorkRecorded(unsigned thread,unsigned index,unsigned kind,unsigned phase) const
-{
-    auto *w=Win16FileWork::Find(*this,index,kind,thread);
-    if(!Win16Process()||!w||!w->kept||w->phase!=phase||!w->frame||w->frame->app!=this||
-       w->frame->thread!=threads[thread].id||w->frame->hwnd!=threads[thread].host_frames[index].a)return false;
-    if(kind==HostWin16FileMessage)return phase>=1&&phase<=4&&
-        (phase!=1||(w->value[0]==0x110&&!w->frame->initializing))&&
-        (phase!=4||(w->value[0]==0x111&&(w->value[1]&65535)==Lst1&&(w->value[1]>>16)==2));
-    if(kind==HostWin16FileAccept)return phase>=1&&phase<=4;
-    return phase==1&&(kind==HostWin16FileOutput||kind==HostWin16FileSelect||kind==HostWin16FileDrive);
-}
 unsigned Application::ResumeWin16FileWork(unsigned kind,unsigned index)
 {
     auto *w=Win16FileWork::Find(*this,index,kind,current_thread);

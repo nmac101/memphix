@@ -27,7 +27,7 @@
 
 namespace LinuxGtk
 {
-inline GtkWidget *shell = nullptr, *canvas = nullptr, *status = nullptr, *window_menu = nullptr;
+inline GtkWidget *shell = nullptr, *canvas = nullptr, *window_menu = nullptr;
 inline SDL_Window *desktop = nullptr;
 inline std::function<void(const std::vector<std::string> &)> dropped; // instead of opening them
 inline bool bare = false; // the desktop session: a window of Windows alone, without the bars
@@ -220,49 +220,11 @@ inline void Preferences()
                      nullptr);
     gtk_widget_show_all(dialog);
 }
-inline void AskOpen(const std::string &path, std::function<void(int, bool)> answer)
-{
-    GtkWidget *dialog = gtk_message_dialog_new(shell ? GTK_WINDOW(shell) : nullptr,
-        GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-        "How do you want to open %s?", path.c_str());
-    gtk_window_set_title(GTK_WINDOW(dialog), "Open program");
-    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "Cancel", GTK_RESPONSE_CANCEL,
-        "Open normally", 1, "Open as game machine", 2, nullptr);
-    gtk_dialog_set_default_response(GTK_DIALOG(dialog), 1);
-    GtkWidget *never = gtk_check_button_new_with_label("Do not show this dialog again");
-    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), never, FALSE, FALSE, 8);
-    struct Answer { GtkWidget *never; std::function<void(int,bool)> callback; };
-    auto *context = new Answer{never, std::move(answer)};
-    g_signal_connect_data(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint response, gpointer data) {
-        auto &answer = *static_cast<Answer *>(data);
-        answer.callback(response, gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(answer.never)));
-        gtk_widget_destroy(GTK_WIDGET(dialog));
-    }), context, +[](gpointer data, GClosure *) { delete static_cast<Answer *>(data); }, GConnectFlags(0));
-    gtk_widget_show_all(dialog);
-}
-inline void ChooseGame(const std::vector<std::pair<std::string,std::string>> &games)
-{
-    GtkWidget *dialog = gtk_dialog_new_with_buttons("Choose a game machine", shell ? GTK_WINDOW(shell) : nullptr,
-        GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel", GTK_RESPONSE_CANCEL, nullptr);
-    for (const auto &game : games)
-    {
-        GtkWidget *button = gtk_button_new_with_label(game.first.c_str());
-        gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), button, FALSE, FALSE, 4);
-        struct Choice { GtkWidget *dialog; std::string folder; };
-        auto *choice = new Choice{dialog, game.second};
-        g_signal_connect_data(button, "clicked", G_CALLBACK(+[](GtkButton *, gpointer data) {
-            auto &choice = *static_cast<Choice *>(data); GtkWidget *dialog = choice.dialog;
-            HostMenu::Perform("game-launch", choice.folder.c_str()); gtk_widget_destroy(dialog);
-        }), choice, +[](gpointer data, GClosure *) { delete static_cast<Choice *>(data); }, GConnectFlags(0));
-    }
-    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint, gpointer) { gtk_widget_destroy(GTK_WIDGET(dialog)); }), nullptr);
-    gtk_widget_show_all(dialog);
-}
 inline void Activate(const std::string &action)
 {
     if (updating)
         return;
-    if (action == "open" || action == "game-create" || action == "drive-d" || action == "cdrom" ||
+    if (action == "open" || action == "drive-d" || action == "cdrom" ||
         action == "cdrom-folder" || action == "soundfont" || action == "extra-soundfont")
         Choose(action);
     else if (action == "preferences")
@@ -296,7 +258,7 @@ inline GtkWidget *Item(GtkWidget *menu, const char *label, const std::string &ac
     g_object_set_data_full(G_OBJECT(item), "neo98-action", g_strdup(action.c_str()), g_free);
     if (check)
         checks[action] = item;
-    if (action == "state-save" || action == "state-load" || action == "states" || action == "dos-settings" ||
+    if (action == "dos-settings" ||
         action == "reboot" || action == "cdrom") checks[action] = item;
     return item;
 }
@@ -356,9 +318,6 @@ inline GtkWidget *MenuBar()
     GtkWidget *bar = gtk_menu_bar_new(), *menu = Submenu(bar, "_File");
     menu_bar = bar;
     Item(menu, "_Open program…", "open");
-    Item(menu, "Open as _game machine…", "game-create");
-    Item(menu, "Game machines…", "game-list");
-    Item(menu, "Ask about game machines when opening", "open-ask", true);
     Item(menu, "_DOS program settings…", "dos-settings");
     Separator(menu);
     Item(menu, "_Quit", "quit");
@@ -392,10 +351,6 @@ inline GtkWidget *MenuBar()
     heading("Extra sounds for a song (optional)");
     Item(instruments, "_None", "extra-soundfont-none", true);
     Item(instruments, "Choose _extra SoundFont…", "extra-soundfont", true);
-    Separator(menu);
-    Item(menu, "_Save state", "state-save");
-    Item(menu, "_Load latest state", "state-load");
-    Item(menu, "_States…", "states");
     Separator(menu);
     Item(menu, "_Write crash report", "report");
     menu = Submenu(bar, "_View");
@@ -435,7 +390,7 @@ inline GtkWidget *MenuBar()
 // True when something of the menu is left.
 inline bool Fit(GtkWidget *menu)
 {
-    static const std::set<std::string> never = {"game-create", "game-list", "open-ask", "pause-unfocused", "state-save", "state-load", "states",
+    static const std::set<std::string> never = {"pause-unfocused",
         "seamless", "seamless-taskbar", "seamless-windows", "seamless-icons", "seamless-dock", "fullscreen", "scale1", "scale2",
         "drive-d", "cdrom-folder", "eject", "minimize", "start-menu"},
         in_window = {"quit", "cut", "copy", "paste", "pause", "ctrl-break", "mouse-release"};
@@ -491,7 +446,7 @@ inline void Update(const HostMenu::State &state)
     // guest pump that did not change the menu. Keep pumping events, but
     // update the controls only when the state they display changes.
     auto controls = [](const HostMenu::State &s) {
-        return std::tie(s.dos_program, s.states, s.states_last, s.states_blocked, s.paused,
+        return std::tie(s.dos_program, s.paused,
                         s.pause_unfocused, s.online, s.net_listen, s.seamless, s.seamless_taskbar,
                         s.seamless_windows, s.seamless_icons, s.seamless_dock, s.wheel_focus,
                         s.fullscreen, s.scale, s.soundfont, s.soundfont_included, s.extra_soundfont, s.refresh, s.monitor_refresh, s.guest_windows);
@@ -505,15 +460,6 @@ inline void Update(const HostMenu::State &state)
     updating = true;
     if (auto found = checks.find("dos-settings"); found != checks.end())
         gtk_widget_set_sensitive(found->second, !state.dos_program.empty());
-    for (const char *name : {"state-save", "state-load", "states"})
-        if (auto found = checks.find(name); found != checks.end())
-        {
-            const bool enabled = state.states && (std::string(name) == "state-save" ? state.states_blocked.empty()
-                : std::string(name) == "state-load" ? state.states_last : true);
-            gtk_widget_set_sensitive(found->second, enabled);
-            gtk_widget_set_tooltip_text(found->second, std::string(name) == "state-save" && !state.states_blocked.empty()
-                ? state.states_blocked.c_str() : nullptr);
-        }
     Check("pause", state.paused);
     Check("pause-unfocused", state.pause_unfocused);
     Check("network", state.online);
@@ -547,10 +493,6 @@ inline void Update(const HostMenu::State &state)
     Check("scale1", state.scale == 1);
     Check("scale2", state.scale == 2);
     UpdateRefresh(state.refresh, state.monitor_refresh);
-    if (status)
-        gtk_label_set_text(GTK_LABEL(status), state.paused   ? "Paused"
-                                              : state.online ? "Ready · Network connected"
-                                                             : "Ready · Network disconnected");
     if (window_menu && windows_changed)
     {
         GList *children = gtk_container_get_children(GTK_CONTAINER(window_menu));
@@ -581,25 +523,14 @@ inline void FocusCanvas()
     if (SDL_GetWindowWMInfo(desktop, &info) && info.subsystem == SDL_SYSWM_X11)
         XSetInputFocus(info.info.x11.display, info.info.x11.window, RevertToParent, CurrentTime);
 }
-// In full screen the menu bar and the status line make way, so the canvas
+// In full screen the menu bar makes way, so the canvas
 // is the whole screen and the desktop mode of the screen's size fills it one
 // pixel per point (tools/neo98_linux.cpp, FullscreenArea), as on the Mac,
 // whose menu bar hides in full screen too. Ctrl+Shift+M brings the menu bar
 // back (HostMenu::ShowLinux), and a choice in it hides it again.
 inline void Bars(bool shown)
 {
-    if (!embedded || !menu_bar || !status || bare)
-        return;
-    if (shown)
-    {
-        gtk_widget_show(menu_bar);
-        gtk_widget_show(status);
-    }
-    else
-    {
-        gtk_widget_hide(menu_bar);
-        gtk_widget_hide(status);
-    }
+    if (embedded && menu_bar && !bare) gtk_widget_set_visible(menu_bar, shown);
 }
 inline bool Create(SDL_Window *window)
 {
@@ -651,16 +582,11 @@ inline bool Create(SDL_Window *window)
     canvas = gtk_drawing_area_new();
     gtk_widget_set_has_window(canvas, TRUE);
     gtk_box_pack_start(GTK_BOX(box), canvas, TRUE, TRUE, 0);
-    status = gtk_label_new("Ready");
-    gtk_widget_set_margin_start(status, 12);
-    gtk_widget_set_margin_end(status, 12);
-    gtk_widget_set_margin_top(status, 4);
-    gtk_widget_set_margin_bottom(status, 4);
-    gtk_label_set_xalign(GTK_LABEL(status), 0);
-    gtk_box_pack_start(GTK_BOX(box), status, FALSE, FALSE, 0);
     int w, h;
     SDL_GetWindowSize(window, &w, &h);
-    gtk_window_set_default_size(GTK_WINDOW(shell), w, h + 55);
+    int bar = 0;
+    if (!bare) { gtk_widget_show_all(menu_bar); gtk_widget_get_preferred_height(menu_bar, nullptr, &bar); }
+    gtk_window_set_default_size(GTK_WINDOW(shell), w, h + bar);
     g_signal_connect(shell, "delete-event",
                      G_CALLBACK(+[](GtkWidget *window, GdkEvent *, gpointer) -> gboolean {
                          if (seamless)
@@ -717,7 +643,6 @@ inline bool Create(SDL_Window *window)
     if (bare)
     {
         if (!bar_height) { gtk_widget_set_no_show_all(menu_bar, TRUE); gtk_widget_hide(menu_bar); }
-        gtk_widget_set_no_show_all(status, TRUE);
         // The colour of the desktop until Windows draws it.
         GtkCssProvider *teal = gtk_css_provider_new();
         gtk_css_provider_load_from_data(teal, "* { background: #008080; }", -1, nullptr);
@@ -757,7 +682,7 @@ inline bool Create(SDL_Window *window)
             if (SDL_TICKS_PASSED(SDL_GetTicks(), deadline))
             {
                 fprintf(stderr, "NEO98 window manager did not release the desktop window\n");
-                gtk_widget_destroy(shell); shell = canvas = status = nullptr;
+                gtk_widget_destroy(shell); shell = canvas = nullptr;
                 SDL_ShowWindow(window);
                 return false;
             }
@@ -882,7 +807,7 @@ inline void Close()
     embedded = false;
     if (shell)
         gtk_widget_destroy(shell);
-    shell = canvas = status = window_menu = nullptr;
+    shell = canvas = window_menu = nullptr;
     checks.clear();
 }
 } // namespace LinuxGtk

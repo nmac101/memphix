@@ -1555,11 +1555,6 @@ Context::~Context() = default;
 
 void Context::Drawable(int width, int height) { state->Resize(width, height); }
 void Context::Flush() { state->Flush(); }
-void Context::StateSync()
-{
-    state->Touch(state->front, false);
-    state->Touch(state->back, false);
-}
 
 bool Context::Swap(Picture &picture, bool readback)
 {

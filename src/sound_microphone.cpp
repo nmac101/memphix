@@ -347,13 +347,6 @@ unsigned OpenStreams()
 }
 unsigned long long Received() { return written; }
 
-void StateBind()
-{
-    // The state of the device describes the host that saved it.
-    state = InputOff;
-    clock_started = false;
-    if (holders) OpenHost();
-}
 
 void ResetAll()
 {

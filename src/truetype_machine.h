@@ -67,15 +67,4 @@ bool Write(U address, const void *in, U bytes);
 U Read32(U address);
 // A zero-terminated string in machine memory.
 U String(const char *text);
-// Saved states: the engine of the machine and its hooks on a new one
-// (src/x86_state_machine.cpp).
-} // namespace TrueTypeMachine
-namespace X86
-{
-class Cpu;
-}
-namespace TrueTypeMachine
-{
-X86::Cpu *&StateCpu();
-bool StateBind();
 } // namespace TrueTypeMachine

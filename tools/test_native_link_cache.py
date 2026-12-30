@@ -7,7 +7,6 @@ import os
 import shutil
 from pathlib import Path
 import tempfile
-import struct
 import unittest
 from unittest.mock import patch
 
@@ -20,9 +19,6 @@ class LinkCacheTest(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         (self.root / 'tools').mkdir()
-        shutil.copyfile(native_app.ROOT / 'tools/arm64_hypervisor.entitlements',
-                        self.root / 'tools/arm64_hypervisor.entitlements')
-        (self.root / 'src/state_rules').mkdir(parents=True)
         self.header = self.root / 'tools/value.h'
         self.header.write_text('#define VALUE 1\n')
         (self.root / 'tools/main.cpp').write_text('#include "value.h"\nint main() { return VALUE; }\n')
@@ -74,38 +70,19 @@ class LinkCacheTest(unittest.TestCase):
         self.assertTrue(self.build({'CPATH': str(headers)}))
         self.assertEqual(self.entries(), 2)
         self.assertFalse(self.build({'CPATH': str(headers)}))
-        self.assertTrue(self.build({'CPATH': str(headers), 'MACOSX_DEPLOYMENT_TARGET': '13.0'}))
 
     def test_missing_sidecar_and_damaged_binary(self):
         self.assertTrue(self.build())
-        self.assertTrue(self.build(sidecars=('.layout',)))
+        self.assertTrue(self.build(sidecars=('.objects.json',)))
         self.binary.write_bytes(b'broken')
         self.assertTrue(self.build())
         self.assertFalse(self.build())
-
-    def test_layout_guard_change_invalidates_link(self):
-        guard = self.root / 'tools/state_layout_elf.py'
-        guard.write_text('# original guard\n')
-        self.assertTrue(self.build())
-        self.assertFalse(self.build())
-        guard.write_text('# revised guard\n')
-        self.assertTrue(self.build())
 
     def test_tool_path_is_idempotent(self):
         with patch.dict(os.environ, {'PATH': '/usr/bin:/bin'}), patch('shutil.which', return_value='/usr/bin/tool'):
             first = native_app.neo98.tool_environment()['PATH']
             os.environ['PATH'] = first
             self.assertEqual(first, native_app.neo98.tool_environment()['PATH'])
-
-    def test_layout_retained_by_image_identity(self):
-        layout = self.root / 'runner.layout'
-        identity = bytes(range(16))
-        contents = struct.pack('<8sIIIII', b'A98LAY04', 0, 0, 0, 0, 0) + identity + bytes(4)
-        layout.write_bytes(contents)
-        native_app.retain_layout(layout)
-        layout.unlink()
-        retained = self.root / '.state-layouts' / (identity.hex() + '.layout')
-        self.assertEqual(retained.read_bytes(), contents)
 
     def test_concurrent_builds_publish_once(self):
         with ThreadPoolExecutor(max_workers=2) as pool:

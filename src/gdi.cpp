@@ -4,7 +4,6 @@
 #include <new>
 #include <stdlib.h>
 #include <unistd.h>
-#include "gdi_state.h"
 #include "gdi_truetype.h"
 #include <stdint.h>
 #include "win98_gdi_object_type.h"
@@ -2865,63 +2864,4 @@ bool ExtTextOutGlyphs(HDC handle,int x,int y,unsigned options,const RECT *rect,c
 unsigned LiveObjects() { unsigned n = 0; for(unsigned i=0;i<Capacity;++i)n+=objects[i].kind!=Empty; return n; }
 unsigned ObjectCapacity() { return IndexMask; }
 void NarrowHandles(bool on) { if (on) ++narrow_handles; else if (narrow_handles) --narrow_handles; }
-bool PrepareLegacyObjects(unsigned count)
-{
-    if (count != 2048) return false;
-    for (auto *&page : objects.pages) { delete page; page = nullptr; }
-    Capacity = free_object_hint = 0;
-    IndexBits = 12;
-    IndexMask = (1u << IndexBits) - 1;
-    NarrowGenerations = (0x10000u >> IndexBits) - 1;
-    while (Capacity < count) if (!objects.Grow()) return false;
-    return true;
-}
-void *LegacyObject(unsigned index) { return index < Capacity ? &objects[index] : nullptr; }
-void *LegacySavedState(void *link)
-{
-    auto *&head = *static_cast<SavedState **>(link);
-    auto *saved = new(std::nothrow) SavedState{{}, head};
-    if (!saved) return nullptr;
-    head = saved;
-    return &saved->state;
-}
-bool FinishLegacyContext(void *context, unsigned count)
-{
-    auto &c = *static_cast<Context *>(context);
-    if (c.saves > count) return false;
-    // Unused array entries held no references. Discard their copied values
-    // without releasing objects that belong to the live saved levels.
-    while (count > c.saves) {
-        --count;
-        auto *unused = c.saved;
-        if (!unused) return false;
-        c.saved = unused->previous;
-        delete unused;
-    }
-    return true;
-}
-void *PrepareLegacyRegions(unsigned count)
-{
-    if (count != 384) return nullptr;
-    auto *blocks = new(std::nothrow) RegionStore::Block[count];
-    if (!blocks) return nullptr;
-    delete[] region_store.blocks;
-    region_store.blocks = blocks;
-    region_store.capacity = count;
-    return blocks;
-}
-void *PrepareLegacyBitmapRanges(unsigned count)
-{
-    if (count != 8192) return nullptr;
-    auto *ranges = new(std::nothrow) BitmapStore::Range[count];
-    if (!ranges) return nullptr;
-    delete[] bitmap_store.ranges;
-    bitmap_store.ranges = ranges;
-    bitmap_store.range_capacity = count;
-    bitmap_store.read_cache = bitmap_store.write_cache = nullptr;
-    for (auto *&entry : bitmap_store.recent) entry = nullptr;
-    for (auto *&entry : bitmap_store.places) entry = nullptr;
-    bitmap_store.next_recent = 0;
-    return ranges;
-}
 }

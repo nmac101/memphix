@@ -157,19 +157,10 @@ def compile_objects(root, sources_paths, flags, env, cache_dir):
     if not sources:
         return []
     compiler, compiler_info = _compiler(environment, root)
-    state_build = '--neo98-state-layout' in flags
-    compile_flags = [flag for flag in flags if flag != '--neo98-state-layout']
-    pipeline = None
-    optimizer = Path(compiler).parent / 'opt'
-    if state_build:
-        pipeline = subprocess.check_output([str(optimizer), '-passes=default<O2>', '-print-pipeline-passes',
-                                            '-disable-output', '/dev/null'], text=True, env=environment).strip()
-        pipeline = ','.join(part for part in pipeline.split(',') if part != 'globalopt')
     response_files = _response_files(flags, root)
     configuration = {"schema": 2, "root": str(root), "compiler": compiler_info,
                      "flags": flags, "environment": build_environment(environment),
                      "response_files": response_files}
-    if state_build: configuration["state_pipeline"] = pipeline
     options = _identity(configuration)
     for name in ("objects", "entries", "locks", "temporary"):
         (cache / name).mkdir(parents=True, exist_ok=True)
@@ -198,19 +189,9 @@ def compile_objects(root, sources_paths, flags, env, cache_dir):
                 obj, dep = temporary / "object.o", temporary / "object.d"
                 for attempt in range(2):
                     started = time.time_ns()
-                    if state_build and source.suffix == '.cpp':
-                        raw, optimized = temporary / 'raw.bc', temporary / 'optimized.bc'
-                        subprocess.run([compiler, *compile_flags, '-emit-llvm', '-Xclang', '-disable-llvm-passes',
-                            '-c', str(source), '-MD', '-MF', str(dep), '-MT', 'native_cache_object', '-o', str(raw)],
-                            cwd=root, env=environment, check=True)
-                        subprocess.run([str(optimizer), '-passes=' + pipeline, str(raw), '-o', str(optimized)],
-                            cwd=root, env=environment, check=True)
-                        subprocess.run([compiler, *compile_flags, '-Xclang', '-disable-llvm-passes',
-                            '-c', str(optimized), '-o', str(obj)], cwd=root, env=environment, check=True)
-                    else:
-                        subprocess.run([compiler, *compile_flags, "-c", str(source), "-MD", "-MF", str(dep),
-                                        "-MT", "native_cache_object", "-o", str(obj)],
-                                       cwd=root, env=environment, check=True)
+                    subprocess.run([compiler, *flags, "-c", str(source), "-MD", "-MF", str(dep),
+                                    "-MT", "native_cache_object", "-o", str(obj)],
+                                   cwd=root, env=environment, check=True)
                     paths = _dependencies(dep, root) | {source} | {Path(path) for path in response_files}
                     dependencies = {str(path): _hash(path) for path in sorted(paths)}
                     # Headers first discovered by -MD may have changed during the

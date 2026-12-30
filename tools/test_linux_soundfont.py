@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The SoundFont of Machine > MIDI instruments under Linux, to the speaker, and in a saved state.
+"""The SoundFont of Machine > MIDI instruments under Linux, to the speaker.
 
 tools/soundfont_note_fixture.c plays a MIDI file of one repeated note (A, 440 Hz, program 40) through MCI. It sounds an
 octave higher with the SoundFont of tools/soundfont_fixture.py. The sound is read from NEO98_AUDIO_TAP.
@@ -9,12 +9,10 @@ octave higher with the SoundFont of tools/soundfont_fixture.py. The sound is rea
    while the note plays, refuses a file that is none, and settings.ini names the choice.
 2. The next start plays with it; the built-in tones come back from the menu and leave no setting behind. The included
    SoundFont is a choice of the menu that the settings keep by its name, and one that is missing leaves the tones.
-3. A game machine saves a state while the SoundFont plays. Loaded in the same process, loaded by a new process, and
-   loaded with the built-in tones in place of the SoundFont, the music goes on.
-4. An MS-DOS program plays the same notes on the MPU-401 at port 330h: with the SoundFont of the menu, and with the one
+3. An MS-DOS program plays the same notes on the MPU-401 at port 330h: with the SoundFont of the menu, and with the one
    the properties of the program name (docs/DOS-MIDI.md).
 
-    build/analysis-venv/bin/python tools/test_linux_soundfont.py [--only choose,keep,state,dos]
+    build/analysis-venv/bin/python tools/test_linux_soundfont.py [--only choose,keep,dos]
 """
 import argparse
 import array
@@ -102,7 +100,7 @@ def heard(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--only', default='choose,keep,state,dos')
+    parser.add_argument('--only', default='choose,keep,dos')
     selected = parser.parse_args().only.split(',')
     system = win98_c.use_pristine()
     out = ROOT / 'build/native-linux/soundfont'
@@ -162,42 +160,6 @@ def main():
         checks += [('a build without one plays the built-in tones', pitches == [440] and
                     log.count('NEO98 HOST soundfont included: This build of Neo98 comes without a SoundFont.') == 2),
                    ('and the setting stays', setting() == 'included')]
-    if 'state' in selected:
-        source = out / 'create.cpp'
-        source.write_text(r'''
-#include "tools/host_game_machine.h"
-#include <cstdio>
-int main(int, char **argv) {
-    HostGameMachine::Request make;
-    make.machine = argv[1]; make.program = "D:\\NOTE.EXE"; make.name = "SoundFont";
-    make.source.drives[3] = argv[2]; make.source.soundfont = argv[4]; make.source.seamless = false;
-    HostGameMachine::Result result;
-    if (!HostGameMachine::Create(make, argv[3], result)) { fprintf(stderr, "%s\n", result.error.c_str()); return 1; }
-    puts(result.folder.c_str());
-}
-''')
-        # A game machine lies beside the machine it is made from, so that one is a copy.
-        drive = out / 'machine/C'
-        drive.parent.mkdir()
-        for name in ('', '.registry'):
-            if Path(str(system) + name).exists():
-                subprocess.run(['cp', '-a', '--reflink=auto', str(system) + name, str(drive) + name], check=True)
-        env = neo98.tool_environment()
-        subprocess.run(['clang++', '-std=c++17', '-O1', '-I' + str(ROOT), str(source), '-o', str(out / 'create')], check=True, env=env)
-        folder = Path(subprocess.check_output([str(out / 'create'), str(drive), str(programs), str(BINARY), str(font)],
-                                              text=True, env=env).strip())
-        assert out in folder.parents, folder
-        machine = ('--game-machine', str(folder))
-        log, pitches = run('state', ['6:menu=state-save,A', '10:menu=state-load', '14:pause=0', '19:menu=quit'], *machine)
-        checks += [('a game machine takes the SoundFont of its machine', f'NEO98 HOST soundfont {font}: loaded' in log),
-                   ('a state is saved while the SoundFont plays', 'state loaded id=' in log),
-                   ('the music goes on with the SoundFont after the load', pitches == [880])]
-        log, pitches = run('state-start', ['4:menu=state-load', '8:pause=0', '14:menu=quit'], *machine)
-        checks += [('a new process loads the state', 'state loaded id=' in log), ('and the SoundFont plays there', pitches == [880])]
-        log, pitches = run('state-tones', ['3:menu=soundfont-none', '5:menu=state-load', '9:pause=0', '15:menu=quit'], *machine)
-        checks += [('the state loads without the SoundFont it was saved with', 'state loaded id=' in log),
-                   ('and the built-in tones take over', pitches[-1:] == [440])]
-        shutil.rmtree(drive.parent)
     if 'dos' in selected:
         dos_player(programs, system)
         dos = ('--ram-drive', '--no-registry-file', '--drive', f'D={programs}', '--exe')

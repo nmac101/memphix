@@ -21,7 +21,7 @@ struct OpenRequest { std::string path, program; }; // in this program, or that o
 std::vector<OpenRequest> open_requests;
 struct SettingsRequest { std::string path; unsigned owner, process; };
 std::vector<SettingsRequest> settings_requests;
-void *dos_failure_context = nullptr; // of the host (src/state_rules/state.rules)
+void *dos_failure_context = nullptr; // of the host
 void (*dos_failure_hook)(void *, const char *, const char *) = nullptr;
 }
 

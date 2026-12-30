@@ -1091,14 +1091,11 @@ class DirectCpu final : public NativeCpu
             const int copy = fcntl(backing, F_DUPFD_CLOEXEC, 0);
             if (copy < 0)
                 return CpuError::Resource;
-            const unsigned result = AddMapping(address, size, prot, std::make_shared<DirectBacking>(copy), offset);
-            if (!result) state_shared.push_back({address, size, static_cast<unsigned char *>(host)});
-            return result;
+            return AddMapping(address, size, prot, std::make_shared<DirectBacking>(copy), offset);
         }
         unsigned error = Map(address, size, prot);
         if (!error)
         {
-            state_shared.push_back({address, size, static_cast<unsigned char *>(host)});
             shared.push_back({address, size, static_cast<unsigned char *>(host)});
             memcpy(bytes + address, host, size);
             for (uint64_t at = address; at < uint64_t(address) + size; at += Page)

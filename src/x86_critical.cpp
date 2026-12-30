@@ -42,9 +42,6 @@ unsigned char *CriticalChunk(unsigned index, bool create)
         // aligned for Unicorn, host-page aligned for FEXCore, whose host pages
         // are 16 KiB. A chunk is 64 KiB aligned in the
         // guest, so is its host copy.
-        // A block of its own alignment: a saved state follows a pointer to
-        // the start of a block and not one into its middle
-        // (src/x86_state_fields.h).
         void *block = nullptr;
         if (ProcessCpuBackend() == CpuBackend::Native)
         {

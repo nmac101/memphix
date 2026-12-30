@@ -108,12 +108,6 @@ def package(no_build=False):
     for name in ('neo98-host', 'neo98-cli'):
         shutil.copy2(ROOT / 'build/native-app' / name, binaries / name)
         subprocess.run(['strip', '--strip-unneeded', str(binaries / name)], check=True)
-    # Without the table of saved states the app keeps no Windows states (tools/native_app.py, state_problems).
-    layout = ROOT / 'build/native-app/neo98-host.layout'
-    if layout.is_file():
-        shutil.copy2(layout, binaries / 'neo98-host.layout')
-    else:
-        print(f'warning: {layout} is missing; this app saves no states of Windows programs', file=sys.stderr)
     shutil.copy2(core_dylib(), libraries / 'libdosbox-pure.so')
     bundle_libraries([binaries / 'neo98-host', binaries / 'neo98-cli',
                       libraries / 'libdosbox-pure.so'], libraries)

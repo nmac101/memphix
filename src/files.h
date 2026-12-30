@@ -115,8 +115,6 @@ class Store
     bool InUse(char letter) const;
     // Pushes everything the mounted providers still hold in memory out.
     void Flush();
-    // After a saved state was loaded: the providers hold the open files again.
-    void StateBind();
     U MakeDirectory(const char *absolute);
     U Remove(const char *absolute, bool directory);
     U Attributes(const char *absolute, U attributes);

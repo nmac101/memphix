@@ -10,7 +10,7 @@
 #include "host_registry.h"
 #include "system_tree_host.h"
 #ifdef NEO98_RUNTIME_CONTENT
-#include "host_windows_state_data.h"
+#include "host_windows_data.h"
 #endif
 #include "host_gpu.h"
 #include "printer_port_host.h"
@@ -1220,7 +1220,6 @@ int main(int argc, char **argv)
                 fprintf(stderr, "probe: %s\n", error.c_str());
                 return 15;
             }
-            HostWindowsData::RegisterStateData();
         }
 #endif
         // Registry persistence is separate from file persistence: it needs its

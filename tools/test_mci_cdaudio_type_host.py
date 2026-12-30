@@ -34,7 +34,7 @@ EXPECTED = ['unknown 263 0', 'open 0 0', 'tracks 0 3', 'format 0 0', 'play 0 0',
 
 def main():
     pristine = win98_c.use_pristine()
-    out = neo98.output_directory('mci-cdaudio-type')
+    out = neo98.output_directory('mci-cdaudio-type').resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     given = [a for a in sys.argv[1:] if not a.startswith('--')]

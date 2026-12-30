@@ -968,6 +968,7 @@ private:
     bool AddSliceHook();
     void ArmSlice();
     bool SliceEveryBlock();
+    bool LeftHandlerFrames();
     static void Slice(Cpu &, unsigned address, void *context);
     bool Dispatch();
     // The gate of an import on the positive list carries its own return

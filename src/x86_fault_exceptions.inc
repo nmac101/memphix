@@ -171,6 +171,11 @@ bool Application::GuestFault(unsigned code)
     // fiber, exactly as the RaiseException entry does.
     if (!threads[current_thread].fiber || !threads[current_thread].fiber->Active())
         return false;
+    // The code behind an exception handler that left through a non-local jump
+    // faults, and no gate or block hook has ended the frame of that handler
+    // yet. It ends first; the instruction runs and faults again after that.
+    if (code && LeftHandlerFrames())
+        return true;
     if (!code && pending_exception.valid)
     {
         const unsigned raised = pending_exception.code;

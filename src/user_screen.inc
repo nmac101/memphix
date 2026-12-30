@@ -43,12 +43,14 @@ unsigned PublishedCapacity()
 }
 // The rows of the host image written since the host last took it, so that it
 // need not compare the others.
-int touched_top = 0, touched_bottom = 0x7fffffff;
-void TouchRows(int top, int bottom)
+int touched_top = 0, touched_bottom = 0x7fffffff, touched_left = 0, touched_right = 0x7fffffff;
+void TouchRows(int top, int bottom, int left = 0, int right = 0x7fffffff)
 {
     const bool none = touched_top >= touched_bottom;
     if (none || top < touched_top) touched_top = top;
     if (none || bottom > touched_bottom) touched_bottom = bottom;
+    if (none || left < touched_left) touched_left = left;
+    if (none || right > touched_right) touched_right = right;
 }
 void TouchAllRows() { TouchRows(0, 0x7fffffff); }
 // Resize the host image to the desktop mode. The old pointer and contents
@@ -609,10 +611,16 @@ void PublishScreenBytes(int top = 0, int bottom = 0x7fffffff)
         // than copying, and saves the host comparing the whole again.
         if (gamma_active) { memcpy(published_frame, bits, row * published_height); TouchAllRows(); }
         else for (int y = top > 0 ? top : 0; y < published_height && y < bottom; ++y)
-            if (memcmp(published_frame + y * row, bits + y * row, row))
             {
-                memcpy(published_frame + y * row, bits + y * row, row);
-                TouchRows(y, y + 1);
+                // Of a wide row a window or a line changed: the rest is
+                // neither copied here nor compared again by the host.
+                auto *to = reinterpret_cast<unsigned *>(published_frame + y * row);
+                const auto *from = reinterpret_cast<const unsigned *>(bits + y * row);
+                const int left = SameFromLeft(to, from, 0, published_width);
+                if (left == published_width) continue;
+                const int right = SameFromRight(to, from, left, published_width);
+                memcpy(to + left, from + left, size_t(right - left) * 4);
+                TouchRows(y, y + 1, left, right);
             }
         DrawVeils(published_frame, published_width, published_height);
         ApplyGamma();
@@ -742,9 +750,9 @@ void ReadModeRect(int left, int top, int right, int bottom, unsigned char *patch
         }
 }
 } // namespace
-void TakeTouchedRows(int &top, int &bottom)
+void TakeTouched(int &left, int &top, int &right, int &bottom)
 {
-    top = touched_top; bottom = touched_bottom;
+    left = touched_left; top = touched_top; right = touched_right; bottom = touched_bottom;
     touched_top = touched_bottom = 0;
 }
 void ScreenChanged()

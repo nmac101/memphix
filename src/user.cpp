@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "same_pixels.h"
 #include "win98_draw_text_gdi.h"
 #include "user.h"
 #include "win98_mouse_acceleration.h"
@@ -2323,7 +2324,11 @@ void PaintWindow(HWND h, Window &w)
     w.native_exposed = false;
     w.native_signature = signature;
     auto *visible = new RectList;
-    if (due) WindowVisible(h, WindowScreenRect(w), false, *visible);
+    // Nothing is drawn here for a window whose program paints it and its frame,
+    // and only a changed frame asks what of it shows. Each step of a drag comes
+    // by every window, the wallpaper of hundreds of pieces included.
+    const bool theirs = !shared && Custom(w) && ThreadFrame(h, w) && FrameSignature(h, w) == w.frame_signature;
+    if (due && !theirs) WindowVisible(h, WindowScreenRect(w), false, *visible);
     const int window_save = visible->n ? Gdi::SaveDC(screen) : 0;
     if (window_save)
     {

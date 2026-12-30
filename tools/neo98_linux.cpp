@@ -2738,9 +2738,9 @@ int main(int argc, char **argv)
                         const bool copy = surface;
                         if (copy != copied || display_dirty || (copy && uncovered)) changes.Forget();
                         copied = copy;
-                        int top = 0, bottom = height;
-                        if (pixels == User::Pixels()) User::TakeTouchedRows(top, bottom);
-                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, top, bottom,
+                        int left = 0, top = 0, right = width, bottom = height;
+                        if (pixels == User::Pixels()) User::TakeTouched(left, top, right, bottom);
+                        part = changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, {left, top, right, bottom},
                                             copy ? static_cast<uint32_t *>(surface->pixels) : nullptr, copy ? size_t(surface->pitch) / 4 : 0);
                         shown = (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
                         if (copy && !shown) changes.Forget();

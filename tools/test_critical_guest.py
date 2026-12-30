@@ -73,7 +73,6 @@ def main():
     env = {**env, **windows}
     objects = Path(native_app.object_directory(content=True))
     names = [('fiber_x86_64.S')] + [n + '.cpp' for n in native_app.runtime_sources()]
-    library = native_app.unicorn_library()
     binary = OUT / 'test-critical-guest'
     run('runner-link', ['clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined',
                         *runner_windows.FLAGS, ROOT / 'tools/test_critical_guest.cpp', *[objects / (n + '.o') for n in names], *native_app.engine_link_extra(),

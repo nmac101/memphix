@@ -30,7 +30,7 @@ sources = [ROOT / 'tools/test_fex_code_placement.cpp', ROOT / 'src/x86_cpu.cpp',
            ROOT / 'src/x86_cpu_unicorn.cpp', ROOT / 'src/x86_address_space.cpp']
 flags = ['-std=c++20', '-O1']
 extra = []
-fex = native_app.process_engine() == 'fex'
+fex = os.environ.get('NEO98_CPU') != 'unicorn'
 if fex:
     import build_fex_host
     flags += build_fex_host.compile_flags()

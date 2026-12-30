@@ -22,7 +22,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import plistlib
 import shutil
 import subprocess
 import sys
@@ -30,7 +29,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import update_app  # noqa: E402
-from test_update_app import MACOS, PLATFORM, Packages, Server  # noqa: E402
+from test_update_app import PLATFORM, Packages, Server  # noqa: E402
 
 NOTHING = 'No such game machine'
 
@@ -44,35 +43,6 @@ def expect(condition, what):
 def output(*command, env=None):
     result = subprocess.run([str(word) for word in command], env=env, capture_output=True, text=True, errors='replace', timeout=300)
     return result.stdout + result.stderr
-
-
-class Mac:
-    resources = 'Contents/Resources'
-
-    def __init__(self, package, folder):
-        (folder / 'open').mkdir()
-        self.installed = folder / 'installed/Neo98.app'
-        self.installed.parent.mkdir()
-        self.unpacked = update_app.unpack_image(package, folder / 'open')
-        subprocess.run(['ditto', str(self.unpacked), str(self.installed)], check=True)
-        self.program = self.installed / 'Contents/MacOS/Neo98'
-        self.python = self.installed / self.resources / 'toolkit/python/bin/python3'
-        self.folder = folder
-
-    def next(self, version):
-        plist = self.unpacked / 'Contents/Info.plist'
-        with plist.open('rb') as stream:
-            info = plistlib.load(stream)
-        info['CFBundleShortVersionString'] = version
-        with plist.open('wb') as stream:
-            plistlib.dump(info, stream)
-
-    def pack(self):
-        from mac_app import seal
-        seal(self.unpacked)
-        made = self.folder / 'published.dmg'
-        Packages.image(self.unpacked, made)
-        return made
 
 
 class Linux:
@@ -106,11 +76,11 @@ def main():
         folder = Path(temporary).resolve()
         (folder / 'www').mkdir()
         server = Server(folder / 'www')
-        copy = (Mac if MACOS else Linux)(package.resolve(), folder)
+        copy = Linux(package.resolve(), folder)
         env = {name: value for name, value in os.environ.items() if not name.startswith('NEO98_')}
         env |= {'NEO98_SETTINGS_DIR': str(folder / 'settings'), 'NEO98_LOG_DIR': str(folder / 'logs'),
                 'NEO98_LOG_TO_FILE': '0', 'NEO98_UPDATE_FEED': server.address}
-        if not MACOS and not (shutil.which('fusermount3') or shutil.which('fusermount')):
+        if not (shutil.which('fusermount3') or shutil.which('fusermount')):
             env['APPIMAGE_EXTRACT_AND_RUN'] = os.environ['APPIMAGE_EXTRACT_AND_RUN'] = '1'
         running = folder / 'running.json'
         shutil.copy2(copy.unpacked / copy.resources / 'release.json', running)
@@ -136,7 +106,7 @@ def main():
         states = dict(line.split(' = ', 1) for line in output(copy.program, '--state-engines', env=env).splitlines())
         expect({'dos', 'windows'} <= set(states), 'and the engines of its saved states')
         *first, last = version.split('.')
-        following, later = '.'.join([*first, str(int(last) + 1)]), '.'.join([*first, str(int(last) + 2)])
+        following = '.'.join([*first, str(int(last) + 1)])
         publish(following)
         status = look()
         expect(status.get('state') == 'ready' and status.get('version') == following, f'the package prepares {following}')
@@ -147,15 +117,6 @@ def main():
         expect(Path(update_app.read_status(work).get('previous', '')).exists(), 'the old version is still there')
         said = output(copy.program, '--game-machine', NOTHING, env=env)
         expect('updated from' not in said and NOTHING in said, 'the start after that is an ordinary one')
-        if MACOS:
-            expect(not subprocess.run(['codesign', '--verify', '--deep', '--strict', str(copy.installed)]).returncode, 'its signature is valid')
-            os.environ.pop('NEO98_SIGN_IDENTITY')
-            running.write_text((copy.installed / copy.resources / 'release.json').read_text())
-            publish(later)
-            status = look()
-            expect((status.get('state'), status.get('reason')) == ('available', 'The signature of the new version is not valid.'),
-                   'an app without the signature of the team is refused')
-            expect(is_now() == f'Neo98 {following}', f'the package is still {following}')
         server.shutdown()
     print('test_update_package: all checks passed')
     return 0

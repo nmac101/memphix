@@ -22,7 +22,7 @@ import native_app
 
 out = ROOT / 'build/fex-data-placement'
 out.mkdir(exist_ok=True)
-fex = native_app.process_engine() == 'fex'
+fex = os.environ.get('NEO98_CPU') != 'unicorn'
 flags = ['-std=c++20', '-O2']
 extra = []
 sources = [ROOT / 'tools/test_fex_data_placement.cpp', ROOT / 'src/x86_cpu.cpp',

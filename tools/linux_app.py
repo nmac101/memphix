@@ -5,11 +5,12 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
-from native_app import ROOT, build_host, build_fast, native_x64
+from native_app import ROOT, build_host, build_fast
 from build_dosbox_pure import core_dylib
 from included_soundfont import install as install_soundfont
 

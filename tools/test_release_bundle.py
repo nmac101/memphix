@@ -85,7 +85,6 @@ class ReleaseBundleTest(unittest.TestCase):
                 (binaries / (name + '.dependencies.json')).write_text('{}')
 
             with patch.object(linux_app, 'ROOT', root), \
-                 patch.object(linux_app, 'native_x64', return_value=True), \
                  patch.object(linux_app, 'core_dylib', return_value=root / 'core.so'), \
                  patch.object(linux_app, 'build_host') as host_build, \
                  patch.object(linux_app, 'build_fast'), \

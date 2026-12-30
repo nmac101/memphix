@@ -417,55 +417,15 @@ class Helper(Case):
         self.run_helper('install')
         self.assertEqual(self.version(), 'Neo98 0.2.10')
 
-    @unittest.skipIf(MACOS, 'the unpacked folder of the Linux archive')
     def test_archive_folder(self):
         self.server.publish(PACKAGES.make('0.2.10')[0], '0.2.10')
         self.app = PACKAGES.make('0.2.9')[0].parent / 'mount'
         status = self.run_helper()
         self.assertEqual((status['state'], status['reason']), ('available', 'Only the AppImage of Neo98 can update itself.'))
 
-    @unittest.skipUnless(MACOS, 'signatures are of the Mac')
-    def test_app_without_signer(self):
-        self.doCleanups_team()
-        self.server.publish(PACKAGES.make('0.2.10')[0], '0.2.10')
-        status = self.run_helper()
-        self.assertEqual((status['state'], status['reason']), ('available', 'This copy of Neo98 is not signed for updates.'))
-        with self.assertRaises(update_app.Problem):
-            update_app.requirement(self.app)
-
-    @unittest.skipUnless(MACOS, 'signatures are of the Mac')
-    def test_new_version_of_another_signer(self):
-        # The requirement for a real team, and a package signed ad hoc.
-        self.doCleanups_team()
-        real, update_app.team = update_app.team, lambda app: 'ABCDE12345'
-        self.addCleanup(setattr, update_app, 'team', real)
-        self.server.publish(PACKAGES.make('0.2.10')[0], '0.2.10')
-        status = self.run_helper()
-        self.assertEqual((status['state'], status['reason']), ('available', 'The signature of the new version is not valid.'))
-
     @staticmethod
     def doCleanups_team():
         update_app.team, update_app.requirement = REAL
-
-    @unittest.skipUnless(MACOS, 'the disk image is of the Mac')
-    def test_mount_of_a_look_that_was_cut_off(self):
-        package = PACKAGES.make('0.2.10')[0]
-        mount = self.work / 'new/image'
-        mount.mkdir(parents=True)
-        subprocess.run(['hdiutil', 'attach', '-quiet', '-readonly', '-nobrowse', '-mountpoint', str(mount), str(package)], check=True)
-        self.server.publish(package, '0.2.10')
-        self.assertEqual(self.run_helper()['state'], 'ready')
-        self.assertFalse(mount.exists())
-
-    @unittest.skipUnless(MACOS, 'an app is a folder')
-    def test_without_the_swap(self):
-        self.addCleanup(setattr, update_app, 'exchange', update_app.exchange)
-        update_app.exchange = lambda new, app: False
-        self.server.publish(PACKAGES.make('0.2.10')[0], '0.2.10')
-        self.run_helper()
-        previous = self.run_helper('install')['previous']
-        self.assertEqual((self.version(), Path(previous).exists(), self.left()),
-                         ('Neo98 0.2.10', True, ['lock', 'previous', 'status']))
 
 
 class Feed(unittest.TestCase):

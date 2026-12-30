@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build local release assets (macOS: Neo98.dmg, Linux: Neo98-linux-x64.tar.gz and
+"""Build local release assets (Neo98-linux-x64.tar.gz and
 Neo98-x86_64.AppImage)
 and complete pinned source archives of the GPL components they contain.
 
@@ -126,26 +126,6 @@ def update_part(output, platform, program):
         {'version': published_version(), 'file': PACKAGES[platform], 'states': states}, indent=2) + '\n')
 
 
-def notarize(path, profile):
-    """Have Apple's notary service check a signed app or disk image, then staple the ticket."""
-    path = Path(path)
-    with tempfile.TemporaryDirectory(prefix='notarize-') as temporary:
-        upload = path
-        if path.suffix == '.app':
-            upload = Path(temporary) / (path.stem + '.zip')
-            subprocess.run(['ditto', '-c', '-k', '--keepParent', str(path), str(upload)], check=True)
-        result = subprocess.run(['xcrun', 'notarytool', 'submit', str(upload), '--keychain-profile', profile,
-                                 '--wait', '--timeout', '45m', '--output-format', 'json'],
-                                check=True, capture_output=True, text=True)
-    answer = json.loads(result.stdout)
-    if answer.get('status') != 'Accepted':
-        log = subprocess.run(['xcrun', 'notarytool', 'log', answer.get('id', ''), '--keychain-profile', profile],
-                             capture_output=True, text=True).stdout
-        raise RuntimeError(f'Notarization of {path.name} ended with {answer.get("status")}:\n{log}')
-    subprocess.run(['xcrun', 'stapler', 'staple', '-q', str(path)], check=True)
-    print(f'{path.name}: notarized and stapled')
-
-
 def checksums(output):
     files = sorted(p for p in output.iterdir() if p.is_file() and p.name != 'SHA256SUMS')
     (output / 'SHA256SUMS').write_text(''.join(
@@ -157,10 +137,7 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'build/release-assets')
     parser.add_argument('--sources-only', action='store_true')
     parser.add_argument('--no-sources', action='store_true', help='only the package (the other platform publishes the sources)')
-    parser.add_argument('--checksums-only', action='store_true', help='Refresh after notarization/stapling')
-    parser.add_argument('--notarize', metavar='PROFILE',
-                        help='notarize the app and the disk image with this notarytool keychain profile; '
-                             'NEO98_SIGN_IDENTITY must name a Developer ID Application certificate')
+    parser.add_argument('--checksums-only', action='store_true', help='only SHA256SUMS, over what is there')
     args = parser.parse_args()
     if args.checksums_only:
         checksums(args.output); return
@@ -186,13 +163,6 @@ def main():
         shutil.copy2(ROOT / 'build/Neo98-linux-x64.tar.gz', args.output / 'Neo98-linux-x64.tar.gz')
         shutil.copy2(ROOT / 'build/Neo98-x86_64.AppImage', args.output / 'Neo98-x86_64.AppImage')
         update_part(args.output, 'linux-x64', appdir / 'AppRun')
-        if args.notarize:
-            notarize(app, args.notarize)
-        dmg = build_dmg(build=False, app=app)
-        if args.notarize:
-            subprocess.run(['codesign', '--force', '--sign', signing_identity(), '--timestamp', str(dmg)], check=True)
-            notarize(dmg, args.notarize)
-        shutil.copy2(dmg, args.output / 'Neo98.dmg')
     if not args.no_sources:
         source_assets(args.output / SOURCES)
     checksums(args.output)

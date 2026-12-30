@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import mac_app
+import linux_app
 import setup_win98 as setup
 
 
@@ -99,9 +99,9 @@ class Acceptance(unittest.TestCase):
         scripts = self.root / 'setup'
         scripts.mkdir()
         source = Path(setup.__file__).parent
-        for name in mac_app.SETUP_FILES:
+        for name in linux_app.SETUP_FILES:
             shutil.copyfile(source / name, scripts / name)
-        for name in mac_app.SETUP_DIRECTORIES:
+        for name in ('direct_setup', 'freedos_boot'):
             shutil.copytree(source / name, scripts / name)
         program = '/usr/bin/python3'
         if not Path(program).is_file():

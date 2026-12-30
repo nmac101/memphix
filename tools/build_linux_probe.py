@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build the headless Linux runner for guest tests and benchmarks."""
 import argparse
-from native_app import build_probe, native_x64
+from native_app import build_probe
 
 
 def main():

@@ -152,12 +152,13 @@ int main()
     gpu->Clear(1, 0xff406080, 1, 0, nullptr, 0, state);
     gpu->End();
     CHECK(!HostOpenGL::CanPresent(screen));
+    HostOpenGL::SetGamma(1.2f);
     CHECK(gpu->ShowAs(screen, &s, 1.3f, [](void *) { ++reads; }, nullptr) && HostOpenGL::Present(screen, 256, 256));
     XSync(display, False);
     XImage *image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
     CHECK(image && !reads);
     for (unsigned shift : {0u, 8u, 16u})
-        CHECK(std::fabs(std::pow((0x406080 >> shift & 255) / 255.0, 1 / 1.3) * 255 - double(XGetPixel(image, 128, 128) >> shift & 255)) <= 1);
+        CHECK(std::fabs(std::pow((0x406080 >> shift & 255) / 255.0, 1 / 1.3 / 1.2) * 255 - double(XGetPixel(image, 128, 128) >> shift & 255)) <= 1);
     XDestroyImage(image);
     // A picture that is there already is not drawn again, unless the window lost it.
     Window root, parent, *children = nullptr;

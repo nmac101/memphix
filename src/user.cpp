@@ -9,6 +9,7 @@
 #include "win98_menu_tracking.h"
 #include "win98_menu_bar_info.h"
 #include "win98_menu_ownerdraw.h"
+#include <cmath>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>

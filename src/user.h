@@ -985,6 +985,11 @@ void HostOutput(int &width, int &height);
 // identity ramp needs no work.
 void SetGammaRamp(const unsigned short *ramp);
 void GammaRamp(unsigned short *ramp);
+// A host whose GPU shows the application's picture can apply the ramp there:
+// a ramp that is a gamma curve reaches it as that gamma, 1 for the identity.
+// Pictures under any other ramp are read back, as they are without a provider.
+using HostGamma = void (*)(float gamma);
+void SetHostGammaProvider(HostGamma provider);
 bool Dirty();
 bool RenderWaits();
 unsigned FrameSerial();

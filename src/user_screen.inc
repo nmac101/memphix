@@ -529,6 +529,19 @@ namespace
 unsigned short gamma_ramp[768];
 unsigned char gamma_table[3][256];
 bool gamma_active = false, gamma_ready = false;
+HostGamma host_gamma = nullptr;
+// The gamma of the ramp: 1 for the identity, 0 when it is no gamma curve.
+float gamma_curve = 1;
+float GammaCurve()
+{
+    const float middle = float(gamma_ramp[128]) / 65535;
+    if (middle <= 0 || middle >= 1) return 0;
+    const float power = std::log(middle) / std::log(128.0f / 255);
+    for (unsigned i = 0; i < 256; ++i)
+        for (unsigned c = 0; c < 3; ++c)
+            if (std::fabs(std::pow(float(i) / 255, power) * 255 - float(gamma_ramp[c * 256 + i]) / 257) > 1.5f) return 0;
+    return 1 / power;
+}
 void GammaDefault()
 {
     if (gamma_ready) return;
@@ -560,8 +573,15 @@ void SetGammaRamp(const unsigned short *ramp)
             if (gamma_table[c][i] != i) identity = false;
         }
     gamma_active = !identity;
+    gamma_curve = identity ? 1 : GammaCurve();
+    if (host_gamma) host_gamma(gamma_curve > 0 ? gamma_curve : 1);
     PublishScreen();
     ++frame_serial;
+}
+void SetHostGammaProvider(HostGamma provider)
+{
+    host_gamma = provider;
+    if (provider) provider(gamma_curve > 0 ? gamma_curve : 1);
 }
 void GammaRamp(unsigned short *ramp)
 {
@@ -649,7 +669,7 @@ void PublishScreenBytes(int top = 0, int bottom = 0x7fffffff)
 bool DeferScreenRead()
 {
     int ow = 0, oh = 0; unsigned serial = 0;
-    return host_scanout && !gamma_active && !rendering && !PointerVisible() &&
+    return host_scanout && (!gamma_active || (host_gamma && gamma_curve > 0)) && !rendering && !PointerVisible() &&
         (ScreenModeActive() || exclusive_mode || scanout_bits) && !Overlay(ow, oh, serial) &&
         host_scanout(host_scanout_context, ScanoutBits(), false);
 }

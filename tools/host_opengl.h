@@ -12,6 +12,8 @@ bool AttachX11(unsigned long window);
 void Detach();
 bool CanPresent(const unsigned char *bits);
 bool Present(const unsigned char *bits, int width, int height, bool whole = false, bool again = false);
+// The gamma of the display, on every picture Present shows.
+void SetGamma(float gamma);
 // Brings the bytes of a picture of the card up to date.
 void ReadScanout(const unsigned char *bits);
 void Hide();

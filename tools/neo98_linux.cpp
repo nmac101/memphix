@@ -425,16 +425,19 @@ int main(int argc, char **argv)
     }
     bool scanout_enabled = vulkan_desktop || opengl_desktop;
     if (opengl_desktop)
+    {
+        User::SetHostGammaProvider(HostOpenGL::SetGamma);
         User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
             if (read) { HostOpenGL::ReadScanout(bits); return true; }
             return *static_cast<bool *>(context) && HostOpenGL::CanPresent(bits);
         });
+    }
     if (vulkan_desktop)
         User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
             if (read) { HostVulkan::ReadScanout(bits); return true; }
             return *static_cast<bool *>(context) && HostVulkan::CanPresent(bits);
         });
-    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); HostVulkan::Detach(); if (opengl) HostOpenGL::Detach(); } bool opengl; } vulkan_end{opengl_desktop};
+    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); User::SetHostGammaProvider(nullptr); HostVulkan::Detach(); if (opengl) HostOpenGL::Detach(); } bool opengl; } vulkan_end{opengl_desktop};
 #endif
     LinuxHost::Seamless seamless;
     if (options.seamless && !seamless.Supported(window.get()))

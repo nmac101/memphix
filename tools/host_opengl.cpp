@@ -1298,6 +1298,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         void (*read)(void *) = nullptr;
         void *context = nullptr;
     } stand;
+    float screen_gamma = 1;
     const unsigned char *Shown(const unsigned char *bits) const { return bits && bits == stand.screen ? stand.picture : bits; }
     bool ShowAs(const unsigned char *screen, const Gpu::Surface *picture, float gamma, void (*read)(void *), void *context) override
     {
@@ -1327,7 +1328,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     {
         if (!CanScanout(bits) || w <= 0 || h <= 0) return false;
         const Current current(*this);
-        const float gamma = bits == stand.screen ? stand.gamma : 1;
+        const float gamma = screen_gamma * (bits == stand.screen ? stand.gamma : 1);
         bits = Shown(bits);
         Color *c = nullptr;
         for (auto &one : colors) if (one.surface.bits == bits) c = &one;
@@ -1778,6 +1779,7 @@ bool AttachX11(unsigned long window) { return Backend() && Backend()->Attach(win
 void Detach() { if (Backend()) Backend()->Detach(); }
 bool CanPresent(const unsigned char *bits) { return Backend() && Backend()->CanScanout(bits); }
 bool Present(const unsigned char *bits, int width, int height, bool whole, bool again) { return Backend() && Backend()->Present(bits, width, height, whole, again); }
+void SetGamma(float gamma) { if (Backend()) Backend()->screen_gamma = gamma; }
 void ReadScanout(const unsigned char *bits) { if (Backend()) Backend()->ReadScanout(bits); }
 void Hide() { if (Backend()) Backend()->Hide(); }
 bool Compiles(const unsigned *tokens, unsigned count, bool pixel, unsigned kind) { return Backend() && Backend()->Compiles(tokens, count, pixel, kind); }

@@ -1754,21 +1754,15 @@ def patch_mouse(text):
                         'x*phys_readw(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_COLS))*8')
     text = replace_once(text, 'y*(IS_EGAVGA_ARCH?(real_readb(BIOSMEM_SEG,BIOSMEM_NB_ROWS)+1):25)*8',
                         'y*(IS_EGAVGA_ARCH?(phys_readb(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_ROWS))+1):25)*8')
-    # A text program can set the maximum to the origin of the last cell.
-    # Multiplying by that maximum and rounding down to a cell then loses
-    # the last column or row: the centre of the last pixel is still below 1.
-    # Use the complete span on that axis. The existing clamp keeps the
-    # program's maximum. Leave unrelated ranges (including games) alone.
-    text = replace_once(text, '''				mouse.x = x*mouse.max_x;
-				mouse.y = y*mouse.max_y;''', '''				int width = mouse.max_x, height = mouse.max_y;
-				if (CurMode && CurMode->type == M_TEXT && mouse.neo98_absolute_range) {
-					const int cols = phys_readw(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_COLS));
-					const int rows = IS_EGAVGA_ARCH ? phys_readb(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_ROWS))+1 : 25;
-					if (!mouse.min_x && mouse.gran_x == (Bit16s)0xfff8 && width == (cols-1)*8) width += 8;
-					if (!mouse.min_y && mouse.gran_y == (Bit16s)0xfff8 && height == (rows-1)*8) height += 8;
-				}
-				mouse.x = x*width;
-				mouse.y = y*height;''')
+    # A range from 0 to N has N + 1 places, and the last one belongs to the
+    # last piece of the screen: 639 was never reached, and half the pointer's
+    # way it stood one pixel too far left. In text mode a program may end its
+    # range at the first pixel of the last cell (Borland C++: 632), and that
+    # cell was never reached; the range counts up to the end of the cell.
+    text = replace_once(text, 'mouse.x = x*mouse.max_x;\n\t\t\t\tmouse.y = y*mouse.max_y;',
+                        '''const int neo98_cell = CurMode && CurMode->type == M_TEXT ? 7 : 0; // NEO98
+				mouse.x = x*((mouse.max_x | neo98_cell) + 1);
+				mouse.y = y*((mouse.max_y | neo98_cell) + 1);''')
     # 0014h called in real mode while a DPMI client's handler is set answers
     # the client's selector and offset, not the host's entry (neo98_dpmi.inc).
     text = replace_once(text, '''			// Return old values

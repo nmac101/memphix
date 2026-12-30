@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """render, destroy, and viewer callbacks cross process boundaries."""
 from ui_clipboard_test_support import ROOT, serial, fixture, machine, host
-from test_host_clipboard import IMPORTS
+from host_test_helpers import IMPORTS
 import shutil
 
 

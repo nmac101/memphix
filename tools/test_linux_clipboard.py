@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
-from test_host_clipboard import build_fixture, png, fixture_output, dump, dump_image
+from host_test_helpers import build_fixture, png, fixture_output, dump, dump_image
 from native_app import ROOT
 import win98_c
 

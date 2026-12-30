@@ -45,7 +45,7 @@ from host_test_process import run_logged  # noqa: E402
 import win98_c  # noqa: E402
 win98_c.use_pristine()  # tests start from setup's C:, never the user's
 from programs_drive import COLLECTION  # noqa: E402
-from test_seamless_program_mode_host import alpha  # noqa: E402
+from host_test_helpers import alpha  # noqa: E402
 
 GAME = COLLECTION / 'GAMES/LOEWE'
 SCREEN = (1100, 700)

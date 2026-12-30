@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Guest programs for tools/test_host_clipboard.py. One image; the file name it
+// Guest programs for tools/test_linux_clipboard.py. One image; the file name it
 // was started under says what it does, and its input and output are the files
 // of the same name with.IN and.OUT beside it:
 //

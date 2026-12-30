@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 from native_app import ROOT
-from test_host_clipboard import build_fixture
+from host_test_helpers import build_fixture
 import neo98
 import win98_c
 

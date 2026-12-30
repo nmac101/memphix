@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """original ListView masks, matching desktop colour, move and removal."""
 from ui_clipboard_test_support import ROOT, serial, fixture, machine, host
-from test_host_clipboard import IMPORTS
-from test_seamless_host import image
+from host_test_helpers import IMPORTS
+from host_test_helpers import image
 
 
 def main():

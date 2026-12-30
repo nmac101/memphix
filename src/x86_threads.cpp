@@ -487,7 +487,7 @@ bool Application::Runnable(unsigned i)
     if (t.block == 1)
     {
         User::Message message = {};
-        return (i == InputThread() && MatchingInput(t.message_window, t.message_minimum, t.message_maximum) >= 0) ||
+        return (i == InputThread() && MatchingInput(t.message_window, t.message_minimum, t.message_maximum, t.id) >= 0) ||
                User::PeekMessage(&message, t.message_window, t.message_minimum, t.message_maximum, false) ||
                // Pending native-control paints make the owning thread
                // runnable, as QS_PAINT ends a Windows 98 message wait.

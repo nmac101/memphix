@@ -5917,11 +5917,29 @@ bool Application::InputForStoppedThread(const User::InputPacket &p)
     const unsigned target = User::InputTarget(p), id = target ? User::WindowThread(target) : 0;
     return !CloseProgramThreadRunnable(id) || !AccessConfirmThreadRunnable(id) || CloseProgramAskedAfter(p.milliseconds);
 }
+// Whether another thread routes a press, release or key that is not in the queue
+// of its window yet. The routing asks windows of other threads (WM_NCHITTEST,
+// WM_MOUSEACTIVATE), and those threads and the rest run meanwhile. The packet is
+// neither waiting nor unread then, and a second thread routed the release behind
+// a press first: the taskbar read WM_LBUTTONUP before WM_LBUTTONDOWN, its button
+// stayed down and the click did nothing. The thread that routes may enter a
+// message loop of its own and goes on; a thread that keeps the others waiting for
+// five seconds does not stand in their way any longer (ReadsInput). The scheduler
+// asks for a thread while another one runs, so the thread is an argument.
+bool Application::RoutingOpen()
+{
+    return User::DeliveryOpen(process_id, routing.delivery) && SystemTime() - routing.since < 5000;
+}
+bool Application::InputBeingRouted(unsigned thread)
+{
+    return routing.thread != (thread ? thread : threads[current_thread].id) && RoutingOpen();
+}
 // Input this process can route now, as an offset from the head, or -1: packets
 // wait, and the next one is not a transition held back behind a press or key the
 // program has not read yet (User::HardwareInputUnread).
-int Application::NextInput()
+int Application::NextInput(unsigned thread)
 {
+    if (InputBeingRouted(thread)) return -1;
     for (unsigned n = 0; n < input_count; ++n)
     {
         const auto &next = input_packets[(input_head + n) % 256];
@@ -5939,8 +5957,8 @@ int Application::NextInput()
 // to read the press.
 unsigned Application::HeldInputStatus(unsigned index, bool observe, unsigned mask)
 {
-    if (!input_count || InputPending()) return 0;
     const unsigned id = threads[index].id;
+    if (!input_count || InputPending(id)) return 0;
     if (index != InputThread() &&
         !User::HardwareInputUnread(process_id, [](void *own, unsigned thread_id, unsigned) {
             return *static_cast<const unsigned *>(own) == thread_id;
@@ -5969,10 +5987,10 @@ unsigned Application::HeldInputStatus(unsigned index, bool observe, unsigned mas
 // (tools/keys_fixture.c). The key-hold behavior applies to the
 // unfiltered retrieval only, which never skips: an event a filter asks for by
 // window and message is routed at once, as USER does when it is read.
-int Application::MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum)
+int Application::MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum, unsigned thread)
 {
-    if (!input_count) return -1;
-    if (const int next = NextInput(); next >= 0)
+    if (!input_count || InputBeingRouted(thread)) return -1;
+    if (const int next = NextInput(thread); next >= 0)
     {
         const auto &p = input_packets[(input_head + unsigned(next)) % 256];
         if ((p.kind == 2 && !p.changed) || User::InputPacketMatches(p, hwnd, minimum, maximum)) return next;
@@ -5991,7 +6009,7 @@ int Application::MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum
 void Application::RoutePacket(unsigned offset)
 {
     if (offset >= input_count) return;
-    const auto packet = input_packets[(input_head + offset) % 256];
+    auto packet = input_packets[(input_head + offset) % 256];
     for (unsigned n = offset; n > 0; --n)
         input_packets[(input_head + n) % 256] = input_packets[(input_head + n - 1) % 256];
     input_head = (input_head + 1) % 256;
@@ -5999,12 +6017,20 @@ void Application::RoutePacket(unsigned offset)
     // The record hooks of the session hear the event as it is taken
     // (src/x86_hooks.cpp).
     JournalRecord(packet);
+    // A message loop inside a delivery routes what comes next: the packet around
+    // it is still on its way, and its record holds the other threads back.
+    if ((packet.kind != 2 || packet.changed) && !RoutingOpen())
+    {
+        packet.delivery = User::BeginDelivery(process_id);
+        routing = {threads[current_thread].id, SystemTime(), packet.delivery};
+    }
     // Pop before calling USER: callbacks may yield or enter a nested message loop.
     User::RouteInput(packet, this,
                      [](void *p, unsigned h, bool focus) { static_cast<Application *>(p)->MouseFocus(h, focus); },
                      [](void *p, unsigned h, unsigned hit, unsigned message) {
                          return static_cast<Application *>(p)->MouseActivate(h, hit, message);
                      });
+    User::EndDelivery(process_id, packet.delivery);
 }
 void Application::DrainInput()
 {

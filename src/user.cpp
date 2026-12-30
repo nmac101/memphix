@@ -323,6 +323,7 @@ HWND ProcessCaptureOf(unsigned pid)
 HWND foreground = 0;
 struct ProcessContext {
     unsigned pid=0,owner=0,version=0x400;void*context=nullptr;unsigned flags=0;
+    unsigned open_delivery=0; // BeginDelivery
     ProcessContext *next=nullptr;
 };
 ProcessContext *processes=nullptr;
@@ -6865,6 +6866,35 @@ bool MouseMovePending()
            (queue[i].message==0x200||queue[i].message==0xa0))return true;
     return false;
 }
+static unsigned &OpenDelivery(unsigned pid)
+{
+    static unsigned standalone = 0; // native USER without processes
+    auto *p = Process(pid);
+    return p ? p->open_delivery : standalone;
+}
+unsigned BeginDelivery(unsigned pid)
+{
+    static unsigned last = 0;
+    if (!++last) ++last;
+    return OpenDelivery(pid) = last;
+}
+bool DeliveryOpen(unsigned pid, unsigned delivery) { return delivery && OpenDelivery(pid) == delivery; }
+void EndDelivery(unsigned pid, unsigned delivery)
+{
+    if (DeliveryOpen(pid, delivery)) OpenDelivery(pid) = 0;
+}
+// Whether this message is the one the packet is delivered for. A move and
+// WM_MOUSELEAVE may come before it. A packet that changes several buttons queues
+// the right one, the middle one and the left one, in this order (RouteMouse),
+// and asks the window again before each: the last one counts.
+static bool CompletesDelivery(const InputPacket &p, unsigned m)
+{
+    if (p.kind != 2) return true;
+    const unsigned client = m >= 0xa1 && m <= 0xa9 ? m + 0x160 : m;
+    if (client < 0x201 || client > 0x209) return false;
+    const unsigned button = client < 0x204 ? 1 : client < 0x207 ? 2 : 4;
+    return button == (p.changed & 1 ? 1u : p.changed & 4 ? 4u : 2u);
+}
 static bool PostInput(const InputPacket &p, HWND h, unsigned m, unsigned wp, unsigned lp)
 {
     unsigned index=queued;
@@ -6880,6 +6910,10 @@ static bool PostInput(const InputPacket &p, HWND h, unsigned m, unsigned wp, uns
         }
     if(index==queued){if(!PostMessage(h,m,wp,lp))return false;}
     else {queue[index].wparam=wp;queue[index].lparam=lp;}
+    if(p.delivery&&CompletesDelivery(p,m)){
+        if(!processes)EndDelivery(0,p.delivery);
+        for(auto*owner=processes;owner;owner=owner->next)EndDelivery(owner->pid,p.delivery);
+    }
     queue[index].time=p.milliseconds;
     queue[index].x = p.x;
     queue[index].y = p.y;
@@ -7014,8 +7048,12 @@ static void RouteMouse(const InputPacket &packet, void *context, InputFocus call
             const auto p = Origin(*w);
             const int cx = x - p.x - ClientLeft(*w), cy = y - p.y - ClientTop(*w);
             const unsigned lp = (unsigned short)cx | (unsigned((unsigned short)cy) << 16);
-            PostInput(packet, held, press, wp, lp);
-            PostInput(packet, held, press + 1, wp, lp);
+            // These come before the packet's own press, which is still on its way
+            // to its window: they do not complete its delivery.
+            InputPacket extra = packet;
+            extra.delivery = 0;
+            PostInput(extra, held, press, wp, lp);
+            PostInput(extra, held, press + 1, wp, lp);
         }
     // The routed window and its hit code; the capture takes every event of
     // its queue as a client message (CaptureFor).

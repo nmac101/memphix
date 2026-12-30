@@ -486,11 +486,17 @@ private:
     bool ReadsInput(unsigned thread_id, unsigned since);
     bool InputUnread();
     bool InputForStoppedThread(const User::InputPacket &);
-    int NextInput();
-    bool InputPending() { return NextInput() >= 0; }
+    // For the thread with this id, or 0 for the one that runs.
+    int NextInput(unsigned thread = 0);
+    bool InputPending(unsigned thread = 0) { return NextInput(thread) >= 0; }
     unsigned HeldInputStatus(unsigned index, bool observe, unsigned mask);
-    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum);
+    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum, unsigned thread = 0);
     void RoutePacket(unsigned offset);
+    // The press, release or key a thread routes at the moment: the thread, the
+    // time it began, and the number of the delivery (InputBeingRouted).
+    struct Routing { unsigned thread = 0, since = 0, delivery = 0; } routing;
+    bool RoutingOpen();
+    bool InputBeingRouted(unsigned thread = 0);
     unsigned InputThread();
     unsigned input_thread = 0;
     void MouseFocus(unsigned hwnd, bool focus = true);

@@ -30,6 +30,34 @@ int main()
         Registry::PublishDevnodes(*store);
     }
     {
+        // Many keys under one parent, some gone and made again: the index by
+        // name and the order of the enumeration stay right.
+        U parent = 0, key = 0;
+        bool made = false;
+        char name[32];
+        assert(!store->Open(store->roots[1], "Software\\NEO98Index", true, parent, made) && made);
+        for (U i = 0; i < 3000; ++i)
+        {
+            snprintf(name, sizeof name, "Key%u", i);
+            assert(!store->Open(parent, name, true, key, made) && made);
+        }
+        for (U i = 0; i < 3000; i += 3)
+        {
+            snprintf(name, sizeof name, "KEY%u", i);
+            assert(!store->DeleteKey(parent, name) && store->Open(parent, name, false, key, made) == 2);
+        }
+        assert(!store->DeleteKey(parent, "Key2999") && !store->Open(parent, "Tail", true, key, made) && made);
+        for (U i = 1, index = 0; i < 2999; ++i)
+            if (i % 3)
+            {
+                snprintf(name, sizeof name, "Key%u", i);
+                U listed = 0;
+                assert(!store->Open(parent, name, false, key, made) && !store->EnumKey(parent, index++, listed) && listed == key);
+            }
+        assert(!store->DeleteKey(store->roots[1], "Software\\NEO98Index"));
+        assert(store->Open(store->roots[1], "Software\\NEO98Index", false, key, made) == 2);
+    }
+    {
         Registry::Session a(*store), b(*store);
         U parent = 0, child = 0, other = 0, node = 0;
         bool made = false;

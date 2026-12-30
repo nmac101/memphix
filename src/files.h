@@ -138,6 +138,7 @@ class Store
     // const lookup may still borrow an entry from the system tree into it.
     Node *nodes = nullptr;
     U capacity = NodeCapacity, data_capacity = DataCapacity;
+    mutable U top = 1; // no slot from here on was ever used: where a search can stop
     // One file object, shared by every duplicate of its handle. KERNEL32
     // keeps the path of a file opened with FILE_FLAG_DELETE_ON_CLOSE in its
     // object and deletes the file when the object goes.

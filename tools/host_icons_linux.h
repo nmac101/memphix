@@ -372,6 +372,23 @@ inline bool Write(const fs::path &drive, const std::string &base)
             g_free(name);
         }
     }
+    // Drawn from the same files by the same program, they are there already.
+    std::string from = base + "\n" + drive.string();
+    const auto made = [&](const fs::path &path) { from += "\n" + path.string() + " " + std::to_string(fs::file_size(path, error)) + " " + std::to_string(fs::last_write_time(path, error).time_since_epoch().count()); };
+    made(fs::read_symlink("/proc/self/exe", error));
+    for (const auto &entry : pictures)
+    {
+        std::istringstream sources(entry.from);
+        for (std::string source; sources >> source;)
+            if (const auto file = files.find(source[0] == '~' || source[0] == '=' ? "BROWSEUI.DLL" : source.substr(0, source.find(':'))); file != files.end()) made(file->second);
+    }
+    gchar *sum = g_compute_checksum_for_string(G_CHECKSUM_SHA256, from.c_str(), -1), *before = nullptr;
+    const std::string mark = std::string("# ") + sum + "\n", file = Folder() / "index.theme";
+    g_free(sum);
+    const bool same = g_file_get_contents(file.c_str(), &before, nullptr, nullptr) && g_str_has_prefix(before, mark.c_str());
+    g_free(before);
+    if (same) return true;
+    fs::remove(file, error); // stopped halfway, the next login begins again
     std::string list, body;
     for (const bool logo : {false, true})
         for (const int size : sizes)
@@ -416,7 +433,7 @@ inline bool Write(const fs::path &drive, const std::string &base)
                 // Toolbars of today ask for the "symbolic" ones.
                 for (const char *kind : {"", "-symbolic"}) if (size < 32 || !*kind) written += Save(picture, name + kind);
     }
-    const std::string index = std::string("[Icon Theme]\nName=") + Theme + "\nComment=The icons of Windows\nHidden=true\nInherits=" + base + ",Adwaita,breeze,hicolor\nDirectories=" + list + "\n" + body;
-    return written && g_file_set_contents((Folder() / "index.theme").c_str(), index.c_str(), -1, nullptr);
+    const std::string index = mark + "[Icon Theme]\nName=" + Theme + "\nComment=The icons of Windows\nHidden=true\nInherits=" + base + ",Adwaita,breeze,hicolor\nDirectories=" + list + "\n" + body;
+    return written && g_file_set_contents(file.c_str(), index.c_str(), -1, nullptr);
 }
 } // namespace LinuxIcons

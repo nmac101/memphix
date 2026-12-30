@@ -816,8 +816,12 @@ class DirectCpu final : public NativeCpu
         const unsigned count = state.ldtr.base ? std::min(4096u, (state.ldtr.limit + 1) / 8) : 0;
         const auto *table =
             count ? static_cast<const unsigned char *>(HostPointer(state.ldtr.base, count * 8)) : nullptr;
+        // This runs at every entry. The table of flat code is all zero: held
+        // against itself it takes half the memory of a look at both tables,
+        // which are together as large as the first cache of a Core 2.
+        const auto zero = [&] { return !table[0] && !memcmp(table, table + 1, count * 8 - 1); };
         if (ldt_seen == arena.ldt_changes && ldt_snapshot_base == state.ldtr.base && ldt_snapshot_count == count &&
-            (!count || (table && !memcmp(ldt_snapshot, table, count * 8))))
+            (!count || (table && (ldt_empty ? zero() : !memcmp(ldt_snapshot, table, count * 8)))))
             return CpuError::Ok;
         auto entry = [&](unsigned index) {
             unsigned long long desc = 0;
@@ -848,7 +852,7 @@ class DirectCpu final : public NativeCpu
         // A table that is not in one piece of host memory is compared entry
         // by entry every time.
         if (table)
-            memcpy(ldt_snapshot, table, count * 8);
+            memcpy(ldt_snapshot, table, count * 8), ldt_empty = zero();
         ldt_snapshot_base = table || !count ? state.ldtr.base : ~0u;
         ldt_snapshot_count = count;
         ldt_seen = arena.ldt_changes;

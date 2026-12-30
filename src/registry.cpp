@@ -10,6 +10,7 @@
 #endif
 #include "win98_browseui_registration.h"
 #include "win98_opengl_registration.h"
+#include <algorithm>
 #include <new>
 #include <string.h>
 namespace Registry
@@ -113,6 +114,7 @@ U Store::NewNode(U parent, const char *name, const char *klass)
         return Missing;
     auto &n = nodes[index];
     n.name = Copy(name);
+    Index(index);
     n.klass = *klass ? Copy(klass) : "";
     n.owned = true;
     return index;
@@ -145,17 +147,32 @@ U Store::Attach(U parent, const char *name)
         n.name = name;
     if (parent != Missing)
     {
-        U last = nodes[parent].child;
-        if (last == Missing)
-            nodes[parent].child = index;
-        else
-        {
-            while (nodes[last].sibling != Missing)
-                last = nodes[last].sibling;
-            nodes[last].sibling = index;
-        }
+        const U last = nodes[parent].last;
+        (last == Missing ? nodes[parent].child : nodes[last].sibling) = index;
+        nodes[parent].last = index;
     }
+    if (name)
+        Index(index);
     return index;
+}
+static U NameHash(U parent, const char *name)
+{
+    U hash = 2166136261u ^ parent;
+    for (; *name; ++name)
+        hash = (hash ^ U((unsigned char)*name >= 'a' && (unsigned char)*name <= 'z' ? *name - 32 : (unsigned char)*name)) * 16777619u;
+    return hash ^ hash >> 15;
+}
+// Behind the keys of its row: of two with one name the older is found.
+void Store::Index(U node)
+{
+    auto &n = nodes[node];
+    if (n.parent == Missing)
+        return;
+    n.hash = NameHash(n.parent, n.name);
+    U *link = &named[n.hash % NamedRows];
+    while (*link != Missing)
+        link = &nodes[*link].chain;
+    *link = node;
 }
 U Store::NewValue(U key)
 {
@@ -371,6 +388,7 @@ Store::Store()
 {
     // The installed hives decide the first size; guest writes add blocks.
     const Hives *hives = start_hives;
+    std::fill(named, named + NamedRows, Missing);
     nodes.Reserve((hives ? 0 : Win98RegistryData::KeyCount) + 1024);
     values.Reserve((hives ? 0 : Win98RegistryData::ValueCount) + 1024);
     node_capacity = nodes.count << nodes.BlockBits;
@@ -455,8 +473,9 @@ U Store::Anchor(const char *path) const
 }
 U Store::Child(U parent, const char *name) const
 {
-    for (U i = nodes[parent].child; i != Missing; i = nodes[i].sibling)
-        if (nodes[i].used && !nodes[i].deleted && Equal(nodes[i].name, name))
+    const U hash = NameHash(parent, name);
+    for (U i = named[hash % NamedRows]; i != Missing; i = nodes[i].chain)
+        if (nodes[i].hash == hash && nodes[i].parent == parent && nodes[i].used && !nodes[i].deleted && Equal(nodes[i].name, name))
             return i;
     return Missing;
 }
@@ -683,11 +702,25 @@ void Store::Unlink(U node)
     U parent = nodes[node].parent;
     if (parent == Missing || parent >= node_capacity)
         return;
-    U *link = &nodes[parent].child;
+    U *link = &nodes[parent].child, before = Missing;
     while (*link != Missing && *link != node)
+    {
+        before = *link;
         link = &nodes[*link].sibling;
+    }
     if (*link == node)
+    {
         *link = nodes[node].sibling;
+        if (nodes[parent].last == node)
+            nodes[parent].last = before;
+    }
+    for (link = &named[nodes[node].hash % NamedRows]; *link != Missing; link = &nodes[*link].chain)
+        if (*link == node)
+        {
+            *link = nodes[node].chain;
+            break;
+        }
+    nodes[node].chain = Missing;
     nodes[node].sibling = Missing;
     nodes[node].parent = Missing;
 }

@@ -96,6 +96,7 @@ Store::Store()
         for (U n = 1; n < capacity; ++n)
             if (!nodes[n].used)
             {
+                top = top > n ? top : n + 1;
                 node = n;
                 break;
             }
@@ -207,7 +208,7 @@ bool Store::Live(U node) const
 bool Store::Forget(U node) const
 {
     bool kept = Opened(node);
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
         if (nodes[i].used && nodes[i].parent == node && !Forget(i))
             kept = true;
     if (kept)
@@ -245,7 +246,7 @@ void Store::Sync(U directory) const
     if (stamp == nodes[directory].stamp)
         return;
     nodes[directory].stamp = stamp;
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
     {
         if (!nodes[i].used || nodes[i].parent != directory || !nodes[i].upper)
             continue;
@@ -336,7 +337,7 @@ U Store::ChangeMedium(char letter, bool quiet)
         // Everything below the root belonged to the old medium. Collect first:
         // DriveOf walks the parents, which must still be there.
         bool *gone = new bool[capacity]();
-        for (U n = 1; n < capacity; ++n)
+        for (U n = 1; n < top; ++n)
             gone[n] = nodes[n].used && n != volume.root && DriveOf(n) == i;
         for (auto &h : handles)
             if (h.owner && h.node < capacity && (gone[h.node] || h.node == volume.root))
@@ -344,7 +345,7 @@ U Store::ChangeMedium(char letter, bool quiet)
         for (auto &lock : locks)
             if (lock.owner && lock.node < capacity && gone[lock.node])
                 lock = {};
-        for (U n = 1; n < capacity; ++n)
+        for (U n = 1; n < top; ++n)
             if (gone[n])
             {
                 Drop(n);
@@ -367,6 +368,7 @@ U Store::ChangeMedium(char letter, bool quiet)
         for (U n = 1; n < capacity; ++n)
             if (!nodes[n].used)
             {
+                top = top > n ? top : n + 1;
                 node = n;
                 break;
             }
@@ -464,6 +466,7 @@ U Store::Borrow(U parent, const char *name) const
     for (U i = 1; i < capacity; ++i)
         if (!nodes[i].used)
         {
+            top = top > i ? top : i + 1;
             node = i;
             break;
         }
@@ -503,6 +506,7 @@ U Store::Adopt(U parent, const char *name) const
     for (U i = 1; i < capacity; ++i)
         if (!nodes[i].used)
         {
+            top = top > i ? top : i + 1;
             node = i;
             break;
         }
@@ -544,7 +548,7 @@ void Store::Fill(U directory) const
     for (U index = 0; backend->Child(path, index, entry); ++index)
     {
         bool known = false;
-        for (U i = 1; i < capacity && !known; ++i)
+        for (U i = 1; i < top && !known; ++i)
             known = nodes[i].used && nodes[i].parent == directory &&
                     (Equal(nodes[i].name, entry.name) || (*nodes[i].alias && Equal(nodes[i].alias, entry.name)));
         if (!known)
@@ -567,7 +571,7 @@ void Store::Populate(U directory) const
     for (U index = 0; backend->Child(path, index, entry); ++index)
     {
         bool known = false;
-        for (U i = 1; i < capacity && !known; ++i)
+        for (U i = 1; i < top && !known; ++i)
             known = nodes[i].used && nodes[i].parent == directory &&
                     (Equal(nodes[i].name, entry.name) || (*nodes[i].alias && Equal(nodes[i].alias, entry.name)));
         if (!known)
@@ -579,7 +583,7 @@ bool Store::Reclaim(U needed, U keep) const
 {
     if (needed <= data_capacity - bytes)
         return true;
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
     {
         auto &n = nodes[i];
         if (i == keep || !n.used || !(n.lower || n.upper) || !n.data || Opened(i))
@@ -691,7 +695,7 @@ void Store::Notify(U directory, U change) const
 U Store::Child(U parent, const char *name) const
 {
     U alias = Invalid;
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
     {
         if (!nodes[i].used || nodes[i].parent != parent)
             continue;
@@ -785,7 +789,7 @@ U Store::New(U parent, const char *name, U attributes, U &node)
     // A tombstone hides a tree entry the guest removed; recreating that name
     // reuses its slot, so the tree cannot reappear underneath the new file.
     bool hidden = false;
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
         if (nodes[i].used && nodes[i].tombstone && nodes[i].parent == parent && Equal(nodes[i].name, name))
         {
             nodes[i] = Node{};
@@ -795,6 +799,7 @@ U Store::New(U parent, const char *name, U attributes, U &node)
     for (U i = 1; i < capacity; ++i)
         if (!nodes[i].used)
         {
+            top = top > i ? top : i + 1;
             auto &n = nodes[i];
             n = Node{};
             n.used = true;
@@ -911,7 +916,7 @@ U Store::PromoteTree(U id)
         return 5;
     if (const U error = Promote(id))
         return error;
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
     {
         if (!nodes[i].used || nodes[i].tombstone || nodes[i].parent != id)
             continue;
@@ -1020,7 +1025,7 @@ U Store::Remove(const char *path, bool directory)
     if (directory && Live(id))
         Sync(id);
     Populate(id);
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
         if (nodes[i].used && !nodes[i].tombstone && nodes[i].parent == id)
             return 145;
     const bool borrowed = n.origin;
@@ -1044,7 +1049,7 @@ U Store::Remove(const char *path, bool directory)
     // Only tombstones are left below a directory that goes; its own tombstone
     // hides the tree below it from now on.
     if (directory)
-        for (U i = 1; i < capacity; ++i)
+        for (U i = 1; i < top; ++i)
             if (nodes[i].used && nodes[i].parent == id)
                 nodes[i] = Node{};
     n = Node{};
@@ -1159,7 +1164,7 @@ U Store::Rename(const char *source, const char *destination, bool replace)
     // DeleteFile(target) + MoveFile(temp, target) when it replaces a file of
     // the tree).
     bool hidden = replaced_tree;
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
         if (i != id && nodes[i].used && nodes[i].tombstone && nodes[i].parent == parent && Equal(nodes[i].name, name))
         {
             nodes[i] = Node{};
@@ -1202,7 +1207,7 @@ U Store::Rename(const char *source, const char *destination, bool replace)
         for (bool changed = true; changed;)
         {
             changed = false;
-            for (U i = 1; i < capacity; ++i)
+            for (U i = 1; i < top; ++i)
             {
                 if (!nodes[i].used || nodes[i].tombstone || !nodes[i].origin || i == id)
                     continue;
@@ -1244,7 +1249,7 @@ U Store::Enumerate(U directory, U index, U &node) const
     if (!index && Live(directory))
         Sync(directory);
     Populate(directory);
-    for (U i = 1; i < capacity; ++i)
+    for (U i = 1; i < top; ++i)
         if (nodes[i].used && !nodes[i].tombstone && nodes[i].parent == directory && !index--)
         {
             node = i;
@@ -1258,7 +1263,7 @@ U Store::EnumerateNext(U directory, U &cursor, U &node) const
     if (!cursor && Live(directory)) Sync(directory);
     Populate(directory);
     if (!cursor) cursor=1;
-    while (cursor<capacity) {
+    while (cursor<top) {
         const U i=cursor++;
         if (nodes[i].used && !nodes[i].tombstone && nodes[i].parent==directory) {
             node=i;return 0;

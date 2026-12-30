@@ -216,6 +216,7 @@ class NativeCpu : public Cpu
     HostLdt *host_ldt = nullptr;
     unsigned long long ldt_snapshot[4096] = {};
     unsigned ldt_snapshot_base = 0, ldt_snapshot_count = 0;
+    bool ldt_empty = false; // the snapshot is all zero (DirectCpu::SyncLdt)
     NativeContext state;
     unsigned long long resumes = 0, single_steps = 0, injected_syscalls = 0, mirror_bytes = 0;
     user_regs_struct bootstrap = {};

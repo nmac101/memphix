@@ -9,6 +9,8 @@ struct Node
 {
     bool used = false, deleted = false, owned = false;
     U parent = Missing, references = 0, child = Missing, sibling = Missing, values = Missing;
+    U last = Missing;             // the last of the children
+    U hash = 0, chain = Missing;  // Store::named: of parent and name, and the next key in that row
     // Volatile CONFIGMG identity; registry enumeration order can change when
     // another device instance is created. These fields are not hive values.
     mutable U devnode_handle = 0;
@@ -108,6 +110,11 @@ class Store
     U bytes = 0, next_node = 0, next_value = 0, free_node = Missing, free_value = Missing;
     U NewNode(U parent, const char *name, const char *klass = "");
     U Attach(U parent, const char *name);
+    // The keys by parent and name: HKEY_CLASSES_ROOT alone has thousands of
+    // children, and every key that is opened or imported looks for a name.
+    static constexpr U NamedRows = 8192;
+    U named[NamedRows];
+    void Index(U node);
     U NewValue(U key);
     void DropValue(U index);
     U Import();

@@ -177,6 +177,21 @@ class Image final : public Volume::Backend, public CdAudio::Disc
         if (size > node.size - offset)
             size = node.size - offset;
         auto *out = static_cast<unsigned char *>(buffer);
+        // A cooked track has no headers between sectors. Read a whole
+        // request at once if even its last byte is on this track. On a
+        // short read use the sector loop to report the same partial count.
+        if (size > 2048)
+        {
+            const auto *track = DataTrack();
+            const U last = (offset + size - 1) / 2048;
+            if (track && track->sector_bytes == 2048 && node.extent < track->length &&
+                last < track->length - node.extent &&
+                ReadRaw(*track, node.extent + offset / 2048, out, size, offset % 2048))
+            {
+                done = size;
+                return 0;
+            }
+        }
         while (done < size)
         {
             const U at = offset + done, sector = node.extent + at / 2048, inside = at % 2048;
@@ -466,17 +481,18 @@ class Image final : public Volume::Backend, public CdAudio::Disc
         const unsigned long long at = t.offset + (unsigned long long)sector * t.sector_bytes + inside;
         return pread(file.handle, out, bytes, off_t(at)) == ssize_t(bytes);
     }
+    const TrackRecord *DataTrack() const
+    {
+        for (const auto &track : tracks)
+            if (!track.audio)
+                return &track;
+        return nullptr;
+    }
     // 2048 user bytes of a data sector: behind the 16-byte header of a MODE1
     // raw sector, the 24-byte header of a MODE2 form 1 sector.
     bool ReadData(U sector, unsigned char *out, U inside, U bytes) const
     {
-        const TrackRecord *t = nullptr;
-        for (const auto &track : tracks)
-            if (!track.audio)
-            {
-                t = &track;
-                break;
-            }
+        const auto *t = DataTrack();
         if (!t || sector >= t->length)
             return false;
         U header = 0;

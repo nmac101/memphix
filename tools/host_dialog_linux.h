@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The file dialogs of Windows for Linux programs. A program asks the portal of
+// The file dialogs and message boxes of Windows for Linux programs. A program asks the portal of
 // its desktop for one (org.freedesktop.portal.FileChooser); this is the half
 // behind it, and a LINUX.EXE of its own shows Open, Save As or Browse for Folder.
+// tools/memphix/message-box asks for the message boxes.
 // shortcut: a program that takes its question back leaves the dialog open; the
 // answer goes nowhere then. Request.Close when somebody meets that.
 #pragma once
@@ -85,8 +86,8 @@ class Dialogs
     {
         GDBusMethodInvocation *invocation;
         GVariant *options;
-        std::string title, folder, name;
-        unsigned flags = 0, owner = 0, filter = 0;
+        std::string title, folder, name, text;
+        unsigned type = 0, flags = 0, owner = 0, filter = 0;
         std::vector<GVariant *> filters;
         std::vector<std::string> chosen;
     };
@@ -136,6 +137,18 @@ class Dialogs
         if (!start(id)) End(id, 2);
     }
 
+    void Show(GVariant *arguments, GDBusMethodInvocation *invocation)
+    {
+        const char *title = "", *text = "";
+        Asked asked{invocation, nullptr, ""};
+        g_variant_get(arguments, "(&s&suu)", &title, &text, &asked.type, &asked.owner);
+        asked.title = title; asked.text = ansi(text);
+        asked.flags = AH_DIALOG_MESSAGE;
+        const unsigned id = ++last;
+        open.emplace(id, std::move(asked));
+        if (!start(id)) End(id, 2);
+    }
+
   public:
     std::function<bool(unsigned)> start;                                // LINUX.EXE for this one
     std::function<unsigned(unsigned)> owner;                            // the window of Windows around one of X11
@@ -147,6 +160,11 @@ class Dialogs
         const auto at = open.find(id);
         if (at == open.end()) return;
         Asked asked = std::move(at->second); open.erase(at);
+        if (asked.flags & AH_DIALOG_MESSAGE)
+        {
+            g_dbus_method_invocation_return_value(asked.invocation, g_variant_new("(u)", code ? 0 : filter));
+            return;
+        }
         GVariantBuilder results, uris;
         g_variant_builder_init(&results, G_VARIANT_TYPE_VARDICT);
         g_variant_builder_init(&uris, G_VARIANT_TYPE("as"));
@@ -208,6 +226,12 @@ class Dialogs
             asked.chosen.push_back(path);
             return 0;
         }
+        if (asked.flags & AH_DIALOG_MESSAGE)
+        {
+            if (!in.parent) { text(asked.title); out.flags = asked.flags; out.hwnd = owner(asked.owner); out.w = int(asked.type); }
+            else snprintf(reinterpret_cast<char *>(out.pixels), sizeof out.pixels, "%s", asked.text.c_str());
+            return 0;
+        }
         std::string path;
         switch (in.parent)
         {
@@ -228,11 +252,14 @@ class Dialogs
             static const std::string method = "<arg type='o' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/>"
                                               "<arg type='a{sv}' direction='in'/><arg type='u' direction='out'/><arg type='a{sv}' direction='out'/></method>";
             static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(("<node><interface name='org.freedesktop.impl.portal.FileChooser'><method name='OpenFile'>" + method +
-                "<method name='SaveFile'>" + method + "<method name='SaveFiles'>" + method + "</interface></node>").c_str(), nullptr);
+                "<method name='SaveFile'>" + method + "<method name='SaveFiles'>" + method + "</interface><interface name='org.memphix.MessageBox'><method name='Show'>"
+                "<arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='u' direction='in'/><arg type='u' direction='out'/></method></interface></node>").c_str(), nullptr);
             static const GDBusInterfaceVTable table = {[](GDBusConnection *, const char *, const char *, const char *, const char *name, GVariant *arguments,
-                                                          GDBusMethodInvocation *invocation, gpointer to) { static_cast<Dialogs *>(to)->Ask(name, arguments, invocation); },
+                                                          GDBusMethodInvocation *invocation, gpointer to) {
+                                                           if (!strcmp(name, "Show")) static_cast<Dialogs *>(to)->Show(arguments, invocation);
+                                                           else static_cast<Dialogs *>(to)->Ask(name, arguments, invocation); },
                                                        nullptr, nullptr, {}};
-            g_dbus_connection_register_object(bus, "/org/freedesktop/portal/desktop", node->interfaces[0], &table, data, nullptr, nullptr);
+            for (int i = 0; i < 2; ++i) g_dbus_connection_register_object(bus, "/org/freedesktop/portal/desktop", node->interfaces[i], &table, data, nullptr, nullptr);
         }, nullptr, nullptr, this, nullptr);
     }
 };

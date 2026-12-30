@@ -62,7 +62,12 @@ DISPLAY=:5 build/Neo98.AppDir/usr/share/memphix/memphix-session
   Folder of Windows (`tools/host_dialog_linux.h`; `LINUX.EXE` shows it). This needs
   `xdg-desktop-portal`. Z: is read-only there, so saving works in H:. Qt programs
   keep the dialog of Qt in the Windows style: its portal theme has no colours of
-  its own. Message boxes belong to each program.
+  its own.
+- **Message boxes.** A plain message or question that a program or script asks
+  with `zenity`, `kdialog` or `xmessage` is a message box of Windows, with the
+  answer going back as usual (`tools/memphix/message-box`). Lists, forms, own
+  buttons, texts over 1000 letters and letters that Windows lacks stay with the real program, and so do
+  the message boxes that a program draws itself.
 - **Extra keys.** `tools/host_media_keys_linux.h`. The My Documents, My Pictures,
   My Music, Messenger and Log Off keys of the Microsoft MultiMedia Keyboard on PS/2
   get their codes from `tools/memphix/59-memphix-keyboard.hwdb`. Messenger opens

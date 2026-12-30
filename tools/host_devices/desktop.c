@@ -313,7 +313,7 @@ static void drop_files(void)
     if(!SHGetDesktopFolder(&desktop)){for(U i=0;i<drop_count;)i=drop_folder(desktop,i);RELEASE(desktop);}
     dropping=drop_count=0;
 }
-/* "LINUX.EXE /dialog id": a file dialog for a Linux program, in a process of its
+/* "LINUX.EXE /dialog id": a file dialog or message box for a Linux program, in a process of its
    own so several can be open and the taskbar goes on. */
 static I ask(U id,U part){memset(&in,0,sizeof in);in.op=AH_DESK_DIALOG_ASK;in.id=id;in.parent=part;return exchange(&in);}
 static I __stdcall browse_start(H hwnd,U msg,I lp,I data)
@@ -329,8 +329,14 @@ static void file_dialog(U id)
     U flags,count,index,at=0,okay=0;H owner;
     if(!ask(id,0))return;
     copy(title,in.text,sizeof title);flags=in.flags;owner=IsWindow((H)in.hwnd)?(H)in.hwnd:0;count=(U)in.w;index=(U)in.h;
-    if(ask(id,1))copy(folder,in.text,sizeof folder);
-    if(flags&AH_DIALOG_FOLDER)
+    if(flags&AH_DIALOG_MESSAGE)
+    {
+        /* In front, as the program that asks may have no window at all. */
+        index=ask(id,1)?(U)MessageBoxA(owner,(char*)in.pixels,title,count|0x10000):0;okay=index!=0;
+    }
+    else if(ask(id,1))copy(folder,in.text,sizeof folder);
+    if(flags&AH_DIALOG_MESSAGE){}
+    else if(flags&AH_DIALOG_FOLDER)
     {
         copy(own,title[0]?title:"Browse for Folder",sizeof own);
         BROWSE b={owner,0,path,"Select a folder.",1,browse_start,(I)folder,0};   /* only what is on a disk */

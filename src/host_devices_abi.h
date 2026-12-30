@@ -76,12 +76,14 @@ enum AH_DesktopOp {
        shows it. ASK: parent 0 is for the title, AH_DIALOG flags, the owner in
        hwnd, w filters of which h is on; 1 for the folder; 2 for the name; 3 and
        on for a filter, its patterns in the bytes of pixels. FILE: text is one
-       chosen. END: flags 1 chosen, 0 cancelled; parent the filter. */
+       chosen. END: flags 1 chosen, 0 cancelled; parent the filter.
+       With AH_DIALOG_MESSAGE it is a message box: w its type, part 1
+       the text in the bytes of pixels; END has its answer in parent. */
     AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN,
     AH_DESK_DIALOG_ASK, AH_DESK_DIALOG_FILE, AH_DESK_DIALOG_END,
     /* Windows ends: succeeds when that closes the Linux programs. */
     AH_DESK_LEAVING };
-enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4 };
+enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8 };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
 enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,

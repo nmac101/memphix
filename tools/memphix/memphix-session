@@ -23,7 +23,15 @@ export MOZ_GTK_TITLEBAR_DECORATION="${MOZ_GTK_TITLEBAR_DECORATION:-client}"
 unset WAYLAND_DISPLAY GTK_THEME
 # Linux programs get this PATH back; the launcher of the Windows host changes its own.
 # The terminal of the session is the first that Linux programs find.
-export MEMPHIX_PATH="$here/bin:$PATH" MEMPHIX_TERMINAL="$here/bin/x-terminal-emulator"
+# Their plain questions are message boxes of Windows (message-box), where the
+# program they ask with is installed: without it they know another way.
+asks=${XDG_RUNTIME_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/memphix}/memphix-ask
+mkdir -p "$asks"
+for name in zenity kdialog xmessage; do
+    rm -f "$asks/$name"
+    ! command -v "$name" >/dev/null || ln -s "$here/message-box" "$asks/$name"
+done
+export MEMPHIX_PATH="$asks:$here/bin:$PATH" MEMPHIX_TERMINAL="$here/bin/x-terminal-emulator"
 # Programs that can let the desktop show their file dialogs do so: those of
 # Windows (tools/host_dialog_linux.h).
 if [ -e /usr/share/xdg-desktop-portal/portals/memphix.portal ] && [ -e /usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service ]; then

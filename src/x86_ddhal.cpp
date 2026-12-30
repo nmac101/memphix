@@ -109,6 +109,14 @@ const D3DFormat d3d_formats[] = {
     {63, Op::Texture | Op::BumpMap},                                        // Q8W8V8U8
 };
 constexpr unsigned D3DFormatCount = sizeof d3d_formats / sizeof d3d_formats[0];
+// The format with this number among those the driver offers, null past the last.
+const D3DFormat *OfferedFormat(unsigned number, bool signed_bytes, bool bump_mapping)
+{
+    for (unsigned i = 0; i < D3DFormatCount - (signed_bytes ? 0 : 1); ++i)
+        if ((bump_mapping || !(d3d_formats[i].operations & Op::BumpMap)) && !number--)
+            return &d3d_formats[i];
+    return nullptr;
+}
 
 // The pixel format of the display in a mode: masks of the DIB engine, 5-5-5
 // at sixteen bits (src/win98_display_modes.h).
@@ -301,6 +309,7 @@ struct Application::DirectDrawHal
     unsigned info = 0, driver_callbacks = 0, surface_callbacks = 0, palette_callbacks = 0;
     unsigned misc2 = 0, callbacks3 = 0, d3d_callbacks = 0, global = 0, extended = 0;
     unsigned texture_list = 0, z_list = 0, modes = 0, heaps = 0;
+    bool bump_mapping = true;
     unsigned far_driver_callbacks = 0, far_surface_callbacks = 0, far_palette_callbacks = 0;
     unsigned far_modes = 0, far_heaps = 0, fourcc_list = 0, far_fourcc = 0, texture_formats = 0;
     unsigned mode_count = 0, objects = 0, driver_info_gate = 0;
@@ -648,14 +657,30 @@ bool Application::HalCreateDriverObject()
     // The texture formats and the Z formats.
     for (unsigned i = 0; i < CompressedFormatCount; ++i)
         Write32(h.fourcc_list + i * 4, texture_formats[TextureFormatCount - CompressedFormatCount + i].fourcc);
-    for (unsigned i = 0; i < h.texture_formats; ++i)
+    // HKLM\Software\NEO98\BumpMapping: "0" (or a DWORD 0) takes bump mapping
+    // from the abilities of the card (docs/DIRECTX-VERSIONS.md). Read here,
+    // because the tables are made once and serve every program of the session.
     {
+        Registry::Store &store = Registry::System();
+        unsigned neo = Registry::Missing;
+        bool created = false;
+        const Registry::Value *value = nullptr;
+        h.bump_mapping = !(!store.Open(store.roots[2], "Software\\NEO98", false, neo, created) &&
+                           !store.Query(neo, "BumpMapping", value) && value && value->data && value->size &&
+                           ((value->type == 1 && value->data[0] == '0') ||
+                            ((value->type == 3 || value->type == 4) && !value->data[0])));
+    }
+    const unsigned known_formats = h.texture_formats;
+    h.texture_formats = 0;
+    for (unsigned i = 0; i < known_formats; ++i)
+    {
+        if (!h.bump_mapping && (texture_formats[i].flags & H::PixelFormat::BumpDuDv)) continue;
         unsigned char desc[SurfaceDescSize] = {};
         desc[0] = SurfaceDescSize;
         desc[4] = SurfaceDescFlags & 255; desc[5] = (SurfaceDescFlags >> 8) & 255;
         PutFormat(desc + 0x48, texture_formats[i]);
         desc[0x68] = H::DDSCAPS_TEXTURE & 255; desc[0x69] = (H::DDSCAPS_TEXTURE >> 8) & 255;
-        Store(h.texture_list + i * SurfaceDescSize, desc, SurfaceDescSize);
+        Store(h.texture_list + h.texture_formats++ * SurfaceDescSize, desc, SurfaceDescSize);
     }
     for (unsigned i = 0; i < ZFormatCount; ++i)
     {
@@ -730,7 +755,9 @@ bool Application::HalCreateDriverObject()
         memcpy(&bits, &one, 4);
         Write32(e + H::ExtendedCaps::StencilCaps, H::ExtendedCaps::StencilValue);
         Write32(e + H::ExtendedCaps::FVFCaps, H::ExtendedCaps::Stages);   // eight texture coordinate sets
-        Write32(e + H::ExtendedCaps::TextureOpCaps, gpu_backend->Limit(Gpu::Backend::Capability::TextureOps, H::ExtendedCaps::TextureOpValue));
+        Write32(e + H::ExtendedCaps::TextureOpCaps,
+                gpu_backend->Limit(Gpu::Backend::Capability::TextureOps, H::ExtendedCaps::TextureOpValue) &
+                    ~(h.bump_mapping ? 0u : H::ExtendedCaps::TextureOpBump));
         Write32(e + H::ExtendedCaps::MaxTextureBlendStages, H::ExtendedCaps::Stages | (H::ExtendedCaps::Stages << 16));
         Write32(e + H::ExtendedCaps::MaxActiveLights, H::DeviceDesc::MaxLights);
         memcpy(&bits, &big, 4);
@@ -2464,15 +2491,18 @@ unsigned Application::HalDriverInfo2(unsigned out, unsigned expected)
     }
     if (type == I::GetFormatCount)
     {
-        Write32(out + I::Payload, D3DFormatCount - (gpu_backend->SignedByteTextures() ? 0 : 1));
+        unsigned number = 0;
+        while (OfferedFormat(number, gpu_backend->SignedByteTextures(), ddhal->bump_mapping)) ++number;
+        Write32(out + I::Payload, number);
         return expected;
     }
     if (type == I::GetFormat)
     {
         // DD_GETFORMATDATA: the index, then the DDPIXELFORMAT to fill.
         const unsigned index = Read32(out + I::Payload);
-        if (index >= D3DFormatCount - (gpu_backend->SignedByteTextures() ? 0 : 1)) return 0;
-        unsigned pf[8] = {H::PixelFormat::Size, H::D3DFormatFlag, d3d_formats[index].format, 0, d3d_formats[index].operations, 0, 0, 0};
+        const D3DFormat *offered = OfferedFormat(index, gpu_backend->SignedByteTextures(), ddhal->bump_mapping);
+        if (!offered) return 0;
+        unsigned pf[8] = {H::PixelFormat::Size, H::D3DFormatFlag, offered->format, 0, offered->operations, 0, 0, 0};
         Store(out + I::Payload + 4, pf, sizeof pf);
         return expected;
     }

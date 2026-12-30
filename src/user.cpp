@@ -5716,10 +5716,55 @@ bool KeyEventHotKeys(InputPacket &p)
     p.hot_keys_done = true;
     return ShellKeyInput(p) || HotKeyInput(p);
 }
+// The erase of a window without WS_CLIPCHILDREN covers its whole update region,
+// so it wipes children that were erased already and still wait to paint: they
+// owe their erase again. Uncovered a second time before its WM_PAINT, the window
+// around Explorer's toolbar wiped the lines the rebar draws in its erase.
+static void EraseChildrenAgain(const Window &erased,const Window &above)
+{
+    const auto from=ClientScreenRect(erased);
+    for(HWND child=above.first;child;)
+    {
+        auto *w=Find(child);if(!w)return;
+        if(w->visible)
+        {
+            const auto to=ClientScreenRect(*w);bool wiped=false;
+            for(unsigned i=0;i<w->update.count&&!wiped;++i)for(unsigned k=0;k<erased.update.count&&!wiped;++k)
+            {
+                const auto &a=w->update.rectangles[i],&b=erased.update.rectangles[k];
+                wiped=a.left+to.left<b.right+from.left&&b.left+from.left<a.right+to.left&&
+                      a.top+to.top<b.bottom+from.top&&b.top+from.top<a.bottom+to.top;
+            }
+            if(wiped){w->erase_pending=true;++w->erase_serial;}
+            EraseChildrenAgain(erased,*w);
+        }
+        child=w->next;
+    }
+}
+// The queue hands WM_PAINT to a parent before its children, but another thread
+// can uncover both after a child took its message. The parent's erase then comes
+// after this paint and wipes it: the child still owes that part.
+static void OweUnderPending(Window &w,const RectRegion &painted)
+{
+    const auto to=ClientScreenRect(w);
+    for(const Window *above=Find(w.parent);above&&above->parent&&above->thread==w.thread;above=Find(above->parent))
+    {
+        // One with the style is no wall: its own parent erases through it.
+        if((above->style&0x02000000u)||!above->update.count||!above->erase_pending)continue;
+        const auto from=ClientScreenRect(*above);
+        for(unsigned i=0;i<painted.count;++i)for(unsigned k=0;k<above->update.count;++k)
+        {
+            const auto &u=above->update.rectangles[k];Gdi::RECT part{};
+            const Gdi::RECT r{u.left+from.left-to.left,u.top+from.top-to.top,u.right+from.left-to.left,u.bottom+from.top-to.top};
+            if(Win98::IntersectRect(&part,&painted.rectangles[i],&r)&&w.update.Add(part)){w.erase_pending=true;++w.erase_serial;}
+        }
+    }
+}
+static void EraseChildrenAgain(const Window &w){if(w.parent&&!(w.style&0x02000000u)&&w.update.count)EraseChildrenAgain(w,w);}
 bool NeedsErase(HWND h){auto *w=Find(h);return w&&w->erase_pending;}
 void RememberErase(HWND h,bool handled){if(auto *w=Find(h))w->erase_unhandled=!handled;}
 unsigned EraseToken(HWND h){auto *w=Find(h);return w?w->erase_serial:0;}
-void Erased(HWND h,unsigned token){auto *w=Find(h);if(w&&token==w->erase_serial)w->erase_pending=false;}
+void Erased(HWND h,unsigned token){auto *w=Find(h);if(!w)return;EraseChildrenAgain(*w);if(token==w->erase_serial)w->erase_pending=false;}
 void KeepErase(HWND h){if(auto *w=Find(h)){w->erase_pending=true;++w->erase_serial;}}
 unsigned Background(HWND h){auto *w=Find(h);return w?(w->class_record?class_store.HandleValue(class_store.Read16(Win98Classes::Body(class_store,w->class_record)+16)):w->background):0;}
 void PaintThreadFrame(HWND h) { DefaultFramePaint(h, 1); }
@@ -5879,7 +5924,7 @@ Gdi::HDC BeginPaint(HWND h,Paint &paint)
     {w->frame_owed=false;PaintVisibleFrame(h,*w,1);w=Find(h);if(!w)return 0;}
     // USER clears bit 4 only when bit 2 requests an erase.
     // Windows 98 returns bit 4 even on later paints without that request.
-    if(w->erase_pending)w->erase_unhandled=false;
+    if(w->erase_pending){w->erase_unhandled=false;EraseChildrenAgain(*w);}
     paint={};paint.dc=dc;paint.rect=w->update.Bounds();paint.erase=w->erase_unhandled;
     USER_TRACE("BEGINPAINT hwnd=%u rect=%d,%d,%d,%d erase=%u\n",h,paint.rect.left,paint.rect.top,paint.rect.right,paint.rect.bottom,paint.erase?1u:0u);
     // The paint lease keeps its update region: a DC whose window moves or
@@ -5906,7 +5951,9 @@ Gdi::HDC BeginPaint(HWND h,Paint &paint)
     if(HideCaretFor(h)){if(auto *again=Find(h))if(again->leases&&again->lease[again->leases-1].dc==dc)again->lease[again->leases-1].caret_hidden=true;}
     // Consume before calling WM_ERASEBKGND: reinvalidation during that callback
     // belongs to the next paint and must survive EndPaint.
+    const RectRegion painted=w->update;
     w->update.Clear();w->erase_pending=false;w->frame_update_pending=false;w->frame_update.Clear();w->internal_paint=false;
+    OweUnderPending(*w,painted);
     painting=h;
     return dc;
 }

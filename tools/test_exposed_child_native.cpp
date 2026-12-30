@@ -194,6 +194,33 @@ int main()
               "a narrower window of a class without CS_HREDRAW leaves its children valid");
         check(pixel(110, 110) == before, "and the grandchild keeps its pixels");
     }
+    {
+        // Uncovered again before its WM_PAINT, a parent erases its whole update
+        // region once more, over a child that was erased in between.
+        Scene s;
+        User::DestroyWindow(s.cover());
+        User::Erased(s.parent, User::EraseToken(s.parent));
+        User::Erased(s.child, User::EraseToken(s.child));
+        check(!User::NeedsErase(s.child), "an erased child owes no erase");
+        const Gdi::RECT strip{0, 0, 4, 100};
+        User::InvalidateRect(s.parent, &strip, true);
+        User::Erased(s.parent, User::EraseToken(s.parent));
+        check(User::NeedsErase(s.child), "a parent erased over it again: the child owes its erase");
+    }
+    {
+        // The child had its WM_PAINT when another window uncovered both; the
+        // root erases through a parent with WS_CLIPCHILDREN.
+        for (const bool clip : {false, true}) {
+        Scene s(clip);
+        User::DestroyWindow(s.cover());
+        paint(s.child, 0xff0000);
+        check(debt(s.child, 110, 110), "a child painted before the erase of its parent still owes the part");
+        paint(s.root, 0xff);
+        paint(s.parent, 0xff);
+        paint(s.child, 0xff0000);
+        check(!debt(s.child, 110, 110) && pixel(110, 110) == 0x0000ff, "and paints it after its parent");
+        }
+    }
     std::printf("EXPOSED CHILD: %u/%u checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }

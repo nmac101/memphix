@@ -703,7 +703,7 @@ HWND BottomWindow()
 {
     HWND h = desktop.last;
     for (const Window *w; h && (w = Find(h)); h = w->previous)
-        if (w->visible) return h;
+        if (w->visible) return h == shell_registration.shell_record ? h : 0; // a program without Explorer has no desktop
     return 0;
 }
 void BottomChanged(HWND h, const Gdi::RECT &screen_area)

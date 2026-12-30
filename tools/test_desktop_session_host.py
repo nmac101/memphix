@@ -483,8 +483,8 @@ def run(home, machines):
         output('xdotool', 'type', "printf '\\a'")
         key('Return')
         until('a beep is the default sound of Windows', lambda: read(home / 'log').count(b'SOUND event name=.Default') == beeps + 1)
-        def dots():
-            return subprocess.run(['import', '-window', 'root', '-crop', '2x1+900+600', '+repage', '-depth', '8', 'rgb:-'],
+        def dots(place='900+600'):
+            return subprocess.run(['import', '-window', 'root', '-crop', f'2x1+{place}', '+repage', '-depth', '8', 'rgb:-'],
                                   env=env, capture_output=True).stdout
         assert dots() == b'\xff' * 6, dots()
         key('super')
@@ -575,9 +575,13 @@ def run(home, machines):
         another = subprocess.Popen(['xterm', '-T', TITLE], env=env, stderr=log)
         # The scheme chosen above was kept, and its title bars are of another height.
         until('another Linux window', lambda: window(TITLE) and '= 4, 4, ' in prop('_NET_FRAME_EXTENTS'))
+        assert dots('300+250') == b'\xff' * 6
         for name in ('super', 'u', 'r', 'Return'):
             key(name)
             time.sleep(2)
+        # The question about Linux programs has the dots of Windows behind it too.
+        assert output('xdotool', 'search', '--name', '^Memphix$'), 'no question'
+        assert sorted(dots('300+250')) == [0] * 3 + [255] * 3, 'the question is not dimmed'
         key('alt+y')
         another.wait(20)
         # The registry is saved when Windows ends, so Welcome is back.

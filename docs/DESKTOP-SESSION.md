@@ -120,7 +120,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Welcome to Windows 98** opens at every start until you clear its box.
 - **Log Off** ends the session. **Shut Down** turns the computer off and
   **Restart** restarts it, if the session was started from the login screen; else
-  Restart is one of Windows only. All of them close the Linux programs. When a
+  Restart is one of Windows only. All of them close the Linux programs, after a
+  question that keeps the screen dimmed. When a
   program of Windows asks for a restart, as installers do, or Windows crashes,
   only Windows starts again, and the Linux programs stay open. When only Explorer
   crashes, it alone starts again, and all other programs stay open.

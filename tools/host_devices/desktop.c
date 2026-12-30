@@ -406,6 +406,28 @@ static void receive(void)
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
 }
+/* The dots of SHELL32 behind Log Off and Shut Down, by its rules: they go when another
+   program comes to the front, as theirs do for the question below. The host dims the
+   Linux windows for a window of this class. */
+static H dots;
+static I __stdcall dots_proc(H hwnd,U msg,U wp,I lp)
+{
+    if(msg==0x6&&!(wp&0xffff)&&!(lp&&GetWindow((H)lp,4)==hwnd)){ShowWindow(hwnd,0);PostMessageA(hwnd,0x10,0,0);} /* WM_ACTIVATE, WM_CLOSE */
+    if(msg==0x2)dots=0;
+    if(msg==0xf||msg==0x14||msg==0x85){if(msg==0xf){PAINT paint;BeginPaint(hwnd,&paint);EndPaint(hwnd,&paint);}return 1;} /* what is there stays */
+    return DefWindowProcA(hwnd,msg,wp,lp);
+}
+static void dot_screen(void)
+{
+    static const unsigned short pattern[8]={0x55,0xaa,0x55,0xaa,0x55,0xaa,0x55,0xaa};
+    const I wide=GetSystemMetrics(0),high=GetSystemMetrics(1);
+    dots=CreateWindowExA(0x88,"FakeDesktopWClass","",0x80000000u,0,0,wide,high,0,0,GetModuleHandleA(0),0);
+    if(!dots)return;
+    ShowWindow(dots,5);SetForegroundWindow(dots);
+    H dc=GetDC(dots),bits=CreateBitmap(8,8,1,1,pattern),brush=CreatePatternBrush(bits),old=SelectObject(dc,brush);
+    PatBlt(dc,0,0,wide,high,0xa0329);
+    SelectObject(dc,old);DeleteObject(brush);DeleteObject(bits);ReleaseDC(dots,dc);
+}
 static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
 {
     if(msg==WAKE){receive();return 0;}
@@ -422,11 +444,14 @@ static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
         {
             /* It gets the keys, whatever was typed into last: no foreground lock meanwhile. */
             U lock=0;SystemParametersInfoA(0x2000,0,&lock,0);SystemParametersInfoA(0x2001,0,0,0);
-            const I answer=MessageBoxA(hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
+            if(!dots)dot_screen();
+            const I answer=MessageBoxA(dots?dots:hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
                                        "Memphix",0x4|0x30|0x100|0x10000);
             SystemParametersInfoA(0x2001,0,(void*)lock,0);
+            if(answer!=6&&dots)DestroyWindow(dots);
             return answer==6;
         }
+    if(msg==0x16&&!wp&&dots)DestroyWindow(dots); /* WM_ENDSESSION: another program said no */
     return DefWindowProcA(hwnd,msg,wp,lp);
 }
 /* What follows the program's name on the command line. */
@@ -498,6 +523,7 @@ void mainCRTStartup(void)
     CLASS c={0,agent_proc,0,0,instance,0,LoadCursorA(0,(S)32512),(H)16,0,"MemphixDesktop"};RegisterClassA(&c);
     c.proc=proxy_proc;c.name="MemphixProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
     c.proc=switch_proc;c.name="MemphixSwitch";RegisterClassA(&c);
+    c.proc=dots_proc;c.name="FakeDesktopWClass";c.brush=0;RegisterClassA(&c);
     agent=CreateWindowExA(0x80,"MemphixDesktop","Memphix",0x80000000u,0,0,0,0,0,0,instance,0);
     U dde=0;if(!DdeInitializeA(&dde,linked,0,0))DdeNameService(dde,DdeCreateStringHandleA(dde,"Memphix",1004),0,1);
     void *folder=0;memset(&out,0,sizeof out);out.op=AH_DESK_READY;out.hwnd=(U)agent;

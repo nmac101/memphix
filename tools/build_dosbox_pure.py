@@ -1642,6 +1642,21 @@ def patch_mouse(text):
                         'x*phys_readw(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_COLS))*8')
     text = replace_once(text, 'y*(IS_EGAVGA_ARCH?(real_readb(BIOSMEM_SEG,BIOSMEM_NB_ROWS)+1):25)*8',
                         'y*(IS_EGAVGA_ARCH?(phys_readb(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_ROWS))+1):25)*8')
+    # A text program can set the maximum to the origin of the last cell.
+    # Multiplying by that maximum and rounding down to a cell then loses
+    # the last column or row: the centre of the last pixel is still below 1.
+    # Use the complete span on that axis. The existing clamp keeps the
+    # program's maximum. Leave unrelated ranges (including games) alone.
+    text = replace_once(text, '''				mouse.x = x*mouse.max_x;
+				mouse.y = y*mouse.max_y;''', '''				int width = mouse.max_x, height = mouse.max_y;
+				if (CurMode && CurMode->type == M_TEXT && mouse.neo98_absolute_range) {
+					const int cols = phys_readw(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_COLS));
+					const int rows = IS_EGAVGA_ARCH ? phys_readb(PhysMake(BIOSMEM_SEG,BIOSMEM_NB_ROWS))+1 : 25;
+					if (!mouse.min_x && mouse.gran_x == (Bit16s)0xfff8 && width == (cols-1)*8) width += 8;
+					if (!mouse.min_y && mouse.gran_y == (Bit16s)0xfff8 && height == (rows-1)*8) height += 8;
+				}
+				mouse.x = x*width;
+				mouse.y = y*height;''')
     # 0014h called in real mode while a DPMI client's handler is set answers
     # the client's selector and offset, not the host's entry (neo98_dpmi.inc).
     text = replace_once(text, '''			// Return old values
@@ -2308,12 +2323,13 @@ RESUME_COMPAT_EXTRA = {
 #   takes over the descriptors of an older state (DpmiOldTable).
 # - 0.2.42: the host's look between two frames, DOS_Execute for Borland's DOS
 #   extender and the PSP calls of the DPMI host are code only.
+# - The text-mode pointer calculation changes no serialized fields.
 # - Wildcard deletion keeps an unlink error in a local variable and reports
 #   it through LfnFail; no serialized fields or callbacks change.
 # Not here: the drive of the machine moved from Z: to Y: (own_drive). An older
 # state has its shell and its environment on Z:, so it is refused.
 COMPATIBLE_KEYS = {
-    '85a69e7efacb': 'bc5fabe34d71', # Linux, since the drive is Y:
+    '05137dd04c97': 'bc5fabe34d71', # Linux, since the drive is Y:
 }
 
 

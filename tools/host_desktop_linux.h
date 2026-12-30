@@ -432,7 +432,7 @@ class Desktop final : public HostDevices::Desktop
         c.x = now.x; c.y = now.y; c.w = now.width; c.h = now.height;
         Read(id, c);
         if (adopted) c.flags |= AH_DESK_PLACED;
-        c.other = Property(window, "_NET_WM_STATE");
+        c.state = c.other = Property(window, "_NET_WM_STATE"); // also what a Windows that crashed left there
         c.full = Holds(window, "_NET_WM_STATE", {"_NET_WM_STATE_FULLSCREEN"});
         for (const char *ours : {"_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN", "_NET_WM_STATE_FOCUSED",
                                  "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ"})

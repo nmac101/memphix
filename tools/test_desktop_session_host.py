@@ -198,7 +198,12 @@ def run(home, machines):
                 return
             time.sleep(.2)
         sys.stderr.write((home / 'log').read_text(errors='replace')[-3000:])
-        raise AssertionError('never: ' + what)
+        # What the screen and the Linux window looked like, for a failure that comes only now and then.
+        picture = Path(tempfile.gettempdir()) / 'memphix-session-failure.png'
+        subprocess.run(['import', '-window', 'root', str(picture)], env=env)
+        state = subprocess.run(['sh', '-c', 'wmctrl -lG; for w in $(xdotool search --name memphix-test); do xprop -id $w; done'], env=env, capture_output=True, text=True)
+        sys.stderr.write(state.stdout + state.stderr)
+        raise AssertionError(f'never: {what} ({picture})')
 
     def hosts():
         """The host of this session, by its drive C:."""
@@ -582,12 +587,15 @@ def run(home, machines):
         time.sleep(4)
         first = hosts()
         assert len(first) == 1, first
+        # The mark of a minimized window that the next Windows shows again.
+        output('xprop', '-id', window(TITLE), '-f', '_NET_WM_STATE', '32a', '-set', '_NET_WM_STATE', '_NET_WM_STATE_HIDDEN')
         os.kill(first[0], signal.SIGKILL)
         until('Windows comes back', lambda: hosts() and hosts() != first)
         assert subprocess.run(['pgrep', '-f', f'xterm -T {TITLE}'], capture_output=True).stdout, 'the Linux program died with Windows'
         until('the new Windows lists the Linux program', lambda: window(TITLE))
         until('Welcome after the crash', lambda: welcomes() == 3)
         time.sleep(4)
+        assert not minimized(), 'a window on the screen is still called hidden'
         # Explorer dies: it starts again, and the programs of both live on.
         if shutil.which('lld-link'):
             build_killer(home, home / 'm/Windows98/KILLSH.EXE')

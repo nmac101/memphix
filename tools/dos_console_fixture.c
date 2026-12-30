@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
    A Windows console program for the MS-DOS Prompt
-   (tools/test_dos_console_host.py). Its first argument says what it does:
+   (tools/test_dos_console_host.py) and for Explorer
+   (tools/test_console_from_explorer_host.py). Its first argument says what it
+   does:
+     line F   its command line, its file and its folder, into the file F
      info F   its standard handles and its console, as text into the file F
      say T    writes T and a line end to its output, "err" to its errors
      copy     its input to its output, until the end or a line "end"
@@ -55,7 +58,23 @@ void __cdecl mainCRTStartup(void)
     char asked[128];
     lstrcpynA(asked, p, sizeof asked);
     for (i = (DWORD)lstrlenA(asked); i && asked[i - 1] == ' '; ) asked[--i] = 0;
-    if (Is(p, "info"))
+    if (Is(p, "line"))
+    {
+        HANDLE h;
+        for (i = 0; p[5 + i] && p[5 + i] != ' ' && i < sizeof asked - 1; ++i) asked[i] = p[5 + i];
+        asked[i] = 0;
+        h = Make(asked);
+        Put(h, GetCommandLineA());
+        Put(h, "\r\n");
+        GetModuleFileNameA(0, line, sizeof line);
+        Put(h, line);
+        Put(h, "\r\n");
+        GetCurrentDirectoryA(sizeof line, line);
+        Put(h, line);
+        Put(h, "\r\n");
+        CloseHandle(h);
+    }
+    else if (Is(p, "info"))
     {
         CONSOLE_SCREEN_BUFFER_INFO info;
         HANDLE screen = CreateFileA("CONOUT$", GENERIC_READ | GENERIC_WRITE, 3, 0, OPEN_EXISTING, 0, 0), h = Make(Next(p));

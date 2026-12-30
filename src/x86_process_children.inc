@@ -602,6 +602,7 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     // CREATE_SUSPENDED; a[7] is dwCreationFlags. Start gives the primary
     // thread its pending suspension (InitializeThreadControl).
     child->threads[0].suspended=(a[7]&4u)?1:0;
+    child_creation_flags=a[7];
     if(!child->Start(child->owned_executable,exe_size,child->owned_font,font_size,path,s->line)){
         // Windows 98 tells the user which library is missing instead of
         // calling the program a bad image. KERNEL32 carries the sentence as

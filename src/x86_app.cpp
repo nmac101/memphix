@@ -3733,6 +3733,8 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
         if (!started) ReportDosFailure(name, Error());
         return started;
     }
+    // A console program Explorer starts runs in an MS-DOS window of its own.
+    if (StartsConsoleWindow(exe, length)) return StartDosVm(font, font_length, name, command, true);
     Copy(program_name, name, sizeof program_name);
     state = Running;
     if (unsigned registry_error=Registry::SystemInitializationError())

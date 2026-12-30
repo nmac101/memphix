@@ -437,7 +437,46 @@ bool Application::DosModeBoot() { return dos_mode_boot; }
 const char *Application::DosModeProgram() { return dos_mode_program; }
 const char *Application::DosModeCommand() { return dos_mode_command; }
 
-bool Application::StartDosVm(const unsigned char *font, unsigned font_length, const char *name, const char *command)
+// A console program started with CREATE_NEW_CONSOLE, as SHELL32 starts what
+// the user runs (Start > Run, a double click, a shortcut) and START.EXE does,
+// gets a console window, as WINOLDAP gives it one: the DOS machine of an
+// MS-DOS window runs its file and hands it back as a program of the MS-DOS
+// Prompt (DosVmRunWindowsProgram), with the command line it was given. The
+// process its creator knows is then the window's, which ends with the exit
+// code of the program.
+// A program without a console that starts one without the flag, a Setup its
+// helper, gets the process it asked for and no window: a window too many.
+namespace
+{
+struct DosConsoleStart
+{
+    const Application *app = nullptr;
+    char *line = nullptr;
+};
+DosConsoleStart dos_console_starts[64];
+char *TakeDosConsoleStart(const Application *app)
+{
+    for (auto &s : dos_console_starts)
+        if (s.app == app)
+        {
+            char *line = s.line;
+            s = DosConsoleStart();
+            return line;
+        }
+    return nullptr;
+}
+}
+unsigned Application::child_creation_flags = 0;
+bool Application::StartsConsoleWindow(const void *image_bytes, unsigned length) const
+{
+    const auto *data = static_cast<const unsigned char *>(image_bytes);
+    const auto *provider = DosVm::Current();
+    if (!parent_process || !(child_creation_flags & 0x10) || (startup_info[11] & 0x100) || !data || length < 0x40 || !provider ||
+        !provider->WindowsProgram || !provider->ConsoleOutput) return false;
+    const unsigned header = data[0x3c] | (unsigned)data[0x3d] << 8 | (unsigned)data[0x3e] << 16 | (unsigned)data[0x3f] << 24;
+    return header < length && length - header > 0x5e && !memcmp(data + header, "PE\0\0", 4) && data[header + 0x5c] == 3 && !data[header + 0x5d];
+}
+bool Application::StartDosVm(const unsigned char *font, unsigned font_length, const char *name, const char *command, bool windows_console)
 {
     const auto *provider = DosVm::Current();
     if (!provider)
@@ -522,7 +561,7 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
         // program, unless the program has a PIF of its own that says
         // otherwise: _DEFAULT.PIF and the defaults of PIFMGR are nobody's
         // choice for this program (src/dos_vm.h).
-        if (DosVm::EndsWithProgram() && !(record->flags & Win98PifMgr::RecordFileNamed)) d.launch.close_on_exit = true;
+        if ((windows_console || DosVm::EndsWithProgram()) && !(record->flags & Win98PifMgr::RecordFileNamed)) d.launch.close_on_exit = true;
         d.launch.fullscreen = (Win98PifMgr::Detail::Word(vid) & 0x0100) != 0;
         const unsigned xms_maximum = Win98PifMgr::Detail::Word(mem + 0xe), ems_maximum = Win98PifMgr::Detail::Word(mem + 0xa);
         // XMS "None" leaves the driver with nothing to give, as in Windows.
@@ -644,6 +683,20 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
         char length_check[260];
         if (files.FullPath(directory, length_check) == 0) snprintf(directory, sizeof directory, "%s", length_check);
         else Directory(program, directory);
+    }
+    // The machine only runs the file: the parameters are for Windows.
+    if (windows_console)
+    {
+        parameters[0] = 0;
+        const size_t size = strlen(command ? command : "") + 1;
+        for (auto &s : dos_console_starts)
+            if (!s.app)
+            {
+                s.app = this;
+                s.line = new char[size];
+                memcpy(s.line, command ? command : "", size);
+                break;
+            }
     }
     // The DOS spellings. The working directory is the PIF's when it exists,
     // otherwise the program's own.
@@ -2743,9 +2796,13 @@ void Application::DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch)
     char windows_program[260], windows_directory[260], line[600];
     if (!DosVmWindowsPath(program, windows_program)) snprintf(windows_program, sizeof windows_program, "%s", program);
     if (!directory[0] || !DosVmWindowsPath(directory, windows_directory)) snprintf(windows_directory, sizeof windows_directory, "%s", directory);
+    char *given = TakeDosConsoleStart(this); // the line of StartDosVm for a console program
+    if (given) snprintf(windows_directory, sizeof windows_directory, "%s", files.current);
     if (arguments[0]) snprintf(line, sizeof line, "\"%s\" %s", windows_program, arguments);
     else snprintf(line, sizeof line, "\"%s\"", windows_program);
-    const unsigned text = String(line), dir = windows_directory[0] ? String(windows_directory) : 0;
+    const unsigned text = String(given && *given ? given : line), dir = windows_directory[0] ? String(windows_directory) : 0;
+    const unsigned file = given ? String(program_name) : 0;
+    delete[] given;
     const unsigned startup = Allocate(68), information = Allocate(16);
     unsigned result = 0;
     if (text && startup && information)
@@ -2759,7 +2816,7 @@ void Application::DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch)
             for (unsigned i = 0; i < 3; ++i) Write32(startup + 56 + i * 4, handles[i]);
         }
         Store(information, zero, 16);
-        const unsigned a[] = {0, text, 0, 0, in_box ? 1u : 0u, 0, 0, dir, startup, information};
+        const unsigned a[] = {file, text, 0, 0, in_box ? 1u : 0u, 0, 0, dir, startup, information};
         result = ProcessApi("CreateProcessA", a);
         if (result)
         {
@@ -2779,6 +2836,7 @@ void Application::DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch)
     // Win98 reports a program it cannot run; the DOS side gets an error level.
     if (wait && !result && dos_vm && dos_vm->session) DosConsoleEnd(1);
     if (text) Free(text);
+    if (file) Free(file);
     if (dir) Free(dir);
     if (startup) Free(startup);
     if (information) Free(information);
@@ -3038,6 +3096,7 @@ void Application::FreeDosVm()
 {
     if (!dos_vm) return;
     DosConsoleDrop(false);
+    delete[] TakeDosConsoleStart(this);
     delete[] dos_vm->shown;
     dos_vm->shown = nullptr;
     if (dos_vm->session)

@@ -435,11 +435,13 @@ bool Application::ConsoleProcessesInput() const {return console&&(console->input
 // Ctrl+C (0) and Break (1) go to every console program of this console. A
 // program without a handler ends with STATUS_CONTROL_C_EXIT; the handlers run
 // on a thread of their own, the last one first (GenerateConsoleCtrlEvent).
+// When the window closes (2) the handlers may still save something; the
+// program ends after them whatever they answer.
 void Application::ConsoleControlAll(unsigned event,bool terminate){
     for(auto *process:session_processes)
         if(process&&process!=this&&console&&process->console==console&&process->image.Subsystem()==3&&
            process->state!=Exited&&process->state!=Failed){
-            if(terminate)process->TerminateSelf(0xc000013a);else process->ConsoleControl(event);
+            if(terminate&&!process->console_ctrl_count)process->TerminateSelf(0xc000013a);else process->ConsoleControl(event);
         }
 }
 void Application::ConsoleControl(unsigned event){
@@ -453,7 +455,12 @@ void Application::ConsoleControl(unsigned event){
 }
 void Application::RunConsoleControlThread(){
     const unsigned a[]={Read32(Register(Reg::Esp)+4),0};
-    ConsoleApi("GenerateConsoleCtrlEvent",a);
+    if(a[0]==2){
+        unsigned handlers[32],i=console_ctrl_count;memcpy(handlers,console_ctrl_handlers,i*4);
+        while(i&&state!=Exited&&state!=Failed&&!Call(handlers[--i],a,1));
+        if(state!=Exited&&state!=Failed)TerminateSelf(0xc000013a);
+    }
+    else ConsoleApi("GenerateConsoleCtrlEvent",a);
     if(state!=Failed&&state!=Exited)threads[current_thread].done=true;
 }
 unsigned long long Application::ConsoleFrameHash() const { return console ? console->frame_hash : 0; }

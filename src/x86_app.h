@@ -2156,7 +2156,9 @@ private:
     // thread runs RunDosVm natively and owns the `tty` window. src/x86_dos_vm.cpp.
     struct DosVmState;
     DosVmState *dos_vm = nullptr;
-    bool StartDosVm(const unsigned char *, unsigned, const char *, const char *);
+    bool StartDosVm(const unsigned char *, unsigned, const char *, const char *, bool windows_console = false);
+    bool StartsConsoleWindow(const void *image, unsigned length) const;
+    static unsigned child_creation_flags; // dwCreationFlags of the CreateProcess that starts one
     void RunDosVm();
     bool DosVmCreateWindow();
     void DosVmFrame(const DosVm::Frame &);

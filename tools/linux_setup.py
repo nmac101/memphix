@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Import a Win98 folder or ZIP (tools/win98_import.py), or install from an ISO (tools/setup_win98.py): without QEMU, or with
---qemu in a QEMU machine as before."""
+"""Import a Win98 folder or ZIP (tools/win98_import.py), or install from an ISO (tools/setup_win98.py)."""
 import argparse
 from pathlib import Path
 import sys
@@ -16,8 +15,6 @@ def main(argv=None):
     parser.add_argument('source', type=Path)
     parser.add_argument('--target', type=Path)
     parser.add_argument('--work', type=Path)
-    parser.add_argument('--preview', type=Path)
-    parser.add_argument('--qemu', action='store_true', help='install in a QEMU machine (the host\'s --setup-qemu)')
     args = parser.parse_args(argv)
     try:
         if args.mode == 'auto':
@@ -33,8 +30,6 @@ def main(argv=None):
             import setup_win98
             command = ['--user', '--iso', str(args.source), '--target', str(args.target), '--key-stdin']
             if args.work: command += ['--work', str(args.work)]
-            if args.preview: command += ['--preview', str(args.preview)]
-            if args.qemu: command.append('--qemu')
             return setup_win98.main(command)
         return 0
     except KeyboardInterrupt:

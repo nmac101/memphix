@@ -100,26 +100,20 @@ struct Progress
 {
     virtual ~Progress() = default;
     virtual void Output(const std::string &text) = 0;
-    // The screen of the machine that installs Windows, twice a second. No file: none.
-    virtual void Picture(const std::string &path) = 0;
     // The person wants to stop.
     virtual bool Stopped() = 0;
 };
 constexpr int Cancelled = -1;
 // Runs tools/linux_setup.py to its end: its exit code, 3 for a refused key.
-inline int Install(const std::string &from, const std::string &to, std::string &secret, bool qemu, Progress &progress)
+inline int Install(const std::string &from, const std::string &to, std::string &secret, Progress &progress)
 {
     const std::string mode = std::filesystem::is_directory(from) ? "import" : "auto";
-    gchar *preview_directory = g_dir_make_tmp("neo98-preview-XXXXXX", nullptr);
-    if (!preview_directory) { progress.Output("setup: ERROR: Could not create the temporary preview folder.\n"); return 1; }
-    const std::string preview_path = std::string(preview_directory) + "/live.png";
-    std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup", "--preview", preview_path};
-    if (qemu) args.push_back("--qemu");
+    std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup"};
     std::vector<char *> command; for (auto &argument : args) command.push_back(argument.data()); command.push_back(nullptr);
     GPid pid = 0; int input = -1, output = -1, errors = -1; GError *error = nullptr;
     if (!g_spawn_async_with_pipes(nullptr, command.data(), nullptr, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr,
         &pid, &input, &output, &errors, &error))
-    { progress.Output(std::string("setup: ERROR: Could not start setup: ") + error->message + "\n"); g_error_free(error); rmdir(preview_directory); g_free(preview_directory); return 1; }
+    { progress.Output(std::string("setup: ERROR: Could not start setup: ") + error->message + "\n"); g_error_free(error); return 1; }
     secret += '\n';
     if (mode == "auto")
     {
@@ -133,17 +127,11 @@ inline int Install(const std::string &from, const std::string &to, std::string &
     fcntl(output, F_SETFL, O_NONBLOCK); fcntl(errors, F_SETFL, O_NONBLOCK);
     bool cancelled = false, child_done = false; int result = 0;
     auto killed = std::chrono::steady_clock::time_point{};
-    auto next_frame = std::chrono::steady_clock::now();
     const auto drain = [&] {
         for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) progress.Output(std::string(bytes, size_t(count))); }
     };
     while (!child_done)
     {
-        if (std::chrono::steady_clock::now() >= next_frame)
-        {
-            progress.Picture(preview_path);
-            next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-        }
         LinuxGtk::Pump();
         if (progress.Stopped() && !cancelled) { cancelled = true; kill(pid, SIGTERM); killed = std::chrono::steady_clock::now(); }
         if (cancelled && std::chrono::steady_clock::now() - killed > std::chrono::seconds(5)) kill(pid, SIGKILL);
@@ -154,11 +142,9 @@ inline int Install(const std::string &from, const std::string &to, std::string &
     }
     drain(); close(output); close(errors);
     g_spawn_close_pid(pid);
-    unlink(preview_path.c_str()); unlink((preview_path + ".tmp").c_str());
-    rmdir(preview_directory); g_free(preview_directory);
     return cancelled ? Cancelled : WIFEXITED(result) ? WEXITSTATUS(result) : 1;
 }
-inline bool Form(std::string &chosen, bool qemu)
+inline bool Form(std::string &chosen)
 {
     GtkWidget *window = gtk_dialog_new_with_buttons("Set up Neo98", nullptr, GTK_DIALOG_MODAL,
         "Cancel", GTK_RESPONSE_CANCEL, "Start", GTK_RESPONSE_OK, nullptr);
@@ -182,8 +168,6 @@ inline bool Form(std::string &chosen, bool qemu)
     gtk_entry_set_max_length(GTK_ENTRY(key), 64);
     gtk_entry_set_placeholder_text(GTK_ENTRY(key), "Windows 98 product key, required only for ISO installation");
     gtk_box_pack_start(GTK_BOX(box), key, FALSE, FALSE, 8);
-    GtkWidget *preview = gtk_image_new();
-    gtk_box_pack_start(GTK_BOX(box), preview, FALSE, FALSE, 4);
     GtkWidget *progress = gtk_progress_bar_new(); gtk_box_pack_start(GTK_BOX(box), progress, FALSE, FALSE, 4);
     GtkWidget *scroll = gtk_scrolled_window_new(nullptr, nullptr), *text = gtk_text_view_new();
     gtk_text_view_set_editable(GTK_TEXT_VIEW(text), FALSE); gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(text), GTK_WRAP_WORD_CHAR);
@@ -209,11 +193,10 @@ inline bool Form(std::string &chosen, bool qemu)
         gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(text), gtk_text_buffer_get_insert(buffer));
         printf("%s", message.c_str()); fflush(stdout);
     };
-    // The output of setup, line by line: "progress: 42" moves the bar ("progress: none": the setup goes on in a QEMU
-    // machine, and nobody knows how far it is), a "setup: ..." line names the step in it, and all but the first go into the log.
+    // The output of setup, line by line: "progress: 42" moves the bar, a "setup: ..." line names the step in it, and all but the first go into the log.
     struct Shown final : Progress
     {
-        std::function<void(const std::string &)> append; GtkWidget *preview, *progress; int *response;
+        std::function<void(const std::string &)> append; GtkWidget *progress; int *response;
         int percent = -1; std::string step, rest;
         void Show()
         {
@@ -239,14 +222,9 @@ inline bool Form(std::string &chosen, bool qemu)
             if (!rest.empty()) Output("\n");
             percent = -1; step.clear(); Show(); gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), 0);
         }
-        void Picture(const std::string &path) override
-        {
-            GdkPixbuf *frame = gdk_pixbuf_new_from_file_at_scale(path.c_str(), 560, 320, TRUE, nullptr);
-            if (frame) { gtk_image_set_from_pixbuf(GTK_IMAGE(preview), frame); g_object_unref(frame); }
-        }
         bool Stopped() override { if (percent < 0) gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress)); return *response; }
     } shown;
-    shown.append = append; shown.preview = preview; shown.progress = progress; shown.response = &response;
+    shown.append = append; shown.progress = progress; shown.response = &response;
     bool success = false;
     while (true)
     {
@@ -259,15 +237,13 @@ inline bool Form(std::string &chosen, bool qemu)
         gtk_widget_set_sensitive(folder, FALSE); gtk_widget_set_sensitive(image, FALSE); gtk_widget_set_sensitive(source, FALSE);
         gtk_widget_set_sensitive(target, FALSE); gtk_dialog_set_response_sensitive(GTK_DIALOG(window), GTK_RESPONSE_OK, FALSE);
         std::string secret = gtk_entry_get_text(GTK_ENTRY(key)); gtk_entry_set_text(GTK_ENTRY(key), "");
-        const int result = Install(from, to, secret, qemu, shown);
+        const int result = Install(from, to, secret, shown);
         shown.Done();
-        gtk_image_clear(GTK_IMAGE(preview));
         if (result == Cancelled) break;
         if (result == 0 && Valid(to)) { chosen = to; success = true; break; }
         if (result == 3)
         {
-            // The key: refused by Windows, or malformed. The setup without QEMU keeps what it
-            // made before the key, and the next Start goes on there; the one with QEMU starts again.
+            // Refused by Windows, or malformed. What was made before the key stays, and the next Start goes on there.
             append("Windows Setup did not accept the product key. Check it and click Start again.\n");
             gtk_widget_grab_focus(key);
         }
@@ -281,16 +257,14 @@ inline bool Form(std::string &chosen, bool qemu)
     gtk_widget_destroy(window); LinuxGtk::Pump();
     return success;
 }
-bool DosForm(std::string &chosen, bool qemu); // host_setup_dos_linux.h
+bool DosForm(std::string &chosen); // host_setup_dos_linux.h
 inline bool FirstRun(int argc, char **argv)
 {
-    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false, session = false, qemu = false;
+    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false, session = false;
     for (int i = 1; i < argc; ++i)
     {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return true;
         if (!strcmp(argv[i], "--setup-linux")) force = app_mode = true;
-        // The setup of before, in a QEMU machine; without the flag Windows' Setup engine runs in Neo98 itself (tools/direct_setup.py).
-        if (!strcmp(argv[i], "--setup-qemu")) force = app_mode = qemu = true;
         if (!strcmp(argv[i], "--desktop-session")) session = true;
         if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--game-machine")) explicit_root = true;
     }
@@ -307,7 +281,7 @@ inline bool FirstRun(int argc, char **argv)
     if (!getenv("GTK_USE_PORTAL") && HasFileChooserPortal()) setenv("GTK_USE_PORTAL", "1", 1);
     if (!LinuxGtk::Init()) { fprintf(stderr, "Setup requires a graphical desktop.\n"); return false; }
     std::string chosen;
-    const bool success = session ? DosForm(chosen, qemu) : Form(chosen, qemu);
+    const bool success = session ? DosForm(chosen) : Form(chosen);
     LinuxGtk::Pump();
     if (!success && session) exit(0); // F3: the session ends, anything else would open it again
     if (!success) return false;

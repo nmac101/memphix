@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The setup of the desktop session (docs/DESKTOP-SESSION.md): the questions of
 // host_setup_linux.h on a full screen in the text mode of DOS, 80 columns by 25
-// lines, as the first half of Windows 98's own Setup looks. While Windows
-// installs itself, its real screen takes the place of the text: to look at
-// only, so the pointer over it is the "unavailable" one and a click beeps.
-// The monitor is in the mode of that time, where it has it: 720x400 for the
-// text and the size of the picture, mostly 640x480, for Windows.
+// lines, as the first half of Windows 98's own Setup looks. The monitor is in
+// the mode of that time, 720x400, where it has it.
 #pragma once
 #include "host_setup_linux.h"
 #include "memphix/vga_font.h"
@@ -23,15 +20,13 @@ class DosScreen final : public Progress
     enum : unsigned char { Text = 0x17, Bright = 0x1f, Bar = 0x70, Input = 0x70, Warn = 0x1e };
     struct Cell { unsigned char letter = ' ', color = Text; } cells[Lines][Columns];
     GtkWidget *window = nullptr, *area = nullptr;
-    GdkPixbuf *picture = nullptr; // the screen of the machine that installs Windows
     cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, Wide, High);
     std::deque<GdkEventKey> keys;
     std::string partial, step; // the output of the installer, and what the bar says of it
     int percent = 0;
     bool counted = false;
-    bool asking = false, stop = false, refusing = false;
+    bool asking = false, stop = false;
     int cursor_line = -1, cursor_column = 0; // of the blinking cursor
-    double magnified = 1; // the picture, on the screen
     SDL_AudioDeviceID speaker = 0;
     int pc_speaker = -1; guint silence = 0; // its input device, and the timer that ends the tone
     MonitorMode monitor;
@@ -46,9 +41,6 @@ public:
         gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
         area = gtk_drawing_area_new();
         gtk_container_add(GTK_CONTAINER(window), area);
-        gtk_widget_add_events(area, GDK_BUTTON_PRESS_MASK);
-        g_signal_connect(area, "button-press-event", G_CALLBACK(+[](GtkWidget *, GdkEventButton *event, gpointer self) -> gboolean
-            { if (event->type == GDK_BUTTON_PRESS && static_cast<DosScreen *>(self)->refusing) static_cast<DosScreen *>(self)->Beep(); return TRUE; }), this);
         g_signal_connect(area, "draw", G_CALLBACK(+[](GtkWidget *, cairo_t *to, gpointer self) -> gboolean
             { static_cast<DosScreen *>(self)->Draw(to); return TRUE; }), this);
         g_signal_connect(window, "key-press-event", G_CALLBACK(+[](GtkWidget *, GdkEventKey *event, gpointer self) -> gboolean
@@ -76,7 +68,6 @@ public:
         if (pc_speaker >= 0) close(pc_speaker);
         if (speaker) SDL_CloseAudioDevice(speaker);
         if (SDL_WasInit(SDL_INIT_AUDIO)) SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        if (picture) g_object_unref(picture);
         cairo_surface_destroy(surface);
     }
     DosScreen(const DosScreen &) = delete;
@@ -88,42 +79,6 @@ private:
         if (!monitor.Set(w, h, x, y)) return;
         printf("NEO98 WIZARD mode %dx%d\n", w, h); fflush(stdout);
         gdk_window_move_resize(gtk_widget_get_window(window), x, y, w, h);
-    }
-    // The "unavailable" pointer of Windows 98: a black ring with a stroke from
-    // the upper left, 20 dots wide, with a white edge.
-    static GdkCursor *Unavailable(GdkDisplay *display, int scale)
-    {
-        constexpr int Size = 20;
-        const auto black = [](int x, int y) {
-            const double dx = x - 9.5, dy = y - 9.5, r = std::sqrt(dx * dx + dy * dy);
-            return r < 9 && (r > 6.4 || std::abs(x - y) <= 1);
-        };
-        GdkPixbuf *small = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, Size, Size);
-        gdk_pixbuf_fill(small, 0);
-        for (int y = 0; y < Size; ++y)
-            for (int x = 0; x < Size; ++x)
-            {
-                const bool ink = black(x, y);
-                if (!ink && !black(x - 1, y) && !black(x + 1, y) && !black(x, y - 1) && !black(x, y + 1)) continue;
-                guchar *dot = gdk_pixbuf_get_pixels(small) + y * gdk_pixbuf_get_rowstride(small) + x * 4;
-                dot[0] = dot[1] = dot[2] = ink ? 0 : 255; dot[3] = 255;
-            }
-        GdkPixbuf *large = gdk_pixbuf_scale_simple(small, Size * scale, Size * scale, GDK_INTERP_NEAREST);
-        GdkCursor *cursor = gdk_cursor_new_from_pixbuf(display, large, Size * scale / 2, Size * scale / 2);
-        g_object_unref(small); g_object_unref(large);
-        return cursor;
-    }
-    void Pointer()
-    {
-        const bool now = picture && !asking;
-        if (now) Mode(gdk_pixbuf_get_width(picture), gdk_pixbuf_get_height(picture));
-        else Mode(720, 400);
-        if (now == refusing) return;
-        refusing = now;
-        GdkDisplay *display = gdk_display_get_default();
-        GdkCursor *cursor = now ? Unavailable(display, std::max(1, int(std::lround(magnified)))) : gdk_cursor_new_for_display(display, GDK_BLANK_CURSOR);
-        gdk_window_set_cursor(gtk_widget_get_window(window), cursor);
-        g_object_unref(cursor);
     }
     bool Tone(int hertz)
     {
@@ -204,21 +159,8 @@ private:
             cairo_rectangle(to, 0, std::floor(top), w, h - std::floor(top)); cairo_fill(to);
         }
         cairo_translate(to, (w - wide) / 2, (h - high));
-        cairo_save(to);
         cairo_scale(to, wide / (dots * Columns), high / High);
         cairo_set_source_surface(to, surface, 0, 0);
-        cairo_paint(to);
-        cairo_restore(to);
-        if (!picture || asking) return;
-        // All of the monitor in its mode, else above the last line, which stays
-        // that of Setup. 4 by 3 as well, whatever the dots.
-        const bool all = monitor.Changed();
-        const double tall = all ? h : high * (Lines - 1) / Lines, broad = all ? w : tall * 4 / 3;
-        cairo_identity_matrix(to);
-        cairo_rectangle(to, 0, 0, w, all ? h : (h - high) + tall); cairo_set_source_rgb(to, 0, 0, 0); cairo_fill(to);
-        cairo_translate(to, (w - broad) / 2, all ? 0 : (h - high));
-        cairo_scale(to, broad / gdk_pixbuf_get_width(picture), tall / gdk_pixbuf_get_height(picture));
-        gdk_cairo_set_source_pixbuf(to, picture, 0, 0);
         cairo_paint(to);
     }
     void Put(int line, int column, const std::string &text, unsigned char color = Text)
@@ -504,7 +446,6 @@ public:
             for (int i = 0; i < 52 * percent / 100; ++i) Put(17, 14 + i, "█", Warn);
             if (!step.empty()) Put(24, 48, "│" + Fit(step, 30), Bar);
         }
-        Pointer();
         gtk_widget_queue_draw(area);
     }
     void Output(const std::string &text) override
@@ -513,13 +454,13 @@ public:
         for (size_t end; (end = partial.find('\n')) != std::string::npos; partial.erase(0, end + 1))
         {
             std::string line = partial.substr(0, end);
-            // How far it is, counted by the setup itself; "none" when it cannot tell.
-            if (!line.rfind("progress: ", 0)) { if (g_ascii_isdigit(line[10])) { percent = atoi(line.c_str() + 10); counted = true; } continue; }
+            // How far it is, counted by the setup itself.
+            if (!line.rfind("progress: ", 0)) { percent = atoi(line.c_str() + 10); counted = true; continue; }
             if (line.rfind("setup: ", 0)) continue;
             line.erase(0, 7);
             if (!line.rfind("ERROR: ", 0)) error = line.substr(7);
             else if (!line.rfind("file ", 0)) step = "Copying: " + line.substr(5);
-            else if (line.empty() || line.find(" min elapsed") != std::string::npos) continue;
+            else if (line.empty()) continue;
             else
             {
                 // The names shown, and about how far a step begins where the setup does not count
@@ -540,14 +481,6 @@ public:
         }
         Working();
     }
-    void Picture(const std::string &path) override
-    {
-        if (picture) g_object_unref(picture);
-        picture = gdk_pixbuf_new_from_file(path.c_str(), nullptr);
-        if (picture) magnified = monitor.Changed() ? 1 : gtk_widget_get_allocated_height(area) / 480.0;
-        Pointer();
-        gtk_widget_queue_draw(area);
-    }
     bool Stopped() override
     {
         for (; !keys.empty(); keys.pop_front())
@@ -562,7 +495,7 @@ public:
     }
 };
 
-inline bool DosForm(std::string &chosen, bool qemu)
+inline bool DosForm(std::string &chosen)
 {
     using Answer = DosScreen::Answer;
     DosScreen screen;
@@ -597,7 +530,7 @@ inline bool DosForm(std::string &chosen, bool qemu)
             screen.Begin();
             std::string secret = key;
             setenv("NEO98_SETUP_FILES", "1", 1); // the name of each file as well
-            const int result = Install(from, to, secret, qemu, screen);
+            const int result = Install(from, to, secret, screen);
             unsetenv("NEO98_SETUP_FILES");
             if (result == Cancelled) return false;
             if (!result && Valid(to)) { chosen = to; return true; }

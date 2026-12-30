@@ -30,13 +30,10 @@ Setup fills the screen in the text mode of DOS and is used by keyboard. Choose
 the ISO of Windows 98 SE (also inside a ZIP or 7z), or a folder or ZIP with an
 installed Windows 98, then type the product key and the folder for drive C:.
 An ISO needs cabextract and nasm: Windows' own Setup engine installs it inside
-Neo98, with a gauge and the files it copies. With `--setup-qemu` it is installed in a QEMU
-machine as before (QEMU, mtools, cabextract and tesseract, docs/BUILDING.md); the
-real Windows Setup is shown while it runs by itself, and a click on it only beeps:
-from the PC speaker, which `install.sh` lets the user at the computer sound, or
-else from the sound card. The monitor is in 720x400 for the text and in 640x480
-for Windows Setup, if it has these modes, and in its usual one again afterwards.
-Keys that do nothing beep as well. Sticks and disks have to be
+Memphix, with a gauge and the files it copies. It has to be the CD that came with a
+PC (OEM). The monitor is in 720x400, if it has this mode, and in its usual one again
+afterwards. Keys that do nothing beep: from the PC speaker, which `install.sh` lets the
+user at the computer sound, or else from the sound card. Sticks and disks have to be
 mounted already. F3 leaves Setup and ends the session.
 
 ## In a window

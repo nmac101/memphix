@@ -13,7 +13,7 @@ from build_dosbox_pure import core_dylib
 from included_soundfont import install as install_soundfont
 
 SETUP_FILES = ('linux_setup.py', 'setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.py', 'win98_folder.py', 'win98_short_names.py',
-               'win98_time_zone.py', 'win98_glide_driver.py', 'win98_first_boot.py', 'win98_cabs.py', 'win98_iso.py', 'win98_source.py', 'win98_boot.py',
+               'win98_time_zone.py', 'win98_glide_driver.py', 'win98_first_boot.py', 'win98_cabs.py', 'win98_iso.py', 'win98_source.py',
                'import_registry.py', 'provenance.py', 'win98_isos.json')
 LAUNCHER = r'''#!/bin/sh
 set -eu
@@ -21,13 +21,6 @@ neo98_bundle=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export NEO98_APP_MODE=1
 export NEO98_DOSBOX_CORE="$neo98_bundle/usr/lib/neo98/libdosbox-pure.so"
 export NEO98_SETUP_SCRIPT="$neo98_bundle/usr/share/neo98/setup/tools/linux_setup.py"
-# The setup toolkit (tools/setup_toolkit.py): QEMU, mtools, cabextract,
-# tesseract and Python, so installing from an ISO needs nothing installed.
-if [ -d "$neo98_bundle/usr/lib/neo98/toolkit/bin" ]; then
-    export NEO98_TOOLKIT="$neo98_bundle/usr/lib/neo98/toolkit"
-    export PATH="$NEO98_TOOLKIT/bin:$NEO98_TOOLKIT/python/bin:$PATH"
-    export PYTHONDONTWRITEBYTECODE=1
-fi
 if [ -f "$neo98_bundle/usr/lib/neo98/libshaderc.so.1" ]; then
     export NEO98_SHADERC_LIBRARY="$neo98_bundle/usr/lib/neo98/libshaderc.so.1"
 fi
@@ -124,11 +117,6 @@ def package(no_build=False):
     shutil.copy2(core_dylib(), libraries / 'libdosbox-pure.so')
     bundle_libraries([binaries / 'neo98-host', binaries / 'neo98-cli',
                       libraries / 'libdosbox-pure.so'], libraries)
-    toolkit = ROOT / 'build/setup-toolkit'
-    if not (toolkit / 'manifest.json').is_file():
-        print('warning: no setup toolkit (tools/setup_toolkit.py); ISO setup needs the tools installed', file=sys.stderr)
-    else:
-        shutil.copytree(toolkit, libraries / 'toolkit', symlinks=True)
     # The Vulkan renderer loads shaderc by name while a game runs. The package
     # carries it when the build machine has it. Nothing in the package is
     # GPLv2-only (there is no Unicorn on Linux), so the package as a whole is
@@ -141,7 +129,6 @@ def package(no_build=False):
     if shaderc: shutil.copy2(shaderc, libraries / 'libshaderc.so.1')
 
     for name in SETUP_FILES: shutil.copy2(ROOT / 'tools' / name, scripts / name)
-    shutil.copytree(ROOT / 'tools/freedos_boot', scripts / 'freedos_boot')
     shutil.copytree(ROOT / 'tools/direct_setup', scripts / 'direct_setup', ignore=shutil.ignore_patterns('__pycache__'))
     for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE'):
         shutil.copy2(ROOT / 'build/host-devices' / name, staging / 'usr/share/neo98' / name)
@@ -152,7 +139,6 @@ def package(no_build=False):
     shutil.copy2(ROOT / 'COPYING', staging / 'COPYING')
     shutil.copy2(ROOT / 'THIRD_PARTY.md', staging / 'THIRD_PARTY.md')
     shutil.copytree(ROOT / 'LICENSES', staging / 'LICENSES')
-    shutil.copy2(ROOT / 'docs/FREEDOS-BOOT.md', staging / 'FREEDOS-BOOT.md')
     shutil.copy2(ROOT / 'third_party/dosbox-pure/LICENSE', staging / 'DOSBox-Pure-LICENSE')
     if out.exists(): shutil.rmtree(out)
     staging.rename(out)

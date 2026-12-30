@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Setup installs from an ISO without QEMU where the build has a neo98-cli, and in QEMU only otherwise or when asked."""
+"""Setup installs from an ISO with neo98-cli."""
 import contextlib
 import io
 import os
@@ -16,7 +16,6 @@ from unittest.mock import patch
 
 import direct_setup
 import win98_iso
-import linux_setup
 import setup_win98
 
 RECORD = {'name': 'CD', 'size': 1, 'sha256': '0' * 64}
@@ -25,43 +24,36 @@ KEY = '-'.join(letter * 5 for letter in 'ABCDE')   # the form of a product key, 
 
 class DirectSetupTest(unittest.TestCase):
     def setup(self, temporary, installed=True, cli='/neo98-cli', product='9', **options):
-        """setup_win98.setup on an image file, with the installation itself and QEMU's tools replaced."""
+        """setup_win98.setup on an image file, with the installation itself replaced."""
         iso = Path(temporary) / 'cd.iso'; iso.write_bytes(b'')
         with patch.object(setup_win98, 'check_iso', return_value=RECORD), patch.object(direct_setup, 'cli', return_value=cli), \
              patch.object(win98_iso, 'product_type', return_value=product), \
              patch.object(direct_setup, 'install', **({'side_effect': installed} if isinstance(installed, Exception) else {'return_value': installed})) as direct, patch.object(setup_win98, 'finish_folder') as finish, \
-             patch.object(setup_win98, 'require_commands', side_effect=RuntimeError('QEMU setup')) as qemu, \
              contextlib.redirect_stdout(io.StringIO()):
             try:
                 result = setup_win98.setup(iso, folder=Path(temporary) / 'c', work_root=Path(temporary) / 'w', product_key=KEY, user=True, **options)
             except RuntimeError as error:
                 result = error
-        return result, direct, finish, qemu
+        return result, direct, finish
 
-    def test_without_qemu_where_the_runner_is(self):
+    def test_installs_and_finishes(self):
         with tempfile.TemporaryDirectory() as temporary:
-            result, direct, finish, qemu = self.setup(temporary)
+            result, direct, finish = self.setup(temporary)
             self.assertEqual(result, 0)
             self.assertEqual(direct.call_args.args[3:], (KEY, RECORD))
-            finish.assert_called_once(); qemu.assert_not_called()
+            finish.assert_called_once()
 
-    def test_qemu_when_asked_or_without_the_runner(self):
-        for options in ({'qemu': True}, {'cli': None}):
+    def test_cd_of_a_shop_or_no_runner_is_refused(self):
+        for options, reason in (({'product': '1'}, 'OEM'), ({'cli': None}, 'neo98-cli')):
             with tempfile.TemporaryDirectory() as temporary:
-                result, direct, _, qemu = self.setup(temporary, **options)
-                self.assertEqual(str(result), 'QEMU setup')
-                direct.assert_not_called(); qemu.assert_called_once()
+                result, direct, finish = self.setup(temporary, **options)
+                self.assertIsInstance(result, RuntimeError); self.assertIn(reason, str(result))
+                direct.assert_not_called(); finish.assert_not_called()
 
-    def test_qemu_for_the_cd_of_a_shop(self):
+    def test_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
-            result, direct, _, qemu = self.setup(temporary, product='1')
-            self.assertEqual(str(result), 'QEMU setup'); direct.assert_not_called(); qemu.assert_called_once()
-
-    def test_qemu_after_a_failure(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            result, direct, finish, qemu = self.setup(temporary, installed=RuntimeError('stopped'))
-            self.assertEqual(str(result), 'QEMU setup')
-            direct.assert_called_once(); finish.assert_not_called(); qemu.assert_called_once()
+            result, _, finish = self.setup(temporary, installed=RuntimeError('stopped'))
+            self.assertEqual(str(result), 'stopped'); finish.assert_not_called()
 
     def percent(self, shown=True):
         """A Progress on a clock of its own and what it prints."""
@@ -133,22 +125,18 @@ class DirectSetupTest(unittest.TestCase):
 
     def test_refused_key_is_exit_code_3_and_keeps_the_tree_before_the_key(self):
         with tempfile.TemporaryDirectory() as temporary:
-            result, _, finish, _ = self.setup(temporary, installed=False)
+            result, _, finish = self.setup(temporary, installed=False)
             self.assertIsInstance(result, setup_win98.KeyRejected); finish.assert_not_called()
-            # main(): the work folder of a refused key stays for the next run, an unfinished one of QEMU goes.
-            work = Path(temporary) / 'w'; (work / 'direct-0/flat').mkdir(parents=True); (work / 'direct-0/seeded').touch(); (work / 'qemu-0').mkdir()
+            # main(): the work folder of a refused key stays for the next run, that of a failed one goes.
+            work = Path(temporary) / 'w'; (work / 'direct-0/flat').mkdir(parents=True); (work / 'direct-0/seeded').touch(); (work / 'direct-1').mkdir()
             iso = Path(temporary) / 'cd.iso'
-            # main() changes PATH and the SIGTERM handler: neither may stay for the tests after this one.
-            with patch.dict(os.environ), patch('signal.signal'), \
-                 patch.object(setup_win98, 'setup', side_effect=setup_win98.KeyRejected('no')), patch.object(setup_win98.sys, 'stdin', io.StringIO(KEY + '\n')), \
-                 contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(setup_win98.main(['--user', '--iso', str(iso), '--target', temporary + '/c', '--work', str(work), '--key-stdin']), 3)
-            self.assertTrue((work / 'direct-0/flat').is_dir()); self.assertFalse((work / 'qemu-0').exists())
-
-    def test_linux_setup_passes_the_choice_on(self):
-        with patch.object(setup_win98, 'main', return_value=0) as main:
-            linux_setup.main(['iso', 'cd.iso', '--target', 'c']); self.assertNotIn('--qemu', main.call_args.args[0])
-            linux_setup.main(['iso', 'cd.iso', '--target', 'c', '--qemu']); self.assertIn('--qemu', main.call_args.args[0])
+            for error, code in ((setup_win98.KeyRejected('no'), 3), (RuntimeError('stopped'), 1)):
+                # main() changes the SIGTERM handler: it may not stay for the tests after this one.
+                with patch('signal.signal'), patch.object(setup_win98, 'setup', side_effect=error), \
+                     patch.object(setup_win98.sys, 'stdin', io.StringIO(KEY + '\n')), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(setup_win98.main(['--user', '--iso', str(iso), '--target', temporary + '/c', '--work', str(work), '--key-stdin']), code)
+                self.assertTrue((work / 'direct-0/flat').is_dir())
+            self.assertFalse((work / 'direct-1').exists())
 
     def test_times_of_the_cd_are_read_as_local_time(self):
         def record(name, lba, size, flags, date=(99, 4, 23, 22, 22, 0, 0)):

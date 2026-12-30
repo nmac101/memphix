@@ -8,7 +8,7 @@ NEO98_WIN98_ROOT names another one. Setup copies the installation out of the
 ISO install into it once, with the 8.3 aliases, attribute bytes and creation
 times of the FAT directories in the sidecars of tools/host_volume.h, generates
 everything derived from it and writes the done-marker `.neo98-setup.json`
-last. Nothing reads a disk image afterwards. README.md.
+last. README.md.
 
 The tools find original files here with `path` and `copy`. A path may be
 given as a guest path (`C:\\WINDOWS\\SYSTEM\\USER32.DLL`), as an mtools path
@@ -372,43 +372,8 @@ def _remove(target: Path):
         shutil.rmtree(target)
 
 
-def _rebuild_pristine(live: Path, target: Path) -> Path:
-    """Redo setup's copy out of its installed disk image into the snapshot."""
-    import datetime
-    import win98_folder
-    import win98_time_zone
-    from setup_win98 import PARTITION_OFFSET
-    info = record(live)
-    disk = live.parent / "setup-win98" / info["iso"]["sha256"][:16] / "disk.raw"
-    if not disk.is_file():
-        raise SystemExit(f"No pristine copy of {live}: {target} is missing or modified, and "
-                         f"the installed image {disk} is missing. Run setup again.")
-    staging = live.parent / (target.name + ".tmp")
-    _remove(staging)
-    journal(staging).unlink(missing_ok=True)
-    print(f"win98_c: rebuilding pristine copy {target.name} from {disk.name}", flush=True)
-    win98_folder.copy_tree(disk, PARTITION_OFFSET, staging, quiet=True)
-    win98_folder.cleanup(staging, staging, journal(staging))
-    created = datetime.datetime.fromisoformat(info["created"])
-    if info.get("time_zone"):
-        win98_time_zone.apply(staging, journal(staging), zone=info["time_zone"], now=created)
-    shutil.copyfile(legacy_read(live / CHECKSUMS), staging / CHECKSUMS)
-    shutil.copyfile(legacy_read(live / MARKER), staging / MARKER)
-    result = verify(staging)
-    if any(result.values()):
-        raise SystemExit(f"{staging} differs from the setup checksums: "
-                         + ", ".join(f"{k} {len(v)} ({', '.join(v[:3])})" for k, v in result.items() if v))
-    _write_manifest(staging, f"rebuilt from {disk}")
-    _remove(target)
-    journal(target).unlink(missing_ok=True)
-    staging.rename(target)
-    journal(staging).rename(journal(target))
-    _write_manifest(target, f"rebuilt from {disk}")
-    return target
-
-
 def pristine(folder: Path | None = None) -> Path:
-    """The intact snapshot of setup's state, made or repaired when needed."""
+    """The intact snapshot of setup's state."""
     import fcntl
     live = Path(folder).resolve() if folder is not None else live_folder()
     target = pristine_folder(live)
@@ -421,7 +386,7 @@ def pristine(folder: Path | None = None) -> Path:
             print(f"win98_c: {target} was modified ({'; '.join(problems[:5])}"
                   f"{' ...' if len(problems) > 5 else ''})", flush=True)
         require(live)
-        return _rebuild_pristine(live, target)
+        raise SystemExit(f"No pristine copy of {live}: {target} is missing or modified. Run setup again.")
 
 
 # The system font the runtime starts with, as the command lines of the tests

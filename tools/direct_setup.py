@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Install Windows 98 from the CD without QEMU: Windows' own Setup engine runs inside Neo98.
+"""Install Windows 98 from the CD: Windows' own Setup engine runs inside Memphix, without a virtual machine.
 
 The files of the CD's WIN98 folder are laid out by its INFs, SETUPX.DLL installs every section, class and device,
 and RUNONCE.EXE runs the jobs of the first start, all as programs of neo98-cli (tools/direct_setup/install.py has the
-steps and the reasons). tools/setup_win98.py installs this way wherever the build has a neo98-cli, and in a QEMU
-machine otherwise or with --qemu; it checks the image and the folder before and writes the done-marker after.
+steps and the reasons). tools/setup_win98.py checks the image and the folder before and writes the done-marker after.
 
 A key Windows does not accept costs no restart: the tree before the key step stays in the work folder, and the next
 run with the same image begins at the key.
 
-Needs cabextract and nasm (the setup toolkit of a release has both, tools/setup_toolkit.py).
-neo98-cli is built on Linux x64 and on macOS (neo98.py, cli_command); tools/mac_app.py puts it into Contents/MacOS,
-where cli() looks.
-Tried with the English, German and Spanish OEM CDs. What it does not get through is installed in a QEMU machine after it
-(tools/setup_win98.py), as is every CD unsuited() names.
+Needs cabextract and nasm. Tried with the English, German and Spanish OEM CDs.
 """
 import contextlib, math, os, shutil, struct, subprocess, sys, threading, time
 from pathlib import Path
@@ -93,10 +88,9 @@ class Progress:
 
 
 def cli():
-    """neo98-cli: NEO98_CLI, the one of the package this script lies in (Linux: usr/bin, Mac: Contents/MacOS), or the
-    one of a build. None: this build has none."""
+    """neo98-cli: NEO98_CLI, the one of the package this script lies in, or the one of a build. None: there is none."""
     package = TOOLS.parent.parent.parent   # .parent, not parents[n]: a checkout may lie right below the root
-    for path in (os.environ.get('NEO98_CLI'), package.parent / 'bin/neo98-cli', package / 'MacOS/neo98-cli',
+    for path in (os.environ.get('NEO98_CLI'), package.parent / 'bin/neo98-cli',
                  TOOLS.parent / 'build/native-app/neo98-cli'):
         if path and Path(path).is_file():
             return Path(path)
@@ -104,11 +98,11 @@ def cli():
 
 
 def unsuited(iso):
-    """Why this image is installed in a QEMU machine, or None.
+    """Why this image cannot be installed, or None.
     shortcut: PIDGEN is asked for the key of an OEM CD and the registry says so (tools/direct_setup/tools/productkey.py,
     setupvalues.py ProductType, SETUPC.INF [Setup.OEMSKU]); a CD from a shop takes other keys, and none has been tried."""
-    if not cli(): return 'this build has no neo98-cli'
-    if win98_iso.product_type(iso) != '9': return 'this is not the CD of a PC (OEM)'
+    if not cli(): return 'This build has no neo98-cli.'
+    if win98_iso.product_type(iso) != '9': return 'Only the Windows 98 CD that came with a PC (OEM) can be installed.'
     return None
 
 
@@ -176,7 +170,7 @@ def carry_out(iso, folder, work_root, key, record, progress):
     import setup_win98
     missing = [name for name in COMMANDS if not shutil.which(name)]
     if missing:
-        raise RuntimeError('Missing ' + ', '.join(missing) + '. Install: ' + ('sudo apt') + ' install ' + ' '.join(missing))
+        raise RuntimeError('Missing ' + ', '.join(missing) + '. Install: sudo apt install ' + ' '.join(missing))
     # Absolute: the steps run with the work folder as their own.
     iso, folder, work_root = Path(iso).resolve(), Path(folder).absolute(), Path(work_root).absolute()
     work = work_root / ('direct-' + record['sha256'][:16])
@@ -189,7 +183,7 @@ def carry_out(iso, folder, work_root, key, record, progress):
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
                       NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')
     os.environ.update(NEO98_DIRECT_OWNER=setup_win98.owner(), NEO98_DIRECT_COMPUTER=setup_win98.computer_name())
-    os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale']   # L0409, L0407, L080A
+    os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LOCALES[setup_win98.iso_language(record)]   # L0409, L0407, L080A
     os.environ.setdefault('NEO98_CLI_IDLE_SKIP_MS', '10')   # nobody watches these programs (tools/neo98_cli.cpp)
     for name in ('NEO98_WIN98_ROOT', 'NEO98_APP_MODE'): os.environ.pop(name, None)
 

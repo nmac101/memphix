@@ -444,20 +444,16 @@ def cli_command(args):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="NEO98: Windows 98 programs on macOS ARM64 or Linux x64. Without a command: run.",
+        description="NEO98: Windows 98 programs on Linux. Without a command: run.",
         epilog="run/host: start Explorer in the host window; build: build the host; "
-               "cli/build-cli: Linux terminal runtime; app: platform app package; dmg: macOS disk image; "
+               "cli/build-cli: Linux terminal runtime; app: the program folder of the package; "
                "test: the host test suite (same as test-host).")
     parser.add_argument("command", nargs="?", default="run",
-                        choices=[*HOST_COMMANDS, "app", "dmg", "test", "test-host", "setup",
+                        choices=[*HOST_COMMANDS, "app", "test", "test-host", "setup",
                                  "import-winmine", "import-dibeng", "import-text", "import-user"])
     parser.add_argument("--iso", type=Path, help="setup: local, bootable Windows 98 SE ISO; without it setup only completes a finished build/win98-c")
-    parser.add_argument("--setup-timeout", type=int, default=7200,
-                        help="setup: maximum installation time in seconds (default 7200)")
     parser.add_argument("--reset", action="store_true",
                         help="setup: discard this ISO's incomplete generated install and start again")
-    parser.add_argument("--qemu", action="store_true",
-                        help="setup: install in a QEMU machine; without it Windows' own Setup engine runs in Neo98 (neo98-cli)")
     parser.add_argument("--winmine-exe", type=Path, help="original Windows 95 OSR2 WINMINE.EXE")
     parser.add_argument("--dibeng-dll", type=Path, help="original Windows 98 SE DIBENG.DLL")
     parser.add_argument("--no-build", action="store_true",
@@ -521,17 +517,12 @@ def main():
             # steps a newer setup adds (tools/setup_win98.py, complete).
             from tools import native_app
             from tools.setup_win98 import setup
-            if args.iso and not args.qemu:
-                # The setup without QEMU runs Windows' Setup engine in neo98-cli (tools/direct_setup.py).
-                try:
-                    built = subprocess.run([str(analysis_python()), "-c",
-                                            "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
-                                           cwd=ROOT).returncode == 0
-                except (subprocess.CalledProcessError, OSError):   # the Python of the build could not be prepared
-                    built = False
-                # Without a runner of these sources the setup is the one in QEMU (an earlier build's is not theirs).
-                args.qemu = args.qemu or not built
-            return setup(args.iso, args.setup_timeout, args.reset, qemu=args.qemu)
+            if args.iso:
+                # Windows' Setup engine runs in neo98-cli (tools/direct_setup.py).
+                subprocess.run([str(analysis_python()), "-c",
+                                "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
+                               cwd=ROOT, check=True)
+            return setup(args.iso, args.reset)
         if args.command == "import-user":
             user_assets(refresh=True)
             return 0
@@ -549,7 +540,7 @@ def main():
             import_winmine(args.winmine_exe)
             return 0
         if args.command in ("test", "test-host"):
-            # The host suite builds what it needs itself and never boots QEMU.
+            # The host suite builds what it needs itself.
             from tools.test_host import main as test_host
             return test_host([])
         if args.command == "app":

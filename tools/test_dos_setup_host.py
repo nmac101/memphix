@@ -4,8 +4,7 @@
 
 With a stand-in for tools/linux_setup.py: the CD image is found in the list, a
 short key is not accepted, a key that does nothing beeps, a refused one is asked for again, the installer gets
-the image, the folder and the key, a click on the picture of Windows Setup only
-beeps, and F3 stops it and ends the session with 0.
+the image, the folder and the key, and F3 stops it and ends the session with 0.
 
     python3 tools/test_dos_setup_host.py
 
@@ -22,7 +21,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'build/native-app/neo98-host'
-INSTALLER = '''import base64, json, os, sys, time
+INSTALLER = '''import json, os, sys, time
 key = sys.stdin.readline().strip()
 with open(os.environ['HOME'] + '/calls', 'a') as calls:
     calls.write(json.dumps([sys.argv[1], sys.argv[2], sys.argv[4], key]) + chr(10))
@@ -30,9 +29,6 @@ if key.startswith('WRONG'):
     print('setup: ERROR: refused', flush=True)
     sys.exit(3)
 print('setup: checking the ISO', flush=True)
-time.sleep(2)
-with open(sys.argv[sys.argv.index('--preview') + 1], 'wb') as picture:  # one dot
-    picture.write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='))
 time.sleep(60)
 '''
 
@@ -106,10 +102,6 @@ def run(home):
             if key == 'WRONG':
                 time.sleep(1)
                 keys('Return', *['BackSpace'] * 25)
-        click = ['xdotool', 'mousemove', '600', '400', 'click', '1']
-        assert speaker or not beeps(lambda: subprocess.run(click, env=env, check=True)), 'the text beeps'
-        time.sleep(3)
-        assert beeps(lambda: subprocess.run(click, env=env, check=True)), 'the picture does not beep'
         keys('F3', 'Return')
         assert session.poll() is None
         keys('F3', 'F3')

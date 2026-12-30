@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Direct3D's fixed function and Glide on OpenGL 2.1, for cards that have no
+// Direct3D and Glide on OpenGL 2.1, for cards that have no
 // Vulkan. A card of 2005 runs neither the branches nor the size of the Vulkan
 // shaders, so every combination of states a program uses gets a short shader of
 // its own (FixedFragment, GlideFragment). Vertices, texels and dithering are
@@ -11,6 +11,7 @@
 #include "../src/render_profile.h"
 #include "host_surface_pixels.h"
 #include "vulkan_fixed.h"
+#include "vulkan_program.h"
 #include "vulkan_texture.h"
 #include <GL/gl.h>
 #include <GL/glext.h>
@@ -98,6 +99,7 @@ enum { Kind, Stages, AlphaTest, Specular, FogMode, WBuffer, Clip, Colors, First 
 // its product with w, or not at all where a vertex is behind the eye.
 enum { ColorsLinear, ColorsTimesW, ColorsPerspective };
 enum { FixedKind, PackedKind, GlideKind };
+enum { VertexProgram = First + 64, PixelShader };   // of shaders, from one on
 constexpr unsigned PerStage = 8;   // colour op, alpha op, four arguments, texture kind and key, projection
 
 std::string Text(unsigned n) { return std::to_string(n); }
@@ -107,6 +109,27 @@ std::string Header(const Key &k)
     const bool linear = k.v[Colors] == ColorsLinear && k.v[Kind] != GlideKind;
     return std::string("#version 120\n") + (linear ? "#extension GL_EXT_gpu_shader4 : require\nnoperspective " : "") +
            "varying vec4 v_diffuse,v_specular;varying vec2 v_extra;\n";
+}
+// A shader of Direct3D 8 or 9 with its loops and branches settled.
+struct Shader { HostVulkan::Program::Glsl120 text; std::string body; };
+std::vector<std::unique_ptr<Shader>> shaders;   // a Key names them by position, from one on
+std::string ProgramVertex(const Key &k, unsigned constants)
+{
+    const Shader &shader = *shaders[k.v[VertexProgram] - 1];
+    const auto &text = shader.text;
+    std::string s = Header(k) + "uniform vec4 viewport;\n";
+    if (constants) s += "uniform vec4 vk[" + Text(constants) + "];\n#define K_LAST " + Text(constants - 1) + "\n";
+    s += HostVulkan::Program::Helpers120();
+    for (unsigned i = 0; i < 16; ++i) if (text.inputs & (1u << i)) s += "attribute vec4 v_" + Text(i) + ";\n";
+    for (unsigned i = 0; i < k.v[Stages]; ++i) s += "varying vec4 texcoord" + Text(i) + ";\n";
+    // As linux_program_vert_main.glsl.
+    s += "void main(){\nvec4 oPos=vec4(0.0,0.0,0.0,1.0),oFog=vec4(1.0),oPts=vec4(1.0),oD_0=vec4(1.0),oD_1=vec4(0.0);\n" + shader.body +
+         "vec4 p=oPos;v_extra=vec2(p.w!=0.0?p.z/p.w:0.0,p.w);p.x+=p.w*viewport.x;p.y=p.w*viewport.y-p.y;\n"
+         "v_diffuse=clamp(oD_0,0.0,1.0);v_specular=clamp(oD_1,0.0,1.0);gl_PointSize=clamp(oPts.x,viewport.z,viewport.w);\n";
+    if (k.v[FogMode] == 1) s += "v_specular.a=oFog.x;\n";
+    for (unsigned i = 0; i < k.v[Stages]; ++i)
+        s += "texcoord" + Text(i) + "=" + (text.outputs & (1u << i) ? "oT_" + Text(i) : std::string("vec4(0.0,0.0,0.0,1.0)")) + ";\n";
+    return s + "gl_Position=vec4(p.xy,2.0*p.z-p.w,p.w);}\n";
 }
 std::string VertexShader(const Key &k)
 {
@@ -171,6 +194,69 @@ std::string Test(unsigned function, const std::string &value, const std::string 
     if (function < 1 || function > 7) return "";
     return "if(!(floor(clamp(" + value + ",0.0,1.0)*255.0+0.5)" + passes[function - 1] + reference + "))discard;\n";
 }
+// What follows the colour of a pixel, whether states or a shader made it.
+std::string Finish(const Key &k)
+{
+    std::string s = Test(k.v[AlphaTest], "current.a", "c[2].w");
+    if (k.v[Specular]) s += "current.rgb=clamp(current.rgb+specular.rgb,0.0,1.0);\n";
+    if (k.v[FogMode])
+    {
+        static const char *const factors[] = {"specular.a", "exp(-c[2].z*d)", "exp(-c[2].z*c[2].z*d*d)",
+                                              "(c[2].y-d)/max(c[2].y-c[2].x,0.000001)"};
+        const unsigned mode = k.v[FogMode] - 1;
+        s += std::string("{float d=abs(v_extra.x);current.rgb=mix(c[1].rgb,current.rgb,clamp(") + factors[mode > 3 ? 0 : mode] + ",0.0,1.0));}\n";
+    }
+    s += "gl_FragColor=clamp(current,0.0,1.0);\n";
+    if (k.v[WBuffer]) s += "gl_FragDepth=clamp((v_extra.y-c[3].x)/max(c[3].y-c[3].x,0.000001),0.0,1.0);\n";
+    return s + "}\n";
+}
+// Reading the texture of a stage as shader_sample of linux_program_helpers.glsl.
+std::string Sampling(const Key &k, unsigned stage)
+{
+    const unsigned *t = k.v + First + stage * PerStage;
+    const unsigned kind = t[6] & 255;
+    const std::string n = Text(stage), image = "(image" + n + ",", none = "return vec4(0.0,0.0,0.0,1.0);}\n";
+    if (!kind) return "vec4 shader_sample_" + n + "(vec4 c,bool p){" + none + "vec4 shader_sample2_" + n + "(vec4 c,int m){" + none;
+    const std::string sign = t[6] & 1024 ? "v=(v*255.0-128.0)/127.0;" : t[6] & 512 ? "v.xy=(v.xy*255.0-128.0)/127.0;" : "";
+    std::string s = std::string("uniform ") + (kind == 3 ? "sampler3D" : kind == 2 ? "samplerCube" : "sampler2D") + " image" + n + ";\n";
+    s += "vec4 shader_sample_" + n + "(vec4 c,bool p){";
+    if (kind == 1)
+    {
+        const std::string q = "c[" + Text(t[7] - 1) + "]";
+        s += "vec2 uv=c.xy;" + (t[7] > 0 && t[7] <= 4 ? "if(p&&" + q + "!=0.0)uv/=" + q + ";" : std::string()) + "vec4 v=texture2D" + image + "uv);";
+    }
+    else s += std::string("vec4 v=") + (kind == 2 ? "textureCube" : "texture3D") + image + "c.xyz);";
+    s += sign + "return v;}\nvec4 shader_sample2_" + n + "(vec4 c,int m){";
+    // A pixel shader 2.0 has no texldl (2).
+    if (kind == 1) s += "vec4 v=m==1?texture2D" + image + "c.xy,c.w):texture2D" + image + "c.xy);" + sign + "return v;}\n";
+    else s += "return shader_sample_" + n + "(c,false);}\n";
+    return s;
+}
+std::string ProgramFragment(const Key &k)
+{
+    const Shader &shader = *shaders[k.v[PixelShader] - 1];
+    const auto &text = shader.text;
+    std::string s = Header(k) + "uniform vec4 c[" + Text(text.bump ? 20 : 4) + "];\n";
+    if (text.constants) s += "uniform vec4 pk[" + Text(text.constants) + "];\n#define K_LAST " + Text(text.constants - 1) + "\n";
+    s += HostVulkan::Program::Helpers120();
+    for (unsigned i = 0; i < k.v[Stages]; ++i) s += "varying vec4 texcoord" + Text(i) + ";\n";
+    for (unsigned i = 0; i < 8; ++i)
+        if (text.samplers & (1u << i))
+        {
+            s += Sampling(k, i);
+            if (!text.bump) continue;
+            const std::string n = Text(i), m = "c[" + Text(4 + 2 * i) + "]", l = "c[" + Text(5 + 2 * i) + "]",
+                              moved = "a.x+b.x*" + m + ".x+b.y*" + m + ".z,a.y+b.x*" + m + ".y+b.y*" + m + ".w,";
+            s += "vec4 texbem_" + n + "(vec4 a,vec4 b,bool lum){vec4 v=shader_sample_" + n + "(vec4(" + moved + "0.0,1.0),false);"
+                 "if(lum)v.rgb*=clamp(b.z*" + l + ".x+" + l + ".y,0.0,1.0);return v;}\n"
+                 "vec4 bem_" + n + "(vec4 a,vec4 b){return vec4(" + moved + "a.z,a.w);}\n";
+        }
+    const char *const scale = k.v[Colors] == ColorsTimesW ? "/v_extra.y" : "";
+    s += std::string("void main(){\n") + (k.v[Clip] ? "if(any(lessThan(v_clip0,vec3(0.0)))||any(lessThan(v_clip1,vec3(0.0))))discard;\n" : "") +
+         "vec4 v0=v_diffuse" + scale + ",v1=v_specular" + scale + ",specular=v1,current;\n" + shader.body;
+    if (k.v[Clip]) s.insert(s.find("void main()"), "varying vec3 v_clip0,v_clip1;\n");
+    return s + Finish(k);
+}
 std::string FixedFragment(const Key &k)
 {
     const unsigned stages = k.v[Stages];
@@ -220,18 +306,7 @@ std::string FixedFragment(const Key &k)
         if (t[1] <= 1) s += "current=clamp(vec4(rgb.rgb,current.a),0.0,1.0);\n";
         else s += "a=" + Argument(t[4]) + ";b=" + Argument(t[5]) + ";current=clamp(vec4(rgb.rgb,(" + Operation(t[1]) + ").a),0.0,1.0);\n";
     }
-    s += Test(k.v[AlphaTest], "current.a", "c[2].w");
-    if (k.v[Specular]) s += "current.rgb=clamp(current.rgb+specular.rgb,0.0,1.0);\n";
-    if (k.v[FogMode])
-    {
-        static const char *const factors[] = {"specular.a", "exp(-c[2].z*d)", "exp(-c[2].z*c[2].z*d*d)",
-                                              "(c[2].y-d)/max(c[2].y-c[2].x,0.000001)"};
-        const unsigned mode = k.v[FogMode] - 1;
-        s += std::string("{float d=abs(v_extra.x);current.rgb=mix(c[1].rgb,current.rgb,clamp(") + factors[mode > 3 ? 0 : mode] + ",0.0,1.0));}\n";
-    }
-    s += "gl_FragColor=clamp(current,0.0,1.0);\n";
-    if (k.v[WBuffer]) s += "gl_FragDepth=clamp((v_extra.y-c[3].x)/max(c[3].y-c[3].x,0.000001),0.0,1.0);\n";
-    return s + "}\n";
+    return s + Finish(k);
 }
 // GR_COMBINE_FUNCTION_ and _FACTOR_, as in linux_glide.frag.
 std::string GlideFunction(unsigned function, const std::string &f, const std::string &local, const std::string &other,
@@ -386,7 +461,15 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         { return std::hash<const void *>{}(k.bits) ^ (size_t(k.owner) * size_t(0x9e3779b9u)) ^ k.handle; }
     };
     std::unordered_map<ImageKey, Image, ImageHash> images;
-    struct Program { GLuint id = 0; GLint constants = -1; Constants set; };
+    struct Uniform { GLint at = -1; Constants set; };
+    struct Program { GLuint id = 0; Uniform fixed, vertex, pixel, viewport; };
+    // What the driver was given (Shader::key), and its variants by the
+    // integer and boolean constants it branches on.
+    struct Given { HostVulkan::Program::Glsl120 text; bool taken = false; std::map<std::vector<int>, unsigned> variants; };
+    std::map<unsigned long long, std::shared_ptr<Given>> given[2];
+    std::map<std::vector<unsigned>, std::shared_ptr<Given>> translated;   // by their tokens: games make the same one again
+    unsigned vertex_constants = 0;   // the card's room for them
+    Constants scratch_constants;
     std::map<Key, Program> programs;
     Key last_key;
     Program *last_program = nullptr;
@@ -763,40 +846,48 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (found == programs.end())
         {
             found = programs.emplace(key, Program{}).first;
-            const std::string sources[] = {VertexShader(key), key.v[Kind] == GlideKind ? GlideFragment(key) : FixedFragment(key)};
+            const std::string sources[] = {
+                key.v[VertexProgram] ? ProgramVertex(key, VertexConstants(shaders[key.v[VertexProgram] - 1]->text)) : VertexShader(key),
+                key.v[Kind] == GlideKind ? GlideFragment(key) : key.v[PixelShader] ? ProgramFragment(key) : FixedFragment(key)};
             const GLuint id = gl.CreateProgram();
-            GLuint shaders[2];
+            GLuint parts[2];
             for (unsigned i = 0; i < 2; ++i)
             {
-                shaders[i] = gl.CreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+                parts[i] = gl.CreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
                 const char *text = sources[i].c_str();
-                gl.ShaderSource(shaders[i], 1, &text, nullptr);
-                gl.CompileShader(shaders[i]);
-                gl.AttachShader(id, shaders[i]);
+                gl.ShaderSource(parts[i], 1, &text, nullptr);
+                gl.CompileShader(parts[i]);
+                gl.AttachShader(id, parts[i]);
             }
             static const char *const attributes[] = {"position", "color", "secondary", "extra", "clip0", "clip1", "coords0", "coords1",
                                                      "coords2", "coords3", "coords4", "coords5", "coords6", "coords7"};
             for (unsigned i = 0; i < 14; ++i) gl.BindAttribLocation(id, i, attributes[i]);
+            for (unsigned i = 0; i < 16 && key.v[VertexProgram]; ++i) gl.BindAttribLocation(id, i, ("v_" + Text(i)).c_str());
             gl.LinkProgram(id);
             GLint linked = 0;
             gl.GetProgramiv(id, GL_LINK_STATUS, &linked);
             if (!linked)
             {
                 char log[1024] = {};
-                gl.GetShaderInfoLog(shaders[1], sizeof log, nullptr, log);
+                unsigned wrong = 1;
+                gl.GetShaderInfoLog(parts[1], sizeof log, nullptr, log);
+                if (!*log) gl.GetShaderInfoLog(parts[wrong = 0], sizeof log, nullptr, log);
                 if (!*log) gl.GetProgramInfoLog(id, sizeof log, nullptr, log);
-                fprintf(stderr, "NEO98 OPENGL shader: %s\n%s\n", log, sources[1].c_str());
+                fprintf(stderr, "NEO98 OPENGL shader: %s\n%s\n", log, sources[wrong].c_str());
             }
             else
             {
                 found->second.id = id;
                 gl.UseProgram(id);
-                found->second.constants = gl.GetUniformLocation(id, "c");
+                found->second.fixed.at = gl.GetUniformLocation(id, "c");
+                found->second.vertex.at = gl.GetUniformLocation(id, "vk");
+                found->second.pixel.at = gl.GetUniformLocation(id, "pk");
+                found->second.viewport.at = gl.GetUniformLocation(id, "viewport");
                 for (unsigned i = 0; i < 8; ++i)
                     if (const GLint at = gl.GetUniformLocation(id, ("image" + Text(i)).c_str()); at >= 0) gl.Uniform1i(at, GLint(i));
                 if (const GLint at = gl.GetUniformLocation(id, "fog_table"); at >= 0) gl.Uniform1i(at, 2);
             }
-            for (GLuint shader : shaders) gl.DeleteShader(shader);
+            for (GLuint part : parts) gl.DeleteShader(part);
         }
         last_key = key;
         last_program = &found->second;
@@ -804,11 +895,52 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         gl.UseProgram(last_program->id);
         return last_program;
     }
-    static void Set(Program &p, const Constants &c)
+    unsigned VertexConstants(const HostVulkan::Program::Glsl120 &t) const { return t.relative ? std::min(t.constants, vertex_constants) : t.constants; }
+    // The Key's number of a shader, none when it cannot be drawn with.
+    unsigned Find(const Gpu::Shader &shader, bool pixel, const int (*integers)[4], const unsigned *booleans)
+    {
+        auto &entry = given[pixel][shader.key];
+        if (!entry)
+        {
+            if (shader.count < 2 || shader.count > 65536) return 0;
+            auto &same = translated[std::vector<unsigned>(shader.tokens, shader.tokens + shader.count)];
+            if (!same)
+            {
+                same = std::make_shared<Given>();
+                std::string error;
+                same->taken = HostVulkan::Program::Translate120(shader.tokens, shader.count, pixel, same->text, error);
+                if (!same->taken) fprintf(stderr, "NEO98 OPENGL D3D shader: %s\n", error.c_str());
+            }
+            entry = same;
+        }
+        if (!entry->taken) return 0;
+        std::vector<int> settled;
+        if (entry->text.flow)
+        {
+            settled.assign(&integers[0][0], &integers[0][0] + 64);
+            for (unsigned i = 0; i < 16; ++i) settled.push_back(booleans[i] != 0);
+        }
+        unsigned &id = entry->variants[settled];
+        if (!id)
+        {
+            shaders.push_back(std::make_unique<Shader>(Shader{entry->text, HostVulkan::Program::Flow120(entry->text.body, integers, booleans)}));
+            id = unsigned(shaders.size());
+        }
+        return id;
+    }
+    void SetConstants(Uniform &to, const Shader &shader, const float (*values)[4], unsigned count)
+    {
+        if (!count) return;
+        scratch_constants.resize(count);
+        memcpy(scratch_constants.data(), values, count * sizeof(Fixed::Vec));
+        for (const auto &d : shader.text.defines) if (d.first < count) memcpy(scratch_constants[d.first].v, d.second.data(), sizeof(Fixed::Vec));
+        Set(to, scratch_constants);
+    }
+    static void Set(Uniform &p, const Constants &c)
     {
         if (p.set.size() == c.size() && !memcmp(p.set.data(), c.data(), c.size() * sizeof c[0])) return;
         p.set = c;
-        if (p.constants >= 0) gl.Uniform4fv(p.constants, GLsizei(c.size()), c[0].v);
+        if (p.at >= 0) gl.Uniform4fv(p.at, GLsizei(c.size()), c[0].v);
     }
     void Raster(const Gpu::State &state, bool is_points)
     {
@@ -860,7 +992,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     }
     void Attributes(unsigned wanted)
     {
-        for (unsigned i = 0; i < 14; ++i)
+        for (unsigned i = 0; i < 16; ++i)
             if ((wanted ^ enabled_attributes) & (1u << i))
                 wanted & (1u << i) ? gl.EnableVertexAttribArray(i) : gl.DisableVertexAttribArray(i);
         enabled_attributes = wanted;
@@ -975,6 +1107,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         compressed = has("GL_EXT_texture_compression_s3tc");
         if (has("GL_EXT_texture_filter_anisotropic")) gl.GetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &anisotropy);
         gl.GetFloatv(GL_ALIASED_POINT_SIZE_RANGE, points);
+        GLint components = 0;
+        gl.GetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &components);
+        vertex_constants = unsigned(std::max(components / 4 - 2, 0));
         points[0] = std::max(points[0], 1.0f);
         points[1] = std::max(points[1], points[0]);
         gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -1000,10 +1135,23 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     bool TransformAndLight() const override { return true; }
     bool DriverModel8() const override { return !getenv("NEO98_D3D_DX7_DRIVER"); }
     bool DriverModel9() const override { return DriverModel8() && !getenv("NEO98_D3D_DX8_DRIVER"); }
-    // shortcut: Direct3D 8 and 9 programs get the fixed function, until their
-    // shaders are translated to GLSL 1.20.
-    bool PixelShaders() const override { return false; }
-    bool VertexShaders() const override { return false; }
+    bool PixelShaders() const override { return true; }
+    // Shaders 1.1 count on 96 constants; the position needs one more.
+    bool VertexShaders() const override { return vertex_constants >= 96; }
+    bool Compiles(const unsigned *tokens, unsigned count, bool pixel, unsigned kind)
+    {
+        const Current current(*this);
+        static unsigned long long number = 1ull << 63;
+        const int integers[16][4] = {{2, 0, 1, 0}, {2, 0, 1, 0}, {2, 0, 1, 0}, {2, 0, 1, 0}};
+        const unsigned booleans[16] = {1};
+        Key key;
+        key.v[pixel ? PixelShader : VertexProgram] = Find({tokens, count, number++}, pixel, integers, booleans);
+        if (!key.v[pixel ? PixelShader : VertexProgram]) return false;
+        key.v[Stages] = 8;
+        key.v[Colors] = linear_colors ? ColorsLinear : ColorsPerspective;
+        for (unsigned i = 0; i < 8 && pixel; ++i) key.v[First + i * PerStage + 6] = kind;
+        return Use(key) != nullptr;
+    }
     bool Glide() const override { return !getenv("NEO98_NO_GLIDE"); }
     bool Begin(const Gpu::Surface &surface, const Gpu::Surface *z) override
     {
@@ -1075,15 +1223,18 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     void Draw(const Gpu::Draw &draw, const Gpu::State &state) override
     {
         RenderProfile::Scope profile(RenderProfile::GpuDraw);
-        if (!active || !draw.vertices || state.vertex_shader.tokens || draw.stride < Gpu::VertexLayout::Of(draw.fvf).stride) return;
+        const bool programmed = state.vertex_shader.tokens != nullptr, shaded = state.pixel_shader.tokens != nullptr;
+        if (!active || !draw.vertices ||
+            (programmed ? !draw.shader_inputs || draw.stride < 16 || draw.stride > 256 || draw.stride % 16
+                        : draw.stride < Gpu::VertexLayout::Of(draw.fvf).stride)) return;
         const unsigned count = Fixed::VertexCount(draw);
         if (!count || count > 1000000 || draw.primitive < Gpu::PointList || draw.primitive > Gpu::TriangleFan) return;
         static const GLenum primitives[] = {GL_POINTS, GL_LINES, GL_LINE_STRIP, GL_TRIANGLES, GL_TRIANGLE_STRIP, GL_TRIANGLE_FAN};
         GLenum primitive = primitives[draw.primitive - 1];
         const Current current(*this);
         const bool packed = Fixed::Packed(draw, state, count);
-        bool behind = false;
-        if (packed)
+        bool behind = programmed;   // unknown
+        if (packed || programmed)
         {
             for (unsigned i = 0; draw.indices && i < count; ++i)
                 if (uint64_t(draw.indices[i]) + draw.base_vertex >= draw.vertex_count) return;
@@ -1098,24 +1249,44 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             for (const auto &v : converted) behind |= v.position[3] <= 0;
         }
         unsigned stages = 0;
-        while (stages < 8 && state.stage[stages][1] > 1) ++stages;
         Key key;
+        if (programmed && !(key.v[VertexProgram] = Find(state.vertex_shader, false, state.vs_integers, state.vs_booleans))) return;
+        if (shaded) key.v[PixelShader] = Find(state.pixel_shader, true, state.ps_integers, state.ps_booleans);
+        if (shaded && !key.v[PixelShader]) return;
+        const Shader *const shader = shaded ? shaders[key.v[PixelShader] - 1].get() : nullptr;
+        while (stages < 8 && (shaded ? shader->text.coords >> stages != 0 : state.stage[stages][1] > 1)) ++stages;
         key.v[Kind] = packed ? PackedKind : FixedKind;
         key.v[Stages] = stages;
         key.v[AlphaTest] = state.render[15] ? state.render[25] : 0;
         key.v[Specular] = state.render[29] != 0;
         key.v[FogMode] = state.render[28] ? 1 + std::min(state.render[35], 4u) : 0;
         key.v[WBuffer] = depth && state.render[7] == 2;
-        key.v[Clip] = !packed && state.render[136] && state.render[152];
+        key.v[Clip] = !packed && !programmed && state.render[136] && state.render[152];
         key.v[Colors] = linear_colors ? ColorsLinear : behind ? ColorsPerspective : ColorsTimesW;
-        Constants c(4 + 2 * stages);
+        const unsigned images = shaded ? 8 : stages;
+        Constants c(4 + 2 * (shaded ? shader->text.bump ? 8 : 0 : stages));
         c[0] = Fixed::Color(state.render[60]);
         c[1] = Fixed::Color(state.render[34]);
         c[2] = {{Fixed::Float(state.render[36]), Fixed::Float(state.render[37]), Fixed::Float(state.render[38]), float(state.render[24] & 255)}};
         c[3] = {{state.w_near, state.w_far > state.w_near ? state.w_far : state.w_near + 1, 0, 0}};
-        for (unsigned i = 0; i < stages; ++i)
+        for (unsigned i = 0; i < images; ++i)
         {
             const auto *s = state.stage[i];
+            if (shaded)
+            {
+                if (!(shader->text.samplers & (1u << i))) continue;
+                // Bump maps hold signed bytes: two of them (512), or all (1024).
+                key.v[First + i * PerStage + 6] = !textured[i] ? 0 : (bound[i].slices > 0 ? 3u : bound[i].faces ? 2u : 1u) |
+                    (!bound[i].bump ? 0 : bound[i].SignedBytes() ? 1024u : 512u);
+                key.v[First + i * PerStage + 7] = (s[24] & 256) ? s[24] & 255 : 0;
+                if (shader->text.bump)
+                {
+                    for (unsigned j = 0; j < 4; ++j) c[4 + 2 * i][j] = Fixed::Float(s[7 + j]);
+                    c[5 + 2 * i] = {{Fixed::Float(s[22]), Fixed::Float(s[23]), 0, 0}};
+                }
+                if (textured[i] && !BindImage(i, state.render[41] != 0, s)) return;
+                continue;
+            }
             const Gpu::StageOperation color(state, i, false, textured[i]), alpha(state, i, true, textured[i]);
             const bool keyed = textured[i] && bound[i].color_key && state.render[41];
             const unsigned values[PerStage] = {color.op, alpha.op, color.arg1, color.arg2, alpha.arg1, alpha.arg2,
@@ -1126,20 +1297,47 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             if (textured[i] && !BindImage(i, state.render[41] != 0, s)) return;
         }
         Program *program = Use(key);
+        if (!program && shaded)
+        {
+            // Too long for the card: the stages' own states are better than a hole.
+            Gpu::State plain = state;
+            plain.pixel_shader = {};
+            Draw(draw, plain);
+        }
         if (!program) return;
-        Set(*program, c);
-        if (!packed) { Submit(primitive, state, stages, key.v[Clip]); return; }
+        Set(program->fixed, c);
+        if (shaded) SetConstants(program->pixel, *shader, state.ps_constants, shader->text.constants);
+        if (programmed)
+        {
+            const Shader &vertex = *shaders[key.v[VertexProgram] - 1];
+            SetConstants(program->vertex, vertex, state.vs_constants, VertexConstants(vertex.text));
+            Set(program->viewport, {{{1.0f / float(state.viewport_width ? state.viewport_width : width),
+                                      1.0f / float(state.viewport_height ? state.viewport_height : height), points[0], points[1]}}});
+        }
+        if (!packed && !programmed) { Submit(primitive, state, stages, key.v[Clip]); return; }
         const unsigned char *first = draw.vertices + size_t(draw.indices ? draw.base_vertex : 0) * draw.stride;
+        // The registers a vertex lacks keep OpenGL's (0, 0, 0, 1). Those of a
+        // shader are read where the program put them.
+        // shortcut: flat shading (D3DRS_SHADEMODE) of shaded vertices is smooth, as OpenGL 2.1 takes the colour of the last one; when a game shows it.
+        if (programmed)
+        {
+            for (unsigned i = 0; i < draw.stride / 16; ++i)
+                gl.VertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), first + 16 * i);
+            Attributes((1u << draw.stride / 16) - 1);
+        }
+        else
+        {
         gl.VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), first);
         gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, GLsizei(draw.stride), first + 16);
         gl.VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, GLsizei(draw.stride), first + 20);
         for (unsigned i = 0; i < stages; ++i) gl.VertexAttribPointer(6 + i, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), first + 24 + 16 * i);
         Attributes(7u | ((1u << stages) - 1) << 6);
-        Raster(state, false);
+        }
+        Raster(state, primitive == GL_POINTS);
         if (draw.indices)
             gl.DrawRangeElements(primitive, 0, draw.vertex_count - draw.base_vertex - 1, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
         else gl.DrawArrays(primitive, GLint(draw.first_vertex), GLsizei(count));
-        Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, false);
+        Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, programmed);
     }
     void DrawGlide(unsigned primitive, const Gpu::GlideVertex *vertices, unsigned count, const Gpu::GlideState &g) override
     {
@@ -1195,7 +1393,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         Program *program = Use(key);
         if (!program) return;
-        Set(*program, c);
+        Set(program->fixed, c);
         Submit(kind, state, 2, false);
     }
     void End() override { active = false; }
@@ -1268,7 +1466,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     }
 };
 } // namespace
-Gpu::Backend *Install()
+static OpenGL *Backend()
 {
     // Never destroyed: the driver's own library may be gone by then.
     static OpenGL *backend = [] {
@@ -1279,4 +1477,6 @@ Gpu::Backend *Install()
     }();
     return backend;
 }
+Gpu::Backend *Install() { return Backend(); }
+bool Compiles(const unsigned *tokens, unsigned count, bool pixel, unsigned kind) { return Backend() && Backend()->Compiles(tokens, count, pixel, kind); }
 } // namespace HostOpenGL

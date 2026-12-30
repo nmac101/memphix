@@ -25,7 +25,15 @@ def main():
     subprocess.run(['clang++', '-std=c++17', '-O2', '-DNEO98_WITH_VULKAN', str(ROOT / 'tools/test_vulkan.cpp'),
                     *map(str, objects), '-lvulkan', '-lX11', '-ldl', '-o', str(binary)],
                    env=neo98.tool_environment(), cwd=ROOT, check=True)
-    return subprocess.run([str(binary)], env=dict(os.environ, NEO98_GPU=sys.argv[1] if len(sys.argv) > 1 else 'vulkan')).returncode
+    gpu = sys.argv[1] if len(sys.argv) > 1 else 'vulkan'
+    failed = subprocess.run([str(binary)], env=dict(os.environ, NEO98_GPU=gpu)).returncode
+    # Every Direct3D shader instruction through the translation of that renderer.
+    shaders = out / f'shaders-{gpu}'
+    subprocess.run(['clang++', '-std=c++17', '-O2', f'-DNEO98_SHADER_{gpu.upper()}', str(ROOT / 'tools/test_d3d_shader_msl.cpp'),
+                    *map(str, objects), '-lvulkan', '-lX11', '-ldl', '-o', str(shaders)],
+                   env=neo98.tool_environment(), cwd=ROOT, check=True)
+    result = subprocess.run([str(shaders)]).returncode
+    return failed or (result if result != 77 else 0)
 
 
 if __name__ == '__main__':

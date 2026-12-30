@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "vulkan_program.h"
 #include "../src/d3d_shader_msl.h"
+#include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
@@ -137,7 +139,7 @@ std::string Comparison(const std::string &s, unsigned size)
 }
 // Adapt only expressions emitted by the checked D3D token parser. Balanced
 // argument parsing preserves nested swizzles, constructors and comparisons.
-std::string Calls(const std::string &s)
+std::string Calls(const std::string &s, bool numbers = false)
 {
     std::string out;
     for (size_t i = 0; i < s.size();)
@@ -167,9 +169,9 @@ std::string Calls(const std::string &s)
         }
         auto args = Arguments(s.substr(start, end - start - 1));
         for (auto &a : args)
-            a = Calls(a);
+            a = Calls(a, numbers);
         if (!strcmp(call, "select") && args.size() == 3)
-            out += "mix(" + args[0] + "," + args[1] + "," + Comparison(args[2], 4) + ")";
+            out += "mix(" + args[0] + "," + args[1] + "," + (numbers ? "vec4(" : "(") + Comparison(args[2], 4) + "))";
         else if (!strcmp(call, "any") && args.size() == 1)
             out += "any(" + Comparison(args[0], 3) + ")";
         else
@@ -267,5 +269,130 @@ bool Translate(const unsigned *tokens, unsigned count, bool pixel, bool wbuffer,
     source += Body(msl, pixel);
     source += pixel ? Vulkan_program_frag_main_source : Vulkan_program_vert_main_source;
     return true;
+}
+namespace
+{
+// `text` with what `change` makes of every match of `pattern`.
+template <class F> std::string Each(const std::string &text, const std::regex &pattern, F change)
+{
+    std::string out;
+    auto from = text.cbegin();
+    for (std::sregex_iterator i(text.begin(), text.end(), pattern), end; i != end; ++i)
+    {
+        out.append(from, (*i)[0].first);
+        out += change(*i);
+        from = (*i)[0].second;
+    }
+    return out.append(from, text.cend());
+}
+} // namespace
+bool Translate120(const unsigned *tokens, unsigned count, bool pixel, Glsl120 &out, std::string &error)
+{
+    std::string msl;
+    if (!(pixel ? Direct3D::PixelShaderToMsl(tokens, count, "translated", msl, error)
+                : Direct3D::VertexShaderToMsl(tokens, count, "translated", msl, error)))
+        return false;
+    out = {};
+    static const std::regex declaration(R"((float4|float|int4|uint) \w+\[\d+\]( = \{.*\})?;)"),
+        relative(R"(\bk\[clamp\(int\((\d+)\) \+ ([\w.]+), 0, (\d+)\)\])"), indexed(R"(\b(r|t|d|v|k|oC|oD|oT|coords)\[(\d+)\])"),
+        sample(R"(\b(shader_sample2?|texbem|bem)\(u, (\d+)u?, )");
+    std::array<unsigned, 5> used = {};   // r, t, d, oC and oT
+    const char *const constants = pixel ? "pk[" : "vk[";
+    std::array<std::string, 16> integers, booleans;
+    std::string body;
+    // Between the braces of the function.
+    size_t at = msl.find("\n{\n") + 3;
+    const size_t end = msl.rfind('}');
+    while (at < end)
+    {
+        const size_t next = msl.find('\n', at);
+        std::string line = msl.substr(at, next - at);
+        at = next + 1;
+        line.erase(0, line.find_first_not_of(' '));
+        if (!line.compare(0, 6, "(void)") || !line.compare(0, 9, "for (uint") || !line.compare(0, 9, "constant ") ||
+            std::regex_match(line, declaration))
+            continue;
+        unsigned n = 0;
+        int i[4];
+        std::array<float, 4> f;
+        if (sscanf(line.c_str(), "k[%u] = float4(%f, %f, %f, %f);", &n, &f[0], &f[1], &f[2], &f[3]) == 5) { out.defines.push_back({n, f}); continue; }
+        if (sscanf(line.c_str(), "ki[%u] = int4(%d, %d, %d, %d);", &n, i, i + 1, i + 2, i + 3) == 5)
+        {
+            integers[n & 15] = "ivec4(" + std::to_string(i[0]) + "," + std::to_string(i[1]) + "," + std::to_string(i[2]) + "," + std::to_string(i[3]) + ")";
+            continue;
+        }
+        if (sscanf(line.c_str(), "kb[%u] = %uu;", &n, reinterpret_cast<unsigned *>(i)) == 2) { booleans[n & 15] = i[0] ? "1.0" : "0.0"; continue; }
+        if (!line.compare(0, 7, "return ")) line.replace(0, 7, "current=");
+        // GLSL 1.20 clamps numbers with a point only.
+        line = Each(line, relative, [&](const std::smatch &m) {
+            out.relative = true;
+            out.constants = std::max(out.constants, unsigned(std::stoul(m[3])) + 1);
+            return constants + ("int(clamp(float(" + m[1].str() + "+" + m[2].str() + "),0.0,float(K_LAST)))]");
+        });
+        line = Each(line, sample, [&](const std::smatch &m) {
+            out.samplers |= 1u << (std::stoul(m[2]) & 7);
+            out.bump |= m[1] == "texbem" || m[1] == "bem";
+            return m[1].str() + "_" + m[2].str() + "(";
+        });
+        line = Each(line, indexed, [&](const std::smatch &m) {
+            const std::string name = m[1];
+            const unsigned k = unsigned(std::stoul(m[2]));
+            if (name == "k") { out.constants = std::max(out.constants, k + 1); return constants + m[2].str() + "]"; }
+            if (name == "coords") { out.coords |= 1u << k; return "texcoord" + m[2].str(); }
+            if (name == "v") { out.inputs |= 1u << k; return (pixel ? "v" : "v_") + m[2].str(); }
+            if (name != "oD") used[name == "r" ? 0 : name == "t" ? 1 : name == "d" ? 2 : name == "oC" ? 3 : 4] |= 1u << k;
+            return name + "_" + m[2].str();
+        });
+        for (unsigned k = 0; k < 16; ++k)
+        {
+            const std::string b = "kb[" + std::to_string(k) + "]", c = "ki[" + std::to_string(k) + "]";
+            if (!booleans[k].empty()) { Replace(line, b + " != 0u", booleans[k] + " != 0.0"); Replace(line, b, booleans[k]); }
+            if (!integers[k].empty()) Replace(line, c, integers[k]);
+        }
+        Replace(line, ", TEXTURE_NAMES)", ")");
+        Replace(line, ", 0u)", ", 0)");
+        Replace(line, ", 1u)", ", 1)");
+        Replace(line, ", 2u)", ", 2)");
+        Replace(line, "float4", "vec4");
+        Replace(line, "float3", "vec3");
+        Replace(line, "int4", "ivec4");
+        Replace(line, "dfdx(", "dFdx(");
+        Replace(line, "dfdy(", "dFdy(");
+        Replace(line, "discard_fragment();", "discard;");
+        body += Calls(line, true) + "\n";
+    }
+    out.coords |= used[1];
+    out.outputs = used[4];
+    out.flow = body.find("ki[") != std::string::npos || body.find("kb[") != std::string::npos;
+    static const char *const declare[] = {"vec4 r_#=vec4(0.0);\n", "vec4 t_#=texcoord#;\n", "float d_#=0.0;\n",
+                                          "vec4 oC_#=vec4(0.0);\n", "vec4 oT_#=vec4(0.0,0.0,0.0,1.0);\n"};
+    for (unsigned kind = 0; kind < 5; ++kind)
+        for (unsigned n = 0; n < 32; ++n)
+            if (used[kind] & (1u << n))
+            {
+                std::string one = declare[kind];
+                Replace(one, "#", std::to_string(n));
+                out.body += one;
+            }
+    out.body += body;
+    return true;
+}
+std::string Flow120(const std::string &body, const int (*integers)[4], const unsigned *booleans)
+{
+    static const std::regex constant(R"(\bk([ib])\[(\d+)\]( != 0u)?)");
+    return Each(body, constant, [&](const std::smatch &m) {
+        const unsigned n = unsigned(std::stoul(m[2])) & 15;
+        if (m[1] == "b") return std::string(booleans[n] ? "1.0" : "0.0") + (m[3].matched ? " != 0.0" : "");
+        std::string all = "ivec4(";
+        for (unsigned i = 0; i < 4; ++i) all += std::to_string(integers[n][i]) + (i < 3 ? "," : ")");
+        return all;
+    });
+}
+std::string Helpers120()
+{
+    std::string s = Vulkan_program_helpers_source;
+    s.resize(s.find("#ifdef NEO98_PIXEL_PROGRAM"));
+    Replace(s, "uintBitsToFloat(0x7f800000u)", "1e38");   // 1.20 has no infinity
+    return s + "vec4 rint(vec4 x){return floor(x+0.5);}\n";
 }
 } // namespace HostVulkan::Program

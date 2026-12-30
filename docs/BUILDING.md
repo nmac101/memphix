@@ -196,8 +196,8 @@ python3 neo98.py run
 `python3 neo98.py app --target linux-x64` packs everything into
 `build/Neo98.AppDir`, including shaderc, which the Vulkan renderer uses to
 compile shaders while a game runs. A graphics card without a Vulkan driver
-is used through OpenGL 2.1 with framebuffer objects instead, so far without
-the shaders of Direct3D 8 and 9. `NEO98_GPU=vulkan`, `opengl` or `none` in the
+is used through OpenGL 2.1 with framebuffer objects instead, with the
+vertex and pixel shaders of Direct3D 8 and 9 (1.0 to 2.0). `NEO98_GPU=vulkan`, `opengl` or `none` in the
 environment chooses one, and `NEO98_OPENGL=2.1` leaves out what cards of 2005
 lack. Start it with `build/Neo98.AppDir/AppRun`,
 or run `AppRun --install-launcher` once to add Neo98 to your desktop's app

@@ -871,14 +871,18 @@ static bool Model2ToMsl(const unsigned *tokens, unsigned count, const char *name
                 std::string value;
                 auto matrix = [&](unsigned rows, bool four) {
                     // Rows are consecutive registers from the second source on.
-                    Param base;
-                    base.token = op.params.size() > 2 ? op.params[2] : 0;
+                    // A relatively addressed source has a second token.
+                    Op rows_of = op;
+                    const size_t second = op.params.size() > 1 && op.params[1] & 0x2000u && !pixel ? 3 : 2;
+                    if (second >= op.params.size()) { m.error = "missing matrix"; return; }
                     value = "float4(";
                     for (unsigned row = 0; row < 4; ++row)
                     {
                         if (row) value += ", ";
                         if (row >= rows) { value += "0.0"; continue; }
-                        const std::string mrow = m.Name(base.type(), base.number() + row, "");
+                        rows_of.params[second] = op.params[second] + row;
+                        size_t from = second;
+                        const std::string mrow = source(rows_of, from);
                         value += four ? "dot(" + s[0] + ", " + mrow + ")" : "dot((" + s[0] + ").xyz, (" + mrow + ").xyz)";
                     }
                     value += ")";

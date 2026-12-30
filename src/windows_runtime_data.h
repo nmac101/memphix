@@ -377,4 +377,3 @@ inline Win98LocalizedBytes<2048> Template1006;
 inline Win98LocalizedBytes<2048> Template1020;
 inline Win98LocalizedBytes<256> CaptionFormat;
 }
-

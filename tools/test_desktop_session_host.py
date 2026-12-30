@@ -205,6 +205,12 @@ def run(home, machines):
         sys.stderr.write(state.stdout + state.stderr)
         raise AssertionError(f'never: {what} ({picture})')
 
+    def run_box():
+        until('the Run box before is gone', lambda: not window('Run'))
+        key('super+r')
+        until('the Run box', lambda: window('Run'))
+        time.sleep(1)
+
     def hosts():
         """The host of this session, by its drive C:."""
         return [int(p.name) for p in Path('/proc').iterdir() if p.name.isdigit()
@@ -281,8 +287,7 @@ def run(home, machines):
             output('xdotool', 'keydown', 'alt', 'key', 'Tab', 'sleep', '0.5', 'keyup', 'alt')
             until(f'Alt+Tab {there}', lambda: ('FOCUSED' in prop('_NET_WM_STATE')) == there)
         # A window of Windows is one of X11 as well: tools find, move and close it.
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', '--delay', '60', 'notepad')
         key('Return')
         until('Notepad for X11', lambda: window('Untitled - Notepad'))
@@ -350,8 +355,7 @@ def run(home, machines):
             return [entry.name for entry in (home / '.themes').glob('Memphix-*')]
         before, = theme()
         assert b'@define-color face #c0c0c0;' in read(home / '.themes' / before / 'gtk-3.0/gtk.css')
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', 'control desk.cpl,,2')
         key('Return')
         time.sleep(3)
@@ -364,8 +368,7 @@ def run(home, machines):
         # The user's folders: links to them, a drive for each, and no index files.
         for name in ('Papers', 'Downloads'):
             assert name.encode() in read(home / 'm/Windows98/WINDOWS/Favorites' / f'{name}.lnk'), name
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', r'notepad H:\Papers\new.txt')
         key('Return')
         time.sleep(3)
@@ -375,22 +378,19 @@ def run(home, machines):
         assert not list(home.glob('*/desktop.ini')) and not (home / 'RECYCLED').exists(), 'files of Windows in the home folder'
         # A type Windows has no program for opens in the default one of Linux.
         (home / 'Papers/a paper.pdf').write_text('x')
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', r'"H:\Papers\a paper.pdf"')
         key('Return')
         until('a PDF opens in the Linux program', lambda: read(home / 'viewed').decode().strip() == str(home / 'Papers/a paper.pdf'))
         assert (home / 'm/Windows98/WINDOWS/MEMPHIX/Test Viewer.exe').exists(), 'nothing for "Open with"'
         # So do links, and a program chosen in Windows is the one of Linux too.
         address = 'http://example.invalid/a?b=c'
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', address)
         key('Return')
         until('a link opens in the Linux browser', lambda: read(home / 'viewed').decode().strip() == address)
         (home / 'm/Windows98/link.reg').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_CLASSES_ROOT\\http\\shell\\open\\command]\r\n@="C:\\\\Browser\\\\b.exe %1"\r\n\r\n')
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', r'regedit /s C:\link.reg')
         key('Return')
         until('Linux hands links to Windows', lambda: b'x-scheme-handler/http=memphix-windows.desktop' in read(home / 'config/memphix-mimeapps.list'))
@@ -408,8 +408,7 @@ def run(home, machines):
                                    (zone + r'\ComputerName\ComputerName', '"ComputerName"="OTHERPC"', b'hostnamectl set-hostname otherpc'),
                                    (r'HKEY_CURRENT_USER\Keyboard Layout\Preload\1', '@="00000407"', b'setxkbmap -layout de -variant')):
             (home / 'Papers/a.reg').write_text(f'REGEDIT4\r\n\r\n[{part}]\r\n{value}\r\n\r\n')
-            key('super+r')
-            time.sleep(2)
+            run_box()
             output('xdotool', 'type', r'regedit /s H:\Papers\a.reg')
             key('Return')
             until(asked.decode(), lambda: asked in read(home / 'asked'))
@@ -431,8 +430,7 @@ def run(home, machines):
         output('setxkbmap', 'us')
         time.sleep(1.5)
         # The volume control of Windows is the volume of Linux.
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', 'sndvol32')
         key('Return')
         time.sleep(3)
@@ -575,9 +573,14 @@ def run(home, machines):
         source.wait()
         entry.unlink()
         until('the entry goes', lambda: not link())
+        # A highlight unlike the caption, for the check of the icon below.
+        (home / 'm/Windows98/HILITE.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Control Panel\\Colors]\r\n"Hilight"="224 128 24"\r\n')
+        run_box()
+        output('xdotool', 'type', r'regedit /s C:\HILITE.REG')
+        key('Return')
+        until('the highlight is stored', lambda: b'Registry write name=Hilight ' in read(home / 'log'))
         # An installer that restarts the computer gets a new start of Windows, and Linux programs stay.
-        key('super+r')
-        time.sleep(2)
+        run_box()
         output('xdotool', 'type', 'rundll32 shell32.dll,SHExitWindowsEx 2')
         terminal, before = window(TITLE), hosts()
         key('Return')
@@ -596,12 +599,22 @@ def run(home, machines):
         until('Welcome after the crash', lambda: welcomes() == 3)
         time.sleep(4)
         assert not minimized(), 'a window on the screen is still called hidden'
+        # The icon is highlighted while its menu is open, and only then.
+        x, y = place()
+
+        def icon():
+            return output('import', '-window', 'root', '-crop', f'1x1+{x + 1}+{y - 2}', '-depth', '8', 'txt:-').splitlines()[-1].split()[2]
+        output('xdotool', 'mousemove', str(x + 100), str(y - 10), 'click', '1', 'sleep', '1')
+        plain = icon()
+        output('xdotool', 'mousemove', str(x + 9), str(y - 10), 'mousedown', '1', 'sleep', '.3', 'mouseup', '1')
+        until('the icon is highlighted', lambda: icon() == '#E08018')
+        output('xdotool', 'mousemove', str(x + 300), str(y + 60), 'click', '1')
+        until('the icon is plain again', lambda: icon() == plain)
         # Explorer dies: it starts again, and the programs of both live on.
         if shutil.which('lld-link'):
             build_killer(home, home / 'm/Windows98/KILLSH.EXE')
             again = read(home / 'log').count(b'Explorer is gone')
-            key('super+r')
-            time.sleep(2)
+            run_box()
             output('xdotool', 'type', r'C:\KILLSH.EXE')
             key('Return')
             until('a new Explorer', lambda: read(home / 'log').count(b'Explorer is gone') == again + 1)

@@ -23,6 +23,7 @@ void*menu_context=nullptr;MenuSend menu_send=nullptr;MenuLoop menu_loop=nullptr;
 // index is the bar position, BarSystem the system menu, BarNone nothing.
 constexpr int BarSystem=-1,BarNone=-2;
 struct BarSession {
+ bool icon=false; // the icon of the caption is drawn selected
  bool active=false,bar_only=false,leave=false,done=false,again=false,open=false,keyboard=false;
  unsigned owner=0,bar=0,system=0,notified_menu=0,round=0,phase=0,track_flags=0,result=0;int index=BarNone,notified=BarNone-1;
 };
@@ -285,6 +286,10 @@ void BarHighlight(int index){
  // An owner-drawn item hears WM_DRAWITEM there, which may change the window.
  for(unsigned c=0;c<changes;++c)if(auto*w=Find(bar_session.owner))if(changed[c]<w->menu_items&&changed[c]<48){
   const Gdi::RECT box=w->menu_item[changed[c]];PaintFramePart(bar_session.owner,*w,box);}
+ // So is the icon of the caption, the item of the system menu.
+ if(const bool icon=SystemIconSelected(bar_session.owner);icon!=bar_session.icon){
+  bar_session.icon=icon;
+  if(auto*w=Find(bar_session.owner)){auto cell=w->caption;cell.right=cell.left+(cell.bottom-cell.top);PaintFramePart(bar_session.owner,*w,cell);}}
  if(index==BarNone||(index==bar_session.notified&&bar_session.notified_menu==bar_session.bar))return;
  bar_session.notified=index;bar_session.notified_menu=bar_session.bar;
  const unsigned mouse=bar_session.keyboard?0:0x8000u;

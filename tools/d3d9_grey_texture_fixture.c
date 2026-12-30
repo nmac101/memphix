@@ -38,6 +38,9 @@ static void pictures(IDirect3DDevice9 *dev, IDirect3DSurface9 *target, IDirect3D
     /* The left half is in front of the near plane, where nothing is shown. */
     static const struct { float x, y, z; DWORD colour; } slope[4] = {
         {-1, 1, -1, 0xff00ff00}, {1, 1, 1, 0xff00ff00}, {-1, -1, -1, 0xff00ff00}, {1, -1, 1, 0xff00ff00}};
+    static const struct { float x, y, z, w; DWORD colour; float u, v; } larger[4] = {
+        {0, 0, .5f, 1, 0xffff0000, 0, 0}, {64, 0, .5f, 1, 0xffff0000, 1, 0},
+        {0, 64, .5f, 1, 0xffff0000, 0, 1}, {64, 64, .5f, 1, 0xffff0000, 1, 1}};
     IDirect3DDevice9_SetRenderState(dev, D3DRS_ZENABLE, FALSE);
     IDirect3DDevice9_SetRenderState(dev, D3DRS_LIGHTING, FALSE);
     IDirect3DDevice9_SetRenderState(dev, D3DRS_CULLMODE, D3DCULL_NONE);
@@ -113,6 +116,15 @@ static void pictures(IDirect3DDevice9 *dev, IDirect3DSurface9 *target, IDirect3D
     check(IDirect3DDevice9_EndScene(dev), 23);
     check(IDirect3DDevice9_GetRenderTargetData(dev, target, copy), 24);
     line("%s clipped %06x %06x", processing, pixel(copy, 16), pixel(copy, 48));
+    /* Vertices of 28 bytes after some of 20. The runtime puts both in one
+       buffer, so the second ones begin at no multiple of their own size. */
+    IDirect3DDevice9_SetFVF(dev, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+    check(IDirect3DDevice9_Clear(dev, 0, 0, D3DCLEAR_TARGET, 0xff0000ff, 0, 0), 25);
+    check(IDirect3DDevice9_BeginScene(dev), 26);
+    check(IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, larger, sizeof larger[0]), 27);
+    check(IDirect3DDevice9_EndScene(dev), 28);
+    check(IDirect3DDevice9_GetRenderTargetData(dev, target, copy), 29);
+    line("%s larger %06x %06x", processing, pixel(copy, 16), pixel(copy, 48));
 }
 void mainCRTStartup(void)
 {

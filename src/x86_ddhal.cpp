@@ -1387,7 +1387,7 @@ unsigned Application::HalElementsOf(const HalVertexShader &shader, HalElement *e
 // The input registers of a draw: for every vertex, each element out of its
 // stream (a buffer, or the vertices of this call) as four floats, registers
 // without an element (0, 0, 0, 1).
-bool Application::HalGatherInputs(HalContext &c, const HalElement *elements, unsigned count, unsigned first, unsigned vertices,
+bool Application::HalGatherInputs(HalContext &c, const HalElement *elements, unsigned count, unsigned offset, unsigned vertices,
                                   unsigned vertex_base, unsigned &slots)
 {
     auto &h = *ddhal;
@@ -1430,7 +1430,11 @@ bool Application::HalGatherInputs(HalContext &c, const HalElement *elements, uns
         }
         // Include every declared attribute of the last vertex, too. A fixed
         // 32-byte tail omitted Halo's blend data in its 68-byte vertices.
-        const unsigned long long from = (unsigned long long)first * stride;
+        // The offset counts bytes of stream 0 and need not be a multiple of
+        // its stride: the runtime puts the vertices it clipped itself behind
+        // those of another size. The other streams follow by whole vertices.
+        const unsigned first = c.streams[0].stride ? offset / c.streams[0].stride : 0;
+        const unsigned long long from = s ? (unsigned long long)first * stride : c.streams[0].stride ? offset : 0;
         const unsigned long long length = (unsigned long long)(vertices - 1) * stride + extent;
         if (!address || from > ~0u - address || length > ~0u ||
             (size != ~0u && (from > size || length > size - from)) ||
@@ -3742,11 +3746,11 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             // The streams of the declaration into input registers, from the
             // vertex the offset names in stream 0 on.
             unsigned slots = 0;
-            bool gathered = HalGatherInputs(c, layout, layout_count, stride ? offset / stride : 0, vertices, vertex_base, slots);
+            bool gathered = HalGatherInputs(c, layout, layout_count, offset, vertices, vertex_base, slots);
             if (!gathered && widened)
             {
                 declared_range();
-                gathered = HalGatherInputs(c, layout, layout_count, stride ? offset / stride : 0, vertices, vertex_base, slots);
+                gathered = HalGatherInputs(c, layout, layout_count, offset, vertices, vertex_base, slots);
             }
             if (!gathered) return false;
             d.shader_inputs = function;

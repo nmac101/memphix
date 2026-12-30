@@ -1914,7 +1914,7 @@ private:
     const HalVertexShader *HalVertexShaderOf(HalContext &);
     const HalVertexShader *HalVertexShaderOf(HalContext &, unsigned handle);
     unsigned HalElementsOf(const HalVertexShader &, HalElement *elements);
-    bool HalGatherInputs(HalContext &, const HalElement *elements, unsigned count, unsigned first, unsigned vertices,
+    bool HalGatherInputs(HalContext &, const HalElement *elements, unsigned count, unsigned offset, unsigned vertices,
                          unsigned vertex_base, unsigned &slots);
     bool HalPackDeclaration(const HalElement *elements, unsigned count, bool pretransformed, unsigned vertices, unsigned slots,
                             unsigned &fvf, unsigned &stride);

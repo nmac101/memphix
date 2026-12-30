@@ -10,7 +10,8 @@ page fault at its start. 3DMark03 makes a volume of D3DFMT_L16 and stops without
 it. Each picture is made with software and with hardware
 vertex processing: with the first the runtime clips itself and sends clipped
 triangle fans, which the driver refused, and the device was lost with the first
-picture. The test runs on the DirectX 9 copy of tools/dx9_tree.py, or on
+picture. With the first it also puts vertices of different sizes in one buffer,
+where the driver read the later ones from the wrong place. The test runs on the DirectX 9 copy of tools/dx9_tree.py, or on
 --tree DIR.
 
     build/analysis-venv/bin/python tools/test_d3d9_grey_texture_host.py [--no-build] [--binary HOST] [--tree DIR]
@@ -78,6 +79,9 @@ def main():
         clipped = [line.split()[2:] for line in lines if line.startswith(f'{processing} clipped ')]
         if clipped != [['0000ff', '00ff00']]:
             failures.append(f'{processing} clipped at the near plane: {clipped}, not blue and green')
+        larger = [line.split()[2:] for line in lines if line.startswith(f'{processing} larger ')]
+        if larger != [['ff0000', 'ff0000']]:
+            failures.append(f'{processing} vertices of another size: {larger}, not red')
     for failure in failures:
         print('FAIL', failure)
     print(f'D3D9 GREY TEXTURES {"FAIL" if failures else "PASS"}: {", ".join(WANTED)}, dynamic and managed, opaque and '

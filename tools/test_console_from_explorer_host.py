@@ -53,7 +53,7 @@ def main():
     if win98_c.journal(pristine).is_file():
         shutil.copy2(win98_c.journal(pristine), win98_c.journal(drive))
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/dos_console_fixture.c'), '-nostartfiles',
-                    '-Wl,-e,_mainCRTStartup', '-mconsole', '-luser32', '-lkernel32', '-lmsvcrt',
+                    '-Wl,-e,_mainCRTStartup', '-mconsole', '-luser32', '-lkernel32',
                     '-o', str(drive / 'CONS.EXE')], check=True)
     folder = win98_c.path('C:\\Program Files', drive) / 'Console Test'
     folder.mkdir()

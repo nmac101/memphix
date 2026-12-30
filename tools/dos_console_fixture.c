@@ -14,8 +14,6 @@
      code N   ends with the exit code N
    Before it waits for keys it makes what it was asked the console's title. */
 #include <windows.h>
-#include <stdlib.h>
-#include <string.h>
 
 static char line[2048];
 static const char *hold_file;
@@ -76,16 +74,15 @@ void __cdecl mainCRTStartup(void)
     }
     else if (Is(p, "info"))
     {
-        CONSOLE_SCREEN_BUFFER_INFO info;
+        static CONSOLE_SCREEN_BUFFER_INFO info; /* no memset: no C library */
         HANDLE screen = CreateFileA("CONOUT$", GENERIC_READ | GENERIC_WRITE, 3, 0, OPEN_EXISTING, 0, 0), h = Make(Next(p));
-        DWORD modes[3] = {0, 0, 0}, answers[3];
+        DWORD modes[3], answers[3];
         HANDLE std[3];
         std[0] = in; std[1] = out; std[2] = err;
         for (i = 0; i < 3; ++i) answers[i] = GetConsoleMode(std[i], &modes[i]) ? 1 : 0;
         wsprintfA(line, "types=%lu,%lu,%lu consoles=%lu,%lu,%lu\r\n", GetFileType(in), GetFileType(out), GetFileType(err),
                   answers[0], answers[1], answers[2]);
         Put(h, line);
-        memset(&info, 0, sizeof info);
         GetConsoleScreenBufferInfo(screen, &info);
         wsprintfA(line, "size=%d,%d window=%d,%d,%d,%d attribute=%u column=%d\r\n", info.dwSize.X, info.dwSize.Y,
                   info.srWindow.Left, info.srWindow.Top, info.srWindow.Right, info.srWindow.Bottom, info.wAttributes,
@@ -106,7 +103,7 @@ void __cdecl mainCRTStartup(void)
         {
             DWORD done;
             line[n] = 0;
-            if (!strncmp(line, "end", 3)) break;
+            if (line[0] == 'e' && line[1] == 'n' && line[2] == 'd') break;
             WriteFile(out, line, n, &done, 0);
         }
     }

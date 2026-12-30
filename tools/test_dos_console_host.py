@@ -69,7 +69,7 @@ def main():
     drive = out / 'c'
     subprocess.run(['cp', '-a', '--reflink=auto', f'{win98_c.use_pristine()}/.', str(drive)], check=True)
     subprocess.run(['i686-w64-mingw32-gcc', '-Os', str(ROOT / 'tools/dos_console_fixture.c'), '-nostartfiles',
-                    '-Wl,-e,_mainCRTStartup', '-mconsole', '-luser32', '-lkernel32', '-lmsvcrt',
+                    '-Wl,-e,_mainCRTStartup', '-mconsole', '-luser32', '-lkernel32',
                     '-o', str(drive / 'CONS.EXE')], check=True)
     (drive / 'CONSOLE.BAT').write_bytes(BATCH.replace('\n', '\r\n').encode())
     lines = b''.join(b'line %d of the file\r\n' % i for i in range(300))

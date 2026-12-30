@@ -1990,7 +1990,9 @@ unsigned NativeSignature(HWND h, const Window &w)
     unsigned hash = 2166136261u;
     auto mix = [&](unsigned value) { for (unsigned i = 0; i < 4; ++i) { hash ^= (value >> (i * 8)) & 255; hash *= 16777619u; } };
     mix(w.style); mix(w.extended); mix(unsigned(w.width)); mix(unsigned(w.height)); mix(w.nonclient_flags);
-    mix(foreground == h); mix(w.frame_on); mix(focus == h); mix(w.enabled); mix(w.pressed_hit);
+    // A STATIC looks the same with the focus. Painted for it, the picture of
+    // System Properties wiped the first letters of the labels it overlaps.
+    mix(foreground == h); mix(w.frame_on); mix(focus == h && !w.label); mix(w.enabled); mix(w.pressed_hit);
     for (const char *s = w.title; *s; ++s) mix(unsigned(char(*s)));
     if (w.edit)
     {

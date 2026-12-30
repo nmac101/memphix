@@ -222,6 +222,17 @@ int main()
         check(!debt(s.child, 110, 110) && pixel(110, 110) == 0x0000ff, "and paints it after its parent");
         }
     }
+    {
+        // System Properties: its picture has the focus and overlaps the labels.
+        for (const bool label : {true, false}) {
+        const auto h = User::CreateWindow(label ? "STATIC" : "BUTTON", "", 0x90000000, 0, 0, 40, 40, 0, 0, 0);
+        User::SetFocus(0);
+        const auto before = User::NativeSignature(h, *User::Find(h));
+        User::SetFocus(h);
+        check((User::NativeSignature(h, *User::Find(h)) == before) == label, label ? "the focus does not repaint a label" : "the focus repaints a button");
+        User::DestroyWindow(h);
+        }
+    }
     std::printf("EXPOSED CHILD: %u/%u checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }

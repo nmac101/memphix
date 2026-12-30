@@ -433,6 +433,16 @@ class Session
         // The safe mode starts without the drivers of the network.
         NetHost::Install(options.safe_mode ? nullptr : &network);
         if (options.safe_mode) User::SetSafeMode();
+        // COM1 and COM2 are the serial ports of the computer, and a free one is the USB adapter.
+        if (options.desktop_session) for (unsigned i = 0, usb = 0; i < 2; ++i)
+            if (serial.Endpoint(i).empty())
+            {
+                const std::string port = "ttyS" + std::to_string(i);
+                int type = 0;
+                std::ifstream("/sys/class/tty/" + port + "/type") >> type; // 0: only a name, no chip
+                if (type) serial.Attach(i, ("/dev/" + port).c_str());
+                else if (!usb++) serial.Attach(i, "usb");
+            }
         serial.Install();
         printer = std::make_unique<PrinterPortHost::Directory>(options.printer, options.desktop_session); PrinterPort::Install(printer.get());
         // With its milliseconds: a clock set in Windows is kept as its

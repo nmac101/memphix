@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// x86 guest of tools/test_comm_host_native.py: a program that uses COM2 the
+// x86 guest of tools/test_serial_port.py: a program that uses COM2 the
 // way the launcher of the reference system and its games do, against the endpoint the
 // runner serves. The command line names the part:
 // talk open, exclusive open, 115200 8N1, the "return at once" timeouts,
@@ -12,6 +12,8 @@
 // leave the same, but end without closing
 // refused COM2 is held by another process: the open fails with 5
 // after COM2 is free again: open, one line each way, close
+// pending reads with an OVERLAPPED, as HyperTerminal: the thread that waits
+// for bytes goes on and asks for them itself
 // Every check exits with its line number.
 #define API __declspec(dllimport)
 #define S __stdcall
@@ -38,6 +40,9 @@ API U S EscapeCommFunction(U, U);
 API U S SetCommMask(U, U);
 API U S WaitCommEvent(U, U *, U);
 API U S TransmitCommChar(U, U);
+API U S CreateEventA(U, U, U, U);
+API U S WaitForSingleObject(U, U);
+API U S GetOverlappedResult(U, U *, U *, U);
 #define CHECK(x) do { if (!(x)) ExitProcess(__LINE__); } while (0)
 void *memset(void *p, int v, unsigned n) { unsigned char *q = p; while (n--) *q++ = v; return p; }
 void *memcpy(void *p, const void *s, unsigned n) { unsigned char *q = p; const unsigned char *r = s; while (n--) *q++ = *r++; return p; }
@@ -248,6 +253,39 @@ static void after(void)
     CHECK(CloseHandle(port));
 }
 
+static void pending(void)
+{
+    U timeouts[5] = {10, 0, 0, 0, 5000}, reading[5] = {0}, writing[5] = {0}, n = 0;
+    char text[8];
+    port = CreateFileA("COM2", 0xC0000000, 0, 0, 3, 0x40000000, 0); // FILE_FLAG_OVERLAPPED
+    CHECK(port != ~0u);
+    configure();
+    CHECK(SetCommTimeouts(port, timeouts));
+    reading[4] = CreateEventA(0, 1, 1, 0);
+    writing[4] = CreateEventA(0, 1, 0, 0);
+    CHECK(!ReadFile(port, text, 1, &n, (U)reading) && GetLastError() == 997);
+    CHECK(!GetOverlappedResult(port, reading, &n, 0) && GetLastError() == 996);
+    CHECK(WaitForSingleObject(reading[4], 0) == 258); // the read has reset the event
+    CHECK(WriteFile(port, "LATE 60\r\n", 9, &n, (U)writing) || GetLastError() == 997);
+    CHECK(WaitForSingleObject(reading[4], 5000) == 0);
+    CHECK(GetOverlappedResult(port, reading, &n, 1) && n == 1 && text[0] == 'L');
+    // A pause ends the read with what there is.
+    CHECK(!ReadFile(port, text, 8, &n, (U)reading) && GetLastError() == 997);
+    CHECK(WriteFile(port, "LATE 60\r\n", 9, &n, (U)writing) || GetLastError() == 997);
+    CHECK(GetOverlappedResult(port, reading, &n, 1) && n == 1);
+    // Its total time does so with nothing, PurgeComm with an error.
+    timeouts[2] = 60;
+    CHECK(SetCommTimeouts(port, timeouts));
+    CHECK(!ReadFile(port, text, 8, &n, (U)reading) && GetLastError() == 997);
+    CHECK(GetOverlappedResult(port, reading, &n, 1) && n == 0);
+    timeouts[2] = 0;
+    CHECK(SetCommTimeouts(port, timeouts));
+    CHECK(!ReadFile(port, text, 8, &n, (U)reading) && GetLastError() == 997);
+    CHECK(PurgeComm(port, 2)); // PURGE_RXABORT
+    CHECK(!GetOverlappedResult(port, reading, &n, 1) && GetLastError() == 995);
+    CHECK(CloseHandle(port));
+}
+
 U mainCRTStartup(void)
 {
     const char *command = GetCommandLineA(), *word = command;
@@ -259,6 +297,7 @@ U mainCRTStartup(void)
     else if (same(word, "leave", 5)) hold(0);
     else if (same(word, "refused", 7)) { CHECK(open_port("COM2") == ~0u && GetLastError() == 5); }
     else if (same(word, "after", 5)) after();
+    else if (same(word, "pending", 7)) pending();
     else ExitProcess(1);
     ExitProcess(0);
     return 0;

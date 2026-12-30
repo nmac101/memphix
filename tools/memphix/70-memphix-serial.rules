@@ -1,0 +1,2 @@
+# The user at this computer may use its serial ports, which Windows shows as COM1 and COM2.
+SUBSYSTEM=="tty", KERNEL=="ttyS[0-9]*|ttyUSB[0-9]*|ttyACM[0-9]*", TAG+="uaccess"

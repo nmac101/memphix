@@ -16,6 +16,8 @@ struct Application::CommState
         unsigned char *rx = nullptr;
         unsigned rx_capacity = 4096, rx_first = 0, rx_count = 0, tx_capacity = 4096;
         unsigned wait_pointer = 0, pending_pointer = 0, pending_event = 0; // WaitCommEvent bookkeeping
+        // A ReadFile with an OVERLAPPED that waits for bytes, one a port: the caller goes on.
+        struct { unsigned buffer = 0, size = 0, done = 0, overlapped = 0; unsigned long long total = 0, last = 0; } read;
         ~Port() { delete[] rx; }
     } ports[2];
     // A port whose bytes go to the host endpoint (src/comm_host.h) instead of
@@ -28,6 +30,9 @@ struct Application::CommState
         for (unsigned i = 0; i < 2; ++i)
             if (host[i] && provider) provider->Close(provider->owner, i, holder);
     }
+    // Gives waiting reads what has arrived and ends those that are complete, late or aborted.
+    void FinishReads(Application &app);
+    static void EndRead(Application &app, Port &p, unsigned status);
     static constexpr unsigned Prefix = 0x67000000u, OwnEvent = 0x67e00000u;
     unsigned Index(unsigned handle) const
     {

@@ -6,6 +6,7 @@
 // answered only when the first has ended.
 #include "../src/x86_app.h"
 #include "host_comm.h"
+#include "runner_windows_data.h"
 #include <arpa/inet.h>
 #include <atomic>
 #include <cassert>
@@ -158,7 +159,11 @@ static App *start(const char *part)
     static std::vector<unsigned char> exe = load(exe_path), font = load(font_path);
     auto *app = new App(nullptr);
     std::string command = std::string("COMMHOST.EXE ") + part;
-    assert(app->Start(exe.data(), exe.size(), font.data(), font.size(), "COMMHOST.EXE", command.c_str()));
+    if (!app->Start(exe.data(), exe.size(), font.data(), font.size(), "COMMHOST.EXE", command.c_str()))
+    {
+        fprintf(stderr, "COMMHOST %s does not start: %s\n", part, app->Error());
+        abort();
+    }
     return app;
 }
 static bool done(App &app) { return app.Status() == App::Exited || app.Status() == App::Failed; }
@@ -178,7 +183,7 @@ static unsigned finish(App *app, const char *part, unsigned seconds = 60)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 3);
+    assert(argc == 3 && RunnerWindowsData::Load());
     exe_path = argv[1];
     font_path = argv[2];
     Endpoint endpoint;
@@ -231,6 +236,7 @@ int main(int argc, char **argv)
         assert(finish(start("after"), "after") == 0);
     }
     assert(endpoint.connections == 6);
+    assert(finish(start("pending"), "pending") == 0);
     close(silent);
     puts("COMMHOST PASS");
     return 0;

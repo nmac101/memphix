@@ -23,8 +23,14 @@ struct Desktop
     virtual ~Desktop() = default;
     // Takes what the agent says and answers in the same record; a Win32 error.
     virtual unsigned Exchange(AH_Desktop &) = 0;
+    // Whether the computer can sleep, and sending it to sleep.
+    virtual bool CanSleep() { return false; }
+    virtual bool Sleep() { return false; }
 };
 inline Desktop *desktop = nullptr;
+// A counter of the kernel for System Monitor, by its name under PerfStats
+// (tools/host_counters_linux.h); null without one.
+inline bool (*counter)(const char *name, unsigned &value) = nullptr;
 // WinMM capture belongs to the guest session, including across saved states.
 struct Capture {
     unsigned window=0,period=0,next=0,changed_only=0,seen=0;

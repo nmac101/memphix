@@ -4,6 +4,8 @@
 // Start menu of Linux programs. LINUX.EXE (tools/host_devices/desktop.c) is
 // the other half.
 #pragma once
+#include "host_counters_linux.h"
+#include "host_sleep_linux.h"
 #include "host_gtk_linux.h"
 #include "host_cursors_linux.h"
 #include "host_icons_linux.h"
@@ -185,6 +187,7 @@ class Desktop final : public HostDevices::Desktop
     std::string look, looked_like, chosen, pointed;
     LinuxLook::Settings settings;
     LinuxControl::Panel panel;
+    LinuxSleep::Power power;
     LinuxCursors::Trails trails;
     unsigned dressed = 0;
     // Once a second, and when it stays: the Control Panel changes a scheme in steps.
@@ -1660,6 +1663,7 @@ private:
         Adopt();
         Grab();
         HostDevices::desktop = this;
+        LinuxCounters::Publish(Registry::System());
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,
             [](GDBusConnection *connection, const char *, gpointer data) { static_cast<Desktop *>(data)->Serve(connection); },
             [](GDBusConnection *, const char *, gpointer data) {
@@ -1770,6 +1774,8 @@ private:
         for (const auto &[id, c] : clients) XKillClient(display, id);
         XSync(display, False);
     }
+    bool CanSleep() override { return power.Able(); }
+    bool Sleep() override { return power.Sleep(); }
     unsigned Exchange(AH_Desktop &record) override
     {
         const AH_Desktop asked = record;

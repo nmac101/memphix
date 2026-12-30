@@ -4,6 +4,7 @@
 // NEO98_COM4 (the host's option --com COM2=... sets the same variable).
 // tcp:HOST:PORT a TCP connection the host opens, bytes as they are
 // /dev/cu.NAME a serial device of the Mac, or the slave side of a pty
+// usb the first USB serial adapter plugged in, on Linux
 // The connection exists while a holder has the port open and is closed with
 // it: a server that serves one client sees the port being handed from one
 // program to the next. An endpoint that does not answer is a port with no
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <glob.h>
 #include <mutex>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -275,7 +277,18 @@ class Ports
     }
     void ConnectDevice(Port &p)
     {
-        const int fd = open(p.endpoint.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+        std::string path = p.endpoint;
+#if defined(__linux__)
+        if (path == "usb")
+        {
+            // The first adapter that is plugged in now.
+            glob_t found{};
+            path.clear();
+            if (!glob("/dev/ttyUSB*", 0, nullptr, &found) || !glob("/dev/ttyACM*", 0, nullptr, &found)) path = found.gl_pathv[0];
+            globfree(&found);
+        }
+#endif
+        const int fd = open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) return;
         p.fd = fd;
         p.device = true;

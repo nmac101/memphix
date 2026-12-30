@@ -2,6 +2,7 @@
 // The time zone of Linux as Windows keeps it, and the proxy of Internet Options.
 //     python3 tools/test_linux_folder.py
 #include "host_clock_linux.h"
+#include "host_counters_linux.h"
 #include "linux_proxy.h"
 #include "printer_port_host.h"
 #undef NDEBUG
@@ -35,6 +36,13 @@ int main(int, char **folder)
     p = Proxy::Parse(true, "http=a:1;ftp=b:2;socks=c:3", "", "");
     assert(p.servers.size() == 2 && p.servers["socks"] == "c:3");
     assert(Proxy::Parse(false, "a:1", "", "").servers.empty());
+
+    // What the kernel counts, for System Monitor.
+    unsigned value = 0;
+    assert(LinuxCounters::Read("KERNEL\\CPUUsage", value) && value <= 100);
+    for (const char *name : {"KERNEL\\Threads", "VMM\\cpgFree", "VMM\\cpgCommit", "VMM\\cPageFaults", "VMM\\cpgDiskcache"})
+        assert(LinuxCounters::Read(name, value) && value);
+    assert(!LinuxCounters::Read("KERNEL\\Unknown", value));
 
     // A PostScript job goes to the printer of Linux, here a stand-in for lp.
     const std::string at = folder[1];

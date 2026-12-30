@@ -26,14 +26,44 @@ unsigned Application::CommPort(unsigned pointer)
     if (s[4] && (s[4] != ':' || s[5])) return 0;
     return s[3] - '0';
 }
+void Application::CommState::EndRead(Application &app, Port &p, unsigned status)
+{
+    const unsigned overlapped = p.read.overlapped;
+    if (!overlapped) return;
+    p.read.overlapped = 0;
+    app.Write32(overlapped, status);
+    app.Write32(overlapped + 4, p.read.done);
+    auto *h = app.FindKernelHandle(app.Read32(overlapped + 16));
+    if (h && h->kind == 1) app.SignalEvent(h->object);
+}
+void Application::CommState::FinishReads(Application &app)
+{
+    for (auto &p : ports)
+    {
+        auto &r = p.read;
+        if (!p.open || !r.overlapped) continue;
+        while (r.done < r.size && p.rx_count)
+        {
+            app.Store(r.buffer + r.done++, p.rx + p.rx_first, 1);
+            p.rx_first = (p.rx_first + 1) % p.rx_capacity;
+            --p.rx_count;
+            r.last = app.Now();
+        }
+        const unsigned interval = p.timeouts[0];
+        const bool partial = interval == ~0u && r.done, late = r.total && app.Now() >= r.total;
+        const bool gap = r.done && interval && interval != ~0u && app.Now() >= r.last + interval * 1000ull;
+        if (r.done == r.size || partial || late || gap) EndRead(app, p, 0);
+    }
+}
 // Fetches what has arrived at the host endpoint of an attached port into its
 // receive queue, with the events a byte and a changed input line raise. What
 // does not fit stays with the host: back-pressure, not CE_RXOVER.
 void Application::CommPump()
 {
     const CommHost::Provider *host = CommHost::Current();
-    if (!comm.state || !host) return;
+    if (!comm.state) return;
     auto &s = *comm.state;
+    if (!host) { s.FinishReads(*this); return; }
     if (state == Exited || state == Failed)
     {
         // A process that ended without CloseHandle: its end frees the port.
@@ -76,6 +106,7 @@ void Application::CommPump()
             p.pending_pointer = p.pending_event = 0;
         }
     }
+    s.FinishReads(*this);
 }
 bool Application::CommReady(unsigned thread) const
 {
@@ -250,6 +281,7 @@ unsigned Application::CommApi(ApiName name, const unsigned *a)
     {
         if (index == ~0u) return bad(6);
         auto &p = s.ports[index];
+        CommState::EndRead(*this, p, 995); // ERROR_OPERATION_ABORTED
         p.open = false;
         p.generation = p.generation % 65535 + 1;
         if (s.host[index])
@@ -326,6 +358,14 @@ unsigned Application::CommApi(ApiName name, const unsigned *a)
                     deadline = deadline && deadline < gap ? deadline : gap;
                 }
                 if (deadline && Now() >= deadline) break;
+                if (a[4] && !p->read.overlapped)
+                {
+                    // shortcut: one waiting read a port; a second one still holds its thread, until a program needs both.
+                    p->read = {a[1], a[2], done, a[4], partial ? Now() + constant * 1000ull : total, last};
+                    signal(Read32(a[4] + 16), false);
+                    Write32(a[4], 997); Write32(a[4] + 4, 0);
+                    return bad(997); // ERROR_IO_PENDING
+                }
                 auto &t = threads[current_thread];
                 t.block = 14; t.wait_handle = a[0]; t.deadline = deadline;
                 Suspend(Idle);
@@ -447,7 +487,8 @@ unsigned Application::CommApi(ApiName name, const unsigned *a)
                         while (host->Read(host->owner, i, waste, sizeof waste)) {}
                     }
                 }
-                if (a[1] & 2) p.abort_read = true;
+                if (a[1] & 2 && p.read.overlapped) CommState::EndRead(app, p, 995);
+                else if (a[1] & 2) p.abort_read = true;
                 return true;
             case ServiceSetMask:
                 if (a[1] & ~0x1ffu) return false;

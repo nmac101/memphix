@@ -222,7 +222,20 @@ terminal opens and asks for the password. Refused, Windows takes the value of
 Linux back. At every login Windows has the clock, zone and name of Linux.
 
 Not connected: Add New Hardware, Modems, Telephony, ODBC, Passwords and Users
-(accounts are those of Linux), and suspending the computer.
+(accounts are those of Linux).
+
+### What comes from the Linux kernel
+
+- **Stand By.** In **Start > Shut Down** and, after a time without input, in
+  Power Management, when `systemd-logind` says that the computer can sleep. A
+  film or call that holds the screen saver off holds this off too.
+- **Serial ports.** COM1 and COM2 are `/dev/ttyS0` and `/dev/ttyS1` where the
+  computer has them; the first free one is otherwise a USB adapter (`ttyUSB*`,
+  `ttyACM*`), also one plugged in later. DOS programs use the same ports. The package
+  gives whoever sits at the computer access to them (a udev rule). HyperTerminal offers
+  COM1 only. `NEO98_COM1` and `NEO98_COM2` name another device.
+- **System Monitor** (Add/Remove Programs > Windows Setup > System Tools) shows
+  processor, threads, memory, swap file and disk traffic of the whole computer.
 
 ### Wi-Fi and Bluetooth
 
@@ -253,6 +266,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
+| `tools/host_counters_linux.h`, `host_sleep_linux.h`, `host_comm.h` | the counters of the kernel, Stand By, the serial ports |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `LINUX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Native providers for KERNEL32 fibers, debugging, power, and system-message
 // services.
+#include "host_devices.h"
 #include "win98_fibers.h"
 #include "win98_nt_status.h"
 namespace X86 {
@@ -367,6 +368,7 @@ unsigned Application::MiscFamilyApi(ApiName name, const unsigned *a)
     {
         // broadcasts to VxDs and maps the returned status. Without a
         // power driver the request fails rather than reporting a suspend.
+        if (HostDevices::desktop && HostDevices::desktop->Sleep()) return 1;
         last_error = Win98KernelMisc::PowerStateError(0x80000001u);
         return 0;
     }

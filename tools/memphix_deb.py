@@ -24,6 +24,7 @@ if command -v udevadm >/dev/null && [ -d /run/udev ]; then
     ! command -v systemd-hwdb >/dev/null || systemd-hwdb update || true
     udevadm control --reload || true
     udevadm trigger --sysname-match='event*' || true
+    udevadm trigger --subsystem-match=tty || true
 fi
 '''
 
@@ -46,6 +47,7 @@ def main():
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),
                                ('usr/share/memphix/70-memphix-speaker.rules', 'usr/lib/udev/rules.d/70-memphix-speaker.rules'),
+                               ('usr/share/memphix/70-memphix-serial.rules', 'usr/lib/udev/rules.d/70-memphix-serial.rules'),
                                ('usr/share/memphix/59-memphix-keyboard.hwdb', 'usr/lib/udev/hwdb.d/59-memphix-keyboard.hwdb'),
                                ('usr/share/memphix/portal/memphix.portal', 'usr/share/xdg-desktop-portal/portals/memphix.portal'),
                                ('usr/share/memphix/portal/memphix-portals.conf', 'usr/share/xdg-desktop-portal/memphix-portals.conf'),

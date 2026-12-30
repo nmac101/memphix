@@ -10,6 +10,7 @@
 // display to low power and off through the VDD (function 91h answers the
 // states the display has). The display of this port has both: in either
 // state the host shows a black screen until the next input turns it on.
+#include "host_devices.h"
 #include "x86_app.h"
 #include "user_settings.h"
 #include "win98_system_clock.h"
@@ -50,6 +51,13 @@ void Application::ScreenSaverTick()
         level = 1;
     if (level > User::DisplayPower())
         User::SetDisplayPower(level);
+    // Once for each time nobody is there: after waking up the idle time goes on.
+    static bool slept = false;
+    extern unsigned StandbySeconds(); // src/x86_interrupts.cpp
+    const unsigned standby = StandbySeconds();
+    const bool due = standby && idle / 1000 >= standby;
+    if (due && !slept && HostDevices::desktop) HostDevices::desktop->Sleep();
+    slept = due;
 }
 
 // DefWindowProc, SC_SCREENSAVE: the program SYSTEM.INI [boot] SCRNSAVE.EXE

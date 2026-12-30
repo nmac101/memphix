@@ -318,6 +318,15 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
             if (h && SameText(h->name, "NDPHLPR.VXD")) return app.NdphlprVxdControl(a);
             if (h && SameText(h->name, "DINPUT.VXD")) return app.DinputVxdControl(a);
             if (h && SameText(h->name, "DSOUND.VXD")) return app.DsoundVxdControl(a);
+            if (h && SameText(h->name, "VPOWERD"))
+            {
+                // 3: whether the computer can be suspended, one DWORD.
+                if (a[1] != 3) return 50;
+                if (a[5] < 4 || !app.virtual_memory.Access(a[4], 4, true)) return 122;
+                app.Write32(a[4], HostDevices::desktop && HostDevices::desktop->CanSleep());
+                if (a[6]) app.Write32(a[6], 4);
+                return 0;
+            }
             if (h && SameText(h->name, "QUARTZ.VXD")) return app.QuartzVxdControl(a);
             if (h && SameText(h->name, "DRWATSON.VXD")) return app.DrWatsonVxdControl(a);
             if (h && SameText(h->name, "ENABLE")) return app.EnableVxdControl(a);
@@ -446,6 +455,14 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
         {
             if (!HostMedia::current) { last_error = 2; return ~0u; }
             const unsigned handle = ps.Add(S::Device, 0, HostMedia::DeviceName, false);
+            if (!handle) { last_error = 4; return ~0u; }
+            return handle;
+        }
+        // The power driver: SHELL32 offers Stand By when it says yes.
+        if (SameText(path, "VPOWERD"))
+        {
+            if (!HostDevices::desktop) { last_error = 2; return ~0u; }
+            const unsigned handle = ps.Add(S::Device, 0, "VPOWERD", false);
             if (!handle) { last_error = 4; return ~0u; }
             return handle;
         }

@@ -451,6 +451,7 @@ bool Application::Runnable(unsigned i)
     if (!AccessConfirmThreadRunnable(t.id)) return false;
     TickWaitableTimers();
     TickNetwork();
+    if (comm.state) CommPump(); // the event of a waiting serial read
     struct Binding{unsigned p=User::CurrentProcess(),t=User::CurrentThread();~Binding(){User::BindTask(p,t);}} binding;User::BindTask(process_id,t.id);
     if (t.alertable && t.apc_count) return true;
     if (t.object_wait.done && (t.block == 2 || t.block == 7)) return true;

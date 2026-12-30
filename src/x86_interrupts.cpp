@@ -36,6 +36,15 @@ unsigned Application::NtServiceCall(unsigned service, unsigned arguments)
         if (status != Win98NtServices::NotImplemented)
             return status;
     }
+    if (service == 0x107)
+    {
+        // NtInitiatePowerAction(action, ...): 2 sleeps, POWRPROF's Stand By.
+        unsigned action = 0;
+        if (!Read(arguments, &action, 4))
+            return Win98NtServices::StatusAccessViolation;
+        if (action == 2 && HostDevices::desktop && HostDevices::desktop->Sleep())
+            return 0;
+    }
     // What the kernel of Win98 does behind the other numbers lives in a VxD
     // and is not read yet. The honest answer is the failure the callers
     // already handle, with a line that names the call.
@@ -56,7 +65,22 @@ static Win98PowerPolicy::Machine &PowerMachine()
 {
     static Win98PowerPolicy::Machine machine;
     Win98PowerPolicy::Start(machine);
+    // SHELL32 and the Power Management page offer standby only on a machine
+    // that has a sleep state; the stored policies count again when it has.
+    const bool sleeps = HostDevices::desktop && HostDevices::desktop->CanSleep();
+    if (auto &s3 = machine.capabilities[Win98PowerPolicy::SystemS3]; bool(s3) != sleeps)
+    {
+        s3 = sleeps;
+        Win98PowerPolicy::Reload(machine);
+    }
     return machine;
+}
+// The idle seconds after which the active policy lets the computer sleep; zero for never.
+unsigned StandbySeconds()
+{
+    const auto &machine = PowerMachine();
+    const auto *policy = HostDevices::Power().ac ? machine.ac : machine.dc;
+    return Win98PowerPolicy::Load(policy + 0x30) == 2 ? Win98PowerPolicy::Load(policy + 0x3c) : 0; // Idle.Action, IdleTimeout
 }
 // NtPowerInformation level 4 the way NTKERN answers it (win98_nt_services.h).
 unsigned Application::PowerCapabilities(unsigned input, unsigned input_bytes, unsigned output,

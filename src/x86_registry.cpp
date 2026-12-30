@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Win32 ABI adapter to NEO98's shared native registry service.
 #include "x86_app.h"
+#include "host_devices.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -238,6 +239,12 @@ unsigned Application::RegistryCall(ApiName name, const unsigned *a)
         const unsigned capacity = a[5] ? Read32(a[5]) : 0;
         if (a[3]) Write32(a[3], 0);
         const Registry::Value *value = nullptr;
+        if (HostDevices::counter && key == Registry::StatData)
+        {
+            unsigned now = 0;
+            const char *counter = ReadString(a[1]);
+            if (HostDevices::counter(counter, now)) store.Set(key, counter, 3, &now, sizeof now);
+        }
         result = store.Query(key, ReadString(a[1]), value);
         if (result == 2 && !*ReadString(a[1]) && a[5])
         {

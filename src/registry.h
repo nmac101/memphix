@@ -123,6 +123,9 @@ class Store
 // The devnodes of HKEY_DYN_DATA\Config Manager\Enum for the devices this
 // port provides; src/config_manager.cpp.
 void PublishDevnodes(Store &store);
+// The key HKEY_DYN_DATA\\PerfStats\\StatData, whose values are read from the
+// host at each query; zero when the host has no counters.
+inline U StatData = 0;
 // While one lives, changes of the store do not go into the journal: keys the
 // port makes anew at every start from the host's devices (the camera).
 struct Unrecorded

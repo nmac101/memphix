@@ -74,6 +74,14 @@ thread before it opens a property frame and gives the frame its caption at
 Neo98 called the receiving thread's `WH_CALLWNDPROC` with wParam 1 for
 every sent message and had no return hook.
 
+A 16-bit hook gets its record in the 16-bit form on the stack of its task.
+When it passes it on with `CallNextHookEx`, the next 16-bit hook gets the same
+far pointer and the next 32-bit one the record the first was made from
+(`Win16NextHook`, `src/win16_user.cpp`). Neo98 took the far pointer for a flat
+address of a 32-bit record: the setup of QuickTime 2.1 sets such a hook while
+QTNOTIFY.EXE has one, and ended with a page fault. A 16-bit hook for all tasks
+stays in the process that sets it.
+
 ## WH_SHELL
 
 The shell hook hears what SHELL's own hook hears (`User::NotifyShell`), in

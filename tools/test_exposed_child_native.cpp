@@ -7,6 +7,7 @@
 #include "../src/gdi_truetype.h"
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 // Stand-ins for the runtime outside the sources this runner compiled on
 // its own; built as the hosts are, it links all of the runtime.

@@ -5747,7 +5747,7 @@ static void EraseChildrenAgain(const Window &erased,const Window &above)
 static void OweUnderPending(Window &w,const RectRegion &painted)
 {
     const auto to=ClientScreenRect(w);
-    for(const Window *above=Find(w.parent);above&&above->parent&&above->thread==w.thread;above=Find(above->parent))
+    for(const Window *above=Find(w.parent);above&&above!=&desktop&&above->thread==w.thread;above=Find(above->parent))
     {
         // One with the style is no wall: its own parent erases through it.
         if((above->style&0x02000000u)||!above->update.count||!above->erase_pending)continue;
@@ -5760,7 +5760,7 @@ static void OweUnderPending(Window &w,const RectRegion &painted)
         }
     }
 }
-static void EraseChildrenAgain(const Window &w){if(w.parent&&!(w.style&0x02000000u)&&w.update.count)EraseChildrenAgain(w,w);}
+static void EraseChildrenAgain(const Window &w){if(&w!=&desktop&&!(w.style&0x02000000u)&&w.update.count)EraseChildrenAgain(w,w);}
 bool NeedsErase(HWND h){auto *w=Find(h);return w&&w->erase_pending;}
 void RememberErase(HWND h,bool handled){if(auto *w=Find(h))w->erase_unhandled=!handled;}
 unsigned EraseToken(HWND h){auto *w=Find(h);return w?w->erase_serial:0;}

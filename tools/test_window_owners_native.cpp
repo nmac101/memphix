@@ -157,7 +157,7 @@ static void list_frame_again()
     User::DestroyWindow(list);
     User::BindTask(0, 0);
 }
-// The bottom window gets back what a window above it covered, and has nothing
+// The desktop at the bottom gets back what a window above it covered, and has nothing
 // to paint there; what changed meanwhile goes back as well and is painted.
 static void bottom_picture()
 {
@@ -165,6 +165,7 @@ static void bottom_picture()
     const unsigned under = User::CreateWindow("Owners", "", 0x90000000u, 0, 0, 800, 600, 0, 0, 0, 11, 0);
     require(under != 0);
     User::CompleteCreation(under);
+    User::shell_registration.shell_record = under; // the desktop of Explorer
     User::Render();
     User::ValidateRect(under, nullptr);
     auto paint = [](unsigned colour) {

@@ -287,7 +287,7 @@ struct Neo98DbpState
     // at the next frame.
     unsigned state_busy = 0;
 };
-// Called by the patched retro_run before every frame.
+// Called by the patched retro_run before every frame, while the thread of the machine stands.
 void DBP_Neo98FrameHook();
 // Defined in the patched src/ints/int10.cpp: the text screen of page 0.
 bool DBP_Neo98TextScreen(unsigned *columns, unsigned *rows, unsigned short *cells, unsigned capacity);

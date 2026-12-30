@@ -213,6 +213,7 @@ constexpr unsigned AudioRate = 44100;
 // with a short target of its own (src/dos_vm_sound.h).
 constexpr unsigned AudioQueueFrames = AudioRate / 4;
 // What the loaders hand over here: a.COM, a.BAT, a.PIF, or an MZ file
-// whose header names no PE or NE image. src/x86_dos_vm.cpp.
+// whose header names no PE or NE image, except the NE one of Borland's DOS
+// extender. src/x86_dos_vm.cpp.
 bool IsProgram(const char *name, const void *bytes, unsigned length);
 } // namespace DosVm

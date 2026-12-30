@@ -28,6 +28,7 @@ class DosScreen final : public Progress
     std::deque<GdkEventKey> keys;
     std::string partial, step; // the output of the installer, and what the bar says of it
     int percent = 0;
+    bool counted = false;
     bool asking = false, stop = false, refusing = false;
     int cursor_line = -1, cursor_column = 0; // of the blinking cursor
     double magnified = 1; // the picture, on the screen
@@ -476,7 +477,7 @@ public:
     }
     void Begin()
     {
-        partial.clear(); step.clear(); percent = 0; error.clear(); keys.clear();
+        partial.clear(); step.clear(); percent = 0; counted = false; error.clear(); keys.clear();
         asking = stop = false;
         Working();
     }
@@ -512,6 +513,8 @@ public:
         for (size_t end; (end = partial.find('\n')) != std::string::npos; partial.erase(0, end + 1))
         {
             std::string line = partial.substr(0, end);
+            // How far it is, counted by the setup itself; "none" when it cannot tell.
+            if (!line.rfind("progress: ", 0)) { if (g_ascii_isdigit(line[10])) { percent = atoi(line.c_str() + 10); counted = true; } continue; }
             if (line.rfind("setup: ", 0)) continue;
             line.erase(0, 7);
             if (!line.rfind("ERROR: ", 0)) error = line.substr(7);
@@ -519,20 +522,20 @@ public:
             else if (line.empty() || line.find(" min elapsed") != std::string::npos) continue;
             else
             {
-                // How far a step begins. shortcut: shares of the time guessed from one
-                // installation, so it goes in jumps; count the files when that is too coarse.
+                // The names shown, and about how far a step begins where the setup does not count
+                // (a folder or a ZIP).
                 static const struct { const char *text; int percent; const char *shown; } known[] = {
                     {"checking the ISO", 0, "Checking the CD image"}, {"unpacking the cabinets", 4, "Copying files"},
-                    {"laying out the files", 12, "Copying files"}, {"checking the product key", 24, "Checking the product key"},
+                    {"laying out the files", 12, "Copying files"}, {"copying the Windows files", 12, "Copying files"}, {"preparing the devices", 28, "Installing device classes"}, {"checking the product key", 24, "Checking the product key"},
                     {"installing the device classes", 28, "Installing device classes"}, {"installing Windows 98", 36, "Installing Windows 98"},
-                    {"installing the devices", 60, "Installing devices"}, {"running the jobs", 72, "Running first start jobs"},
+                    {"installing the devices", 60, "Installing devices"}, {"running the jobs", 72, "Running first start jobs"}, {"preparing Windows' first start", 72, "Running first start jobs"},
                     {"finishing drive C:", 92, "Finishing drive C:"}, {"Windows 98 installed", 96, "Finishing drive C:"},
                     {"copying Windows 98", 4, "Copying files"}, {"checking and extracting", 4, "Extracting files"},
                     {"preparing Windows 98", 70, "Preparing Windows 98"}, {"recording checksums", 97, "Checking files"},
                     {"Windows 98 ready", 100, "Finishing drive C:"}};
                 line[0] = g_ascii_toupper(line[0]); step = line;
                 for (const auto &one : known)
-                    if (!g_ascii_strncasecmp(line.c_str(), one.text, strlen(one.text))) { step = one.shown; percent = std::max(percent, one.percent); }
+                    if (!g_ascii_strncasecmp(line.c_str(), one.text, strlen(one.text))) { step = one.shown; if (!counted) percent = std::max(percent, one.percent); }
             }
         }
         Working();

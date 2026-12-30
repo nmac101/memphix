@@ -24,6 +24,7 @@ Mac without this checkout, without Homebrew and without Python:
                                        standard library only, run by the toolkit's Python)
     Contents/Resources/toolkit/ QEMU, mtools, cabextract, tesseract and Python for setup
                                        (tools/setup_toolkit.py)
+    Contents/Resources/soundfonts/ the free SoundFont of Machine > MIDI instruments (tools/included_soundfont.py)
     Contents/Resources/Neo98.icns the icon, drawn by this file
     Contents/Resources/release.json only in the packages of the release workflow: this app updates itself
                                        (write_release, docs/UPDATES.md)
@@ -62,6 +63,8 @@ SETUP_FILES = ('setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.
 # direct_setup: the setup without QEMU, which setup_win98.py takes once the Mac has a neo98-cli (tools/direct_setup.py).
 SETUP_DIRECTORIES = ('freedos_boot', 'direct_setup')
 SYSTEM_PREFIXES = ('/usr/lib/', '/System/')
+
+from included_soundfont import install as install_soundfont  # noqa: E402
 
 
 # --- The icon -------------------------------------------------------------
@@ -563,6 +566,7 @@ def build_app(build=True, target=APP):
     shutil.copyfile(ROOT / 'THIRD_PARTY.md', resources / 'THIRD_PARTY.md')
     shutil.copytree(ROOT / 'LICENSES', resources / 'LICENSES')
     shutil.copyfile(ROOT / 'docs/FREEDOS-BOOT.md', resources / 'FREEDOS-BOOT.md')
+    install_soundfont(resources, bool(published_version()))
     build_icon(resources / 'Neo98.icns', target.with_name(target.name + '.icon'))
     write_release(resources, 'macos-arm64')
     commit = revision()

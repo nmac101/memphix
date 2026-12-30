@@ -4657,14 +4657,15 @@ bool IsProgram(const char *name, const void *bytes, unsigned length)
     if (data && length >= Win98PifMgr::HeaderBytes + Win98PifMgr::SectionHeader &&
         Win98PifMgr::Detail::SectionName(data + Win98PifMgr::HeaderBytes, "MICROSOFT PIFEX")) return true;
     // An MZ file whose new-executable pointer names no PE or NE header: a
-    // plain DOS program, also a DOS4GW one with an LE/LX image behind the stub.
+    // plain DOS program, also a DOS4GW one with an LE/LX image behind the stub,
+    // and the NE one of Borland's DOS extender.
     if (!data || length < 0x40 || data[0] != 'M' || data[1] != 'Z') return false;
     const unsigned relocation_table = data[0x18] | (unsigned)data[0x19] << 8;
     const unsigned header = data[0x3c] | (unsigned)data[0x3d] << 8 | (unsigned)data[0x3e] << 16 | (unsigned)data[0x3f] << 24;
     if (relocation_table < 0x40) return true; // a header this short has no e_lfanew
     if (header + 4 > length) return true;
     if (data[header] == 'P' && data[header + 1] == 'E' && !data[header + 2] && !data[header + 3]) return false;
-    if (data[header] == 'N' && data[header + 1] == 'E') return false;
+    if (data[header] == 'N' && data[header + 1] == 'E') return Win98Ne::IsDosExtended(bytes, length);
     return true;
 }
 } // namespace DosVm

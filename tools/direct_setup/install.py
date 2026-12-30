@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The steps of the setup without QEMU: Windows 98 installed from the CD's files by Windows' own Setup engine.
 
-tools/direct_setup.py calls install(work, key) with the environment set: NEO98_DIRECT_WORK (a copy of this folder
+tools/direct_setup.py calls install(work, key, progress) with the environment set: NEO98_DIRECT_WORK (a copy of this folder
 with flat/ = the unpacked WIN98 folder of the CD), NEO98_DIRECT_CLI (neo98-cli), NEO98_DIRECT_ISO, NEO98_DIRECT_TOOLS
 (Neo98's tools/) and NEO98_DIRECT_TARGET (the folder that becomes drive C:). Every Windows program runs in neo98-cli
 on the tree work/m; what they print is in work/install.log.
 """
-import os, re, shutil, subprocess, sys
+import os, re, shutil, signal, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,8 +21,8 @@ class Failed(RuntimeError):
 
 
 class Steps:
-    def __init__(self, work, say):
-        self.work = Path(work); self.tree = self.work / 'm'; self.drive = self.tree / 'C'; self.say = say
+    def __init__(self, work, progress):
+        self.work = Path(work); self.tree = self.work / 'm'; self.drive = self.tree / 'C'; self.progress = progress
         self.log = (self.work / 'install.log').open('a', encoding='latin-1', errors='replace')
 
     def note(self, text):
@@ -30,7 +30,9 @@ class Steps:
 
     def run(self, seconds, exe, command, **extra):
         """One Windows program on the tree, without a window. Nobody watches: the time in which no program can run
-        is skipped (tools/neo98_cli.cpp NEO98_CLI_IDLE_SKIP_MS)."""
+        is skipped (tools/neo98_cli.cpp NEO98_CLI_IDLE_SKIP_MS). `seconds` is ample on a PC of 2020; twice that, and a
+        minute at least, is the limit."""
+        seconds = max(60, 2 * seconds)
         env = dict(os.environ, NEO98_SETTINGS_DIR=str(self.tree / 'cfg'), NEO98_LOG_TO_FILE='0', SDL_AUDIODRIVER='dummy',
                    SDL_VIDEODRIVER='dummy', NEO98_CLI_IDLE_SKIP_MS=os.environ.get('NEO98_CLI_IDLE_SKIP_MS', '10'), **extra)
         try:
@@ -42,19 +44,29 @@ class Steps:
             # The runner ends a program at its time limit by itself: past that it hangs, and nothing after it can be trusted.
             self.note(f'--- {command}\n' + (late.stdout or b'').decode('latin-1') + '\nneo98-cli did not end in time')
             raise Failed(f'{command.split()[0]} did not end')
-        self.note(f'--- {command}\n{text}'); return text
+        self.note(f'--- {command}\n{text}')
+        # 124: ended at its time limit, in most cases before a window that waits for a person. What it had still to do is
+        # missing then, so the installation is not one.
+        if done.returncode == 124: raise Failed(f'{command.split()[0]} did not end within {seconds} s')
+        return text
 
     def regedit(self, text):
         """A .REG text through Windows' own REGEDIT.EXE."""
         (self.drive / 'NEOCUT.REG').write_bytes(('REGEDIT4\r\n\r\n' + text.replace('\n', '\r\n')).encode('latin-1'))
         self.run(30, 'C:\\WINDOWS\\REGEDIT.EXE', 'REGEDIT.EXE /S C:\\NEOCUT.REG'); (self.drive / 'NEOCUT.REG').unlink()
 
-    def tool(self, name, *arguments, **options):
+    def tool(self, name, *arguments, input=None):
         """One of tools/*.py of this folder, in the work folder; a failure ends the installation."""
-        done = subprocess.run([sys.executable, str(self.work / 'tools' / name), *map(str, arguments)], cwd=self.work,
-                              capture_output=True, text=True, errors='replace', env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'), **options)
-        self.note(f'--- {name}\n{done.stdout}{done.stderr}')
-        return done
+        child = subprocess.Popen([sys.executable, str(self.work / 'tools' / name), *map(str, arguments)], cwd=self.work,
+                                 stdin=subprocess.PIPE if input else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, errors='replace', env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'), start_new_session=True)
+        try:
+            out, errors = child.communicate(input)
+        except BaseException:   # cancelled: the Windows program the tool runs ends with it, not at its time limit
+            os.killpg(child.pid, signal.SIGTERM); child.wait()
+            raise
+        self.note(f'--- {name}\n{out}{errors}')
+        return subprocess.CompletedProcess(name, child.returncode, out, errors)
 
     def need(self, done, what):
         if done.returncode: raise Failed(what)
@@ -102,9 +114,12 @@ class Steps:
     def sections(self):
         sys.path.insert(0, str(self.work / 'tools')); import mkpid; from direct import Plan
         plan = Plan(self.work / 'flat'); plan.select(); drive = self.drive
+        ini = drive / 'NEOSEC.INI'; ini.unlink(missing_ok=True)
+        last = lambda text: int(re.search(r'last=(\d+)', text).group(1))
+        self.progress.step(15, 46, 'installing Windows 98', (ini, last, lambda: len(plan.sections)))
         (drive / 'NEOSEC.EXE').write_bytes(mkpid.sections([f'{section} 128 C:\\NEOINF\\{inf.upper()}' for inf, section in plan.sections]))
         self.run(1200, 'C:\\NEOSEC.EXE', 'NEOSEC.EXE')
-        ini = drive / 'NEOSEC.INI'; last = int(re.search(r'last=(\d+)', ini.read_text('latin-1')).group(1)) if ini.exists() else -1
+        last = last(ini.read_text('latin-1')) if ini.exists() else -1
         listing = {}
         for path, source, *_ in plan.files.values():
             target = drive / plan.place(path); folder = target.parent
@@ -116,6 +131,19 @@ class Steps:
             raise Failed("Windows' Setup engine stopped at " + (' '.join(plan.sections[last + 1]) if last + 1 < len(plan.sections) else 'its end'))
         self.section('NEO98V.INF', 'L')   # the long names Setup leaves in VarLDID at its end
 
+    def time_zone_jobs(self):
+        """The names of the first-boot jobs that open Date/Time Properties: "Time zone", or what the CD's language calls it."""
+        sys.path.insert(0, str(self.work / 'tools')); from inf import Inf
+        names = set()
+        for name in ('setupc.inf', 'winver.inf'):
+            inf = Inf(self.work / 'flat' / name)
+            for lines in list(inf.sections):
+                for key, f in inf.items(lines):
+                    if key is None and len(f) > 4 and inf.expand(f[1]).lower().endswith('\\runonce\\setup') and 'timedate.cpl' in f[4].lower():
+                        names.add(inf.expand(f[2]))
+        if not names: raise Failed('the job of the time zone was not found')
+        return sorted(names)
+
     def first_boot(self):
         """Windows' first boot jobs, without waiting for a person."""
         drive = self.drive; run = self.run
@@ -126,8 +154,9 @@ class Steps:
         # RUNONCE.EXE ends with the wallpaper restore Setup asks for (Setup "WallPaperRestore") and takes "HWSetup" away. Neo98's
         # setup hands over a drive on which that end is still to come and does it itself (tools/win98_first_boot.py,
         # FIRST-START.md), so the request is kept from RUNONCE here and put back, with HWSetup, after it.
-        self.regedit(f'[{KEY}\\RunOnce\\Setup]\n"Time zone"=-\n\n[{KEY}\\MS-DOSOptions\\CD-ROM]\n"Flags"=hex:00,00,00,00\n\n[{KEY}\\Setup]\n"WallPaperRestore"=-\n')
+        self.regedit(f'[{KEY}\\RunOnce\\Setup]\n' + ''.join(f'"{name}"=-\n' for name in self.time_zone_jobs()) + f'\n[{KEY}\\MS-DOSOptions\\CD-ROM]\n"Flags"=hex:00,00,00,00\n\n[{KEY}\\Setup]\n"WallPaperRestore"=-\n')
         # RUNONCE.EXE -m, as MSGSRV32 starts it while HWSetup is set, runs RunOnce\Setup, RunOnce and RunOnceEx.
+        self.progress.step(75, 88, "preparing Windows' first start")
         jobs = run(1200, 'C:\\WINDOWS\\SYSTEM\\RUNONCE.EXE', 'RUNONCE.EXE -m', NEO98_VOLUME_KB=DISK_KB)
         if 'CreateProcess application' not in jobs: raise Failed('the jobs of the first start did not run')
         # The catalog of each INF a device was installed from: SETUPX notes it below Setup\\SetupX\\Cert as INF\\CATALOG\\x.cat, and
@@ -135,6 +164,7 @@ class Steps:
         # SetupX\\Catalogs. On a real disk the files come into INF\\CATALOG after the job SUCATREG, which would take them
         # without a note; the copy from the CD is not seen to happen in the device installer here, so it is made by hand.
         # shortcut: a real installation has no catalog for the two protocol INFs (NETFAM, NETTRANS); the rule behind that is not found.
+        self.progress.step(88, 97)
         journal = (self.tree / 'C.registry').read_bytes().decode('latin-1')
         catalog = self.spelled(self.spelled(drive / 'WINDOWS', 'INF'), 'CATALOG'); catalog.mkdir(exist_ok=True)
         for name in sorted({m.lower() for m in re.findall(r'(?i)SetupX\\Cert\\([a-z0-9_]*\.cat)', journal)} - {'netfam.cat', 'nettrans.cat'}):
@@ -197,28 +227,33 @@ class Steps:
                   'drive C: could not be finished')
 
 
-def install(work, key, say=lambda text: print('setup: ' + text, flush=True)):
+def install(work, key, progress):
     """True when Windows is installed in NEO98_DIRECT_TARGET, False when Windows did not accept the key (the tree before
     the key step stays: the next call goes on there), Failed otherwise."""
-    steps = Steps(work, say); drive = steps.drive; run = steps.run
+    steps = Steps(work, progress); drive = steps.drive; run = steps.run
+
+    def counted(name, tool):   # what a tool's program notes in C:\NAME.INI, of the number the tool left beside the tree
+        done = {'NEOCLASS.INI': lambda text: len(re.findall(r'^\d+=', text, re.M)),
+                'NEODEV.INI': lambda text: len(re.search(r'^r=(\w+)', text, re.M).group(1).rstrip('Z')) // 3}[name]
+        return drive / name, done, lambda: int((steps.tree / tool).read_text())
     try:
         # The file "seeded" says the tree before the key is there: a run that stopped at the product key goes on from here.
         if not (steps.work / 'seeded').is_file():
-            say('laying out the files of the CD'); steps.lay_out(); (steps.work / 'seeded').touch()
+            progress.step(2, 7, 'copying the Windows files'); steps.lay_out(); (steps.work / 'seeded').touch()
         # The product key: Windows' own check (SETUPX.DLL PIDGEN3, PIDGEN.DLL) must accept it, or nothing is installed.
-        say('checking the product key')
+        progress.step(7, 9, 'checking the product key')
         checked = steps.tool('productkey.py', 'm', input=key + '\n')
         if checked.returncode == 3: return False   # refused; any other failure is not the key's
         steps.need(checked, 'the product key could not be checked')
         (steps.work / 'seeded').unlink()
         # The device classes (Services\\Class) come first, as in Setup: its SYSTEM.1ST, the registry before the first boot, has
         # every class, and a section run later overwrites a class value (Media's Icon "0" over the "-1" of the class INFs).
-        say('installing the device classes')
+        for name in ('classes.count', 'devices.count'): (steps.tree / name).unlink(missing_ok=True)
+        progress.step(9, 15, 'preparing the devices', counted('NEOCLASS.INI', 'classes.count'))
         steps.need(steps.tool('classes.py', 'm', 400), 'the device classes could not be installed')
         # STI.INF's [ClassInstall] also writes Control\\StillImage\\Logging, and SYSTEM.1ST has no such key.
         # shortcut: what in Setup drops it is not found; only this key of a class INF is known to go, upgrade if another shows up.
         steps.regedit('[-HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\StillImage]\n')
-        say("installing Windows 98 (Windows' own Setup engine)")
         steps.sections()
         steps.need(steps.tool('upper83.py', 'm'), 'the names of the files could not be set')
         # At the restart after Setup's copying, WININIT.EXE (a DOS program) packs the drivers of SYSTEM\\VMM32 into VMM32.VXD for
@@ -232,20 +267,20 @@ def install(work, key, say=lambda text: print('setup: ' + text, flush=True)):
         # NETDI's queued calls (Setup\\NetSetup\\QueuedAPI): NETTRANS.INF [WSock2.Install] queues the Winsock 1 provider, and it
         # is the first of the catalog, before the ones the TCP/IP device brings.
         run(20, 'C:\\WINDOWS\\RUNDLL.EXE', 'rundll.exe netdi.dll,FirstBootCall')
-        say('installing the devices')
         steps.need(steps.tool('machine.py'), 'the description of the PC could not be made')   # machine.reg
         # The devices of the machine (machine.reg): CONFIGMG's devnodes, installed by SETUPX.DLL's device installer and the
         # class installers. NETTRANS.INF copies SERVICES "only where it is missing" (flag 16). On a real disk the network
         # installer is the one that finds it missing, copies it and notes it in Control\\InstalledFiles; here the section
         # run before has it already.
         steps.spelled(drive / 'WINDOWS', 'SERVICES').unlink(missing_ok=True)
+        # Every device is counted; after the last one the network's own installer works on, up to a third of the time they took.
+        progress.step(46, 75, 'installing the devices', counted('NEODEV.INI', 'devices.count'), 69)
         steps.need(steps.tool('devices.py', 'm', 600), 'a device could not be installed')
         steps.need(steps.tool('upper83.py', 'm'), 'the names of the files could not be set')   # again: the installers are 16-bit code as well
-        say("running the jobs of Windows' first start")
         steps.first_boot()
-        say('finishing drive C:')
+        progress.step(97, 100, 'finishing drive C:')
         steps.finish()
-        say('Windows 98 installed')
+        progress.step(100, 100, 'Windows 98 installed')
         return True
     finally:
         steps.log.close()

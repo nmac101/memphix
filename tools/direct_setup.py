@@ -13,9 +13,10 @@ run with the same image begins at the key.
 Needs cabextract and nasm (the setup toolkit of a release has both, tools/setup_toolkit.py).
 neo98-cli is built on Linux x64 and on macOS (neo98.py, cli_command); tools/mac_app.py puts it into Contents/MacOS,
 where cli() looks.
-shortcut: only Linux x64 has installed this way so far; on a Mac the runner is built and nothing more is known.
+Tried with the English, German and Spanish OEM CDs. What it does not get through is installed in a QEMU machine after it
+(tools/setup_win98.py), as is every CD unsuited() names.
 """
-import os, shutil, struct, subprocess, sys, time
+import contextlib, math, os, shutil, struct, subprocess, sys, threading, time
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
@@ -29,6 +30,68 @@ CABINETS = ('PRECOPY', 'BASE', 'NET', 'DRIVER', 'CATALOG', 'WIN98_')
 COMMANDS = ('cabextract', 'nasm')
 
 
+class Progress:
+    """How far the installation is, in percent, for the setup windows: "progress: 42", a line of its own each time the
+    number grows, between the "setup: ..." lines that name the step.
+
+    Every step has a share, from installations timed on a Mac (M2) and on a PC. Inside a step the share fills by what
+    the Windows program that runs has counted (C:\\NEOSEC.INI and the like). Where nothing counts it fills by the time
+    the step should take, at the speed this computer had so far, and never quite reaches the end by that alone."""
+    def __init__(self, shown=True):
+        self.shown = shown; self.lock = threading.Lock(); self.last = -1; self.begun = None; self.ended = threading.Event()
+        self.start = self.counted = self.end = 0; self.count = None; self.since = self.entered = time.monotonic(); self.thread = None
+
+    def line(self, text):   # one write: the lines of two threads do not mix
+        sys.stdout.write(text + '\n'); sys.stdout.flush()
+
+    def step(self, start, end, text=None, count=None, counted=None):
+        """The installation is at `start` percent, and the step that begins ends at `end`. count = (file, number, total)
+        for a step that counts: number(text of the file) of total() are done. Where the count covers only the first part
+        of the step, that part ends at `counted`."""
+        with self.lock:
+            now = time.monotonic()
+            if self.begun is None: self.begun = (now, start)
+            self.start, self.end, self.count, self.counted, self.since = start, end, count, end if counted is None else counted, now
+            self.entered = now; self.waiting = True
+            if text: self.line('setup: ' + text)
+            self.show(start)
+        if self.shown and not self.thread:
+            self.thread = threading.Thread(target=self.watch, daemon=True); self.thread.start()
+
+    def show(self, percent):
+        percent = min(100, int(percent))
+        if self.shown and percent > self.last: self.last = percent; self.line(f'progress: {percent}')
+
+    def reached(self):
+        """The part of self.count that is done, 0 to 1; 1 without one."""
+        if not self.count: return 1
+        file, number, total = self.count
+        try: return min(1, number(Path(file).read_text('latin-1')) / total())
+        except (OSError, ValueError, AttributeError, ZeroDivisionError): return 0   # not there yet, or just being written
+
+    def tick(self):
+        now = time.monotonic(); done = self.reached()
+        began, first = self.begun
+        speed = (self.entered - began) / (self.start - first) if self.start - first >= 5 else 1.5   # seconds for one percent
+        if self.count and done < 1:
+            self.since = now; share = self.counted - self.start
+            # The program needs a moment before it counts the first one: a part of the share goes by time as well.
+            self.waiting = self.waiting and not done
+            if self.waiting: done = min(.4, (now - self.entered) / (share * speed) / 2)
+            return self.show(self.start + share * done)
+        start = self.counted if self.count else self.start
+        part = (now - self.since) / max(.1, (self.end - start) * speed)
+        self.show(start + (self.end - start) * min(.99, part if part < .8 else 1 - .2 * math.exp((.8 - part) / .2)))
+
+    def watch(self):
+        while not self.ended.wait(.5):
+            with self.lock: self.tick()
+
+    def close(self):
+        self.ended.set()
+        if self.thread: self.thread.join()
+
+
 def cli():
     """neo98-cli: NEO98_CLI, the one of the package this script lies in (Linux: usr/bin, Mac: Contents/MacOS), or the
     one of a build. None: this build has none."""
@@ -37,6 +100,15 @@ def cli():
                  TOOLS.parent / 'build/native-app/neo98-cli'):
         if path and Path(path).is_file():
             return Path(path)
+    return None
+
+
+def unsuited(iso):
+    """Why this image is installed in a QEMU machine, or None.
+    shortcut: PIDGEN is asked for the key of an OEM CD and the registry says so (tools/direct_setup/tools/productkey.py,
+    setupvalues.py ProductType, SETUPC.INF [Setup.OEMSKU]); a CD from a shop takes other keys, and none has been tried."""
+    if not cli(): return 'this build has no neo98-cli'
+    if win98_iso.product_type(iso) != '9': return 'this is not the CD of a PC (OEM)'
     return None
 
 
@@ -93,9 +165,14 @@ def unpack(iso, flat):
     (flat / '.members').rmdir()
 
 
-def install(iso, folder, work_root, key, record):
+def install(iso, folder, work_root, key, record, percent=False):
     """Make `folder` drive C: from the checked image `iso` (its record of setup_win98.check_iso). False: Windows did
-    not accept the key, and the next call goes on at the key."""
+    not accept the key, and the next call goes on at the key. percent: with the lines of Progress."""
+    with contextlib.closing(Progress(percent)) as progress:
+        return carry_out(iso, folder, work_root, key, record, progress)
+
+
+def carry_out(iso, folder, work_root, key, record, progress):
     import setup_win98
     missing = [name for name in COMMANDS if not shutil.which(name)]
     if missing:
@@ -107,7 +184,7 @@ def install(iso, folder, work_root, key, record):
     if not (work / 'seeded').is_file():          # else: the last run stopped at the product key
         shutil.rmtree(work, ignore_errors=True)
         shutil.copytree(SCRIPTS, work, ignore=shutil.ignore_patterns('__pycache__'))
-        print('setup: unpacking the cabinets of the CD', flush=True)
+        progress.step(1, 2, 'unpacking the CD')
         unpack(iso, work / 'flat')
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
                       NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')
@@ -126,14 +203,15 @@ def install(iso, folder, work_root, key, record):
     shutil.rmtree(folder, ignore_errors=True); win98_c.journal(folder).unlink(missing_ok=True)
     sys.path.insert(0, str(work)); import install as steps
     try:
-        if not steps.install(work, key):
+        if not steps.install(work, key, progress):
             return False
         if not (folder / 'WINDOWS').is_dir(): raise steps.Failed('drive C: was not made')
-    except steps.Failed as error:
+    except (Exception, SystemExit) as error:   # SystemExit: a step's sys.exit (direct.py, inside)
         log = Path(work_root) / 'direct-setup-failed.log'
         if (work / 'install.log').is_file(): shutil.copyfile(work / 'install.log', log)
         discard()
-        raise RuntimeError(f'Windows 98 could not be installed: {error}. The log is {log}') from None
+        reason = str(error) if isinstance(error, (steps.Failed, SystemExit)) else f'{type(error).__name__}: {error}'
+        raise RuntimeError(f"Windows' Setup engine did not get through ({reason.replace(key, '...')}); its log is {log}") from None
     except BaseException:   # cancelled: a Windows program that runs ends with the exception (subprocess.run)
         discard()
         raise

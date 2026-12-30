@@ -16,6 +16,7 @@ def main():
     loaded = [f[0].upper() for k, f in Inf(next(p for p in (drive / 'NEOINF').iterdir() if p.name.lower() == 'setuppp.inf')).items('load_inf') if f and f[0]]
     infs = sorted(p.name.upper() for p in folder.iterdir() if p.suffix.lower() == '.inf' and p.name.upper() in loaded and names_class(Inf(p)))
     infs.sort(key=loaded.index)   # Setup's order: where two INFs write the key of one class (Media's Icon), the later one stays
+    (tree / 'classes.count').write_text(str(len(infs)))   # for the percentage (install.py)
     (drive / 'NEOCLASS.EXE').write_bytes(mkpid.classes(['C:\\NEOINF\\' + name for name in infs]))   # from the folder that holds every file of the CD: SETUPX asks for no disk
     env = dict(os.environ, NEO98_SETTINGS_DIR=str(tree / 'cfg'), NEO98_LOG_TO_FILE='0', SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy')
     log = subprocess.run([os.environ['NEO98_DIRECT_CLI'], '--drive-c', str(drive), '--cdrom', os.environ['NEO98_DIRECT_ISO'], '--exe', 'C:\\NEOCLASS.EXE',

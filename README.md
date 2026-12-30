@@ -76,7 +76,9 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 <p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
 
-**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes. A package that carries Neo98's own installer (`neo98-cli`) needs neither the virtual machine nor the restarts, as on Linux; `--setup-qemu` opens this setup there.
+**4. Let Windows Setup run.** Setup now runs by itself: Windows' own Setup engine installs Windows inside Neo98, without a virtual machine and without restarts. The window shows how far it is in percent. It takes about four minutes on a Mac with an M1.
+
+The CD that came with a PC (OEM) installs this way. With a CD from a shop, or when something goes wrong on the way, Neo98 runs the whole Windows Setup in a virtual machine instead. You can watch along in the window, Windows restarts a few times, and it takes about 20 minutes. Start Neo98 with `--setup-qemu` to choose this setup yourself.
 
 <p align="center"><img src="docs/images/setup-progress.png" width="560" alt="Windows 98 Setup running inside the Neo98 setup assistant"></p>
 
@@ -96,7 +98,7 @@ chmod +x Neo98-x86_64.AppImage
 
 The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
 
-Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. On Linux it needs no virtual machine: Windows' own Setup engine runs inside Neo98, and the installation takes about a minute. `--setup-qemu` opens the earlier setup instead, which installs in a QEMU machine in about 20 minutes. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
+Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The installation takes about two minutes. `--setup-qemu` opens the setup in a virtual machine (QEMU) instead, as on the Mac. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
 
 <p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
 
@@ -107,6 +109,8 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 **Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:.
 
 **CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder.
+
+**Music.** Games and MIDI files play their music with simple built-in tones. For real instruments, choose **Machine → MIDI instruments → Included SoundFont**. It works at once, also for music that is playing. **Choose SoundFont…** takes a file of your own (an `.sf2` file, such as the ones for the Sound Blaster AWE32 and AWE64). [docs/MIDI-SOUNDFONTS.md](docs/MIDI-SOUNDFONTS.md) has the details. A DOS game can also have a SoundFont of its own, or a Roland MT-32 or SC-55 if you have their ROM files: [docs/DOS-MIDI.md](docs/DOS-MIDI.md) shows how.
 
 **Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
 

@@ -241,17 +241,12 @@ bool DBP_Neo98WindowsAgain(const char* name)
 	return true;
 }
 
-// NEO98: before every frame. Paste types the queued text (neo98_paste.inc).
-// The screen feeds Mark/Copy.
+// NEO98: between two frames, while the machine's thread stands. Paste types
+// the queued text (neo98_paste.inc). The screen feeds Mark/Copy.
 #include "neo98_paste.inc"
 static void DBP_Neo98MountDrives();
-void DBP_Neo98FrameHook()
+static void DBP_Neo98ScreenHook()
 {
-	if (!DBP_Neo98.active) return;
-	// Drives that came while the machine ran (the host wrote the list at
-	// the frame boundary before this frame).
-	if (DBP_Neo98.drives_changed) { DBP_Neo98.drives_changed = false; DBP_Neo98MountDrives(); }
-	DBP_Neo98PasteFrame();
 	// While a 3dfx Voodoo has the monitor, the text mode of the VGA behind
 	// it is not what the screen shows.
 	extern bool voodoo_is_active();
@@ -259,6 +254,15 @@ void DBP_Neo98FrameHook()
 		DBP_Neo98.text_columns = DBP_Neo98.text_rows = 0;
 	if (!DBP_Neo98TextCursor(&DBP_Neo98.cursor_column, &DBP_Neo98.cursor_row, &DBP_Neo98.cursor_start, &DBP_Neo98.cursor_end, &DBP_Neo98.cursor_height))
 		DBP_Neo98.cursor_height = 0;
+}
+void DBP_Neo98FrameHook()
+{
+	if (!DBP_Neo98.active) return;
+	// Drives that came while the machine ran (the host writes the list
+	// between two calls of retro_run).
+	if (DBP_Neo98.drives_changed) { DBP_Neo98.drives_changed = false; DBP_Neo98MountDrives(); }
+	DBP_Neo98PasteFrame();
+	DBP_Neo98ScreenHook();
 }
 
 // NEO98: the drives of the session. Each entry is a host directory behind a
@@ -505,12 +509,18 @@ static void init_dosbox_load_dosboxconf(''')
 			DBP_Neo98Autoexec(data);
 		}
 		else if (!force_puremenu && dbp_menu_time != (signed char)-1 && path_extlen == 3 &&''')
-    text = replace_once(text, '''	if (dbp_message_queue) run_emuthread_notify();
+    # The machine runs on in its own thread from one TCM_NEXT_FRAME to the next
+    # TCM_FINISH_FRAME, so the hook belongs between them. At the top of
+    # retro_run it looked at the BIOS keyboard buffer through the TLB while the
+    # machine rebuilt it: "No byte handler for read from 1048", a machine that
+    # crashed after some minutes (Arachne, which maps its EMS pages all the time).
+    # NEO98_DOS_FRAME_HOOKS repeats it for tools/test_dos_frame_hook.py.
+    text = replace_once(text, '''	DBP_ThreadControl(skip_emulate ? TCM_RESUME_FRAME : TCM_NEXT_FRAME);
+''', '''	static const int neo98_hooks = getenv("NEO98_DOS_FRAME_HOOKS") ? atoi(getenv("NEO98_DOS_FRAME_HOOKS")) : 1;
+	for (int i = 0; i < neo98_hooks; i++) DBP_Neo98FrameHook(); // NEO98: paste keys, the text screen
 
-	if (!environ_cb(RETRO_ENVIRONMENT_GET_THROTTLE_STATE, &dbp_throttle))''', '''	if (dbp_message_queue) run_emuthread_notify();
-	DBP_Neo98FrameHook(); // NEO98: paste keys, the text screen
-
-	if (!environ_cb(RETRO_ENVIRONMENT_GET_THROTTLE_STATE, &dbp_throttle))''')
+	DBP_ThreadControl(skip_emulate ? TCM_RESUME_FRAME : TCM_NEXT_FRAME);
+''')
     text = replace_once(text, '''			handle_state_exited:
 			DBP_Buffer& buf = dbp_buffers[buffer_active];
 			if (!dbp_crash_message.empty()) // unexpected shutdown
@@ -521,6 +531,7 @@ static void init_dosbox_load_dosboxconf(''')
 			{
 				// NEO98: the machine has stopped. Report it and keep showing
 				// the last picture; the host decides what happens to the window.
+				if (dbp_state == DBPSTATE_EXITED) DBP_Neo98ScreenHook(); // what the last frame left on the screen
 				if (!dbp_crash_message.empty())
 				{
 					DBP_Neo98.crashed = true;
@@ -721,6 +732,25 @@ unsigned DBP_Neo98WindowsExitCode();
 void DBP_Neo98ProgramCode(Bit16u psp, Bit8u code);
 bool DBP_Neo98WindowsAgain(const char* name);
 ''')
+    text = replace_once(text, 'bool DOS_Execute(char * name,PhysPt block_pt,Bit8u flags) {\n', '''// Whether the NE image at `ne` is one of Borland's 16-bit DOS extender: it
+// imports the module RTM, which its DOS stub brings (Win98Ne::IsDosExtended).
+static bool DBP_Neo98DosExtended(Bit16u fhandle, Bit32u ne)
+{
+	Bit8u head[0x40], word[2], name[4]; Bit16u n = sizeof(head); Bit32u at = ne;
+	if (!DOS_SeekFile(fhandle,&at,DOS_SEEK_SET) || !DOS_ReadFile(fhandle,head,&n) || n != sizeof(head)) return false;
+	const Bit32u count = head[0x1e] | head[0x1f] << 8, references = ne + (head[0x28] | head[0x29] << 8), names = ne + (head[0x2a] | head[0x2b] << 8);
+	for (Bit32u i = 0; i < count; i++)
+	{
+		at = references + i * 2; n = 2;
+		if (!DOS_SeekFile(fhandle,&at,DOS_SEEK_SET) || !DOS_ReadFile(fhandle,word,&n) || n != 2) return false;
+		at = names + (word[0] | word[1] << 8); n = 4;
+		if (!DOS_SeekFile(fhandle,&at,DOS_SEEK_SET) || !DOS_ReadFile(fhandle,name,&n)) return false;
+		if (n == 4 && name[0] == 3 && name[1] == 'R' && name[2] == 'T' && name[3] == 'M') return true;
+	}
+	return false;
+}
+bool DOS_Execute(char * name,PhysPt block_pt,Bit8u flags) {
+''')
     # MS-DOS mode: `win` brings Windows back (DBP_Neo98WindowsAgain).
     text = replace_once(text, '''	/* Check for EXE or COM File */
 	bool iscom=false;
@@ -737,7 +767,8 @@ bool DBP_Neo98WindowsAgain(const char* name);
 		}
 	}
 ''', '''			if (imagesize+headersize<512) imagesize = 512-headersize;
-			// NEO98: a PE or NE image behind the stub is a Windows program.
+			// NEO98: a PE or NE image behind the stub is a Windows program,
+			// but not the NE one of Borland's DOS extender.
 			if (head.reloctable >= 0x40 && DBP_Neo98Active())
 			{
 				Bit8u newheader[4]; Bit16u n = 4; Bit32u at = 0x3c;
@@ -746,7 +777,7 @@ bool DBP_Neo98WindowsAgain(const char* name);
 					Bit32u offset = newheader[0] | ((Bit32u)newheader[1] << 8) | ((Bit32u)newheader[2] << 16) | ((Bit32u)newheader[3] << 24);
 					Bit8u sig[2]; n = 2;
 					if (offset >= 0x40 && offset < 0x10000000 && DOS_SeekFile(fhandle,&offset,DOS_SEEK_SET) && DOS_ReadFile(fhandle,sig,&n) && n == 2 &&
-					    ((sig[0] == 'P' && sig[1] == 'E') || (sig[0] == 'N' && sig[1] == 'E')))
+					    ((sig[0] == 'P' && sig[1] == 'E') || (sig[0] == 'N' && sig[1] == 'E' && !DBP_Neo98DosExtended(fhandle, offset))))
 					{
 						char full[DOS_PATHLENGTH + 4]; if (!DOS_Canonicalize(name, full)) strcpy(full, name);
 						char tail[128] = {0};
@@ -2062,18 +2093,34 @@ def patch_paste_keyboard(text):
 
 def patch_paste_bios(text):
     return text + """
-unsigned BIOS_Neo98PasteRoom()
+// `frame`: asked by the host between two frames, not by the machine itself.
+// That is an inspection of the memory, as the text screen's: it goes past the
+// TLB and the page tables of a program with paging, whose page fault nobody
+// could handle there.
+static INLINE Bit8u BIOS_Neo98Byte(PhysPt at, bool frame) { return frame ? phys_readb(at) : mem_readb(at); }
+static INLINE Bit16u BIOS_Neo98Word(PhysPt at, bool frame) { return frame ? phys_readw(at) : mem_readw(at); }
+unsigned BIOS_Neo98PasteRoom(bool frame)
 {
     // Pause (Ctrl+NumLock) drops the keys BIOS_AddKeyToBuffer gets.
-    if (mem_readb(BIOS_KEYBOARD_FLAGS2) & 8) return 0;
-    const unsigned start = machine == MCH_PCJR ? 0x1e : mem_readw(BIOS_KEYBOARD_BUFFER_START);
-    const unsigned end = machine == MCH_PCJR ? 0x3e : mem_readw(BIOS_KEYBOARD_BUFFER_END);
-    const unsigned head = mem_readw(BIOS_KEYBOARD_BUFFER_HEAD), tail = mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
+    if (BIOS_Neo98Byte(BIOS_KEYBOARD_FLAGS2, frame) & 8) return 0;
+    const unsigned start = machine == MCH_PCJR ? 0x1e : BIOS_Neo98Word(BIOS_KEYBOARD_BUFFER_START, frame);
+    const unsigned end = machine == MCH_PCJR ? 0x3e : BIOS_Neo98Word(BIOS_KEYBOARD_BUFFER_END, frame);
+    const unsigned head = BIOS_Neo98Word(BIOS_KEYBOARD_BUFFER_HEAD, frame), tail = BIOS_Neo98Word(BIOS_KEYBOARD_BUFFER_TAIL, frame);
     if (end <= start || head < start || head >= end || tail < start || tail >= end) return 0;
     return ((head + end - start - tail - 2) % (end - start)) / 2;
 }
-bool BIOS_Neo98CapsLock() { return (mem_readb(BIOS_KEYBOARD_FLAGS1) & 0x40) != 0; }
-bool BIOS_Neo98BufferEmpty() { return mem_readw(BIOS_KEYBOARD_BUFFER_HEAD) == mem_readw(BIOS_KEYBOARD_BUFFER_TAIL); }
+// A key of the text, for which BIOS_Neo98PasteRoom found room.
+bool BIOS_Neo98AddKey(Bit16u code, bool frame)
+{
+    if (!frame) return BIOS_AddKeyToBuffer(code);
+    const Bit16u start = machine == MCH_PCJR ? 0x1e : phys_readw(BIOS_KEYBOARD_BUFFER_START);
+    const Bit16u end = machine == MCH_PCJR ? 0x3e : phys_readw(BIOS_KEYBOARD_BUFFER_END), tail = phys_readw(BIOS_KEYBOARD_BUFFER_TAIL);
+    phys_writew(0x400 + tail, code);
+    phys_writew(BIOS_KEYBOARD_BUFFER_TAIL, tail + 2 >= end ? start : (Bit16u)(tail + 2));
+    return true;
+}
+bool BIOS_Neo98CapsLock() { return (phys_readb(BIOS_KEYBOARD_FLAGS1) & 0x40) != 0; }
+bool BIOS_Neo98BufferEmpty(bool frame) { return BIOS_Neo98Word(BIOS_KEYBOARD_BUFFER_HEAD, frame) == BIOS_Neo98Word(BIOS_KEYBOARD_BUFFER_TAIL, frame); }
 """
 
 
@@ -2259,12 +2306,14 @@ RESUME_COMPAT_EXTRA = {
 # looked at it. Per platform, as the flags are part of the key.
 # - 0.2.40: LfnFail sets dos.errorcode, which every state holds; the DPMI host
 #   takes over the descriptors of an older state (DpmiOldTable).
+# - 0.2.42: the host's look between two frames, DOS_Execute for Borland's DOS
+#   extender and the PSP calls of the DPMI host are code only.
 # - Wildcard deletion keeps an unlink error in a local variable and reports
 #   it through LfnFail; no serialized fields or callbacks change.
 # Not here: the drive of the machine moved from Z: to Y: (own_drive). An older
 # state has its shell and its environment on Z:, so it is refused.
 COMPATIBLE_KEYS = {
-    '4e3590809380': '7730e2d0f87a', # macOS, 0.2.38
+    '85a69e7efacb': 'bc5fabe34d71', # Linux, since the drive is Y:
 }
 
 

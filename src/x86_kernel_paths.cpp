@@ -41,6 +41,25 @@ struct Application::KernelPathEnvironment
         return true;
     }
     ~KernelPathEnvironment() { for (auto &b : buffers) free(b.bytes); }
+    // The current directory of the session leads. DOS calls (INT 21h functions
+    // 0Eh and 3Bh of a 16-bit program), DlgDirList and the file dialogs change
+    // it without this core, and Windows 98 asks DOS for it as well. The setup
+    // of SimTower asks for the current directory, unpacks into a folder of its
+    // own, makes that the current one through DOS and starts _MSTEST.EXE there
+    // by its bare name; WinExec went back to the directory of before.
+    bool Follow()
+    {
+        char known[1024];
+        if (!String(core.current, known)) return false;
+        if (!strcmp(known, app.files.current)) return true;
+        const U text = Text(app.files.current);
+        if (!text) return false;
+        Free(core.current);
+        if (core.oem_current) Free(core.oem_current);
+        core.current = text;
+        core.oem_current = 0;
+        return true;
+    }
     static bool Private(U p) { return (p & 0xff000000) == Prefix; }
     void Invalid(const char *why) { app.Fail(why); }
     unsigned char *Access(U p)
@@ -296,7 +315,7 @@ unsigned Application::KernelPathApi(ApiName name, const unsigned *a)
     } guard(e);
     e.core.thread_flags=threads[current_thread].file_api_flags;
     struct ModeSave {unsigned &task;Win98PathFamily::State &s;~ModeSave(){task=s.thread_flags;}} mode{threads[current_thread].file_api_flags,e.core};
-    if (Status() == Failed || Status() == Exited) return 0;
+    if (Status() == Failed || Status() == Exited || !e.Follow()) return 0;
     // Used public pointers must never access the private native token table.
     auto guest = [&](U pointer) { if (KernelPathEnvironment::Private(pointer)) { Fail("Guest supplied a private kernel path token"); return false; } return true; };
     if (API_IS(name,"GetFullPathNameA"))

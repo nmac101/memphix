@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <functional>
@@ -192,6 +193,9 @@ inline bool Form(std::string &chosen, bool qemu)
     auto pick = +[](GtkButton *, gpointer data) { static_cast<Picker *>(data)->Show(); };
     g_signal_connect(folder, "clicked", G_CALLBACK(pick), &pick_folder); g_signal_connect(image, "clicked", G_CALLBACK(pick), &pick_image);
     int response = 0; g_signal_connect(window, "response", G_CALLBACK(+[](GtkDialog *, gint value, gpointer data) { *static_cast<int *>(data) = value; }), &response);
+    // Escape and the close button: GTK would destroy the window after the answer, and the loops below still use it.
+    g_signal_connect(window, "delete-event", G_CALLBACK(+[](GtkWidget *, GdkEvent *, gpointer data) -> gboolean {
+        *static_cast<int *>(data) = GTK_RESPONSE_DELETE_EVENT; return TRUE; }), &response);
     gtk_widget_show_all(window);
     // Test input follows the same form and response path as the buttons.
     if (const char *test = getenv("NEO98_LINUX_SETUP_SOURCE"))
@@ -200,18 +204,47 @@ inline bool Form(std::string &chosen, bool qemu)
         GtkTextIter end; gtk_text_buffer_get_end_iter(buffer, &end); gtk_text_buffer_insert(buffer, &end, message.c_str(), int(message.size()));
         if (gtk_text_buffer_get_char_count(buffer) > 100000)
         { GtkTextIter start, until; gtk_text_buffer_get_start_iter(buffer, &start); gtk_text_buffer_get_iter_at_offset(buffer, &until, 20000); gtk_text_buffer_delete(buffer, &start, &until); }
+        // The newest line stays in view: the log is what shows that setup goes on.
+        gtk_text_buffer_get_end_iter(buffer, &end); gtk_text_buffer_place_cursor(buffer, &end);
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(text), gtk_text_buffer_get_insert(buffer));
         printf("%s", message.c_str()); fflush(stdout);
     };
+    // The output of setup, line by line: "progress: 42" moves the bar ("progress: none": the setup goes on in a QEMU
+    // machine, and nobody knows how far it is), a "setup: ..." line names the step in it, and all but the first go into the log.
     struct Shown final : Progress
     {
         std::function<void(const std::string &)> append; GtkWidget *preview, *progress; int *response;
-        void Output(const std::string &text) override { append(text); }
+        int percent = -1; std::string step, rest;
+        void Show()
+        {
+            std::string label = step; if (percent >= 0) label += (label.empty() ? "" : " – ") + std::to_string(percent) + " %";
+            gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(progress), !label.empty()); gtk_progress_bar_set_text(GTK_PROGRESS_BAR(progress), label.c_str());
+            if (percent >= 0) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), percent / 100.0);
+        }
+        void Output(const std::string &bytes) override
+        {
+            rest += bytes; std::string log;
+            for (size_t end; (end = rest.find('\n')) != std::string::npos; rest.erase(0, end + 1))
+            {
+                const std::string line = rest.substr(0, end);
+                if (!line.compare(0, 10, "progress: ")) { percent = isdigit((unsigned char)line[10]) ? atoi(line.c_str() + 10) : -1; printf("%s\n", line.c_str()); continue; }
+                if (!line.compare(0, 7, "setup: ") && line.compare(0, 13, "setup: ERROR:")) { step = line.substr(7); if (!step.empty()) step[0] = char(toupper((unsigned char)step[0])); }
+                log += line + "\n";
+            }
+            if (!log.empty()) append(log);
+            Show();
+        }
+        void Done()
+        {
+            if (!rest.empty()) Output("\n");
+            percent = -1; step.clear(); Show(); gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), 0);
+        }
         void Picture(const std::string &path) override
         {
             GdkPixbuf *frame = gdk_pixbuf_new_from_file_at_scale(path.c_str(), 560, 320, TRUE, nullptr);
             if (frame) { gtk_image_set_from_pixbuf(GTK_IMAGE(preview), frame); g_object_unref(frame); }
         }
-        bool Stopped() override { gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress)); return *response; }
+        bool Stopped() override { if (percent < 0) gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress)); return *response; }
     } shown;
     shown.append = append; shown.preview = preview; shown.progress = progress; shown.response = &response;
     bool success = false;
@@ -227,14 +260,15 @@ inline bool Form(std::string &chosen, bool qemu)
         gtk_widget_set_sensitive(target, FALSE); gtk_dialog_set_response_sensitive(GTK_DIALOG(window), GTK_RESPONSE_OK, FALSE);
         std::string secret = gtk_entry_get_text(GTK_ENTRY(key)); gtk_entry_set_text(GTK_ENTRY(key), "");
         const int result = Install(from, to, secret, qemu, shown);
+        shown.Done();
         gtk_image_clear(GTK_IMAGE(preview));
         if (result == Cancelled) break;
         if (result == 0 && Valid(to)) { chosen = to; success = true; break; }
         if (result == 3)
         {
             // The key: refused by Windows, or malformed. The setup without QEMU keeps what it
-            // made before the key, and the next Install goes on there; the one with QEMU starts again.
-            append("Windows Setup did not accept the product key. Check it and click Install again.\n");
+            // made before the key, and the next Start goes on there; the one with QEMU starts again.
+            append("Windows Setup did not accept the product key. Check it and click Start again.\n");
             gtk_widget_grab_focus(key);
         }
         else

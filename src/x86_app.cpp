@@ -3762,7 +3762,7 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
         return false;
     // A 16-bit program is a process of its own loader; PLAN.md step 9 and
     // src/ne_loader.cpp.
-    if (Win98Ne::IsImage(exe, length))
+    if (Win98Ne::IsImage(exe, length) && !Win98Ne::IsDosExtended(exe, length))
         return StartWin16(exe, length, font, font_length, name, command);
     // A DOS program is a process of the DOS machine; src/x86_dos_vm.cpp.
     if (DosVm::IsProgram(name, exe, length))

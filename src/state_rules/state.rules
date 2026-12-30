@@ -151,6 +151,8 @@ field Gdi::DibLease::context auto                                # a process
 field Sound::Mixer::Source::generator_owner auto                 # the object that makes the samples
 field Sound::Output::owner host                                  # the host's audio device (an object in its main); the loading host has set its own
 field Sound::Input::owner host                                   # the host's microphone (an object in its main); the loading host has set its own
+field Sound::Synth::Held::player host                            # plays with the SoundFont of the host; a synthesizer gets its own with the next message and tells it the channels
+field Sound::Synth::Held::seen host                              # the choice of this process that player came from
 field X86::(anonymous namespace)::Driver@win16_sound.cpp::owner auto # a process
 field TextEdit::word_context auto                                # a process
 field User::(anonymous namespace)::ProcessContext@user.cpp::context auto # a process
@@ -184,5 +186,5 @@ field X86::Application::modules count module_watermark          # the loader tab
 # ---- MIDI: the instruments and the ports are those of this host ----
 var Sound::InstrumentFile host                                   # reads GM.DLS of this drive C:
 var Sound::HostMidi host                                         # the MIDI ports of this computer
-var Sound::(anonymous namespace)::Instruments()::bank host       # GM.DLS as this process has read it
+var Sound::(anonymous namespace)::Recordings()::bank host       # GM.DLS as this process has read it
 field Sound::Synth::port host                                    # an open port; a loaded program plays on the synthesizer

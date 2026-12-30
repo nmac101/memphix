@@ -48,7 +48,10 @@ WORK = ROOT / 'build/toolkit-work'
 OUT = ROOT / 'build/setup-toolkit'
 # Where the same archives are when their own server does not answer; the pinned
 # SHA-256 decides whether what a mirror sends is the right file.
-MIRRORS = {'https://ftp.gnu.org/gnu/': ('https://mirrors.kernel.org/gnu/', 'https://ftpmirror.gnu.org/gnu/')}
+MIRRORS = {'https://ftp.gnu.org/gnu/': ('https://mirrors.kernel.org/gnu/', 'https://ftpmirror.gnu.org/gnu/'),
+           'https://deb.debian.org/debian/pool/main/': (  # tools/included_soundfont.py
+               'https://archive.ubuntu.com/ubuntu/pool/universe/',
+               'https://snapshot.debian.org/archive/debian/20240101T000000Z/pool/main/')}
 MTOOLS_COMMANDS = ('mformat', 'mcopy', 'mdel', 'mmd', 'mdir')
 # What Setup boots: SeaBIOS, Cirrus and standard VGA BIOS images, and the
 # option ROMs QEMU's pc machine loads by default.

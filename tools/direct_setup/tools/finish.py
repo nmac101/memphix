@@ -15,6 +15,14 @@ def child(folder, name):
 def spellings(path):
     """Key names of an export as written (regdiff.load folds them)."""
     return {m.group(1).lower(): m.group(1).rsplit('\\', 1)[-1] for m in re.finditer(r'^\[([^\]\r\n]+)\]', path.read_bytes().decode('latin-1'), re.M)}
+def keyboard(registry, flat, system):
+    """The .KBD file of the CD's language, which Setup copies beside KBDUS.KBD: Keyboard Layouts\\<locale>, "layout file"."""
+    text = lambda key, name: registry.get(key, {}).get(name, '""').strip('"')
+    locale = text('hkey_users\\.default\\control panel\\international', 'locale').lower()
+    name = text('hkey_local_machine\\system\\currentcontrolset\\control\\keyboard layouts\\' + locale, 'layout file')
+    source = child(flat, name) if name else None
+    if source and not child(system, name): shutil.copy2(source, system / name.upper())
+    return name
 def main():
     drive = Path(sys.argv[1]) / 'C'; windows = child(drive, 'windows')
     names = load(drive / 'NEODIR.REG').get('hkey_local_machine\\system\\currentcontrolset\\control\\sessionmanager\\checkverdlls', {})
@@ -23,6 +31,7 @@ def main():
         source = child(child(windows, 'system'), name) or child(windows, name)
         if source and source.is_file(): shutil.copyfile(source, backup / name.upper()); copied += 1
     print(f'SYSBCKUP: {copied} of {len(names)} files of CheckVerDLLs')
+    print('keyboard layout of the CD:', keyboard(load(drive / 'NEODIR.REG'), Path(sys.argv[1]).parent / 'flat', child(windows, 'system')) or 'none')
     for old, new in (('winboot.new', 'IO.SYS'), ('command.new', 'COMMAND.COM')):
         if child(drive, old): child(drive, old).rename(drive / new)
     if child(drive, 'command.com'): shutil.copyfile(child(drive, 'command.com'), windows / 'COMMAND.COM')

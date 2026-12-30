@@ -34,6 +34,7 @@ def main():
     (drive / 'WINDOWS/MSBATCH.INF').write_bytes(b'[Setup]\r\nExpress=1\r\n\r\n[Network]\r\nComputerName="' + computer.encode('ascii') + b'"\r\nWorkgroup="WORKGROUP"\r\nDisplay=0\r\n')
     (drive / 'NEOMACH.REG').write_bytes(machine.read_bytes() + b'\r\n' + names.encode('ascii'))
     run(tree, 'C:\\WINDOWS\\REGEDIT.EXE', 'REGEDIT.EXE /S C:\\NEOMACH.REG', 30)
+    (tree / 'devices.count').write_text(str(len(ids)))   # for the percentage (install.py)
     (drive / 'NEODEV.EXE').write_bytes(mkpid.devices(ids))
     log = run(tree, 'C:\\NEODEV.EXE', 'NEODEV.EXE', limit); (tree / 'devices.log').write_text(log.stdout + log.stderr)
     ini = drive / 'NEODEV.INI'; found = re.search(r'^r=(\w+)', ini.read_text('latin-1'), re.M) if ini.exists() else None

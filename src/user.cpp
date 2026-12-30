@@ -4136,6 +4136,17 @@ bool MoveWindow(HWND h, int x, int y, int width, int height, bool defer_geometry
                                    y - (top ? work ? settings.work[1] : settings.monitor[1] : 0)};
         }
     }
+    // An update region ends at the edges of its window: what a window that
+    // keeps its pixels loses when it gets smaller is not invalid any more. The
+    // program can validate its window only as large as it is, so the rest would
+    // have brought WM_PAINT forever (RollerCoaster Tycoon: a window of the
+    // screen's 800x600 that DirectDraw makes 640x480 with the display mode).
+    if(resized&&keeps&&(w->update.count||w->frame_update.count)){
+        const Gdi::RECT outer{-ClientLeft(*w),-ClientTop(*w),w->width-ClientLeft(*w),w->height-ClientTop(*w)};
+        w->update.Intersect(outer);w->frame_update.Intersect(outer);
+        w->frame_update_pending=w->frame_update.count!=0;
+        if(!w->update.count)w->erase_pending=false;
+    }
     if(resized&&!keeps){
         w->update.Clear();
         // SetWindowPos invalidates exposed geometry with RDW_ALLCHILDREN

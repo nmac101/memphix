@@ -450,6 +450,8 @@ class Application final : private Pe32::AddressSpace
     static Application *Win32StandInProcess(unsigned word);
     bool Win32ModulePath(const Application &other, char *path, unsigned capacity);
     static unsigned Win32ExpectedVersion(const Application &other);
+    Application *Win16ForeignProgram(const char *bare) const;
+    unsigned Win16ForeignModule(const Application &other) const;
     unsigned Win16ForeignInstance(unsigned hwnd) const;
     unsigned Win16StartError(const char *command);
     // The selector of the task database of a 16-bit program's process, or 0,
@@ -2298,6 +2300,7 @@ private:
         ~Win16TaskStack();
     };
     bool Win16Descriptor(unsigned selector);
+    void Win16ReloadSegments(unsigned selector);
     unsigned Win16Segment(unsigned base, unsigned limit, bool code, bool big);
     void Win16FreeSelector(unsigned selector);
     unsigned Win16Linear(unsigned selector, unsigned offset) const;
@@ -2771,6 +2774,7 @@ private:
     // DelModule.
     bool Win16FreeLibrary(unsigned word);
     bool Win16CallExit(Win16Module &);
+    Win16Module *Win16NextLibrary(Win16Module &, bool *seen);
     bool Win16EnterLibraries(Win16Module &);
     bool Win16EnterLibraries();
 

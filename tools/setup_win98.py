@@ -595,7 +595,7 @@ def handle_setup_dialog(monitor, screen, handled):
     visible = screen_text(monitor, screen)
     if re.search(LANGUAGES[language]["key_rejected"], " ".join(visible.split())):
         raise KeyRejected("Windows Setup did not accept the product key. "
-                          "Check it and click Install again.")
+                          "Check it and try again.")
     dialogs = LANGUAGES[language]["dialogs"]
     for title, keys, label in dialogs:
         if title not in visible:
@@ -1021,16 +1021,25 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
         # The installation is done; only the copy into the folder is left.
         return finish()
     if not qemu:
-        # Windows' own Setup engine inside Neo98: no machine to boot, about a minute.
+        # Windows' own Setup engine inside Neo98: no machine to boot, a few minutes.
         import direct_setup
-        if direct_setup.cli():
+        reason = direct_setup.unsuited(iso)
+        if not reason:
             use_toolkit()
-            if not direct_setup.install(iso, folder, work_root, read_product_key(product_key), pinned):
-                raise KeyRejected("Windows did not accept the product key. Check it and try again.")
-            finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
-            print(f"Windows 98 ready: drive C: is {folder}", flush=True)
-            return 0
-        print("setup: this build has no neo98-cli; installing in a QEMU machine", flush=True)
+            product_key = read_product_key(product_key)
+            try:
+                accepted = direct_setup.install(iso, folder, work_root, product_key, pinned, percent=user)
+            except RuntimeError as error:   # what it made is gone; the setup in QEMU begins with nothing of it
+                reason = str(error)
+            else:
+                if not accepted:
+                    raise KeyRejected("Windows did not accept the product key. Check it and try again.")
+                finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
+                print(f"Windows 98 ready: drive C: is {folder}", flush=True)
+                return 0
+        if user:
+            print("progress: none", flush=True)   # the setup windows: from here on nobody knows how far it is
+        print(f"setup: {reason}; installing in a QEMU machine", flush=True)
     require_commands()
     bootstrap = False
     try:

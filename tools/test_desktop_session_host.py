@@ -495,6 +495,19 @@ def run(home, machines):
         until('it is itself again', lambda: dots() == b'\xff' * 6)
         key('super+m')
         until('Win+M minimizes it', minimized)
+        # A click on an item leaves its open submenu alone: a new one would slide out again.
+        def menus():
+            return [line.split()[0] for line in output('xwininfo', '-root', '-children').splitlines() if line.strip().startswith('0x')
+                    and 'MENU' in output('xprop', '-id', line.split()[0], '_NET_WM_WINDOW_TYPE') and 'IsViewable' in output('xwininfo', '-id', line.split()[0])]
+        output('xdotool', 'mousemove', '500', '200', 'click', '3', 'sleep', '1.5', 'mousemove', '520', '212', 'sleep', '.1', 'mousemove', '522', '213')
+        until('the submenu', lambda: len(menus()) == 2)
+        opened = menus()
+        output('xdotool', 'mousedown', '1', 'sleep', '.7')
+        assert menus() == opened, 'the press opened it again'
+        output('xdotool', 'mouseup', '1', 'sleep', '.7')
+        assert menus() == opened, 'the release opened it again'
+        output('xdotool', 'key', 'Escape', 'sleep', '.5', 'key', 'Escape', 'sleep', '.5')
+        assert not menus()
         # The middle button pastes nothing, but the program still gets the click.
         middle = subprocess.Popen([sys.executable, '-c', MIDDLE, home / 'middle'], env=env, stderr=log)
         until('the window to click', lambda: window('memphix-middle'))

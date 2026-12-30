@@ -198,7 +198,10 @@ struct PopupEnvironment : MT::Environment {
   // selected and takes the keyboard's selection flags.
   if(bar_session.active&&bar_session.keyboard&&!p.parent)if(auto*m=FindMenu(p.menu)){s.input_mode=1;Select(p,MG::Next(*m,-1,1,0));}unsigned result=menu_loop?menu_loop(CurrentContext(menu_context)):0;FinishPopupDispatch(*this,s);return MT::W(result);}
 } popup_environment;
-void OpenPopupChild(PopupView&opener,bool keyboard){PopupView*parent=&opener;auto*m=FindMenu(parent->popup.menu);if(!m||parent->popup.selected<0||unsigned(parent->popup.selected)>=m->count)return;auto item=m->items[parent->popup.selected];if(!item.submenu||(item.state&3))return;auto*s=PopupSession();if(!s)return;const unsigned parent_window=parent->popup.window;popup_environment.CloseSubmenus(*s,parent->popup);
+void OpenPopupChild(PopupView&opener,bool keyboard){PopupView*parent=&opener;auto*m=FindMenu(parent->popup.menu);if(!m||parent->popup.selected<0||unsigned(parent->popup.selected)>=m->count)return;auto item=m->items[parent->popup.selected];if(!item.submenu||(item.state&3))return;auto*s=PopupSession();if(!s)return;const unsigned parent_window=parent->popup.window;
+ // The mouse leaves an open submenu as it is: hover, press and release all come here.
+ if(!keyboard)for(auto&child:popup_views)if(child.used&&child.parent==parent_window)return;
+ popup_environment.CloseSubmenus(*s,parent->popup);
  if(!(parent->popup.flags&0x1000))popup_environment.Send(parent->popup.owner,0x117,item.submenu,unsigned(parent->popup.selected));
  // WM_INITMENUPOPUP ran in the guest. It may end the tracking, destroy this
  // popup, or call AppendMenu, which frees the item array and lays the items
@@ -572,7 +575,6 @@ unsigned PopupHoverRequest(){unsigned h=popup_hover_request;popup_hover_request=
 bool PopupHoverOpen(unsigned window){auto*v=PopupForWindow(window);if(!v||!PopupSession())return false;
  auto*m=FindMenu(v->popup.menu);if(!m||v->popup.selected<0||unsigned(v->popup.selected)>=m->count)return true;
  const auto&item=m->items[v->popup.selected];if(!item.submenu||(item.state&3))return true;
- for(auto&child:popup_views)if(child.used&&child.parent==window)return true; // already open
  OpenPopupChild(*v,false);return true;}
 unsigned PopupWindowForMenu(HMENU h){auto*v=PopupForMenu(h);return v?v->popup.window:0;}
 bool MenuIdleTarget(HWND &owner,HWND &popup){

@@ -618,6 +618,7 @@ bool LastMessageHardware();
 unsigned DefaultMessage(HWND, unsigned message, unsigned wparam, unsigned lparam);
 void SetRedrawVisible(HWND, bool on);
 void SetControlRedraw(HWND, bool on);
+bool ControlRedrawEnabled(HWND);
 void SetModifiers(bool shift, bool control);
 unsigned Modifiers();
 unsigned GetKeyState(unsigned);

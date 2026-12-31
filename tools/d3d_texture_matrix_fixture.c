@@ -62,6 +62,7 @@ static void device(const char *name, const GUID *kind, DWORD memory)
                 float vertices[4][8], *v; D3DMATRIX moved = unit; unsigned pixel, words = (transformed ? 4 : 3) + count;
                 (&moved._11)[row * 4] += .25f;   // one texel to the right, for a coordinate of 1
                 (&moved._12)[row * 4] += .5f;    // and two down
+                if (count == 1) moved._22 += .125f;   // its missing v counts as one: the middle of a texel, not the edge
                 for (unsigned i = 0; i < 4; ++i)
                 {
                     v = (float *)vertices + i * words;

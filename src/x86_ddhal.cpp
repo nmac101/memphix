@@ -205,6 +205,10 @@ struct Application::HalSurface
 {
     unsigned handle = 0, lcl = 0, local = 0, generation = 1, palette = 0;
     bool legacy_handle = false;
+    // The handle in the record of the runtime may change without a word: a
+    // flip exchanges those of its chain, a lock renames a vertex buffer.
+    bool moves = true;
+    bool MayBe(unsigned other) const { return moves || legacy_handle || !handle || handle == other; }
     unsigned legacy_references = 0;
     // A copy of the records in the driver's own memory, for a surface whose
     // records live only as long as CreateSurfaceEx; lcl names the copy.
@@ -387,6 +391,8 @@ struct Application::DirectDrawHal
     // levels of a texture often have none, and every draw asks for them.
     struct Missing { unsigned lcl = 0, additions = 0; } lcl_missing[HandleCache];
     unsigned additions = 0;
+    Missing handle_missing[HandleCache];   // the same for handles that no texture has
+    unsigned handle_misses = 0;
     struct Palette
     {
         Palette *next = nullptr;
@@ -1133,6 +1139,7 @@ Application::HalSurface *Application::HalSurfaceByHandle(unsigned handle, bool b
         // context can leave the same integer in this process's table;
         // Render-target commands must not select it for the new context.
         if (local && s.local != local) return false;
+        if (!s.MayBe(handle)) return false;
         const bool executable = virtual_memory.Access(s.lcl + H::SurfaceLocal::Caps, 4, false) &&
                                 (Read32(s.lcl + H::SurfaceLocal::Caps) & H::DDSCAPS_EXECUTEBUFFER);
         if (executable != buffer) return false;
@@ -1143,12 +1150,16 @@ Application::HalSurface *Application::HalSurfaceByHandle(unsigned handle, bool b
     };
     unsigned &cached = ddhal->handle_cache[handle % DirectDrawHal::HandleCache];
     if (cached && cached <= ddhal->surface_count && current(ddhal->surfaces[cached - 1])) return &ddhal->surfaces[cached - 1];
+    // A stage may name a texture that is gone, at every draw. Now and then it is searched for all the same.
+    auto &missing = ddhal->handle_missing[handle % DirectDrawHal::HandleCache];
+    if (!buffer && !local && missing.lcl == handle && missing.additions == ddhal->additions && ++ddhal->handle_misses % 64) return nullptr;
     for (unsigned i = 0; i < ddhal->surface_count; ++i)
         if (current(ddhal->surfaces[i]))
         {
             cached = i + 1;
             return &ddhal->surfaces[i];
         }
+    if (!buffer && !local) missing = {handle, ddhal->additions};
     return nullptr;
 }
 
@@ -1838,8 +1849,10 @@ void Application::HalRegisterSurface(unsigned lcl, unsigned local, unsigned dept
         record = &ddhal->surfaces[ddhal->surface_count++];
         *record = {};
         record->lcl = lcl;
-        ++ddhal->additions;
     }
+    ++ddhal->additions;
+    record->moves = !(Read32(lcl + H::SurfaceLocal::Caps) & (H::DDSCAPS_TEXTURE | H::DDSCAPS_ZBUFFER)) ||
+                    (Read32(lcl + H::SurfaceLocal::Caps) & (H::DDSCAPS_FLIP | H::DDSCAPS_BACKBUFFER | H::DDSCAPS_FRONTBUFFER | H::DDSCAPS_PRIMARYSURFACE | H::DDSCAPS_EXECUTEBUFFER));
     if (record->handle != handle && gpu_backend && record->handle) gpu_backend->Forget(process_id, record->handle);
     record->handle = handle;
     record->local = local;
@@ -2046,6 +2059,9 @@ void Application::HalEvictHandles(const HalKeep *list, unsigned count)
     for (unsigned i = 0; i < ddhal->surface_count;)
     {
         HalSurface &r = ddhal->surfaces[i];
+        bool may_be = false;
+        for (unsigned k = 0; k < count && !may_be; ++k) may_be = r.MayBe(list[k].handle);
+        if (!may_be) { ++i; continue; }
         unsigned current = r.handle;
         if (!r.shadow)
         {
@@ -3288,6 +3304,7 @@ unsigned Application::HalContextCreate(unsigned data)
             {
                 surface->legacy_handle = true;
                 surface->handle = lcl;
+                ++ddhal->additions;
             }
     }
     Write32(data + H::Data::ContextHandle, c.handle);
@@ -5025,6 +5042,7 @@ unsigned Application::DisplayDriverApi(ApiName name, const unsigned *a)
         {
             surface->legacy_handle = true;
             surface->handle = lcl;
+            ++ddhal->additions;
             ++surface->legacy_references;
         }
         Write32(data + 8, surface ? surface->handle : 0);

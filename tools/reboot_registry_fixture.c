@@ -11,6 +11,9 @@
  *   value=the text, or "none"
  *
  * into C:\REBOOT\RESULT.TXT.
+ *
+ * Its own window says no to WM_QUERYENDSESSION, as that of InstallShield
+ * does: Windows does not ask the program that restarts it.
  */
 #include <windows.h>
 
@@ -32,11 +35,20 @@ static void wait_end(void)
             Sleep(100);
 }
 
+static LRESULT CALLBACK refuse(HWND w, UINT m, WPARAM a, LPARAM b)
+{
+    return m == WM_QUERYENDSESSION ? 0 : DefWindowProcA(w, m, a, b);
+}
+
 void mainCRTStartup(void)
 {
+    WNDCLASSA c = {0, refuse, 0, 0, 0, 0, 0, 0, 0, "Refuses"};
     HKEY key;
     DWORD n;
     HANDLE stage;
+    c.hInstance = GetModuleHandleA(0);
+    RegisterClassA(&c);
+    CreateWindowExA(0, c.lpszClassName, "", WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, 0, 0, c.hInstance, 0);
     CreateDirectoryA("C:\\REBOOT", 0);
     stage = CreateFileA("C:\\REBOOT\\STAGE.TXT", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
     if (stage == INVALID_HANDLE_VALUE)

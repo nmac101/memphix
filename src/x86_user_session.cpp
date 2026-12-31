@@ -515,6 +515,10 @@ unsigned Application::SessionBroadcast(unsigned message, unsigned wp, unsigned l
         char klass[64] = {};
         User::GetClassName(windows[i], klass, sizeof klass);
         window.excluded = !strcmp(klass, "#32768");
+        // BSF_IGNORECURRENTTASK: who asks for the end is not asked. The window
+        // of InstallShield says no as long as its setup runs, also to itself.
+        if (window.queue == ThreadId() && User::WindowProcess(windows[i]) == process_id)
+            continue;
         // SYSTRAY.EXE takes its volume icon away even when the session goes on.
         if (!query && !wp && !strcmp(klass, "SystemTray_Main"))
             continue;

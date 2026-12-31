@@ -10,7 +10,7 @@ writes the journal (and swaps a replaced hive, as Windows does at the end of
 its session) before it starts again now, as the macOS host does.
 
 tools/reboot_registry_fixture.c writes a value under HKEY_CURRENT_USER and
-restarts with EWX_REBOOT; started again by the restarted host, it reads the
+restarts with EWX_REBOOT, though its own window would say no; started again by the restarted host, it reads the
 value back and switches Windows off.
 
     build/analysis-venv/bin/python tools/test_reboot_registry_host.py [--no-build]

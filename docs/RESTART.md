@@ -8,6 +8,11 @@ the reset button: no session ends, the machine just starts again.
 "Restart in safe mode" below it is the same into the safe mode
 ([SAFE-MODE.md](SAFE-MODE.md)).
 
+Any program can say no to `WM_QUERYENDSESSION`, and then nothing happens, as
+in Windows 98: an installer that is still open does. The thread that asked for
+the end is not asked itself (USER passes `BSF_IGNORECURRENTTASK`, and its walk
+over the windows skips the caller's queue), or InstallShield could not restart.
+
 The hosts start Windows again by starting themselves again with the command
 line they were started with (`execv`/`execvp`), so nothing of the old
 machine's state survives into the new one: USER, GDI and the CPU backends

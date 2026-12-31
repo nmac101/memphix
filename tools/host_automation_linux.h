@@ -185,6 +185,35 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
     }
     return "error: unknown action";
 }
+// What a window draws itself has no control to ask: it is painted once more,
+// and the texts it draws meanwhile are the answer.
+struct Heard { unsigned window = 0, process = 0; std::string texts; GDBusMethodInvocation *asked = nullptr; };
+inline Heard heard;
+inline void Hear(Gdi::HDC dc, int x, int y, const char *text, unsigned length)
+{
+    const unsigned from = User::WindowFromDC(dc);
+    unsigned top = from;
+    while (top && top != heard.window) top = User::Parent(top);
+    // Without a window it is a picture of the program, drawn first and copied then; its place is unknown.
+    if (from ? !top : User::CurrentProcess() != heard.process) return;
+    std::string said(text, length);
+    for (char &c : said) if ((unsigned char)c < 32) c = ' ';
+    if (said.find_first_not_of(' ') == std::string::npos) return;
+    char place[64] = " in a picture";
+    if (from) snprintf(place, sizeof place, " at %d,%d in %x", x, y, from);
+    said = "text \"" + said + "\"" + place + "\n";
+    if (heard.texts.size() < 32768 && heard.texts.find(said) == std::string::npos) heard.texts += said;
+}
+inline void Listen(GDBusMethodInvocation *invocation, unsigned h)
+{
+    heard = {h, User::WindowProcess(h), {}, invocation}; Gdi::text_heard = Hear;
+    User::RedrawWindow(h, nullptr, 0, 0x85, nullptr, nullptr); // RDW_INVALIDATE, _ERASE, _ALLCHILDREN
+    g_timeout_add(300, [](gpointer) -> gboolean {
+        Gdi::text_heard = nullptr;
+        Answer(std::exchange(heard.asked, nullptr), "ok\n" + heard.texts);
+        return G_SOURCE_REMOVE;
+    }, nullptr);
+}
 inline void Serve()
 {
     // A connection of its own: a sandboxed program that may talk to the tray
@@ -202,6 +231,8 @@ inline void Serve()
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
             const bool select = !strcmp(what, "select");
+            if (!strcmp(what, "drawn"))
+                return !User::IsWindow(h) ? Answer(invocation, "error: there is no such window now") : heard.asked ? Answer(invocation, "error: busy, try again") : Listen(invocation, h);
             if (!select && strcmp(what, "rows")) return Answer(invocation, Do(what, h, a, b, Coded(text, "WINDOWS-1252", "UTF-8")));
             if (!User::IsWindow(h) || !Kind(h)) return Answer(invocation, "error: not a list, tree, combo box, toolbar or tab control");
             if (select && (a < 0 || !User::ReceivesInput(h))) return Answer(invocation, "error: it is disabled, or a dialog in front of it waits for an answer");

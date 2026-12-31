@@ -18,6 +18,7 @@ last two packages it still drives the programs of Windows.
 
 | Tool | Does |
 |---|---|
+| `snapshot` | everything on the screen as text: the windows, and all that is in the one in use; `all`: in every window |
 | `windows` | lists the windows, with their ids |
 | `inspect` | the menu, controls, texts and list rows inside one |
 | `read_text`, `type_text` | the text of a control |
@@ -28,10 +29,15 @@ last two packages it still drives the programs of Windows.
 | `focus`, `close`, `run` | windows and programs |
 | `screenshot` | the screen, or a part of it |
 
+Every action answers with the screen after it, as `snapshot` would, so a picture
+is only needed for pictures.
+
 ## Limits
 
-- What a program draws itself (games, pages in a browser window of Windows, lists
-  it draws) has no texts: use `screenshot`, and `click` with a place.
+- Texts a program draws itself have no control: `snapshot` and `read_text` have the
+  window painted once more and list what it writes, with the place for `click`
+  (`[478] Button "" ... draws "MC"`).
+  Games, and what a program copies from a picture it keeps, still need `screenshot`.
 - The menus of Explorer are a toolbar: `click` its row, then use `key`.
 - A Linux program needs AT-SPI. GTK and Qt programs have it; one that was started
   before the server, such as Firefox, may have to be started again.

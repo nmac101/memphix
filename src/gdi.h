@@ -283,6 +283,8 @@ DibText::Font SelectedFont(HDC);
 // The physical font of a font object.
 DibText::Font FontObjectFont(HGDIOBJ);
 // Outline glyph indices, sharing clipping, mapping and alignment with ANSI output.
+// Hears every text as it is drawn, at its place in the bitmap of the DC (tools/host_automation_linux.h).
+extern void (*text_heard)(HDC, int x, int y, const char *text, unsigned length);
 bool ExtTextOutGlyphs(HDC,int,int,unsigned,const RECT*,const unsigned short*,unsigned,const int*);
 bool GetTextExtentGlyphs(HDC,const unsigned short*,int,SIZE*);
 bool FontMetrics(const DibText::Font &, TEXTMETRICA *);

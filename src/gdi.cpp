@@ -2719,6 +2719,7 @@ bool MappingExtents(HDC handle, SIZE &window, SIZE &viewport)
     viewport = {m.viewport_extent.x, m.viewport_extent.y};
     return true;
 }
+void (*text_heard)(HDC, int, int, const char *, unsigned) = nullptr;
 static bool TextOutput(HDC handle, int x, int y, unsigned options, const RECT *rect,
                  const char *text, unsigned length, const int *advances)
 {
@@ -2790,6 +2791,7 @@ static bool TextOutput(HDC handle, int x, int y, unsigned options, const RECT *r
     int offset_x=placed.x-anchor_x,offset_y=placed.y-anchor_y;
     GdiTrueType::Rotate(angle,offset_x,offset_y);
     origin.left=anchor_x+offset_x;origin.top=anchor_y+offset_y;
+    if(text_heard&&length&&!(options&0x10))text_heard(handle,origin.left,origin.top,text,length);
     bool result = true;
     // A simulated italic raster font goes to the driver once per band of two
     // rows, each band moved right by (height - row - 1) / 2 and clipped to its

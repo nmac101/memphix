@@ -98,7 +98,8 @@ def main():
         gone(note)
 
         # Windows: a page with tabs and lists.
-        call('run', program='control', argument='desk.cpl')
+        opened = call('run', program='control', argument='desk.cpl')
+        assert re.search(r'^ok\n(.*\n)*\[\w+\] #32770 "Display Properties".* active\n +\[', opened), f'run answers with the window: {opened}'
         page = until(r'\[(\w+)\] #32770 "Display Properties"', lambda: call('windows'))
         until(r'SysListView32.*\n +row 0 "\(None\)".* selected\n +row 1 "', lambda: call('inspect', element=page))
         tabs = until(r'\[(\w+)\] SysTabControl32', lambda: call('inspect', element=page))
@@ -110,6 +111,13 @@ def main():
         assert 'no such row' in call('click', fails=True, element=scheme, row=9999)
         call('click', element=until(r'\[(\w+)\] Button "Cancel"', lambda: call('inspect', element=page)))
         gone(page)
+
+        # Calculator draws the names of its buttons itself.
+        call('run', program='calc')
+        square = until(r'\[(\w+)\] Button "" .* draws "sqrt" at', lambda: call('snapshot'))
+        assert 'sqrt' not in call('inspect', element=square)
+        assert '"Recycle Bin"' in call('snapshot', all=True), 'the desktop too'
+        call('close', window=until(r'\[(\w+)\] SciCalc', lambda: call('windows')))
 
         # Explorer: a folder is opened from its list.
         call('run', program='C:\\')

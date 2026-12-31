@@ -149,12 +149,21 @@ def linux_tree(thing, depth=0, budget=None):
     return lines + (['(cut off: inspect an element further down)'] if not depth and budget[0] <= 0 else [])
 
 
+def point(thing, click=True):
+    """Shows the user where: the robot goes there."""
+    component = thing.get_component_iface()
+    place = component and Atspi.Component.get_extents(component, Atspi.CoordType.SCREEN)
+    if place and place.width > 0 and place.x > -9999:
+        windows98('point', 0, place.x + place.width // 2, place.y + place.height // 2, 'click' if click else '')
+
+
 def activate(thing):
     action = thing.get_action_iface()
     if not action or not Atspi.Action.get_n_actions(action):
         raise Failed('it has no action; inspect it and take an element inside or around it')
     if not thing.get_state_set().contains(Atspi.StateType.SENSITIVE):
         raise Failed('it is disabled')
+    point(thing)
     Atspi.Action.do_action(action, 0)
 
 
@@ -373,6 +382,7 @@ def type_text(element, text, append=False):
     edit = thing.get_editable_text_iface()
     if not edit:
         raise Failed('it takes no text')
+    point(thing, False)
     if append:
         Atspi.EditableText.insert_text(edit, Atspi.Text.get_character_count(thing.get_text_iface()), text, len(text.encode()))
     else:

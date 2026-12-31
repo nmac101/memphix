@@ -215,14 +215,16 @@ def main(refuse):
 
         assert place() == mouse, 'the mouse moved'
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
-        # The red dot on the icon of Memphix comes and goes.
-        dots = set()
-        for _ in range(12):
-            (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
-            pixels = read_png(home / 'tray.png')[2]
-            dots.add(any(tuple(pixels[i:i + 3]) == (255, 0, 0) for i in range(0, len(pixels), len(pixels) // (200 * 24))))
-            time.sleep(.3)
-        assert dots == {True, False}, f'whoever sits there is told: {dots}'
+        # The icon of Memphix is a robot now, and the pointer with the robot is where the last click was.
+        (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
+        pixels = read_png(home / 'tray.png')[2]
+        assert any(tuple(pixels[i:i + 3]) == (0, 255, 255) for i in range(0, len(pixels), len(pixels) // (200 * 24))), 'the icon tells whoever sits there'
+        robot = x11('search', '--onlyvisible', '--name', '^Memphix robot$').split()
+        assert len(robot) == 1, robot
+        call('click', element=until(r'\[(\w+)\] Shell_TrayWnd', lambda: call('windows')), x=500, y=14)
+        spot = subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True)
+        left, top = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', spot).group(1)) + 14 for axis in 'XY')
+        assert abs(left - 500) < 6 and top > 740, (left, top)
         assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
         print('automation: ok')
     finally:

@@ -69,8 +69,8 @@ inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if 
 inline void Used()
 {
     if (notice) g_source_remove(notice); else if (!Tell(true)) return; // Windows is still starting
-    LinuxTray::Busy(true);
-    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); LinuxTray::Busy(false); return G_SOURCE_REMOVE; }, nullptr);
+    LinuxTray::Busy(true); LinuxRobot::Show();
+    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); LinuxTray::Busy(false); LinuxRobot::Hide(); return G_SOURCE_REMOVE; }, nullptr);
 }
 // Whoever uses the computer is asked first. A yes lasts until ten minutes after
 // the last call, a no for ten minutes.
@@ -253,6 +253,26 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
     }
     return "error: unknown action";
 }
+// Where the robot goes for a call, in the picture of Windows, and whether it clicks there.
+inline bool Spot(const std::string &what, unsigned h, int a, int b, const std::string &text, int &x, int &y, bool &click)
+{
+    click = what == "click" || what == "double" || what == "right" || what == "menu" || what == "select" || what == "close";
+    if (what == "point") { x = a; y = b; click = text == "click"; return true; }
+    if ((!click && what != "type" && what != "key") || !User::IsWindow(h) || !User::IsVisible(h)) return false;
+    Gdi::RECT r{};
+    if (!User::GetWindowRect(h, &r)) return false;
+    if (what == "close") { x = r.right - 12; y = r.top + 12; return true; } // the X of its title bar
+    if (what == "menu")
+    {
+        const unsigned menu = User::GetMenu(h); const std::string name = Lower(text.substr(0, text.find('|')));
+        for (unsigned i = 0, count = User::IsMenu(menu) ? User::MenuItemCount(menu) : 0; i < count; ++i)
+            if (Lower(ItemText(menu, i)) == name) { User::MenuItemRect(h, menu, i, &r); break; }
+    }
+    else if (click && a >= 0 && what != "select" && User::ClientScreenRect(h, &r)) { x = r.left + a; y = r.top + b; return true; }
+    x = (r.left + r.right) / 2; y = (r.top + r.bottom) / 2;
+    return true;
+}
+inline std::function<void(int &, int &)> on_screen; // from the picture of Windows to the screen; the host sets it
 // What a window draws itself has no control to ask: it is painted once more,
 // and the texts it draws meanwhile are the answer.
 struct Heard { unsigned window = 0, process = 0; std::string texts; GDBusMethodInvocation *asked = nullptr; };
@@ -282,6 +302,16 @@ inline void Listen(GDBusMethodInvocation *invocation, unsigned h)
         return G_SOURCE_REMOVE;
     }, nullptr);
 }
+// The rows of a list, or picks one.
+inline void List(GDBusMethodInvocation *invocation, unsigned h, int row)
+{
+    if (!User::IsWindow(h) || !Kind(h)) return Answer(invocation, "error: not a list, tree, combo box, toolbar or tab control");
+    if (row >= 0 && (!User::ReceivesInput(h))) return Answer(invocation, "error: it is disabled, or a dialog in front of it waits for an answer");
+    if (waiting) return Answer(invocation, "error: busy, try again");
+    AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = unsigned(row + 1);
+    if (!ask || !ask(record)) return Answer(invocation, "error: Windows is still starting");
+    waiting = invocation;
+}
 inline void Serve()
 {
     // A connection of its own: a sandboxed program that may talk to the tray
@@ -302,15 +332,20 @@ inline void Serve()
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
             Allow();
             const bool select = !strcmp(what, "select");
+            if (select && a < 0) return Answer(invocation, "error: there is no such row");
             if (!strcmp(what, "drawn"))
                 return !User::IsWindow(h) ? Answer(invocation, "error: there is no such window now") : heard.asked ? Answer(invocation, "error: busy, try again") : Listen(invocation, h);
-            if (!select && strcmp(what, "rows")) return Answer(invocation, Do(what, h, a, b, Coded(text, "WINDOWS-1252", "UTF-8")));
-            if (!User::IsWindow(h) || !Kind(h)) return Answer(invocation, "error: not a list, tree, combo box, toolbar or tab control");
-            if (select && (a < 0 || !User::ReceivesInput(h))) return Answer(invocation, "error: it is disabled, or a dialog in front of it waits for an answer");
-            if (waiting) return Answer(invocation, "error: busy, try again");
-            AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = select ? unsigned(a) + 1 : 0;
-            if (!ask || !ask(record)) return Answer(invocation, "error: Windows is still starting");
-            waiting = invocation;
+            const std::string action = what, said = Coded(text, "WINDOWS-1252", "UTF-8");
+            int x = 0, y = 0; bool click = false;
+            const bool point = action == "point"; // for a control of a Linux program, by its place on the screen
+            if (Spot(action, h, a, b, said, x, y, click))
+            {
+                if (!point && on_screen) on_screen(x, y);
+                return LinuxRobot::Go(x, y, click, [=] {
+                    if (point) Answer(invocation, "ok"); else if (select) List(invocation, h, a); else Answer(invocation, Do(action, h, a, b, said)); });
+            }
+            if (!select && action != "rows") return Answer(invocation, Do(action, h, a, b, said));
+            List(invocation, h, select ? a : -1);
         }, nullptr, nullptr, {}};
     g_dbus_connection_register_object(bus, Path, node->interfaces[0], &table, nullptr, nullptr, nullptr);
     g_bus_own_name_on_connection(bus, Name, G_BUS_NAME_OWNER_FLAGS_NONE, nullptr, nullptr, nullptr, nullptr);

@@ -916,6 +916,9 @@ private:
         {
         case Expose: windows.Exposed(event.xexpose); break;
         case SelectionNotify: if (event.xselection.property) Fell(); else Answer("XdndFinished", 0); break;
+        case VisibilityNotify: // what opened over the robot goes under it
+            if (event.xvisibility.window == LinuxRobot::window && event.xvisibility.state != VisibilityUnobscured) XRaiseWindow(display, LinuxRobot::window);
+            break;
         case MapRequest: Manage(event.xmaprequest.window, false); break;
         default:
             if (bells && event.type == bells && reinterpret_cast<XkbEvent &>(event).any.xkb_type == XkbStateNotify) panel.relayout = true;
@@ -1877,6 +1880,9 @@ private:
             static XScreenSaverInfo *info = XScreenSaverAllocInfo();
             return info && XScreenSaverQueryInfo(display, DefaultRootWindow(display), info) ? unsigned(info->idle) : 0u;
         };
+        LinuxAutomation::on_screen = [this](int &x, int &y) { x += area.x; y += area.y; };
+        LinuxRobot::display = display;
+        LinuxRobot::sound = [this] { AH_Desktop beep{}; beep.op = AH_DESK_BEEP; beep.id = 1; Send(beep); };
         LinuxAutomation::Serve();
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,
             [](GDBusConnection *connection, const char *, gpointer data) { static_cast<Desktop *>(data)->Serve(connection); },

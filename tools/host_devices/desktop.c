@@ -555,6 +555,7 @@ static void receive(void)
         else if(in.op==AH_DESK_SWITCH_END)switch_end(in.id);
         else if(in.op==AH_DESK_DROP_FILE){if(drop_count<256)copy(dropped[drop_count++],in.text,260);}
         else if(in.op==AH_DESK_DROP)drop_files();
+        else if(in.op==AH_DESK_BEEP&&in.id)PlaySoundA("C:\\WINDOWS\\MEDIA\\START.WAV",0,0x20000|1|2); /* the click of Explorer, for the robot */
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
         else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent);
         else if(in.op==AH_DESK_NOTICE)show_notice();

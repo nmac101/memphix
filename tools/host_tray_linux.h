@@ -5,6 +5,7 @@
 // session shows it as that of any Linux program, and so do other desktops.
 #pragma once
 #include "host_gtk_linux.h"
+#include "host_robot_linux.h"
 #include <gio/gio.h>
 namespace LinuxTray
 {
@@ -29,9 +30,7 @@ inline constexpr const char *Art[16] = {
     "LTTYYYYTYYYYTTDK",
     "LDDDDDDDDDDDDDDK",
     "KKKKKKKKKKKKKKKK"};
-// While a program drives the session (host_automation_linux.h), over its corner.
-inline constexpr const char *Dot[8] = {"  KKKK  ", " KRRRRK ", "KRWWRRRK", "KRWRRRRK", "KRRRRRRK", "KRRRRRRK", " KRRRRK ", "  KKKK  "};
-inline bool busy = false, dot = false;
+inline bool busy = false; // a program drives the session (host_automation_linux.h): the icon is its robot
 inline GVariant *Icon()
 {
     GVariantBuilder sizes; g_variant_builder_init(&sizes, G_VARIANT_TYPE("a(iiay)"));
@@ -41,19 +40,9 @@ inline GVariant *Icon()
         for (int i = 0; i < 256 * scale * scale; ++i)
         {
             const int x = i % (16 * scale) / scale, y = i / (16 * scale) / scale;
-            const char over = dot && x > 7 && y > 7 ? Dot[y - 8][x - 8] : ' ';
-            unsigned colour = 0;
-            switch (over == ' ' ? Art[y][x] : over)
-            {
-            case 'W': colour = 0xffffff; break;
-            case 'L': colour = 0xc0c0c0; break;
-            case 'D': colour = 0x808080; break;
-            case 'B': colour = 0x000080; break;
-            case 'T': colour = 0x008080; break;
-            case 'Y': colour = 0xffff00; break;
-            case 'R': colour = 0xff0000; break;
-            }
-            for (int shift : {16, 8, 0}) { if (shift == 16) bytes += '\xff'; bytes += char(colour >> shift); }
+            const char c = busy ? LinuxRobot::Face[y][x] : Art[y][x];
+            const unsigned colour = c == 'T' ? 0x008080 : c == 'Y' ? 0xffff00 : LinuxRobot::Colour(c);
+            for (int shift : {16, 8, 0}) { if (shift == 16) bytes += c == '.' ? '\0' : '\xff'; bytes += char(colour >> shift); }
         }
         g_variant_builder_add(&sizes, "(ii@ay)", 16 * scale, 16 * scale, g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, bytes.data(), bytes.size(), 1));
     }
@@ -198,16 +187,11 @@ inline void Start()
                                    g_variant_new("(s)", g_dbus_connection_get_unique_name(on)), nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
         }, nullptr, nullptr, nullptr);
 }
-// The dot, a second on and a second off.
 inline void Busy(bool now)
 {
-    static guint timer = 0;
-    static const auto draw = [] { if (bus) g_dbus_connection_emit_signal(bus, nullptr, ItemPath, ItemInterface, "NewIcon", nullptr, nullptr); };
     if (now == busy) return;
-    busy = dot = now;
-    if (timer) g_source_remove(timer);
-    timer = now ? g_timeout_add_seconds(1, [](gpointer) -> gboolean { dot = !dot; draw(); return G_SOURCE_CONTINUE; }, nullptr) : 0;
-    draw();
+    busy = now;
+    if (bus) g_dbus_connection_emit_signal(bus, nullptr, ItemPath, ItemInterface, "NewIcon", nullptr, nullptr);
 }
 inline void Show(bool now)
 {

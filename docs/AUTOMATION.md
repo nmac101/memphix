@@ -46,9 +46,13 @@ does not answer it. No tool works before the answer, not even a screenshot.
 - Disallow, Escape and the close button hold for ten minutes, whoever is there.
 - Without an answer in a minute the window goes, and the call fails.
 
-While it is used, and half a minute longer, a red dot flashes on the icon of
-Memphix in the tray. When that begins, a balloon at the icon says for fifteen
-seconds that a language model uses the computer. Neither is in the lists of
+While it is used, and half a minute longer, the icon of Memphix in the
+tray is a robot, and a second pointer with that robot at its corner is on the
+screen. It slides to each control that the server clicks or types into, those of
+Linux programs too; a click there has three short lines and the click sound of
+Explorer (`START.WAV`). It is a picture only: clicks go through it, the user's own
+pointer stays where it is, and it can be in a screenshot. When the use begins, a balloon at the icon says for fifteen
+seconds that a language model uses the computer. None of them is in the lists of
 windows, and no click hits the balloon.
 
 ## Limits

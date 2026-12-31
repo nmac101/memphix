@@ -4594,6 +4594,9 @@ public:
     // Whether that end is only a new start of Windows, as installers ask for,
     // and not the Restart of Shut Down. Known before WM_QUERYENDSESSION.
     static bool SessionRestartsWindows();
+    // While programs are asked, and until the end: each dialog comes to the
+    // front, for the dots of Log Off lie over it until something does.
+    static bool SessionEnding();
     bool ShellEndsSession();
     // Restart in MS-DOS mode (a PIF set to MS-DOS mode, flPrgInit 8): Windows
     // ends its session the way ExitWindowsExec does, with USER's code

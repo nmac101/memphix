@@ -601,12 +601,9 @@ static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
     if(msg==0x11) /* WM_QUERYENDSESSION: Linux programs get no question of their own */
         for(U i=0;i<256;++i)if(proxies[i].id&&tell(AH_DESK_LEAVING,0,0))
         {
-            /* It gets the keys, whatever was typed into last: no foreground lock meanwhile. */
-            U lock=0;SystemParametersInfoA(0x2000,0,&lock,0);SystemParametersInfoA(0x2001,0,0,0);
             if(!dots)dot_screen();
             const I answer=MessageBoxA(dots?dots:hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
                                        "Memphix",0x4|0x30|0x100|0x10000);
-            SystemParametersInfoA(0x2001,0,(void*)lock,0);
             if(answer!=6&&dots)DestroyWindow(dots);
             return answer==6;
         }

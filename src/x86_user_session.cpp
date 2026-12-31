@@ -470,6 +470,7 @@ bool Application::session_committed = false;
 unsigned Application::session_committed_flags = 0, Application::session_committed_code = 0;
 static bool session_restarts_windows = false;
 bool Application::SessionRestartsWindows() { return session_restarts_windows; }
+bool Application::SessionEnding() { return session_ending; }
 // The restart of Shut Down: Explorer has RUNDLL32 do it, with the flags in hex
 // (SHExitWindowsEx 0x2), which has cut the name out of its command line by now.
 bool Application::ShellEndsSession()
@@ -585,6 +586,9 @@ unsigned Application::EndSession(unsigned flags, unsigned code)
     // An installer that wants a restart needs a new start of Windows, not of
     // the computer; so does "restart Windows" of the 16-bit programs (0x42).
     session_restarts_windows = code == 0x42 || (((flags & 2) || code == 0x43) && !ShellEndsSession());
+    // No lock keeps a question of a program from the front (SessionEnding).
+    const unsigned lock = User::SystemSettings().foreground[0];
+    User::SystemSettings().foreground[0] = 0;
     // WM_QUERYENDSESSION, wParam zero, lParam the flags.
     const unsigned agreed = SessionBroadcast(0x11, 0, flags, true);
     if (state == Failed)
@@ -618,6 +622,7 @@ unsigned Application::EndSession(unsigned flags, unsigned code)
     {
         // Windows 98 clears the flag again and Windows 98 returns the zero.
         session_ending = false;
+        User::SystemSettings().foreground[0] = lock;
         return 0;
     }
     // pushes the code to KERNEL ExitKernel and never returns.

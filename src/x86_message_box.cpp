@@ -210,7 +210,7 @@ unsigned Application::BuildMessageBox(const Win98MessageBox::Parameters&p,const 
  // DS_SETFOREGROUND (MB_SETFOREGROUND): the dialog manager asks for the
  // foreground before the box shows, as for any dialog of a 32-bit thread
  // (FinishDialogInit).
- if((style&0x200)&&!Win16Process()){SetForegroundApi(frame.hwnd);if(state==Failed||state==Exited)return 0;}
+ if(((style&0x200)&&!Win16Process())||SessionEnding()){SetForegroundApi(frame.hwnd);if(state==Failed||state==Exited)return 0;}
  // The rest is FinishMessageBox, which a saved state enters as well; the
  // frame stays until then, so the holder lets go of it here.
  const bool kept=gate&&PushHostFrame(HostMessageBox,frame.hwnd);

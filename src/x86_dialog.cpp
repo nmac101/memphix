@@ -530,7 +530,7 @@ unsigned Application::FinishDialogInit(unsigned hwnd, unsigned first, bool visib
     // dialog shows, with the permission of the caller's queue. A thread that
     // registered with RegisterSystemThread is not held by the lock: MPREXE's
     // Change Windows Password comes to the front over the Passwords sheet.
-    if (User::IsWindow(hwnd) && (User::Style(hwnd) & 0x200u) && !Win16Process() && FindDialog(hwnd) &&
+    if (User::IsWindow(hwnd) && (((User::Style(hwnd) & 0x200u) && !Win16Process()) || (SessionEnding() && !(User::Style(hwnd) & 0x40000000u))) && FindDialog(hwnd) &&
         !FindDialog(hwnd)->ended)
     {
         SetForegroundApi(hwnd);

@@ -342,6 +342,7 @@ int main(int argc, char **argv)
     }
     fflush(stdout);
     DosVm::EndWithProgram(X86::Application::DosModeBoot());
+    if (options.desktop_session) session.network.update_site = LinuxUpdate::Connection;
     if (!session.Start(true))
         return session.forwarded ? 0 : 1;
     // Windows starts here, not a program: MSGSRV32 plays the sound of the

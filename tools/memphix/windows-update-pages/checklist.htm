@@ -1,0 +1,34 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<HTML>
+<HEAD><LINK REL="stylesheet" HREF="style.css"><SCRIPT SRC="update.js"></SCRIPT>
+<SCRIPT>
+function choose(box) {
+    control().ChangeItemState(box.number, box.checked ? 4 : 8);
+    document.all("sum").innerHTML = total();
+}
+function show() {
+    var all = chosen(), text = "", i, one;
+    for (i = 0; i < all.length; ++i) {
+        one = item(all[i][0]);
+        text += "<DIV><INPUT TYPE=checkbox CHECKED ID=box" + i + " number=" + one[0] + " onclick='choose(this)'><LABEL FOR=box" + i + "><B>" + plain(one[1]) + "</B></LABEL> &nbsp;" +
+            one[4] + " KB / Download Time: " + minutes(one[5]) + "</DIV>";
+    }
+    document.all("list").innerHTML = text;
+    document.all("sum").innerHTML = total();
+}
+function install() {
+    if (!chosen().length) return;
+    document.all("begin").disabled = true;
+    try { top.results = rows(control().InstallSelectedItems("", 0, "")); go("results.htm"); }
+    catch (error) { document.all("begin").disabled = false; alert("The updates could not be installed."); }
+}
+</SCRIPT></HEAD>
+<BODY ONLOAD="show()">
+<DIV CLASS="over">Product Updates</DIV><H1>Download Checklist</H1>
+<TABLE WIDTH="100%"><TR><TD CLASS="step">1</TD><TD><B>Confirm Selections</B><BR>
+You have chosen to install the following software. Clear the check box of anything that you do not want to install.
+<DIV CLASS="rule" ID="sum"></DIV><DIV ID="list"></DIV><BR></TD></TR>
+<TR><TD CLASS="step">2</TD><TD><INPUT TYPE="button" CLASS="button" ID="begin" VALUE="Start Download" ONCLICK="install()"> &nbsp;Download and install the software shown above.
+<P><INPUT TYPE="button" CLASS="button" VALUE="Back" ONCLICK="go('catalog.htm')"> &nbsp;Return to the list of all available software.</TD></TR></TABLE>
+</BODY>
+</HTML>

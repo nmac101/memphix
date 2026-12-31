@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+BODY, TD { font: 8pt Verdana, Arial, Helvetica; color: black }
+BODY { background: white; margin: 10px 18px }
+A { color: #00319C }
+.over { font-size: 8pt; font-weight: bold; color: #00319C }
+H1 { font: bold 20pt Verdana, Arial; color: #00319C; margin: 0px 0px 12px 0px }
+.section { background: #00319C; color: white; font-weight: bold; padding: 2px 3px; margin-top: 16px }
+.item { margin-top: 10px }
+.item TD { vertical-align: top }
+.installed { font-weight: bold; color: #808080 }
+.rule { border-top: 2px solid #00319C; border-bottom: 2px solid #00319C; color: #00319C; padding: 4px 0px; margin: 8px 0px }
+.button { font: bold 7.5pt Verdana, Arial; color: white; background: #2F60FF; border: 2px solid; border-color: #9FCFFF #002F9F #002F9F #9FCFFF; cursor: hand; padding: 1px 12px }
+.step { font: bold 20pt Verdana, Arial; color: #00319C; vertical-align: top; width: 34px }

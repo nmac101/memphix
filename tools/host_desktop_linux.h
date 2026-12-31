@@ -15,6 +15,7 @@
 #include "host_volume.h"
 #include "host_volume_linux.h"
 #include "host_types_linux.h"
+#include "host_update_linux.h"
 #include "host_control_linux.h"
 #include "host_dialog_linux.h"
 #include "../src/files.h"
@@ -1531,6 +1532,7 @@ private:
     }
     static unsigned Open(const char *title, const char *guest)
     {
+        if (LinuxUpdate::Site(guest)) { X86::Application::RequestOpen(guest, LinuxUpdate::Browser); return 0; }
         const std::string path = LinuxTypes::Link(guest) ? guest : *guest ? LinuxTypes::HostPath(guest) : "";
         if (*guest && path.empty()) return 2;
         GAppInfo *app = Named(title);
@@ -1830,6 +1832,7 @@ private:
         dialogs.ansi = Ansi;
         dialogs.Serve();
         LinuxTypes::Types::Watch();
+        LinuxUpdate::Register();
         monitor = g_app_info_monitor_get();
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;

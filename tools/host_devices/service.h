@@ -477,7 +477,8 @@ public:
             bool seeded=false;
             unsigned node=0;const bool camera_known=!Files::System().Lookup("C:\\WINDOWS\\CAMERA.EXE",node);
             for(const auto &[file,target]:{std::pair<const char*,const char*>{"NEO98HW.EXE","C:\\WINDOWS\\NEO98HW.EXE"},{"NEO98CAP.DRV","C:\\WINDOWS\\SYSTEM\\NEO98CAP.DRV"},
-                                              {"NEO98FF.DLL","C:\\WINDOWS\\SYSTEM\\NEO98FF.DLL"},{"CAMERA.EXE","C:\\WINDOWS\\CAMERA.EXE"},{"LINUX.EXE","C:\\WINDOWS\\LINUX.EXE"},{"CAMERA.LNK",CameraShortcut}})
+                                              {"NEO98FF.DLL","C:\\WINDOWS\\SYSTEM\\NEO98FF.DLL"},{"CAMERA.EXE","C:\\WINDOWS\\CAMERA.EXE"},{"LINUX.EXE","C:\\WINDOWS\\LINUX.EXE"},
+                                              {"MEMPHIXU.DLL","C:\\WINDOWS\\SYSTEM\\MEMPHIXU.DLL"},{"CAMERA.LNK",CameraShortcut}})
             {
                 if(target==CameraShortcut&&(camera_known||!Files::System().Lookup(CameraShortcut,node)))continue;
                 std::ifstream input(folder/file,std::ios::binary);if(!input)continue;

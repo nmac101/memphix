@@ -9,7 +9,7 @@ import struct
 import neo98
 ROOT = Path(__file__).resolve().parents[1]
 # What the build makes and the host seeds into C: (tools/host_devices/service.h).
-FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE')
+FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL')
 ICONS = ROOT/'tools/host_devices/icons'
 
 
@@ -259,6 +259,24 @@ def desktop_agent(out, env):
     return exe
 
 
+# Above any version a page asks for, so that Internet Explorer never fetches another.
+UPDATE_RC = CAMERA_RC.replace('1 ICON "camera.ico"\n', '').replace('1,0,0,0', '9,0,0,0').replace('"1.0"', '"9.0"').replace('FILETYPE 0x1', 'FILETYPE 0x2') \
+    .replace('"Microsoft"', '"Memphix"').replace('CAMERA.EXE', 'MEMPHIXU.DLL').replace('CAMERA', 'MEMPHIXU').replace('"Video Camera"', '"Memphix"').replace('"Camera"', '"Windows Update control"')
+
+
+def update_control(out, env):
+    """MEMPHIXU.DLL, the control of the Windows Update pages (tools/host_devices/update.c)."""
+    source, obj, dll = ROOT/'tools/host_devices/update.c', out/'update.obj', out/'MEMPHIXU.DLL'
+    (out/'update.rc').write_text(UPDATE_RC)
+    subprocess.run(['llvm-rc', '/fo', 'update.res', 'update.rc'], env=env, check=True, cwd=out)
+    libraries = import_libraries(out/'update-imports', env, [ROOT/'tools/host_devices/guest_win32.h', source])
+    subprocess.run(['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter',
+                    '-c',str(source),'-o',str(obj)],env=env,check=True)
+    subprocess.run(['lld-link','/dll','/entry:DllMain','/nodefaultlib','/machine:x86','/timestamp:0','/subsystem:windows,4.0','/osversion:4.0',
+                    '/export:DllGetClassObject=_DllGetClassObject@12','/export:DllCanUnloadNow=_DllCanUnloadNow@0',
+                    '/out:'+str(dll),str(obj),str(out/'update.res'),*libraries],env=env,check=True)
+
+
 def import_libraries(out, env, headers):
     """Import libraries for the API declarations of the given files."""
     out.mkdir(parents=True, exist_ok=True)
@@ -279,7 +297,7 @@ def import_libraries(out, env, headers):
 
 def build():
     sources = [ROOT/'tools/host_devices/guest.c', ROOT/'tools/host_devices/guest_win32.h', ROOT/'src/host_devices_abi.h',
-               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c',
+               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/update.c',
                *sorted(ICONS.glob('*.ico'))]
     env = neo98.tool_environment()
     compiler = subprocess.check_output(['clang', '--version'], env=env)
@@ -291,6 +309,7 @@ def build():
     ff_driver(out, env)
     camera_program(out, env)
     desktop_agent(out, env)
+    update_control(out, env)
     libraries=import_libraries(out, env, [sources[1]])
     icon_header(out)
     obj=out/'guest.obj'

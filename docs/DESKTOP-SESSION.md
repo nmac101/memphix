@@ -113,6 +113,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Keys.** The Windows key, Ctrl+Esc and Win+letter reach Windows from any
   window. Alt+Tab goes through all windows, Alt+F4 and Alt+Space are those of
   Windows. Other keys go to the Linux program in front.
+- **Windows Update** in the Start menu installs the updates of Linux, with pages
+  you can replace ([WINDOWS-UPDATE.md](WINDOWS-UPDATE.md)).
 - **User name.** The user of Windows has the name of your Linux account.
 - **Welcome to Windows 98** opens at every start until you clear its box.
 - **Log Off** ends the session. **Shut Down** turns the computer off and

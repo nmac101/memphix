@@ -1,0 +1,75 @@
+# Windows Update
+
+**Start > Windows Update** opens `http://windowsupdate.microsoft.com` in
+Internet Explorer, as Windows 98 did. In the desktop session Memphix itself
+answers that address, and the updates are those of the Linux packages of the
+computer. Debian's `apt` is supported.
+
+## How Windows 98 did it
+
+`WUPDMGR.EXE` only opened the address. The site was plain HTML with script; the
+work was done by an ActiveX control the pages called `Wuv3is`
+(`{CEBC955E-58AF-11D2-A30A-00A0C903492B}`): it gave them the catalogue as a
+table, took the choices, installed them and told how it went. Memphix keeps this
+division:
+
+| Part | What it does |
+| --- | --- |
+| `tools/host_net.h` | answers the name for Windows programs with an address of its own; no port is open on the computer |
+| `tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
+| `tools/memphix/windows-update` | serves the pages, and answers the control from `apt` |
+| `tools/host_devices/update.c` | `MEMPHIXU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
+| `tools/memphix/windows-update-pages/` | pages in the manner of version 3.1 |
+
+Looking for updates needs no password: the lists are refreshed in
+`~/.cache/memphix/windows-update`. The installation runs in a terminal window,
+which asks for the password. Security updates are **Critical Updates**, the
+kernel, firmware and graphics are **Device Drivers**, the rest is **Recommended
+Updates**. Packages built from one source are one entry. What was upgraded in the
+last 30 days is there under **Show Installed Updates**.
+
+## Other pages
+
+Put the files of a site in `~/.config/memphix/windows-update/`. They are used
+from the next page on, unchanged, instead of those of Memphix; remove them to
+have those back. Nothing is to be edited:
+
+- The start page is `default.htm`, `index.htm` or `default.asp`, also in a folder
+  below.
+- Large and small letters are the same.
+- `v3.windowsupdaterestored.com` in the text of a page is read as
+  `windowsupdate.microsoft.com`.
+- Programs (`.cab`, `.exe`, `.dll`...) are not given out. The control is the one
+  of Memphix, under the class of Microsoft's and under that of Windows Update
+  Restored (`{93DBD055-B6A6-4E26-922C-B3B1D567ADA0}`).
+
+The original pages of version 3.1 work this way. Memphix does not contain them.
+
+## The control
+
+Methods return tables (`VBArray` in JScript). The columns of the catalogue are
+number, title, description, state, size in KB, seconds, name of the section, and
+address of a page to read first.
+
+| Method | |
+| --- | --- |
+| `GetCatalog(0, ...)` | the catalogues: number and name |
+| `GetCatalog(number, ...)` | the entries; with bit 2 of the filters those chosen |
+| `GetCatalogItem(number)` | one entry |
+| `ChangeItemState(number, state)` | 4 choose, 8 do not, 16 hide, 128 show again |
+| `GetInstallMetrics()` | number, size and seconds of what is chosen |
+| `InstallSelectedItems(server, flags, folder)` | installs; number, result (1 done, 2 failed, 3 done after a restart), error |
+| `GetInstallHistory()` | catalogue, time, date, name, version, flags (4096 installed, 1 failed) |
+| `FinalizeInstall(flags)` | asks for the restart if one is due |
+
+State: 2 chosen, 128 section, 2048 update, 4096 installed, 65536 hidden. The
+control answers only pages of `http://windowsupdate.microsoft.com`.
+
+## Limits
+
+- As on a real PC, the address is not found without a network connection.
+- An update cannot be removed again; there are no licence texts.
+- Download times assume 1 MB a second.
+- Windows 98's own files are not updated.
+
+`tools/test_windows_update.py` tests the site with stand-ins for `apt`.

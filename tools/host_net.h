@@ -32,9 +32,11 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <strings.h>
 #include <unistd.h>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -49,6 +51,11 @@ using NetHost::U;
 class PosixSockets : public NetHost::Sockets
 {
   public:
+    // The address of Windows Update is answered on this computer, over a pair
+    // of sockets that no other program can reach (tools/host_update_linux.h).
+    static constexpr U UpdateSite = 0x0a000204;   // 10.0.2.4, in the network of the guest's DNS server
+    static constexpr const char *UpdateName = "windowsupdate.microsoft.com";
+    std::function<int()> update_site;             // this side of a new connection, or -1
     PosixSockets()
     {
         ConfigureListen("127.0.0.1");
@@ -198,6 +205,15 @@ class PosixSockets : public NetHost::Sockets
         auto &h = held[id];
         h.peer = address;
         h.peer_port = port;
+        if (address == UpdateSite && h.stream && update_site)
+        {
+            const int end = port == 80 ? update_site() : -1;
+            if (end < 0) return -NetHost::ConnectionRefused;
+            const int moved = dup3(end, Fd(id), O_CLOEXEC);
+            ::close(end);
+            fcntl(Fd(id), F_SETFL, O_RDWR | O_NONBLOCK);
+            return moved < 0 ? -Map(errno) : 0;
+        }
         // A stream to the network without the cable: the SYN goes nowhere.
         if (!online && h.stream && !Local(address))
         {
@@ -260,6 +276,12 @@ class PosixSockets : public NetHost::Sockets
     }
     int Name(int id, bool peer, U &address, U &port) override
     {
+        if (id >= 0 && (size_t)id < held.size() && held[id].stream && held[id].peer == UpdateSite && update_site)
+        {
+            address = peer ? UpdateSite : 0x0a00020f;
+            port = peer ? held[id].peer_port : 1024 + (U)id;
+            return 0;
+        }
         sockaddr_in in{};
         socklen_t length = sizeof in;
         const int r = peer ? ::getpeername(Fd(id), (sockaddr *)&in, &length)
@@ -445,6 +467,14 @@ class PosixSockets : public NetHost::Sockets
         slot.result = shared;
         const std::string text = name ? name : "";
         const bool reverse = !name;
+        if (update_site && !strcasecmp(text.c_str(), UpdateName))
+        {
+            snprintf(shared->name, sizeof shared->name, "%s", UpdateName);
+            shared->addresses[0] = UpdateSite;
+            shared->count = 1;
+            shared->found = shared->done = true;
+            return ticket;
+        }
         // getaddrinfo blocks; the lookup runs beside the guest.
         std::thread([shared, text, reverse, address] {
             Answered r;

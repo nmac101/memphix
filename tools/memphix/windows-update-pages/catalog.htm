@@ -1,0 +1,58 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<HTML>
+<HEAD><LINK REL="stylesheet" HREF="style.css"><SCRIPT SRC="update.js"></SCRIPT>
+<SCRIPT>
+var all;
+function choose(box) {
+    control().ChangeItemState(box.number, box.checked ? 4 : 8);
+    document.all("sum").innerHTML = total();
+}
+function shown(showing) {
+    var text = "", waiting = 0, i, state, open = false;
+    function close() { if (open && !waiting) text += "<DIV CLASS=item><B>No updates of this type are available at this time.</B></DIV>"; }
+    for (i = 0; i < all.length; ++i) {
+        state = all[i][3];
+        if (state & SECTION) {
+            close(); open = true; waiting = 0;
+            text += "<DIV CLASS=section>" + plain(all[i][1]).toUpperCase() + "</DIV>";
+        } else if (!(state & HIDDEN) && (showing || !(state & INSTALLED))) {
+            ++waiting;
+            text += "<TABLE CLASS=item WIDTH='100%' CELLSPACING=0 CELLPADDING=0><TR><TD WIDTH=20><INPUT TYPE=checkbox ID=box" + i + " number=" + all[i][0] +
+                " onclick='choose(this)'" + (state & SELECTED ? " CHECKED" : "") + "></TD><TD><LABEL FOR=box" + i + "><B>" + plain(all[i][1]) + "</B></LABEL><BR>" + all[i][4] +
+                " KB / Download Time: " + minutes(all[i][5]) + "<BR>" + plain(all[i][2]) + "</TD><TD WIDTH=120 CLASS=installed>" + (state & INSTALLED ? "Already Installed" : "") + "</TD></TR></TABLE>";
+        }
+    }
+    close();
+    document.all("list").innerHTML = text;
+    document.all("more").value = showing ? "Hide Installed Updates" : "Show Installed Updates";
+    document.all("sum").innerHTML = total();
+}
+function more() {
+    var showing = document.all("more").value.charAt(0) == "S", i;
+    for (i = 0; i < all.length; ++i) if (!(all[i][3] & SECTION)) all[i] = item(all[i][0]);
+    shown(showing);
+}
+function look() {
+    try {
+        all = catalog();
+        // As on the original pages, the first section, that of the critical updates, is chosen.
+        for (var i = 1; i < all.length && !(all[i][3] & SECTION); ++i)
+            if (!(all[i][3] & INSTALLED)) { control().ChangeItemState(all[i][0], 4); all[i][3] |= SELECTED; }
+        shown(false);
+        document.all("wait").style.display = "none"; document.all("ready").style.display = "";
+    } catch (error) { failed(error); }
+}
+</SCRIPT></HEAD>
+<BODY ONLOAD="setTimeout('look()', 200)">
+<DIV ID="wait"><H1>Please Wait...</H1>Windows Update is looking for the updates of this computer.</DIV>
+<DIV ID="ready" STYLE="display: none">
+<TABLE WIDTH="100%" CELLSPACING="0"><TR><TD><B STYLE="color: #00319C">Selected Software</B><DIV CLASS="rule" ID="sum"></DIV></TD>
+<TD WIDTH="130" ALIGN="right"><INPUT TYPE="button" CLASS="button" VALUE="Download" ONCLICK="if (chosen().length) go('checklist.htm')"></TD></TR></TABLE>
+<DIV CLASS="over">Product Updates</DIV><H1>Select Software</H1>
+To install updates, select the check boxes next to the updates you want, and then click the <B>Download</B> button.
+<P><INPUT TYPE="button" CLASS="button" ID="more" VALUE="Show Installed Updates" ONCLICK="more()">
+<INPUT TYPE="button" CLASS="button" VALUE="Installation History" ONCLICK="go('history.htm')">
+<DIV ID="list"></DIV>
+</DIV>
+</BODY>
+</HTML>

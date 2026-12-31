@@ -1,0 +1,21 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<HTML>
+<HEAD><LINK REL="stylesheet" HREF="style.css"><SCRIPT SRC="update.js"></SCRIPT>
+<SCRIPT>
+function show() {
+    var good = "", bad = "", i, one, all = top.results || [], canceled = false;
+    for (i = 0; i < all.length; ++i) {
+        one = "<B>" + plain(item(all[i][0])[1]) + "</B><BR>";
+        if (all[i][1] == 2) { bad += one; canceled = canceled || all[i][2] == -2147467260; } else good += one;
+    }
+    document.all("list").innerHTML = (bad ? "<DIV CLASS=section>Updates Not Installed</DIV><P>" + (canceled ? "The installation was canceled." : "The following updates were not installed.") + "<P>" + bad : "") +
+        (good ? "<DIV CLASS=section>Updates Installed</DIV><P>The following updates were successfully installed on your computer.<P>" + good : "");
+    control().FinalizeInstall(1);
+}
+</SCRIPT></HEAD>
+<BODY ONLOAD="show()">
+<DIV CLASS="over">Product Updates</DIV><H1>Download Results</H1>
+<DIV ID="list"></DIV>
+<P><INPUT TYPE="button" CLASS="button" VALUE="Back" ONCLICK="go('catalog.htm')">
+</BODY>
+</HTML>

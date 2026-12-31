@@ -1,0 +1,19 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<HTML>
+<HEAD><LINK REL="stylesheet" HREF="style.css"><SCRIPT SRC="update.js"></SCRIPT>
+<SCRIPT>
+function show() {
+    var all = rows(control().GetInstallHistory()), text = [], i;
+    for (i = 0; i < all.length; ++i)
+        text[i] = "<TR><TD NOWRAP>" + plain(all[i][2]) + " " + plain(all[i][1]) + "</TD><TD><B>" + plain(all[i][3]) + "</B></TD><TD>version " + plain(all[i][4]) + "</TD><TD>" +
+            (all[i][5] & 1 ? "failed" : "installed") + "</TD></TR>";
+    document.all("list").innerHTML = all.length ? "<TABLE CELLPADDING=3 WIDTH='100%'>" + text.join("") + "</TABLE>" : "You have no installation history.";
+}
+</SCRIPT></HEAD>
+<BODY ONLOAD="show()">
+<DIV CLASS="over">Product Updates</DIV><H1>Installation History</H1>
+<INPUT TYPE="button" CLASS="button" VALUE="Show Product Catalog" ONCLICK="go('catalog.htm')">
+<DIV CLASS="rule"></DIV>
+<DIV ID="list"></DIV>
+</BODY>
+</HTML>

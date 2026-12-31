@@ -16,6 +16,10 @@ class Backend
     virtual bool Map(U base, U size, U permissions) = 0;
     virtual bool Unmap(U base, U size) = 0;
     virtual bool Protect(U base, U size, U permissions) = 0;
+    // The memory of these pages, if a heap may keep them mapped after it gives
+    // them back. A program that frees and allocates large blocks all the time
+    // would otherwise have every page mapped anew each time.
+    virtual void *Spare(U, U) { return nullptr; }
 
   protected:
     ~Backend() = default;
@@ -91,6 +95,7 @@ class Space
         Owner owner = Owner::Tracked;
         Win98VmmArena::Block *block = nullptr;
         bool device = false;
+        unsigned char *spare = nullptr; // of a heap: pages it gave back that are still mapped
     } regions[RegionCapacity];
     struct Exclusion
     {
@@ -99,11 +104,14 @@ class Space
     U exclusion_count = 0;
     Win98VmmArena::Arena<RegionCapacity * 2 + 64> arena;
     U descriptors[RegionCapacity / 32]{};
-    U committed = 0;
-    // The regions the last lookups found, newest first. Only hints:
+    U committed = 0, spares = 0;
+    static constexpr U MostSpares = 4096;
+    bool DropSpares(Backend &, Region &);
+    // The region the last lookup in these 64 KiB, and in this page, found. Only hints:
     // Containing checks them like any other entry, so a stale value costs a
     // scan and nothing else.
-    mutable U recent_regions[4] = {};
+    static constexpr U Hints = 4096;
+    mutable unsigned short region_hints[2][Hints] = {};
     U RegionLimit() const;
     void Remove(Region &);
     Region *Register(U base, U size, U protection, Owner, U flags);

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "../src/virtual_memory.h"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <memory>
+#include <vector>
 using U = unsigned;
 struct Backend final : VirtualMemory::Backend
 {
@@ -567,6 +570,32 @@ int main()
     assert(memory.SetProtection(0x420000, 4096, 1));
     assert(memory.Query(0x420000, info) && info.state == 0x1000 && info.protection == 1);
     memory.Forget(0x400000, 0x30000);
+    // A heap keeps the pages it gives back: not the program's until the next
+    // commit, which finds them empty, and gone with the heap.
+    struct SpareBackend final : VirtualMemory::Backend
+    {
+        std::vector<unsigned char> bytes = std::vector<unsigned char>(64 * 4096);
+        std::vector<bool> mapped = std::vector<bool>(64);
+        U base = 0, maps = 0, unmaps = 0;
+        bool Available(U, U) override { return true; }
+        bool Map(U at, U size, U) override { ++maps; for (U p = (at - base) >> 12, n = size >> 12; n--; ++p) { assert(!mapped[p]); mapped[p] = true; memset(&bytes[p * 4096], 0, 4096); } return true; }
+        bool Unmap(U at, U size) override { ++unmaps; for (U p = (at - base) >> 12, n = size >> 12; n--; ++p) { assert(mapped[p]); mapped[p] = false; } return true; }
+        bool Protect(U, U, U) override { return true; }
+        void *Spare(U at, U) override { return &bytes[at - base]; }
+    } keep;
+    auto other = std::make_unique<VirtualMemory::Space>();
+    const U heap = keep.base = other->ReserveHeap(keep, 0x80000400, 64), page = heap >> 12;
+    assert(heap != ~0u && other->CommitHeap(keep, page, 20) && keep.maps == 1);
+    memset(&keep.bytes[4 * 4096], 7, 8 * 4096);
+    assert(other->DecommitHeap(keep, page + 4, 8) && !keep.unmaps && other->CommittedPages() == 12);
+    assert(!other->Access(heap + 4 * 4096, 1, false) && other->Access(heap + 3 * 4096, 4096, true));
+    assert(other->CommitHeap(keep, page + 6, 20) && other->CommittedPages() == 24 && keep.maps == 2);
+    for (U i = 6 * 4096; i < 12 * 4096; ++i) assert(!keep.bytes[i]);
+    assert(keep.bytes[5 * 4096] == 7 && other->Access(heap + 6 * 4096, 20 * 4096, true));
+    assert(other->Protect(keep, heap + 8 * 4096, 4096, 0x40000) != ~0u);
+    assert(other->DecommitHeap(keep, page + 8, 2) && keep.unmaps && other->CommitHeap(keep, page + 8, 2));
+    assert(other->DecommitHeap(keep, page + 12, 3) && other->ReleaseHeap(keep, heap) && !other->CommittedPages());
+    assert(std::count(keep.mapped.begin(), keep.mapped.end(), true) == 0);
     puts("VIRTUAL MEMORY PASS reservations, split states, rollback, protections, zero recommit, ownership, "
          "reuse, VMM descriptor exhaustion and reuse, private 64-KiB reservation granularity, execute-only callbacks, "
          "mapping ownership, overlapping commits, MEM_MAPPED queries, mapping rollback and descriptor reuse, "

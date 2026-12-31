@@ -204,6 +204,7 @@ struct Application::MemoryBackend final : VirtualMemory::Backend
         app.KeepExecutable(base, size, permissions & ~(unsigned)Prot::Exec);
         return true;
     }
+    void *Spare(unsigned base, unsigned size) override { return app.cpu->HostPointer(base, size); }
     void Error(unsigned code) { errors.last_error = code; }
     // The VMM write-watch flag (0x200000) rides along with the protection
     // bits; the native space tracks watched reservations separately.

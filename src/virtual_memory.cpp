@@ -50,6 +50,7 @@ void Space::Remove(Region &r)
     if (r.block)
         arena.Release(r.block);
     delete[] r.states;
+    delete[] r.spare;
     Win98VmmBitmap::Release(descriptors, static_cast<U>(&r - regions) + 1u);
     r = {};
 }
@@ -93,23 +94,19 @@ bool Space::Overlaps(U base, U size) const
 }
 const Space::Region *Space::Containing(U base, U size) const
 {
-    // An API call reads its arguments on the stack, the thread block and a
-    // heap or two: the regions of the last lookups answer most of them
-    // without the scan.
     const auto holds = [base, size](const Region &r) {
         return r.states && base >= r.base && base - r.base < r.pages * 4096 &&
                size <= r.pages * 4096 - (base - r.base);
     };
-    for (U h = 0; h < 4; ++h)
-        if (holds(regions[recent_regions[h] % RegionCapacity]))
-            return &regions[recent_regions[h] % RegionCapacity];
+    auto &near = region_hints[0][(base >> 16) % Hints], &page = region_hints[1][(base >> 12) % Hints];
+    const U hints[] = {near, page};
+    for (const U hint : hints)
+        if (holds(regions[hint]))
+            return &regions[hint];
     for (U i = 0, limit = RegionLimit(); i < limit; ++i)
         if (holds(regions[i]))
         {
-            recent_regions[3] = recent_regions[2];
-            recent_regions[2] = recent_regions[1];
-            recent_regions[1] = recent_regions[0];
-            recent_regions[0] = i;
+            near = page = static_cast<unsigned short>(i);
             return &regions[i];
         }
     return nullptr;
@@ -398,9 +395,23 @@ U Space::Commit(Backend &e, U page, U count, U flags, Owner owner, U attached)
             continue;
         }
         const U begin = i;
-        while (i < first + count && !r->states[i])
+        const bool spare = r->spare && r->spare[i];
+        while (i < first + count && !r->states[i] && (r->spare && r->spare[i]) == spare)
             ++i;
-        if (!e.Map(r->base + begin * 4096, (i - begin) * 4096, permissions))
+        void *const memory = spare ? e.Spare(r->base + begin * 4096, (i - begin) * 4096) : nullptr;
+        if (memory)
+            memset(memory, 0, (i - begin) * 4096); // as fresh pages are
+        else if (spare && !e.Unmap(r->base + begin * 4096, (i - begin) * 4096))
+        {
+            rollback();
+            return 0;
+        }
+        if (spare)
+        {
+            memset(r->spare + begin, 0, i - begin);
+            spares -= i - begin;
+        }
+        if (!memory && !e.Map(r->base + begin * 4096, (i - begin) * 4096, permissions))
         {
             rollback();
             return 0;
@@ -478,7 +489,41 @@ U Space::DecommitHeap(Backend &e, U page, U count)
     if (!count || page >= 0xc0000 || count > 0xc0000 - page)
         return 0;
     auto *r = Containing(page << 12, count << 12);
-    return r && r->owner == Owner::Heap && Decommit(e, *r, page - (r->base >> 12), count);
+    if (!r || r->owner != Owner::Heap)
+        return 0;
+    const U first = page - (r->base >> 12), protection = Protection(7);
+    U i = first;
+    // Pages of another protection are not what the next commit wants.
+    while (i < first + count && r->states[i] == protection)
+        ++i;
+    if (i < first + count || spares + count > MostSpares || !e.Spare(page << 12, count << 12))
+        return Decommit(e, *r, first, count);
+    if (!r->spare)
+        r->spare = new unsigned char[r->pages]();
+    memset(r->spare + first, 1, count);
+    memset(r->states + first, 0, count);
+    spares += count;
+    committed -= count;
+    return 1;
+}
+bool Space::DropSpares(Backend &e, Region &r)
+{
+    for (U i = 0; r.spare && i < r.pages;)
+    {
+        const U begin = i;
+        while (i < r.pages && r.spare[i])
+            ++i;
+        if (i == begin)
+        {
+            ++i;
+            continue;
+        }
+        if (!e.Unmap(r.base + begin * 4096, (i - begin) * 4096))
+            return false;
+        memset(r.spare + begin, 0, i - begin);
+        spares -= i - begin;
+    }
+    return true;
 }
 U Space::ReleaseHeap(Backend &e, U base)
 {
@@ -491,7 +536,7 @@ U Space::Release(Backend &e, U base, Owner owner, U attached)
         return 0;
     // The decommit below takes every page off the count, the attached ones too.
     committed += attached;
-    if (!Decommit(e, *r, 0, r->pages))
+    if (!DropSpares(e, *r) || !Decommit(e, *r, 0, r->pages))
     {
         committed -= attached;
         return 0;

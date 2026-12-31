@@ -3,6 +3,8 @@
 <TITLE>Microsoft Windows Update</TITLE>
 <SCRIPT LANGUAGE="JavaScript">
 // As the home page of the site did: a frame has the current release.
+// The pages in it look for this variable, and load the site again without it.
+var g_bIsWinUpdate = true;
 var site = navigator.userAgent.toLowerCase().indexOf("windows 95") != -1 ? "Static_w95/V31site/default.htm" + location.search
          : location.search == "" ? "scripts/redir.dll?" : "R1150/V31site/default.htm" + location.search;
 document.write('<FRAMESET ROWS="100%"><FRAME SRC="' + site + '"></FRAMESET>');

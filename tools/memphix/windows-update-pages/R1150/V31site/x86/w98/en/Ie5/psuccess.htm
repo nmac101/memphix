@@ -1,0 +1,289 @@
+<HTML>
+<HEAD>
+<META HTTP-EQUIV="PICS-Label" CONTENT='(PICS-1.1 "http://www.rsac.org/ratingsv01.html" l comment "RSACi North America Server" by "inet@microsoft.com" r (n 0 s 0 v 0 l 0))'>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=iso-8859-1">
+<title>Windows Update</title>
+<STYLE type="text/css">
+BODY {
+	font-family:"verdana,arial,helvetica";
+	font-size:8pt;
+}
+.def {
+	font-family:"verdana,arial,helvetica";
+	font-size:8pt;
+}
+.big {
+	font-family:"verdana,arial,helvetica";
+	font-size:20pt;
+	font-weight:bold;
+	color:#00319C;
+	line-height:35px;
+}
+.ButtonB {
+	BACKGROUND-COLOR: #2f60ff;
+	BORDER-BOTTOM: #002f9f Solid 2px;
+	BORDER-LEFT: #9fcfff Solid 2px;
+	BORDER-RIGHT: #002f9f Solid 2px;
+	BORDER-TOP: #9fcfff Solid 2px;
+	COLOR: #ffffff;
+	CURSOR: Hand;
+	FONT-FAMILY: Verdana, Arial, Helvetica;
+	FONT-SIZE: 7.5pt;
+	FONT-WEIGHT: bold;
+	TEXT-ALIGN: center;
+	Vertical-align: top;
+}
+.ButtonG {
+	BACKGROUND-COLOR: #909090;
+	BORDER-BOTTOM: #5f5f5f Solid 2px;
+	BORDER-LEFT: #c0c0c0 Solid 2px;
+	BORDER-RIGHT: #5f5f5f Solid 2px;
+	BORDER-TOP: #c0c0c0 Solid 2px;
+	COLOR: #ffffff;
+	CURSOR: Hand;
+	FONT-FAMILY: Verdana, Arial, Helvetica;
+	FONT-SIZE: 7.5pt;
+	FONT-WEIGHT: bold;
+	TEXT-ALIGN: center;
+	Vertical-align: top;
+}
+.headline {
+	background-color:#330099;
+	line-height:16px;
+	font-family:verdana,arial,helvetica;
+	font-size:8pt;
+	color:white;
+	font-weight:bold;
+	padding:2px;
+}
+A {
+color: #00319C;
+}
+P {
+margin-top:12px;
+margin-bottom:4px;
+}
+</STYLE>
+<SCRIPT language="VBScript">
+OPTION EXPLICIT
+On Error Resume Next
+If top.g_bIsWinUpdate <> TRUE Then
+ top.location.replace("../../../../default.htm")
+End if
+On Error Goto 0
+</SCRIPT>
+<SCRIPT LANGUAGE="VBScript">
+Dim arrSucceededComps()
+Dim arrFailedComps()
+Dim arrCompErrors()
+Dim m_nStatus
+Dim bCuRollupSelected
+Dim bCUSucceeded, bSomeCUItemsSucceeded
+Dim bSomeNonCURollupFailed, bSomeNonCURollUpSucceeded
+Dim arrErrorLookup
+arrErrorLookup = Array( _
+ Array( "-2147467260" , "Could not complete installation because the update was canceled."), _
+ Array( "-2147023673" , "Could not complete installation because the update was canceled."), _
+ Array( "-2147467259" , "Could not be installed because of an unknown error."), _
+ Array( "-2147024637" , "Windows Update has determined that the driver you are trying to download is less appropriate for your device than your current driver."), _
+ Array( "-2147024894" , "Could not be installed because the file was not found."), _
+ Array( "-2146762485" , "Could not be installed because the file was not signed or the digital signature was not trusted."), _
+ Array( "-2146762748" , "Could not be installed because the file was not signed or the digital signature was not trusted."), _
+ Array( "-2147024784" , "Could not be installed because one or more of the computer's disks is full.") _
+ )
+If LCase(parent.GblPSuccessSync) = "psuccess" Then
+	document.cookie = "page=nothing; path=/"
+	Dim objFrameEngine
+	Set objFrameEngine = parent.frames("FrmToolbar").document.frames(0)
+	bCuRollupSelected = objFrameEngine.g_bCuRollupSelected
+	Call RetrieveInstallResults()
+End If
+Sub RetrieveInstallResults()
+	m_nStatus = DetermineStatus(objFrameEngine.g_arrInstallStatus)
+End Sub
+Function GetFriendlyText(errno)
+On Error Resume Next
+Dim i
+	If CLng(errno) = 0 Then
+ GetFriendlyText = "Could not complete installation because the download was unsuccessful."
+ Exit Function
+	ElseIf(CLng(errno) < 0) Then
+ For i = 0 to UBound(arrErrorLookup)
+ If CLng(arrErrorLookup(i)(0)) = CLng(errno) Then
+ GetFriendlyText = arrErrorLookup(i)(1)
+ Exit Function
+ End If
+ Next
+ End If
+	GetFriendlyText = "Could not be installed because of an unknown error." + " (" + CStr(CLng(errno)) + ")"
+End Function
+Function DetermineStatus(arrItemStatus)
+	Dim nIndex, nIndexSucceeded, nIndexFailed
+	nIndexSucceeded = 0
+	nIndexFailed = 0
+	Dim bSomeFailed, bSomeSucceeded
+	bSomeFailed = FALSE
+	bSomeSucceeded = FALSE
+	bSomeNonCURollupFailed = FALSE
+	bSomeNonCURollUpSucceeded = FALSE
+	If bCuRollupSelected Then
+ bCUSucceeded = TRUE
+ bSomeCUItemsSucceeded = FALSE
+ For nIndex = 0 to UBound(arrItemStatus)
+ If arrItemStatus(nIndex,1) = 2 Then
+ If objFrameEngine.MatchingCURollupPUID(arrItemStatus(nIndex,0)) Then
+ bCUSucceeded = FALSE
+ Else
+ ReDim Preserve arrFailedComps(nIndexFailed)
+ ReDim Preserve arrCompErrors(nIndexFailed)
+ arrCompErrors(nIndexFailed) = arrItemStatus(nIndex,2)
+ arrFailedComps(nIndexFailed) = arrItemStatus(nIndex,0)
+ bSomeNonCURollupFailed = TRUE
+ nIndexFailed = nIndexFailed + 1
+ End If
+ Else
+ If arrItemStatus(nIndex,1) = 3 Then
+ parent.g_bRebootRequired = TRUE
+ End If
+ If objFrameEngine.MatchingCURollupPUID(arrItemStatus(nIndex,0)) Then
+ bSomeCUItemsSucceeded = TRUE
+ Else
+ ReDim Preserve arrSucceededComps(nIndexSucceeded)
+ arrSucceededComps(nIndexSucceeded) = arrItemStatus(nIndex,0)
+ bSomeNonCURollUpSucceeded = TRUE
+ nIndexSucceeded = nIndexSucceeded + 1
+ End If
+ End If
+ Next
+ If ((bCUSucceeded = FALSE) Or (bSomeNonCURollupFailed = TRUE)) Then
+ bSomeFailed = TRUE
+ End If
+ If bCUSucceeded Or bSomeNonCURollUpSucceeded Then
+ bSomeSucceeded = TRUE
+ End If
+	Else
+ For nIndex = 0 to UBound(arrItemStatus)
+ If arrItemStatus(nIndex,1) = 2 Then
+ bSomeFailed = TRUE
+ ReDim Preserve arrFailedComps(nIndexFailed)
+ ReDim Preserve arrCompErrors(nIndexFailed)
+ arrCompErrors(nIndexFailed) = arrItemStatus(nIndex,2)
+ arrFailedComps(nIndexFailed) = arrItemStatus(nIndex,0)
+ bSomeNonCURollupFailed = TRUE
+ nIndexFailed = nIndexFailed + 1
+ Else
+ If arrItemStatus(nIndex,1) = 3 Then
+ parent.g_bRebootRequired = TRUE
+ End If
+ bSomeSucceeded = TRUE
+ ReDim Preserve arrSucceededComps(nIndexSucceeded)
+ arrSucceededComps(nIndexSucceeded) = arrItemStatus(nIndex,0)
+ bSomeNonCURollUpSucceeded = TRUE
+ nIndexSucceeded = nIndexSucceeded + 1
+ End If
+ Next
+	End If
+	If bSomeFailed and bSomeSucceeded Then
+ DetermineStatus = 0
+	ElseIf bSomeFailed Then
+ DetermineStatus = 1
+	ElseIf bSomeSucceeded Then
+ DetermineStatus = 2
+	End If
+End Function
+Sub DisplayInstalledComponents()
+	Dim i
+	Dim arrItemAttribs
+	If (bCuRollupSelected And bCUSucceeded) Then
+ document.write("<B>Critical Updates Package</B><br>")
+	End If
+	If bSomeNonCURollUpSucceeded Then
+ For i = 0 To UBound(arrSucceededComps)
+ arrItemAttribs = objFrameEngine.GetCatalogItem(arrSucceededComps(i))
+ document.write("<B>" & arrItemAttribs(1) & "</B><br>")
+ Next
+ End If
+End Sub
+Sub DisplayFailedComponents()
+	Dim i
+	Dim arrItemAttribs
+	If (bCuRollupSelected And (Not bCUSucceeded)) Then
+ document.write("<B>Critical Updates Package</B><br>")
+ If bSomeCUItemsSucceeded Then
+ document.write("Some components installed successfully and will not need to be downloaded again. As a result, the Critical Updates Package will be smaller when you return to the catalog.<br><br>")
+ End If
+	End If
+	If bSomeNonCURollupFailed Then
+ For i = 0 To UBound(arrFailedComps)
+ arrItemAttribs = objFrameEngine.GetCatalogItem(arrFailedComps(i))
+ document.write("<B>" & arrItemAttribs(1) & "</B>")
+ document.write("<div style=position:relative;padding-left:20px;padding-right:20px;>" & GetFriendlyText(arrCompErrors(i)) & "</div>")
+ Next
+	End If
+End Sub
+Sub Window_Onload
+	If LCase(parent.GblPSuccessSync) = "psuccess" Then
+ If Parent.GblLock = TRUE Then
+ parent.frames("FrmNavigator").FuncToggle_Lock(FALSE)
+ Parent.GblLock = FALSE
+ End If
+	End If
+	objFrameEngine.WUV3IS.FinalizeInstall(1)
+End Sub
+Sub Window_OnUnLoad
+	On Error Resume Next
+	parent.GblPSuccessSync = ""
+	If Err.Number <> 0 Then
+ Err.Clear
+	End If
+	On Error Goto 0
+ If Instr(LCase(top.location.search), "&sec=criticalupdates")<>0 Then
+ document.cookie = "page=CUN; path=/"
+	Else
+ document.cookie = "page=ProductUpdates; path=/"
+ End If
+End Sub
+Sub GoBack(strURL)
+	window.parent.frames("HFrame").Location.href=strURL
+End Sub
+</SCRIPT>
+</HEAD>
+<BODY BACKGROUND="images/wm.jpg" BGCOLOR=white LEFTMARGIN=20 TOPMARGIN=10>
+<TABLE CELLSPACING=0 CELLPADDING=0 BORDER=0>
+ <TR>
+	<TD VALIGN=top><IMG class=flippable ID=ix1 SRC="images/big-hand.png" WIDTH=64 HEIGHT=40 ALT="Select Software"></TD>
+	<TD>&nbsp;</TD>
+	<TD VALIGN=bottom ROWSPAN=2>
+ <SPAN CLASS=def STYLE="font-weight:bold;color:#00319C"><ID ID=x2>Product Updates</ID></SPAN><br>
+ <SPAN CLASS=big>
+<SCRIPT language="VBScript">
+	document.write("Download Results")
+</SCRIPT>
+ </SPAN>
+	</TD>
+ </TR>
+</TABLE>
+<SCRIPT language="VBScript">
+If (0 = m_nStatus) OR (1 = m_nStatus) Then
+	If (bSomeNonCURollupFailed) OR (Not bCUSucceeded) Then
+ document.write("<P class=headline>Updates Not Installed</P>")
+ document.write("<P ID=""InstalledFailedComp"" CLASS=""def"">The following updates were not installed. To try again, click the <B>Back</B> button below.</P>")
+ DisplayFailedComponents()
+	End If
+End If
+If (0 = m_nStatus) OR (2 = m_nStatus) Then
+	document.write("<P class=headline>Updates Installed</P>")
+	document.write("<P ID=""InstalledComp"" CLASS=""def"">The following updates were successfully installed on your computer.</P>")
+	DisplayInstalledComponents()
+End If
+</SCRIPT>
+<BR>
+<IMG ID=ix2 OnClick="JavaScript:GoBack('HNav.htm?PUMain.htm&FrmContent&GblProductSync&ProductUpdates')" STYLE="cursor: hand" class=flippable SRC="images/button-arrow-back.jpg" ALT=""><SPAN id=button1 LANGUAGE="VBScript" OnClick="JavaScript:GoBack('HNav.htm?PUMain.htm&FrmContent&GblProductSync&ProductUpdates')" CLASS="ButtonB" STYLE="WIDTH: 126px; HEIGHT: 17px; BORDER-LEFT: none; padding-bottom: 1px;">
+<A STYLE="text-decoration: none; color: white;" HREF="javascript:void(0)"><ID ID=x9>Back</ID></A><BR></SPAN>
+<BR>
+ <P>
+<BR><BR><CENTER>
+<A target="CopyRight" HREF="http://www.microsoft.com/info/cpyright.htm"><ID ID=x10>(c) 2000 Microsoft Corporation. All rights reserved. Terms of Use.</ID></A><BR>
+</CENTER>
+</BODY>
+</HTML>

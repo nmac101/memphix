@@ -19,7 +19,7 @@ division:
 | `tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
 | `tools/memphix/windows-update` | serves the pages, and answers the control from `apt` |
 | `tools/host_devices/update.c` | `MEMPHIXU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
-| `tools/memphix/windows-update-pages/` | pages in the manner of version 3.1 |
+| `tools/memphix/windows-update-pages/` | the original pages of version 3.1, which are Microsoft's (`README.txt` there); `unbranded/` has pages of Memphix's own in their manner |
 
 Looking for updates needs no password: the lists are refreshed in
 `~/.cache/memphix/windows-update`. The installation runs in a terminal window,
@@ -30,9 +30,10 @@ last 30 days is there under **Show Installed Updates**.
 
 ## Other pages
 
-Put the files of a site in `~/.config/memphix/windows-update/`. They are used
-from the next page on, unchanged, instead of those of Memphix; remove them to
-have those back. Nothing is to be edited:
+The pages can be replaced. Put the files of a site in
+`~/.config/memphix/windows-update/`. They are used from the next page on,
+unchanged, instead of the bundled ones; remove them to have those back. Nothing
+is to be edited:
 
 - The start page is `default.htm`, `index.htm` or `default.asp`, also in a folder
   below.
@@ -43,7 +44,7 @@ have those back. Nothing is to be edited:
   of Memphix, under the class of Microsoft's and under that of Windows Update
   Restored (`{93DBD055-B6A6-4E26-922C-B3B1D567ADA0}`).
 
-The original pages of version 3.1 work this way. Memphix does not contain them.
+To have Memphix's own pages, copy the files of `unbranded` there.
 
 ## The control
 

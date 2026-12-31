@@ -3,8 +3,8 @@
 """The Windows Update site of the desktop session (docs/WINDOWS-UPDATE.md).
 
 It answers http://windowsupdate.microsoft.com for the Windows programs of the
-session: the pages from the user's folder when there is one, else those of
-Memphix, and the calls of the control behind them (tools/host_devices/update.c)
+session: the pages from the user's folder when there is one, else the bundled
+ones, and the calls of the control behind them (tools/host_devices/update.c)
 from the package manager. The session hands over every connection on the
 standard input; no port is open, and no other program can ask."""
 import datetime
@@ -28,7 +28,7 @@ import zlib
 SITE = 'windowsupdate.microsoft.com'
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'memphix'
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'memphix/windows-update'
-OWN_PAGES = Path(__file__).resolve().with_name('windows-update-pages')
+BUNDLED_PAGES = Path(__file__).resolve().with_name('windows-update-pages')
 USER_PAGES = CONFIG / 'windows-update'
 HIDDEN = CONFIG / 'windows-update-hidden'
 
@@ -387,7 +387,7 @@ def find(root, path):
 
 
 def pages():
-    return USER_PAGES if USER_PAGES.is_dir() and any(USER_PAGES.iterdir()) else OWN_PAGES
+    return USER_PAGES if USER_PAGES.is_dir() and any(USER_PAGES.iterdir()) else BUNDLED_PAGES
 
 
 INDEX = ('default.htm', 'default.html', 'index.htm', 'index.html', 'default.asp')

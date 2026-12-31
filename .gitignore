@@ -12,3 +12,6 @@ __pycache__/
 /src/.application
 /third_party
 .DS_Store
+
+# Programs of Microsoft do not belong beside its pages.
+/tools/memphix/windows-update-pages/**/*.cab

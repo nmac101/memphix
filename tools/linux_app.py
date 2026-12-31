@@ -127,7 +127,7 @@ def package(no_build=False):
     for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL'):
         shutil.copy2(ROOT / 'build/host-devices' / name, staging / 'usr/share/neo98' / name)
     # The desktop session (docs/DESKTOP-SESSION.md).
-    shutil.copytree(ROOT / 'tools/memphix', staging / 'usr/share/memphix')
+    shutil.copytree(ROOT / 'tools/memphix', staging / 'usr/share/memphix', ignore=shutil.ignore_patterns('*.cab'))
     install_soundfont(staging / 'usr/share/neo98')
     launcher = staging / 'AppRun'; launcher.write_text(LAUNCHER); launcher.chmod(0o755)
     shutil.copy2(ROOT / 'COPYING', staging / 'COPYING')

@@ -207,6 +207,8 @@ def entry_violations(relative, data, exists, symlink=False):
     path = PurePosixPath(relative)
     if symlink:
         return [relative + ': symbolic link']
+    if data is not None and original_page(relative):
+        return []
     found = []
     if data is not None:
         if len(data) > 2 * 1024 * 1024:
@@ -250,6 +252,9 @@ TOP_LEVEL = DIRECTORIES | FILES | {
     'docs', '.github', '.githooks'}
 # Raster formats a screenshot or extracted resource would use; own .ico/.svg icons are fine.
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff'}
+# The original pages of Windows Update (its README.txt): Microsoft's, so no rule on our own text fits, but no programs.
+ORIGINAL_PAGES = 'tools/memphix/windows-update-pages/'
+ORIGINAL_SUFFIXES = {'.htm', '.asp', '.js', '.css', '.gif', '.jpg', '.png', '.txt'}
 BUILD_PARTS = {'__pycache__', '.pytest_cache', 'build', '.DS_Store', 'third_party'}
 BUILD_SUFFIXES = {'.pyc', '.o', '.obj', '.dylib', '.so', '.a', '.lib'}
 
@@ -257,6 +262,11 @@ BUILD_SUFFIXES = {'.pyc', '.o', '.obj', '.dylib', '.so', '.a', '.lib'}
 def git(root, *args, data=None):
     return subprocess.run(['git', '-C', str(root), *args], input=data, check=True,
                           capture_output=True).stdout
+
+
+def original_page(relative):
+    return relative.startswith(ORIGINAL_PAGES) and not relative.startswith(ORIGINAL_PAGES + 'unbranded/') and \
+        PurePosixPath(relative).suffix.lower() in ORIGINAL_SUFFIXES
 
 
 def path_violations(relative):
@@ -271,7 +281,7 @@ def path_violations(relative):
         found.append(relative + ': only workflow files and issue forms belong in .github')
     if any(part in BUILD_PARTS for part in parts) or path.suffix in BUILD_SUFFIXES:
         found.append(relative + ': build product or cache')
-    if path.suffix.lower() in IMAGE_SUFFIXES:
+    if path.suffix.lower() in IMAGE_SUFFIXES and not original_page(relative):
         found.append(relative + ': image')
     return found
 

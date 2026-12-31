@@ -10,6 +10,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+PAGES = ROOT / 'tools/memphix/windows-update-pages'
 STAND_INS = {
     'apt-get': '''case " $* " in
 *" -s "*) grep -q new "$STATE" || printf 'Inst browser [1.0] (1.1 Test:stable-security [all])\\nInst paint [1.0] (2.0 Test:stable [all])\\n' ;;
@@ -62,9 +63,10 @@ def main():
             raise AssertionError('the installation does not end')
 
         try:
-            # The pages of Memphix, then those put in the user's folder.
-            assert b'FRAMESET' in ask('GET / HTTP/1.1')[2]
-            assert ask('GET /CATALOG.HTM?x HTTP/1.1')[0] == 200
+            # The bundled pages, then those put in the user's folder.
+            assert ask('GET / HTTP/1.1')[2] == (PAGES / 'default.htm').read_bytes().replace(b'v3.windowsupdaterestored', b'windowsupdate.microsoft')
+            assert ask('GET /R1150/v31SITE/DEFAULT.htm?x HTTP/1.1')[0] == 200
+            assert b'FRAMESET' in ask('GET /unbranded/ HTTP/1.1')[2]
             user = home / '.config/memphix/windows-update/Deep'
             user.mkdir(parents=True)
             (home / '.config/secret').write_text('secret')
@@ -72,7 +74,7 @@ def main():
             (user / 'control.cab').write_text('program')
             assert 'Location: /Deep/Default.htm' in ask('GET / HTTP/1.1')[1]
             assert ask('GET /deep/default.HTM HTTP/1.1')[2] == b'http://windowsupdate.microsoft.com/x'
-            for lost in ('/deep/control.cab', '/catalog.htm', '/../../secret', '/%2e%2e/%2e%2e/secret'):
+            for lost in ('/deep/control.cab', '/unbranded/catalog.htm', '/../../secret', '/%2e%2e/%2e%2e/secret'):
                 assert ask(f'GET {lost} HTTP/1.1')[0] == 404, lost
             # Another site's form cannot send the header.
             assert ask('POST /memphix-control HTTP/1.1', 'GetInstallMetrics\0'.encode('utf-16-le'))[0] == 403

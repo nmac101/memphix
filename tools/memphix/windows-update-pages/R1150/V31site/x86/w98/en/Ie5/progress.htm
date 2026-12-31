@@ -1,0 +1,66 @@
+<HTML>
+<HEAD>
+<META HTTP-EQUIV="PICS-Label" CONTENT='(PICS-1.1 "http://www.rsac.org/ratingsv01.html" l comment "RSACi North America Server" by "inet@microsoft.com" r (n 0 s 0 v 0 l 0))'>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=iso-8859-1">
+<title>Windows Update</title>
+<STYLE type="text/css">
+BODY {
+	font-family:"verdana,arial,helvetica";
+	font-size:8pt;
+}
+.def {
+	font-family:"verdana,arial,helvetica";
+	font-size:8pt;
+}
+.big {
+	font-family:"verdana,arial,helvetica";
+	font-size:20pt;
+	font-weight:bold;
+	color:#00319C;
+	line-height:30px;
+}
+</STYLE>
+<SCRIPT language="VBScript">
+On Error Resume Next
+If top.g_bIsWinUpdate <> TRUE Then
+ top.location.replace("../../../../default.htm")
+End if
+On Error Goto 0
+</SCRIPT>
+<SCRIPT LANGUAGE="VBScript">
+OPTION EXPLICIT
+If LCase(Parent.GblProgressSync) = "progress" Then
+	document.cookie = "page=nothing; path=/"
+	Dim objFrameEngine
+	Set objFrameEngine = Parent.Frames("FrmToolbar").document.Frames(0)
+End If
+Sub Window_Onload
+ Parent.Frames("FrmNavigator").FuncToggle_Lock(TRUE)
+End Sub
+Sub Window_OnUnload
+	On Error Resume Next
+	parent.GblProgressSync = ""
+ If Instr(LCase(top.location.search), "&sec=criticalupdates")<>0 Then
+ document.cookie = "page=CUN; path=/"
+	Else
+ document.cookie = "page=ProductUpdates; path=/"
+ End If
+End Sub
+</SCRIPT>
+</HEAD>
+<BODY BACKGROUND="images/wm.jpg" BGCOLOR=white LEFTMARGIN=20 TOPMARGIN=10>
+<TABLE CELLSPACING=0 CELLPADDING=0 BORDER=0>
+ <TR>
+	<TD VALIGN=top><IMG class=flippable ID=ix1 SRC="images/big-hand.png" WIDTH=64 HEIGHT=40 ALT="Select Software"></TD>
+	<TD>&nbsp;</TD>
+	<TD VALIGN=bottom ROWSPAN=2>
+ <SPAN CLASS=def STYLE="font-weight:bold;color:#00319C"><ID ID=x2>Product Updates</ID></SPAN><br>
+ <SPAN CLASS=big><ID ID=x3>Download in Progress</ID></SPAN></TD>
+ </TR>
+</TABLE>
+<P CLASS=def><ID ID=x4>Please wait for all software components to download and install.</ID></P>
+<BR><BR><CENTER>
+<A STYLE="COLOR:#00319C" target=_blank HREF="http://www.microsoft.com/info/cpyright.htm"><ID ID=x5>(c) 2000 Microsoft Corporation. All rights reserved. Terms of Use.</ID></A><BR>
+</CENTER>
+</BODY>
+</HTML>

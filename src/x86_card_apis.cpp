@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The drivers of the 3D interfaces that belong to one maker's cards, as
 // native providers on the one rasterizer: METAL.DLL of S3
-// (src/metal_context.cpp). Like GLIDE2X.DLL (src/x86_glide.cpp) they are no
+// (src/metal_context.cpp), REDLINE.DLL and VERITE.DLL of Rendition
+// (src/redline_context.cpp). Like GLIDE2X.DLL (src/x86_glide.cpp) they are no
 // part of Windows 98, have the route Native in src/dll_routes.h and take the
 // place of a copy a program brings along, which drives a real card.
 // This file is their Card::Host: guest memory, the display mode, the picture
 // on the screen and the vertical blank. NEO98_NO_CARD_APIS=1 hides them.
 #include "x86_app.h"
 #include "metal_context.h"
+#include "redline_context.h"
 #include "opengl_context.h"
 #include "user.h"
 #include <cstdlib>
@@ -18,8 +20,9 @@ namespace X86
 {
 namespace
 {
-// Entries: METAL.DLL's export, and behind it the methods of its interface.
-constexpr unsigned MetalOpen = 0, MetalMethods = 1;
+// Entries: METAL.DLL's export, behind it the methods of its interface, and
+// from RedlineFirst on the functions of RRedline.
+constexpr unsigned MetalOpen = 0, MetalMethods = 1, RedlineFirst = 0x100;
 struct Entry { const char *name; unsigned words; };
 const Entry MetalEntries[] = {
     {"mtlOpen", 2},
@@ -34,6 +37,7 @@ struct Application::CardState
 {
     std::unique_ptr<Metal::Context> metal;
     unsigned metal_interface = 0;
+    std::unique_ptr<RRedline::Context> redline;
     const unsigned char *shown = nullptr;
     int previous_width = 0, previous_height = 0, previous_depth = 0;
     unsigned short previous_ramp[768];
@@ -48,10 +52,12 @@ class CardHost final : public Card::Host
     bool Write(unsigned address, const void *in, unsigned bytes) override { return !bytes || app.Store(address, in, bytes); }
     unsigned Allocate(unsigned bytes) override { return app.Allocate(bytes); }
     void Free(unsigned address) override { app.Free(address); }
-    bool OpenScreen(int width, int height) override
+    void *Pointer(unsigned address, unsigned bytes) override { return app.cpu->HostPointer(address, bytes); }
+    unsigned Call(unsigned function, const unsigned *args, unsigned count) override { return app.Call(function, args, count); }
+    bool OpenScreen(int width, int height, int bits) override
     {
         if (!state.screen) User::ScreenMode(state.previous_width, state.previous_height, state.previous_depth);
-        if (app.ApplyDisplayMode(width, height, 32, 0) != 0) return false;
+        if (app.ApplyDisplayMode(width, height, bits, 0) != 0) return false;
         return state.screen = true;
     }
     void CloseScreen() override
@@ -63,6 +69,22 @@ class CardHost final : public Card::Host
         if (quiet) User::SetScreenMode(state.previous_width, state.previous_height, state.previous_depth);
         else app.ApplyDisplayMode(state.previous_width, state.previous_height, state.previous_depth, 0);
         User::ScreenChanged();
+    }
+    bool Mode(unsigned index, unsigned *mode) override
+    {
+        int width = 0, height = 0, depth = 0;
+        if (!User::ScreenModeAt(index, width, height, depth)) return false;
+        const unsigned values[] = {unsigned(width), unsigned(height), unsigned(depth), 60};
+        memcpy(mode, values, sizeof values);
+        return true;
+    }
+    bool Client(unsigned window, int *rect) override
+    {
+        Gdi::RECT client{};
+        if (!User::ClientScreenRect(window, &client)) return false;
+        const int values[] = {int(client.left), int(client.top), int(client.right), int(client.bottom)};
+        memcpy(rect, values, sizeof values);
+        return true;
     }
     void Show(unsigned window, const Gpu::Surface &picture) override
     {
@@ -87,7 +109,8 @@ class CardHost final : public Card::Host
         if (!User::DeferScreenRead()) app.gpu_backend->Sync(picture, false);
         User::ScreenChanged();
     }
-    void Pace() override { app.PaceFrame(); }
+    // A call through a fast gate cannot wait.
+    void Pace() override { if (!app.in_fast_gate) app.PaceFrame(); }
     void Gamma(const unsigned char *ramp) override
     {
         if (!state.ramp) User::GammaRamp(state.previous_ramp);
@@ -103,10 +126,20 @@ class CardHost final : public Card::Host
     const bool quiet;
 };
 
-const char *Application::CardModule(const char *leaf) { return !strcasecmp(leaf, "METAL.DLL") ? "METAL.DLL" : nullptr; }
-bool Application::CardAvailable() { return gpu_backend != nullptr && !getenv("NEO98_NO_CARD_APIS"); }
-unsigned Application::CardEntry(const char *, const char *name)
+const char *Application::CardModule(const char *leaf) 
 {
+    for (const char *name : {"METAL.DLL", "REDLINE.DLL", "VERITE.DLL"}) if (!strcasecmp(leaf, name)) return name;
+    return nullptr;
+}
+bool Application::CardAvailable() { return gpu_backend != nullptr && !getenv("NEO98_NO_CARD_APIS"); }
+unsigned Application::CardEntry(const char *dll, const char *name)
+{
+    if (strcasecmp(dll, "METAL.DLL"))
+    {
+        for (unsigned i = 0; i < RRedline::FunctionCount; ++i)
+            if (!strcmp(RRedline::Functions[i].name, name)) return RedlineFirst + i;
+        return ~0u;
+    }
     for (unsigned i = 0; i < MetalEntryCount; ++i)
         if (!strcmp(MetalEntries[i].name, name)) return i;
     return ~0u;
@@ -115,13 +148,21 @@ unsigned Application::CardEntry(const char *, const char *name)
 unsigned Application::CardArgumentCount(const char *dll, const char *name)
 {
     const unsigned entry = CardEntry(dll, name);
-    return entry == ~0u ? ~0u : 0x80000000u | MetalEntries[entry].words;
+    return entry == ~0u ? ~0u : 0x80000000u | (entry < RedlineFirst ? MetalEntries[entry].words : RRedline::Functions[entry - RedlineFirst].words);
 }
-const char *Application::CardExportName(const char *, unsigned ordinal) { return ordinal == 1 ? "mtlOpen" : nullptr; }
+const char *Application::CardExportName(const char *dll, unsigned ordinal)
+{
+    using namespace RRedline;
+    if (!strcasecmp(dll, "METAL.DLL")) return ordinal == 1 ? "mtlOpen" : nullptr;
+    const bool verite = !strcasecmp(dll, "VERITE.DLL");
+    const unsigned first = verite ? unsigned(FirstOfVerite) : 0, count = verite ? FirstExtension - FirstOfVerite : unsigned(FirstOfVerite);
+    return ordinal && ordinal <= count ? Functions[first + ordinal - 1].name : nullptr;
+}
 // The calls that may wait, change the display mode or draw into a window
 // take the ordinary way.
 bool Application::CardFastEntry(unsigned entry)
 {
+    if (entry >= RedlineFirst) return RRedline::Fast(entry - RedlineFirst);
     switch (entry - MetalMethods)
     {
     case Metal::mtlClose: case Metal::mtlSetDisplayModeWindow: case Metal::mtlResizeWindow: case Metal::mtlSetDisplayMode:
@@ -137,6 +178,7 @@ void Application::CardRelease()
     if (!card) return;
     CardHost host(*this, *card, true);
     if (card->metal) card->metal->Close(host);
+    if (card->redline) card->redline->Close(host);
     if (card->ramp) host.Gamma(nullptr);
     delete card;
     card = nullptr;
@@ -144,9 +186,19 @@ void Application::CardRelease()
 
 unsigned Application::CardApi(unsigned entry, const unsigned *a)
 {
-    if (entry >= MetalEntryCount || !CardAvailable()) return Metal::ErrorNoS3d;
+    if (!CardAvailable()) return Metal::ErrorNoS3d;
     if (!card) card = new CardState;
     CardHost host(*this, *card);
+    if (entry >= RedlineFirst)
+    {
+        if (!card->redline)
+        {
+            card->redline.reset(new RRedline::Context(*gpu_backend, process_id | 0x40000000u));
+            for (unsigned i = 0; i < 3; ++i)
+                NativeProcedure("VERITE.DLL", RRedline::Functions[RRedline::FirstExtension + i].name, 0, &card->redline->extensions[i], false);
+        }
+        return card->redline->Call(entry - RedlineFirst, a, host);
+    }
     if (entry == MetalOpen)
     {
         // MTL_ERROR mtlOpen(void *, MTL_CONTEXT *)

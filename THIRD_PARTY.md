@@ -14,6 +14,7 @@ the package carries a copy of them.
 | [FEX](https://github.com/FEX-Emu/FEX) | Translating x86 code to ARM64 (not in the x86-64 package) | MIT |
 | [Unicorn](https://github.com/unicorn-engine/unicorn), based on [QEMU](https://www.qemu.org) | Running 16-bit code, and as a second CPU backend, on ARM64 (not in the x86-64 package) | GPL-2.0, with parts under LGPL-2.1, BSD and MIT |
 | [DOSBox Pure](https://github.com/schellingb/dosbox-pure) | DOS programs; its TinySoundFont (MIT) plays SoundFonts | GPL-2.0-or-later |
+| [open-verite-sdk](https://github.com/neetburst/open-verite-sdk) | The names, packet formats and rules of RRedline (docs/RREDLINE.md) | MIT |
 | [SDL](https://www.libsdl.org) 2 | Window, input, sound and game controllers | zlib |
 | [TimGM6mb](https://packages.debian.org/source/sid/timgm6mb-soundfont) by Tim Brechbill | The included SoundFont, a separate file with the instruments for MIDI music | GPL-2.0 |
 

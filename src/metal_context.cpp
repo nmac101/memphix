@@ -127,7 +127,7 @@ void Context::DropBuffers(Card::Host &host)
 bool Context::SetMode(int new_width, int new_height, bool screen, Card::Host &host)
 {
     if (new_width <= 0 || new_height <= 0 || new_width > 4096 || new_height > 4096) return Fail(ErrorUnsupportedMode);
-    if (screen && !host.OpenScreen(new_width, new_height)) return Fail(ErrorUnsupportedMode);
+    if (screen && !host.OpenScreen(new_width, new_height, 32)) return Fail(ErrorUnsupportedMode);
     if (!screen && fullscreen) host.CloseScreen();
     DropBuffers(host);
     fullscreen = screen;

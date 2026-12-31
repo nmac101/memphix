@@ -16,12 +16,20 @@ class Host
     // Guest memory, or 0.
     virtual unsigned Allocate(unsigned bytes) = 0;
     virtual void Free(unsigned address) = 0;
+    // Where guest memory lies here, or null.
+    virtual void *Pointer(unsigned address, unsigned bytes) = 0;
+    // Runs a function of the program.
+    virtual unsigned Call(unsigned function, const unsigned *args, unsigned count) = 0;
     // The display mode of a full-screen program, and back.
-    virtual bool OpenScreen(int width, int height) = 0;
+    virtual bool OpenScreen(int width, int height, int bits) = 0;
     virtual void CloseScreen() = 0;
-    // Puts a picture of 32 bits on the monitor, or into the window when no
-    // screen is open. The bytes stay the monitor's until the next one; a
-    // surface without bits takes them away.
+    // The modes of the monitor: width, height, bits and rate.
+    virtual bool Mode(unsigned index, unsigned *mode) = 0;
+    // The inside of a window on the screen: left, top, right, bottom.
+    virtual bool Client(unsigned window, int *rect) = 0;
+    // Puts a picture in the format of the screen on the monitor, or one of 32 bits
+    // into the window when no screen is open. The bytes stay the monitor's
+    // until the next one; a surface without bits takes them away.
     virtual void Show(unsigned window, const Gpu::Surface &picture) = 0;
     // Waits for the next picture of the monitor.
     virtual void Pace() = 0;

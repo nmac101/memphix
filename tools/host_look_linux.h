@@ -7,6 +7,7 @@
 //   Qt 5, 6  its own "Windows" style, coloured by the kdeglobals of $XDG_CONFIG_DIRS,
 //            and over it tools/memphix/qt_style.cpp, where that is installed
 #pragma once
+#include "control_art.h"
 #include "host_names_linux.h"
 #include "host_dos_font_linux.h"
 #include "host_sans_font_linux.h"
@@ -30,7 +31,7 @@ namespace fs = std::filesystem;
 struct Font
 {
     std::string face; int pixels = 11; bool bold = false, italic = false;
-    // A LOGFONT16. These programs show no bitmap fonts: the font nearest to each that is no such one.
+    // A LOGFONT16, with the names that Fonts() gives below.
     static Font From(const unsigned char (&log)[50])
     {
         Font font;
@@ -38,9 +39,8 @@ struct Font
         gchar *utf8 = g_convert(face, gssize(strnlen(face, 31)), "UTF-8", "WINDOWS-1252", nullptr, nullptr, nullptr);
         for (const char *at = utf8 ? utf8 : ""; *at; ++at) if (!strchr("\n\r,=\"<>&", *at)) font.face += *at;
         g_free(utf8);
-        static const struct { const char *bitmap, *outline; } instead[] = {{"", LinuxSansFont::Family}, {"MS Sans Serif", LinuxSansFont::Family}, {"MS Shell Dlg", LinuxSansFont::Family},
-            {"System", LinuxSansFont::Family}, {"Small Fonts", "Tahoma"}, {"Helv", LinuxSansFont::Family}, {"MS Serif", "Times New Roman"}, {"Tms Rmn", "Times New Roman"}, {"Courier", "Courier New"}, {"Fixedsys", "Courier New"}, {"Terminal", "Courier New"}};
-        for (const auto &pair : instead) if (!g_ascii_strcasecmp(font.face.c_str(), pair.bitmap)) { font.face = pair.outline; break; }
+        for (const auto &[old, now] : {std::pair{"", LinuxSansFont::Family}, {"MS Shell Dlg", LinuxSansFont::Family}, {"Helv", LinuxSansFont::Family}, {"Tms Rmn", "MS Serif"}, {"Courier", "Courier VGA"}})
+            if (!g_ascii_strcasecmp(font.face.c_str(), old)) { font.face = now; break; }
         font.pixels = std::clamp(std::abs(int(short(log[0] | log[1] << 8))), 6, 72);
         font.bold = (log[8] | log[9] << 8) >= 600; font.italic = log[10];
         return font;
@@ -91,18 +91,12 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
         g_object_unref(picture);
         return saved;
     };
-    const std::vector<std::string> box = {
-        "ssssssssssssw", "sddddddddddlw", "sdbbbbbbbbblw", "sdbbbbbbbbblw", "sdbbbbbbbbblw", "sdbbbbbbbbblw", "sdbbbbbbbbblw",
-        "sdbbbbbbbbblw", "sdbbbbbbbbblw", "sdbbbbbbbbblw", "sdbbbbbbbbblw", "slllllllllllw", "wwwwwwwwwwwww"};
-    auto ticked = box;
-    const char *tick[] = {"......t", ".....tt", "t...ttt", "tt.ttt.", "ttttt..", ".ttt...", "..t...."};
-    for (int y = 0; y < 7; ++y) for (int x = 0; x < 7; ++x) if (tick[y][x] == 't') ticked[size_t(y) + 3][size_t(x) + 3] = 't';
-    const std::vector<std::string> ring = {
-        "....ssss....", "..ssddddss..", ".sddbbbbddw.", ".sdbbbbbblw.", "sdbbbbbbbblw", "sdbbbbbbbblw", "sdbbbbbbbblw", "sdbbbbbbbblw",
-        ".sdbbbbbblw.", ".sllbbbbllw.", "..wwllllww..", "....wwww...."};
-    auto dotted = ring;
-    for (const auto &[y, x, n] : {std::array<size_t, 3>{4, 5, 2}, {5, 4, 4}, {6, 4, 4}, {7, 5, 2}}) for (size_t i = 0; i < n; ++i) dotted[y][x + i] = 't';
-    const std::vector<std::string> mark = {tick[0], tick[1], tick[2], tick[3], tick[4], tick[5], tick[6]}, dot = {".tt.", "tttt", "tttt", ".tt."};
+    const auto button = [&](const char *name, bool round, bool marked, const char *swap = "", bool mixed = false) {
+        std::vector<std::string> rows(13, std::string(13, '.'));
+        for (int y = 0; y < 13; ++y) for (int x = 0; x < 13; ++x) rows[size_t(y)][size_t(x)] = ControlArt::At(round, marked, mixed, x, y);
+        return draw(name, rows, swap);
+    };
+    const std::vector<std::string> mark(ControlArt::Tick, ControlArt::Tick + 7), dot(ControlArt::Dot, ControlArt::Dot + 4);
     const std::vector<std::string> right = {"...k....", "...kk...", "...kkk..", "...kkkk.", "...kkk..", "...kk...", "...k....", "........"};
     const std::vector<std::string> plus = {"sssssssss", "sbbbbbbbs", "sbbbtbbbs", "sbbbtbbbs", "sbtttttbs", "sbbbtbbbs", "sbbbtbbbs", "sbbbbbbbs", "sssssssss"};
     auto minus = plus; for (const size_t y : {2u, 3u, 5u, 6u}) minus[y][4] = 'b';
@@ -111,19 +105,28 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
         for (size_t y = 0; y < 9; ++y) out[y + (height - 8) / 2].replace(2, 9, rows[y]);
         return out;
     };
-    std::vector<std::string> thumb = {"wwwwwwwwwwk", "wllllllllsk"};
-    thumb.insert(thumb.end(), 14, "wlfffffffsk");
-    for (const char *row : {".wlfffffsk.", "..wlfffsk..", "...wlfsk...", "....wsk....", ".....k....."}) thumb.push_back(row);
+    // thumb, h or v, the way it points, and 1 for held or greyed.
+    for (int kind = 0; kind < 12; ++kind)
+    {
+        const bool upright = kind & 1, checked = kind & 2; const int way = kind / 4;
+        std::vector<std::string> rows(upright ? 11 : 21, std::string(upright ? 21 : 11, '.'));
+        for (size_t y = 0; y < rows.size(); ++y) for (size_t x = 0; x < rows[y].size(); ++x) rows[y][x] = ControlArt::Handle(upright, way, checked, 21, int(x), int(y));
+        const char name[] = {'t', 'h', 'u', 'm', 'b', upright ? 'v' : 'h', char('0' + way), checked ? '1' : '0', 0};
+        if (!draw(name, rows, "bfdk")) return false;
+    }
     return draw("dither", {"wf", "fw"}) &&
         draw("down", {"........", "........", ".kkkkkkk", "..kkkkk.", "...kkk..", "....k...", "........", "........"}) &&
         draw("up", {"........", "........", "....k...", "...kkk..", "..kkkkk.", ".kkkkkkk", "........", "........"}) &&
         draw("left", {"....k...", "...kk...", "..kkk...", ".kkkk...", "..kkk...", "...kk...", "....k...", "........"}) &&
         draw("right", right) && draw("rightlit", right, "kh") && draw("rightoff", right, "kg") &&
         draw("downoff", {"..........", "..........", "..........", "..sssssss.", "...sssssww", "....sssww.", ".....sww..", "......w...", "..........", ".........."}) &&
-        draw("check0", box) && draw("check1", ticked) && draw("check2", ticked, "bfts") && draw("check3", box, "bf") && draw("check4", ticked, "bfts") &&
-        draw("radio0", ring) && draw("radio1", dotted) && draw("radio3", ring, "bf") && draw("radio4", dotted, "bfts") &&
+        // Off, on, mixed; held or greyed, on and greyed, on and held.
+        button("check0", false, false) && button("check1", false, true) && button("check2", false, true, "bfts", true) &&
+        button("check3", false, false, "bf") && button("check4", false, true, "bfts") && button("check5", false, true, "bf") &&
+        button("radio0", true, false) && button("radio1", true, true) && button("radio3", true, false, "bf") &&
+        button("radio4", true, true, "bfts") && button("radio5", true, true, "bf") &&
         draw("tick", mark, "tm") && draw("ticklit", mark, "th") && draw("tickoff", mark, "tg") && draw("dotoff", dot, "tg") && draw("dot", dot, "tm") && draw("dotlit", dot, "th") &&
-        draw("smallup", {"..k..", ".kkk.", "kkkkk"}) && draw("smalldown", {"kkkkk", ".kkk.", "..k.."}) && draw("thumb", thumb) &&
+        draw("smallup", {"..k..", ".kkk.", "kkkkk"}) && draw("smalldown", {"kkkkk", ".kkk.", "..k.."}) &&
         draw("plus", plus) && draw("minus", minus) && draw("treeplus", centred(plus)) && draw("treeminus", centred(minus)) &&
         draw("treeplus4", centred(plus, 17)) && draw("treeminus4", centred(minus, 17)) &&
         // On the 14 by 12 inside a caption button.
@@ -198,6 +201,16 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     return true;
 }
 using LinuxNames::DrivePath;
+// The bitmap fonts of Windows: the name in the file, the one here, how its files
+// begin, and the font for letters that it lacks. A plain "Courier" would also be
+// taken by every web page and PDF that asks for one. System is bold as it is.
+// main: the points at which it is used most.
+struct Bitmaps { const char *family, *name, *file, *start, *other; bool bold; unsigned main; };
+inline constexpr Bitmaps bitmap_fonts[] = {
+    {"MS Sans Serif", LinuxSansFont::Family, "sans", "SSERIFE", "Tahoma", true, 8}, {"MS Serif", "MS Serif", "serif", "SERIFE", "Times New Roman", true, 10},
+    {"Small Fonts", "Small Fonts", "small", "SMALLE", "Tahoma", true, 7}, {"Courier", "Courier VGA", "courier", "COURE", "Courier New", true, 10},
+    {"Fixedsys", "Fixedsys", "fixedsys", "VGAFIX", "Courier New", true, 12}, {"Terminal", "Terminal", "terminal", "VGAOEM", "Courier New", true, 12},
+    {"System", "System", "system", "VGASYS", "Tahoma", false, 10}};
 // The fonts of drive C:, for programs of this session alone.
 inline bool Fonts(const fs::path &config, const fs::path &drive)
 {
@@ -211,21 +224,31 @@ inline bool Fonts(const fs::path &config, const fs::path &drive)
         Put(config / "fonts/dos.bdf", LinuxDosFont::Make(std::string(cpi ? cpi : "", size)));
         g_free(cpi);
     }
-    if (!fs::exists(config / "fonts/sans.ttf", error))
+    std::vector<fs::path> all;
+    if (!folder.empty()) for (const auto &file : fs::directory_iterator(folder, error)) all.push_back(file.path());
+    std::sort(all.begin(), all.end()); // that of the Western languages first
+    std::string rules;
+    for (const auto &font : bitmap_fonts)
     {
-        LinuxSansFont::Strikes strikes;
-        std::vector<std::string> files;
-        if (!folder.empty()) for (const auto &file : fs::directory_iterator(folder, error))
-            if (const std::string name = file.path().filename(); !g_ascii_strncasecmp(name.c_str(), "SSERIFE", 7) && name.size() < 13) files.push_back(file.path());
-        std::sort(files.begin(), files.end()); // that of the Western languages first
-        for (const auto &file : files)
+        const auto file = [&](bool bold) { return config / "fonts" / (std::string(font.file) + (bold ? "b.ttf" : ".ttf")); };
+        if (!fs::exists(file(false), error))
         {
-            gchar *data = nullptr; gsize size = 0;
-            if (g_file_get_contents(file.c_str(), &data, &size, nullptr)) LinuxSansFont::Read(strikes, std::string(data, size));
-            g_free(data);
+            LinuxSansFont::Strikes strikes;
+            for (const auto &path : all)
+            {
+                if (const std::string name = path.filename(); g_ascii_strncasecmp(name.c_str(), font.start, strlen(font.start)) || name.size() >= strlen(font.start) + 6) continue;
+                gchar *data = nullptr; gsize size = 0;
+                if (g_file_get_contents(path.c_str(), &data, &size, nullptr)) LinuxSansFont::Read(strikes, std::string(data, size), font.family);
+                g_free(data);
+            }
+            // Nobody can read the sizes below 5 points, so they are left out.
+            strikes.erase(strikes.begin(), strikes.lower_bound(5));
+            for (const bool bold : {true, false})
+                if (const std::string made = bold && !font.bold ? "" : LinuxSansFont::Make(strikes, bold, font.name, font.main); !made.empty()) Put(file(bold), made);
         }
-        for (const bool bold : {true, false})
-            if (const std::string font = LinuxSansFont::Make(strikes, bold); !font.empty()) Put(config / (bold ? "fonts/sansb.ttf" : "fonts/sans.ttf"), font);
+        rules += std::string("<alias binding=\"same\"><family>") + font.name + "</family><accept><family>" + font.other + "</family></accept></alias>\n"
+            "<match target=\"font\"><test name=\"family\"><string>" + font.name + "</string></test><edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
+            "<edit name=\"embeddedbitmap\" mode=\"assign\"><bool>true</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit></match>\n";
     }
     gchar *own = g_markup_escape_text((config / "fonts").c_str(), -1);
     const fs::path file = config / "fonts.conf";
@@ -234,9 +257,7 @@ inline bool Fonts(const fs::path &config, const fs::path &drive)
         "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include>\n") + (folder.empty() ? "" : std::string("<dir>") + name + "</dir>\n") + "<dir>" + own + "</dir>\n"
         "<!-- Pango shows no bitmap fonts. -->\n<selectfont><acceptfont><pattern><patelt name=\"family\"><string>" + LinuxDosFont::Family + "</string></patelt></pattern></acceptfont><rejectfont><glob>*.FON</glob></rejectfont><rejectfont><glob>*.fon</glob></rejectfont></selectfont>\n"
         // For letters that the bitmaps lack, or when there are none.
-        "<alias binding=\"same\"><family>MS Sans Serif</family><accept><family>Tahoma</family></accept></alias>\n"
-        "<match target=\"font\"><test name=\"family\"><string>MS Sans Serif</string></test><edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
-        "<edit name=\"embeddedbitmap\" mode=\"assign\"><bool>true</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit></match>\n"
+        + rules +
         "<match target=\"font\"><test name=\"family\"><string>Tahoma</string></test>"
         "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
         "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit></match>\n</fontconfig>\n";

@@ -81,15 +81,21 @@ combobox:disabled button.combo, dropdown:disabled > button { background-color: @
 combobox:disabled arrow, dropdown:disabled arrow { background-image: url("downoff.png"); background-size: 10px 10px; }
 
 /* Check boxes and option buttons */
-check, radio { min-width: 13px; min-height: 13px; margin: 0 5px 0 1px; padding: 0; border: none; background-color: transparent; background-image: url("check0.png"); background-repeat: no-repeat; background-position: center; background-size: 13px 13px; -gtk-icon-source: none; color: transparent; box-shadow: none; }
+check, radio { min-width: 13px; min-height: 13px; margin: 0 4px 0 0; padding: 0; border: none; background-color: transparent; background-image: url("check0.png"); background-repeat: no-repeat; background-position: center; background-size: 13px 13px; -gtk-icon-source: none; color: transparent; box-shadow: none; }
 check:checked { background-image: url("check1.png"); }
 check:indeterminate { background-image: url("check2.png"); }
 check:disabled, check:active { background-image: url("check3.png"); }
-check:checked:disabled, check:checked:active { background-image: url("check4.png"); }
+check:checked:active { background-image: url("check5.png"); }
+check:checked:disabled, check:indeterminate:active, check:indeterminate:disabled, check:checked:indeterminate:active { background-image: url("check4.png"); }
 radio { background-image: url("radio0.png"); }
 radio:checked { background-image: url("radio1.png"); }
 radio:disabled, radio:active { background-image: url("radio3.png"); }
-radio:checked:disabled, radio:checked:active { background-image: url("radio4.png"); }
+radio:checked:active { background-image: url("radio5.png"); }
+radio:checked:disabled { background-image: url("radio4.png"); }
+/* The focus is around the text. A label is as wide as its button; Windows measures the text. */
+checkbutton:focus, checkbutton:focus-visible, radiobutton:focus, radiobutton:focus-visible { outline-style: none; }
+checkbutton > label, radiobutton > label { border: 1px dotted transparent; }
+checkbutton:focus > label, radiobutton:focus > label { border-color: @btntext; }
 /* A switch is a check box here */
 switch { min-width: 26px; min-height: 13px; background-color: @window; border: 1px solid; border-color: @shadow @hilight @hilight @shadow; box-shadow: inset 1px 1px @dkshadow, inset -1px -1px @light; color: transparent; padding: 1px; }
 switch:checked { background-color: @highlight; }
@@ -115,13 +121,25 @@ scrolledwindow junction { background-color: @face; }
 scale { min-height: 22px; min-width: 22px; padding: 0 4px; }
 scale trough { min-height: 2px; min-width: 2px; background-color: @dkshadow; border: 1px solid; border-color: @shadow @hilight @hilight @shadow; box-shadow: inset -1px -1px @light; }
 scale highlight, scale fill { background: none; }
-scale.horizontal slider { min-width: 9px; min-height: 19px; margin: -10px 0 -9px 0; }
-scale.vertical slider { min-width: 19px; min-height: 9px; margin: 0 -9px 0 -10px; }
-/* With marks on one side, the thumb points at them */
-scale.horizontal.marks-after:not(.marks-before) slider { background: url("thumb.png") no-repeat; background-size: 11px 21px; border-color: transparent; box-shadow: none; }
+/* The handle points at its marks. Held or greyed it is chequered. */
+scale slider, scale slider:hover, scale slider:active, scale slider:disabled { border: none; border-image: none; box-shadow: none; padding: 0; background-color: transparent; background-repeat: no-repeat; background-position: center; }
+scale.horizontal slider { min-width: 11px; min-height: 21px; margin: -9px -1px -10px -1px; background-size: 11px 21px; background-image: url("thumbh20.png"); }
+scale.vertical slider { min-width: 21px; min-height: 11px; margin: -1px -10px -1px -9px; background-size: 21px 11px; background-image: url("thumbv20.png"); }
+scale.horizontal slider:active, scale.horizontal.dragging slider, scale.horizontal slider:disabled { background-image: url("thumbh21.png"); }
+scale.vertical slider:active, scale.vertical.dragging slider, scale.vertical slider:disabled { background-image: url("thumbv21.png"); }
+scale.horizontal.marks-after:not(.marks-before) slider { margin: -8px -1px -11px -1px; background-image: url("thumbh00.png"); }
+scale.horizontal.marks-after:not(.marks-before) slider:active, scale.dragging.horizontal.marks-after:not(.marks-before) slider, scale.horizontal.marks-after:not(.marks-before) slider:disabled { background-image: url("thumbh01.png"); }
+scale.horizontal.marks-before:not(.marks-after) slider { margin: -11px -1px -8px -1px; background-image: url("thumbh10.png"); }
+scale.horizontal.marks-before:not(.marks-after) slider:active, scale.dragging.horizontal.marks-before:not(.marks-after) slider, scale.horizontal.marks-before:not(.marks-after) slider:disabled { background-image: url("thumbh11.png"); }
+scale.vertical.marks-after:not(.marks-before) slider { margin: -1px -11px -1px -8px; background-image: url("thumbv00.png"); }
+scale.vertical.marks-after:not(.marks-before) slider:active, scale.dragging.vertical.marks-after:not(.marks-before) slider, scale.vertical.marks-after:not(.marks-before) slider:disabled { background-image: url("thumbv01.png"); }
+scale.vertical.marks-before:not(.marks-after) slider { margin: -1px -8px -1px -11px; background-image: url("thumbv10.png"); }
+scale.vertical.marks-before:not(.marks-after) slider:active, scale.dragging.vertical.marks-before:not(.marks-after) slider, scale.vertical.marks-before:not(.marks-after) slider:disabled { background-image: url("thumbv11.png"); }
 scale marks, scale marks mark { color: @btntext; }
-scale.horizontal marks indicator { min-height: 4px; min-width: 1px; } scale.vertical marks indicator { min-width: 4px; min-height: 1px; }
-scale.horizontal marks.bottom { margin-top: 9px; } scale.horizontal marks.top { margin-bottom: 9px; }
+scale marks indicator, scale marks indicator:disabled { color: @btntext; background-color: @btntext; }
+scale.horizontal marks indicator { min-height: 3px; min-width: 1px; } scale.vertical marks indicator { min-width: 3px; min-height: 1px; }
+scale.horizontal marks.bottom { margin-top: 10px; } scale.horizontal marks.top { margin-bottom: 9px; }
+scale.vertical marks.bottom { margin-left: 10px; } scale.vertical marks.top { margin-right: 9px; }
 progressbar trough, levelbar trough { min-height: 12px; background-color: @face; border: 1px solid; border-color: @shadow @hilight @hilight @shadow; padding: 1px; }
 progressbar progress { min-height: 12px; background-color: transparent; background-image: repeating-linear-gradient(to right, @highlight 0px, @highlight 8px, @face 8px, @face 10px); }
 progressbar.vertical progress { background-image: repeating-linear-gradient(to top, @highlight 0px, @highlight 8px, @face 8px, @face 10px); }

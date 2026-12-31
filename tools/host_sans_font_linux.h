@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-// MS Sans Serif for Linux programs. They show no bitmap fonts, so this makes a
-// TrueType font of the bitmaps in C:\WINDOWS\FONTS\SSERIFE*.FON: each size as an
-// embedded bitmap, and the smallest as outlines for what has no bitmap.
+// MS Sans Serif, Fixedsys and the other bitmap fonts of Windows for Linux
+// programs. They show no such fonts, so this makes a TrueType font of the bitmaps
+// in C:\WINDOWS\FONTS\*.FON: each size as an embedded bitmap, and one of
+// them as outlines for what has no bitmap. GTK takes the widths of all sizes from
+// that one, so it is the size that is used most.
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -16,8 +18,8 @@ inline constexpr char Family[] = "MS Sans Serif";
 struct Glyph { unsigned width = 0; std::vector<std::vector<bool>> rows; };
 struct Strike { unsigned ascent = 0, height = 0, em = 0; std::map<unsigned, Glyph> glyphs; };
 using Strikes = std::map<unsigned, Strike>; // by points
-// Adds the fonts of one .FON; characters that are there already stay.
-inline void Read(Strikes &strikes, const std::string &file)
+// Adds the fonts of one .FON, or those with that name; characters that are there already stay.
+inline void Read(Strikes &strikes, const std::string &file, const std::string &family = {})
 {
     const auto byte = [&](size_t at) { return at < file.size() ? unsigned((unsigned char)file[at]) : 0u; };
     const auto word = [&](size_t at) { return byte(at) | byte(at + 1) << 8; };
@@ -34,6 +36,7 @@ inline void Read(Strikes &strikes, const std::string &file)
             const size_t font = size_t(word(at)) << shift;
             const unsigned version = word(font), first = byte(font + 95), last = byte(font + 96), entry = version == 0x300 ? 6 : 4;
             if (type != 0x8008 || (version != 0x200 && version != 0x300) || last < first) continue;
+            if (const size_t name = font + wide(font + 105); !family.empty() && (name >= file.size() || file.compare(name, family.size() + 1, family.c_str(), family.size() + 1))) continue;
             Strike &strike = strikes[word(font + 68)];
             const unsigned height = word(font + 88);
             if (!height || height > 100 || (strike.height && strike.height != height)) continue;
@@ -41,7 +44,7 @@ inline void Read(Strikes &strikes, const std::string &file)
             const char *page = "CP1252";
             switch (byte(font + 85))
             {
-            case 238: page = "CP1250"; break; case 204: page = "CP1251"; break; case 161: page = "CP1253"; break;
+            case 255: page = "CP437"; break; case 238: page = "CP1250"; break; case 204: page = "CP1251"; break; case 161: page = "CP1253"; break;
             case 162: page = "CP1254"; break; case 177: page = "CP1255"; break; case 178: page = "CP1256"; break; case 186: page = "CP1257"; break;
             }
             const auto glyph = [&](unsigned index) {
@@ -57,7 +60,7 @@ inline void Read(Strikes &strikes, const std::string &file)
             for (unsigned c = std::max(first, 32u); c <= last; ++c)
             {
                 Glyph one = glyph(c - first);
-                if (c - first == byte(font + 97) || one.rows == none.rows) continue;
+                if (c != 32 && (c - first == byte(font + 97) || one.rows == none.rows)) continue; // that box may be blank as a space
                 const char text = char(c);
                 if (gchar *utf8 = g_convert(&text, 1, "UTF-8", page, nullptr, nullptr, nullptr))
                 { strike.glyphs.emplace(g_utf8_get_char(utf8), std::move(one)); g_free(utf8); }
@@ -74,7 +77,7 @@ public:
     void Wide(unsigned v) { Word(int(v >> 16)); Word(int(v & 0xffff)); }
 };
 // The TrueType file, or nothing. A bold letter is drawn twice, a pixel apart, as GDI does it.
-inline std::string Make(const Strikes &from, bool bold)
+inline std::string Make(const Strikes &from, bool bold, const std::string &family = Family, unsigned main = 0)
 {
     if (from.empty() || from.begin()->second.glyphs.empty()) return {};
     Strikes strikes = from;
@@ -88,9 +91,11 @@ inline std::string Make(const Strikes &from, bool bold)
     if (codes.size() < 2) return {};
     for (auto &[points, strike] : strikes)
     {
-        // Glyph 0: an empty box.
-        Glyph &box = strike.glyphs[0]; const unsigned wide = strike.em / 2 + 1;
-        box.width = wide + 1; box.rows.assign(strike.height, std::vector<bool>(box.width));
+        // Glyph 0: an empty box, as wide as the letters if those are all alike.
+        const unsigned first = strike.glyphs.at(codes[1]).width, wide = strike.em / 2 + 1;
+        bool alike = true; for (const unsigned code : codes) alike &= !code || strike.glyphs.at(code).width == first;
+        Glyph &box = strike.glyphs[0];
+        box.width = alike ? std::max(first, wide) : wide + 1; box.rows.assign(strike.height, std::vector<bool>(box.width));
         for (unsigned y = strike.ascent > strike.em * 3 / 4 ? strike.ascent - strike.em * 3 / 4 : 0; y < strike.ascent; ++y)
             for (unsigned x = 0; x < wide; ++x) box.rows[y][x] = !x || x == wide - 1 || y == strike.ascent - 1 || y == strike.ascent - strike.em * 3 / 4;
         if (bold) for (auto &[code, glyph] : strike.glyphs)
@@ -99,10 +104,13 @@ inline std::string Make(const Strikes &from, bool bold)
             for (auto &row : glyph.rows) { row.push_back(false); for (size_t x = row.size() - 1; x; --x) if (row[x - 1]) row[x] = true; }
         }
     }
-    const Strike &small = strikes.begin()->second;
+    const auto chosen = strikes.find(main);
+    const Strike &small = (chosen == strikes.end() ? strikes.begin() : chosen)->second;
     const int unit = 64, em = int(small.em) * unit, ascent = int(small.ascent) * unit, descent = int(small.height - small.ascent) * unit, count = int(codes.size());
     std::map<std::string, Writer> table;
     Writer &glyf = table["glyf"], &loca = table["loca"], &hmtx = table["hmtx"];
+    bool fixed = true; // as terminals want it
+    for (const unsigned code : codes) fixed &= small.glyphs.at(code).width == small.glyphs.at(codes[1]).width;
     int widest = 0, points_most = 0, contours_most = 0;
     for (const unsigned code : codes)
     {
@@ -151,10 +159,11 @@ inline std::string Make(const Strikes &from, bool bold)
     os2.data += "MPHX";
     for (const int v : {bold ? 0x20 : 0x40, int(codes[1]), int(codes.back()), ascent, -descent, 0, ascent, descent}) os2.Word(v);
     os2.Wide(1); os2.Wide(0); for (const int v : {em / 2, em * 3 / 4, 0, 32, 1}) os2.Word(v);
-    Writer &post = table["post"]; post.Wide(0x30000); post.Wide(0); post.Word(-unit); post.Word(unit); for (int i = 0; i < 5; ++i) post.Wide(0);
+    Writer &post = table["post"]; post.Wide(0x30000); post.Wide(0); post.Word(-unit); post.Word(unit); post.Wide(fixed); for (int i = 0; i < 4; ++i) post.Wide(0);
     Writer &name = table["name"];
-    const std::string style = bold ? "Bold" : "Regular", full = Family + std::string(bold ? " Bold" : ""), script = bold ? "MSSansSerif-Bold" : "MSSansSerif";
-    const std::pair<int, std::string> names[] = {{1, Family}, {2, style}, {3, "Memphix " + full}, {4, full}, {5, "Version 1.0"}, {6, script}};
+    const std::string style = bold ? "Bold" : "Regular", full = family + (bold ? " Bold" : "");
+    std::string script; for (const char c : full) if (c != ' ') script += c;
+    const std::pair<int, std::string> names[] = {{1, family}, {2, style}, {3, "Memphix " + full}, {4, full}, {5, "Version 1.0"}, {6, script}};
     name.Word(0); name.Word(6); name.Word(6 + 6 * 12);
     int where = 0;
     for (const auto &[id, text] : names) { for (const int v : {3, 1, 0x409, id, int(text.size()) * 2, where}) name.Word(v); where += int(text.size()) * 2; }

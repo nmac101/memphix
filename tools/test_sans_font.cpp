@@ -50,7 +50,19 @@ int main(int argc, char **argv)
     Check(strikes.size() >= 2 && strikes.begin()->second.glyphs.size() > 90, "the sizes and characters are read");
     for (size_t cut = 0; cut < file.size(); cut += file.size() / 40 + 1) { LinuxSansFont::Strikes some; LinuxSansFont::Read(some, file.substr(0, cut)); LinuxSansFont::Make(some, true); }
     Check(LinuxSansFont::Make(none, false).empty(), "no bitmaps, no font");
+    LinuxSansFont::Read(none, file, "Nobody");
+    Check(none.empty(), "a font with another name is left out");
+    // Letters that are all as wide make a font for terminals.
+    LinuxSansFont::Strikes alike;
+    for (auto &[code, glyph] : alike[9].glyphs = strikes.begin()->second.glyphs) { glyph.width = 8; for (auto &row : glyph.rows) row.resize(8); }
+    alike[9].ascent = 10; alike[9].em = 11; alike[9].height = strikes.begin()->second.height;
     FT_Library library; FT_Init_FreeType(&library);
+    {
+        const std::string font = LinuxSansFont::Make(alike, false, "Fixedsys");
+        FT_Face face;
+        const bool opened = !FT_New_Memory_Face(library, reinterpret_cast<const FT_Byte *>(font.data()), FT_Long(font.size()), 0, &face);
+        Check(opened && !std::strcmp(face->family_name, "Fixedsys") && FT_IS_FIXED_WIDTH(face), "the name and the fixed width");
+    }
     for (const bool bold : {false, true})
     {
         const std::string font = LinuxSansFont::Make(strikes, bold);

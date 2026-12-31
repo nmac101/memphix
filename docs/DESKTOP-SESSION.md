@@ -114,7 +114,10 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   stay with logind.
 - **Keys.** The Windows key, Ctrl+Esc and Win+letter reach Windows from any
   window. Alt+Tab goes through all windows, Alt+F4 and Alt+Space are those of
-  Windows. Other keys go to the Linux program in front.
+  Windows. Other keys go to the Linux program in front. Global shortcuts of Linux
+  programs work; with the Windows key, those that no program of Windows has.
+- **Print Screen** puts the screen, Linux windows and all, on the clipboard, and
+  Alt+Print Screen the window in use. A Linux program that takes the key gets it.
 - **Windows Update** in the Start menu installs the updates of Linux, with pages
   you can replace ([WINDOWS-UPDATE.md](WINDOWS-UPDATE.md)).
 - **User name.** The user of Windows has the name of your Linux account.
@@ -218,10 +221,13 @@ loses little.
   scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`) and, in the package, the style
   Memphix over it (`tools/memphix/qt_style.cpp`), which has the measures of
-  Windows. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
-  fonts, so MS Sans Serif is a TrueType font made of the dots of `SSERIFE.FON`
-  (`tools/host_sans_font_linux.h`, `tools/test_sans_font.cpp`), and Tahoma has the
-  letters that it lacks. GTK cannot do all that Windows does: rows of lists are a
+  Windows. The check boxes, radio buttons and sliders of both are drawn from the
+  dots in `tools/control_art.h`. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
+  fonts, so MS Sans Serif, MS Serif, Small Fonts, Fixedsys, Terminal and System
+  are TrueType fonts made of the dots of their `.FON` files
+  (`tools/host_sans_font_linux.h`, `tools/test_sans_font.cpp`), with letters of
+  Tahoma and the like for those they lack. Courier is called Courier VGA, or every
+  web page and PDF that asks for a Courier would get the bitmaps. GTK cannot do all that Windows does: rows of lists are a
   little higher, trees have no lines, GTK 4 has no arrows on scroll bars and GTK 3
   has the buttons of a number side by side. None of it applies outside of the session. A scheme chosen in
   Display Properties shows in open GTK programs at once and in Qt programs when

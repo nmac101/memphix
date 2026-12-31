@@ -1882,6 +1882,19 @@ private:
     // Whether the loader takes the native driver for this file name wherever the
     // program names it: its own copy drives real hardware and cannot run here.
     bool CardDriver(const char *leaf) const;
+    // src/x86_card_apis.cpp: the drivers of the interfaces of other makers'
+    // cards, METAL.DLL of S3.
+    struct CardState;
+    friend class CardHost;
+    CardState *card = nullptr;
+    static const char *CardModule(const char *leaf);   // the module's name, or null for any other
+    static unsigned CardEntry(const char *dll, const char *name);
+    static unsigned CardArgumentCount(const char *dll, const char *name);   // stack words, or ~0u
+    static const char *CardExportName(const char *dll, unsigned ordinal);
+    static bool CardAvailable();
+    static bool CardFastEntry(unsigned entry);
+    unsigned CardApi(unsigned entry, const unsigned *args);
+    void CardRelease();
     HalSurface *HalSurfaceByLcl(unsigned lcl);
     HalSurface *HalSurfaceByHandle(unsigned handle, bool buffer = false, unsigned local = 0);
     bool HalBufferBytes(unsigned lcl, unsigned &address, unsigned &size);
@@ -4209,7 +4222,7 @@ private:
         RouteShellIconCache, RouteShellPolicy, RouteRegisterShell, RouteCommonControl, RouteShellStopwatch,
         RouteShellModule, RouteShellOs, RouteShellThread, RouteShellRegistry, RouteShellPathSyntax,
         RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide,
-        RouteAti3dcif, RouteSgl
+        RouteAti3dcif, RouteSgl, RouteCard
     };
     struct Import
     {

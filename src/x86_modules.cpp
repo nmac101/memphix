@@ -271,7 +271,8 @@ unsigned Application::ModuleIndex(unsigned handle, bool allow_unloading)
 }
 bool Application::CardDriver(const char *leaf) const
 {
-    return Same(leaf, GlideModule()) || Same(leaf, Ati3dcifModule()) || Same(leaf, SglModule());
+    return Same(leaf, GlideModule()) || Same(leaf, Ati3dcifModule()) || Same(leaf, SglModule()) ||
+           CardModule(leaf);
 }
 unsigned Application::FindModule(const char *input)
 {

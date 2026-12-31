@@ -740,7 +740,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             { l = k.layout; return true; }
         return false;
     }
-    Image *TextureImage(const Gpu::Surface &given)
+    Image *TextureImage(const Gpu::Surface &given, unsigned stage)
     {
         const bool volume = given.slices > 0;
         if (given.width <= 0 || given.height <= 0 || given.width > 4096 || given.height > 4096 || given.slices < 0 ||
@@ -761,7 +761,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (blocks) layout.internal = version == '1' ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT : version <= '3' ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
         const bool fresh = !e.texture || e.kind != kind || e.format != layout.internal || o.width != given.width ||
                            o.height != given.height || o.slices != given.slices || o.level_count != given.level_count;
-        gl.ActiveTexture(GL_TEXTURE0);
+        gl.ActiveTexture(GL_TEXTURE0 + stage);   // the other stages may have theirs bound already
         if (fresh)
         {
             DropTexture(e.texture);
@@ -858,7 +858,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     {
         Gpu::Surface s = bound[stage];
         s.color_key = s.color_key && key;
-        Image *e = TextureImage(s);
+        Image *e = TextureImage(s, stage);
         if (!e) return false;
         gl.ActiveTexture(GL_TEXTURE0 + stage);
         gl.BindTexture(e->kind, e->texture);

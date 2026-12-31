@@ -325,6 +325,7 @@ void Application::OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture)
 {
     RenderProfile::Scope profile(RenderProfile::GlPresent);
     if (!hwnd || !picture.bits) return;
+    if (!opengl) opengl = new OpenGLState;   // a picture of src/x86_card_apis.cpp
     const Gdi::HDC dc = User::GetDC(hwnd);
     // NEO98_TRACE_OPENGL=1: one line per picture, with the number of pixels
     // that are not black, for a run that shows nothing.

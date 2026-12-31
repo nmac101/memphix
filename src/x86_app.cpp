@@ -2163,6 +2163,7 @@ Application::~Application()
     DeleteKeyboardDriverTables();
     OpenGLRelease();
     GlideRelease();
+    Ati3dcifRelease();
     delete[] stub_arguments;
     stub_arguments = nullptr;
     for (char *&slot : strings)
@@ -2932,6 +2933,7 @@ bool Application::NativeModule(const char *dll) const
     // machine has no 3dfx driver, and the name finds no file.
     if (Equal(leaf, GlideModule())) return GlideAvailable();
     if (Equal(leaf, GlidePageModule())) return GlideAvailable();
+    if (Equal(leaf, Ati3dcifModule())) return Ati3dcifAvailable();
     for (const auto &spec : specs) if (Equal(leaf, spec.dll)) return true;
     return false;
 }
@@ -3020,6 +3022,12 @@ bool Application::NativeProcedure(const char *dll, const char *name, unsigned or
             return true;
         }
     }
+    if (Equal(dll, Ati3dcifModule()) && name)
+        if (const unsigned data = Ati3dcifVariable(name))
+        {
+            *address = data;
+            return true;
+        }
     // A data export of a native provider is not a function and gets no gate.
     // Win98 answers such a name with the address of the block itself, so this
     // port answers with the zeroed block in the module's header page.
@@ -3052,6 +3060,8 @@ bool Application::NativeProcedure(const char *dll, const char *name, unsigned or
         item.argc = OpenGLArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, GlideModule()))
         item.argc = GlideArgumentCount(item.name);
+    if (item.argc == 0xffffffff && Equal(dll, Ati3dcifModule()))
+        item.argc = Ati3dcifArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, GlidePageModule()))
         item.argc = GlidePageArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, "ADVAPI32.DLL"))
@@ -4168,6 +4178,7 @@ void Application::BindRoute(Import &item)
     else if (Equal(item.dll, OpenGLIcdModule())) Set(RouteOpenGL, OpenGLEntry(item.name));   // src/x86_opengl.cpp
     else if (Equal(item.dll, GlideModule())) Set(RouteGlide, GlideEntry(item.name));   // src/x86_glide.cpp
     else if (Equal(item.dll, GlidePageModule())) Set(RouteGlide, GlidePageEntry(item.name));   // src/x86_glide_page.inc
+    else if (Equal(item.dll, Ati3dcifModule())) Set(RouteAti3dcif, Ati3dcifEntry(item.name));   // src/x86_ati3dcif.cpp
     else if (Equal(item.dll, "GDI32.DLL")) Set(RouteGdi);
     else Set(Equal(item.dll, "MSVCRT.DLL") ? RouteCrt : RouteApi);
     // Whether this export writes or reads the pixels of a DC or a window, and
@@ -4393,6 +4404,7 @@ bool Application::Dispatch()
         case RouteDisplayDriver: value = DisplayDriverApi(name, args); break;
         case RouteOpenGL: value = OpenGLApi(item.route_argument, args); break;
         case RouteGlide: value = GlideApi(item.route_argument, args); break;
+        case RouteAti3dcif: value = Ati3dcifApi(item.route_argument, args); break;
         case RouteGdi: value = GdiApi(name, args); break;
         case RouteCrt: value = CrtApi(name, args); break;
         default: value = Api(name, args); break;

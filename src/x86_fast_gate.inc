@@ -44,6 +44,8 @@ unsigned Application::FastGateReturn(const Import &item) const
     // the calls that wait or change the display mode are excluded.
     if (item.route == RouteGlide)
         return GlideFastEntry(item.route_argument) ? 0xc2u | (count * 4u) << 8 : 0;
+    // This one neither waits nor calls back.
+    if (item.route == RouteAti3dcif) return 0xc2u | (count * 4u) << 8;
     if (item.route != RouteApi && item.route != RouteGdi && item.route != RouteCrt)
         return 0;
     const char *const dll = item.dll, *const name = item.name;
@@ -222,6 +224,7 @@ bool Application::FastGate(unsigned gate)
     case RouteCrt: value = CrtApi(name, args); break;
     case RouteOpenGL: value = OpenGLApi(item.route_argument, args); break;
     case RouteGlide: value = GlideApi(item.route_argument, args); break;
+    case RouteAti3dcif: value = Ati3dcifApi(item.route_argument, args); break;
     default: value = Api(name, args); break;
     }
     if (state != Failed && state != Exited) StoreError();

@@ -1855,6 +1855,21 @@ private:
     unsigned GlidePageApi(unsigned entry, const unsigned *args);
     unsigned GlidePageTables();
     bool GlidePageStore(int scale, bool smooth);
+    // src/x86_ati3dcif.cpp: ATI3DCIF.DLL, the 3D C Interface of the ATI Rage
+    // cards, on the same rasterizer.
+    struct Ati3dcifState;
+    friend class Ati3dcif;
+    Ati3dcifState *ati3dcif = nullptr;
+    static const char *Ati3dcifModule();
+    static bool Ati3dcifAvailable();
+    static unsigned Ati3dcifEntry(const char *name);
+    static unsigned Ati3dcifArgumentCount(const char *name);   // stack words, or ~0u
+    unsigned Ati3dcifVariable(const char *name);
+    unsigned Ati3dcifApi(unsigned entry, const unsigned *args);
+    void Ati3dcifRelease();
+    // Whether the loader takes the native driver for this file name wherever the
+    // program names it: its own copy drives real hardware and cannot run here.
+    bool CardDriver(const char *leaf) const;
     HalSurface *HalSurfaceByLcl(unsigned lcl);
     HalSurface *HalSurfaceByHandle(unsigned handle, bool buffer = false, unsigned local = 0);
     bool HalBufferBytes(unsigned lcl, unsigned &address, unsigned &size);
@@ -1897,6 +1912,7 @@ private:
     void FreeDirectDrawHal();
     unsigned HalGate(const char *name);
     unsigned char *HalHostPointer(unsigned flat, unsigned bytes);
+    void HalVideoMemory(unsigned &address, unsigned &bytes) const;
     bool HalCreateDriverObject();
     bool HalRefreshInfo();
     void HalRegisterSurface(unsigned lcl, unsigned local, unsigned depth, bool evict = true);
@@ -4180,7 +4196,8 @@ private:
         RouteShellRegistryOrdinal, RouteCabinet, RouteShellCommand, RouteShellFileInfo, RouteShellDragDrop,
         RouteShellIconCache, RouteShellPolicy, RouteRegisterShell, RouteCommonControl, RouteShellStopwatch,
         RouteShellModule, RouteShellOs, RouteShellThread, RouteShellRegistry, RouteShellPathSyntax,
-        RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide
+        RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide,
+        RouteAti3dcif
     };
     struct Import
     {

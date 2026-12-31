@@ -37,7 +37,7 @@ leaves the translated code and continues in C++. Guest addresses are always
 implementation of KERNEL32, USER32, GDI32, ADVAPI32 and WINMM, of the 16-bit
 system modules they share their state with (KERNEL, USER and GDI), and of
 everything that talks to hardware on a real PC: the display driver, the
-DirectDraw and DirectSound drivers, and the OpenGL and Glide drivers.
+DirectDraw and DirectSound drivers, and the OpenGL, Glide and ATI 3D C Interface drivers.
 
 Every other DLL comes from your Windows installation and runs as ordinary x86
 code, just like the program itself: the shell, the common controls and

@@ -351,7 +351,11 @@ struct Application::DirectDrawHal
     HalSurface *surfaces = nullptr;
     unsigned surface_count = 0, surface_capacity = 0;
     unsigned handle_cache[HandleCache] = {};   // handle modulo the size -> record index + 1
-    unsigned lcl_cache[HandleCache] = {};      // LCL / 4 modulo the size -> record index + 1
+    unsigned lcl_cache[HandleCache] = {};      // hash of the LCL -> record index + 1
+    // LCLs without a record, as of the last one that was added: the lower
+    // levels of a texture often have none, and every draw asks for them.
+    struct Missing { unsigned lcl = 0, additions = 0; } lcl_missing[HandleCache];
+    unsigned additions = 0;
     struct Palette
     {
         Palette *next = nullptr;
@@ -1067,14 +1071,18 @@ Application::HalSurface *Application::HalSurfaceByLcl(unsigned lcl)
     // keeps thousands of textures (Unreal Tournament over the DirectX 9
     // runtime) spent its frames in the scan. The cache is only a hint
     // and is checked against the record, which may have moved.
-    unsigned &cached = ddhal->lcl_cache[(lcl >> 2) % DirectDrawHal::HandleCache];
+    const unsigned place = (lcl * 0x9e3779b1u >> 16) % DirectDrawHal::HandleCache;
+    unsigned &cached = ddhal->lcl_cache[place];
     if (cached && cached <= ddhal->surface_count && matches(ddhal->surfaces[cached - 1])) return &ddhal->surfaces[cached - 1];
+    auto &missing = ddhal->lcl_missing[place];
+    if (missing.lcl == lcl && missing.additions == ddhal->additions) return nullptr;
     for (unsigned i = 0; i < ddhal->surface_count; ++i)
         if (matches(ddhal->surfaces[i]))
         {
             cached = i + 1;
             return &ddhal->surfaces[i];
         }
+    missing = {lcl, ddhal->additions};
     return nullptr;
 }
 // A flip exchanges the handles of the two surfaces of the chain (seen on a
@@ -1393,6 +1401,68 @@ unsigned Application::HalElementsOf(const HalVertexShader &shader, HalElement *e
     return count;
 }
 
+// The bytes a draw reads out of a stream, from `extent` of every vertex, and
+// the buffer they are in (0 for the vertices of this call).
+bool Application::HalStream(HalContext &c, unsigned s, unsigned offset, unsigned vertices, unsigned extent, unsigned vertex_base,
+                            unsigned &at, unsigned &length, unsigned &buffer, unsigned &buffer_bytes)
+{
+    const unsigned stride = c.streams[s].stride;
+    unsigned address = vertex_base, size = ~0u;
+    buffer = buffer_bytes = 0;
+    if (c.streams[s].handle)
+    {
+        auto *surface = HalSurfaceByHandle(c.streams[s].handle, true);
+        if (!surface || !HalBufferBytes(surface->lcl, address, size)) { DriverTrace("DDHAL draw8 no stream buffer", c.streams[s].handle); return false; }
+        buffer = address;
+        buffer_bytes = size;
+        address += c.streams[s].offset;
+        size = c.streams[s].offset < size ? size - c.streams[s].offset : 0;
+    }
+    // Include every declared attribute of the last vertex, too. A fixed
+    // 32-byte tail omitted Halo's blend data in its 68-byte vertices.
+    // The offset counts bytes of stream 0 and need not be a multiple of
+    // its stride: the runtime puts the vertices it clipped itself behind
+    // those of another size. The other streams follow by whole vertices.
+    const unsigned first = c.streams[0].stride ? offset / c.streams[0].stride : 0;
+    const unsigned long long from = s ? (unsigned long long)first * stride : c.streams[0].stride ? offset : 0;
+    const unsigned long long all = (unsigned long long)(vertices - 1) * stride + extent;
+    if (!address || from > ~0u - address || all > ~0u || (size != ~0u && (from > size || all > size - from))) return false;
+    at = address + unsigned(from);
+    length = unsigned(all);
+    return true;
+}
+
+// The input registers of a draw where the program has them; 0 when they have
+// to be gathered: a type the backend does not read, or memory out of reach.
+unsigned Application::HalInputs(HalContext &c, const HalElement *elements, unsigned count, unsigned offset, unsigned vertices,
+                                unsigned vertex_base, Gpu::Input *inputs)
+{
+    bool position = false;
+    for (unsigned e = 0; e < count; ++e)
+    {
+        const auto &element = elements[e];
+        const unsigned width = ElementBytes(element.type);
+        unsigned at = 0, length = 0, buffer = 0, buffer_bytes = 0;
+        if (!width || element.reg >= 16 || element.stream >= H::DP2::Streams || element.offset > 4096 || !c.streams[element.stream].stride ||
+            !gpu_backend->ReadsInputs(element.type) ||
+            !HalStream(c, element.stream, offset, vertices, element.offset + width, vertex_base, at, length, buffer, buffer_bytes) ||
+            !virtual_memory.Access(at, length, false)) return 0;
+        auto &input = inputs[e] = {};
+        const auto *data = static_cast<const unsigned char *>(cpu->HostPointer(at, length));
+        if (!data) return 0;
+        input.reg = element.reg;
+        input.type = element.type;
+        input.stride = c.streams[element.stream].stride;
+        input.bytes = width;
+        input.data = data + element.offset;
+        if (buffer && virtual_memory.Access(buffer, buffer_bytes, false))
+            input.buffer = static_cast<const unsigned char *>(cpu->HostPointer(buffer, buffer_bytes));
+        input.buffer_bytes = input.buffer ? buffer_bytes : 0;
+        position |= !element.reg;
+    }
+    return position ? count : 0;
+}
+
 // The input registers of a draw: for every vertex, each element out of its
 // stream (a buffer, or the vertices of this call) as four floats, registers
 // without an element (0, 0, 0, 1).
@@ -1429,25 +1499,9 @@ bool Application::HalGatherInputs(HalContext &c, const HalElement *elements, uns
         if (!ok) break;
         if (!extent) continue;
         const unsigned stride = c.streams[s].stride;
-        unsigned address = vertex_base, size = ~0u;
-        if (c.streams[s].handle)
-        {
-            auto *buffer = HalSurfaceByHandle(c.streams[s].handle, true);
-            if (!buffer || !HalBufferBytes(buffer->lcl, address, size)) { DriverTrace("DDHAL draw8 no stream buffer", c.streams[s].handle); ok = false; break; }
-            address += c.streams[s].offset;
-            size = c.streams[s].offset < size ? size - c.streams[s].offset : 0;
-        }
-        // Include every declared attribute of the last vertex, too. A fixed
-        // 32-byte tail omitted Halo's blend data in its 68-byte vertices.
-        // The offset counts bytes of stream 0 and need not be a multiple of
-        // its stride: the runtime puts the vertices it clipped itself behind
-        // those of another size. The other streams follow by whole vertices.
-        const unsigned first = c.streams[0].stride ? offset / c.streams[0].stride : 0;
-        const unsigned long long from = s ? (unsigned long long)first * stride : c.streams[0].stride ? offset : 0;
-        const unsigned long long length = (unsigned long long)(vertices - 1) * stride + extent;
-        if (!address || from > ~0u - address || length > ~0u ||
-            (size != ~0u && (from > size || length > size - from)) ||
-            !Grow(scratch, scratch_capacity, unsigned(length)) || !Read(address + unsigned(from), scratch, unsigned(length)))
+        unsigned at = 0, length = 0, buffer = 0, buffer_bytes = 0;
+        if (!HalStream(c, s, offset, vertices, extent, vertex_base, at, length, buffer, buffer_bytes) ||
+            !Grow(scratch, scratch_capacity, length) || !Read(at, scratch, length))
         {
             DriverTrace("DDHAL draw8 stream unreadable", s);
             ok = false;
@@ -1753,6 +1807,7 @@ void Application::HalRegisterSurface(unsigned lcl, unsigned local, unsigned dept
         record = &ddhal->surfaces[ddhal->surface_count++];
         *record = {};
         record->lcl = lcl;
+        ++ddhal->additions;
     }
     if (record->handle != handle && gpu_backend && record->handle) gpu_backend->Forget(process_id, record->handle);
     record->handle = handle;
@@ -1865,6 +1920,7 @@ unsigned Application::HalRegisterShadow(unsigned lcl, unsigned local, unsigned d
         record->shadow_capacity = mip_levels + 1;
     }
     record->shadow_levels = mip_levels;
+    ++ddhal->additions;
     record->handle = handle;
     record->local = local;
     ++record->generation;
@@ -3708,6 +3764,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         if (function && !c.state.vertex_shader.tokens) { DriverTrace("DDHAL draw8 vertex shader not set", c.function9); return true; }
         const bool program = declared;
         Gpu::Draw d;
+        Gpu::Input inputs[32];
         unsigned elements = 0;
         switch (type)   // D3DPRIMITIVETYPE
         {
@@ -3770,7 +3827,15 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             // The streams of the declaration into input registers, from the
             // vertex the offset names in stream 0 on.
             unsigned slots = 0;
-            bool gathered = HalGatherInputs(c, layout, layout_count, offset, vertices, vertex_base, slots);
+            bool gathered = false;
+            if (function && (d.input_count = HalInputs(c, layout, layout_count, offset, vertices, vertex_base, inputs)))
+            {
+                d.inputs = inputs;
+                d.vertices = inputs[0].data;
+                slots = 1;
+                gathered = true;
+            }
+            if (!gathered) gathered = HalGatherInputs(c, layout, layout_count, offset, vertices, vertex_base, slots);
             if (!gathered && widened)
             {
                 declared_range();
@@ -3814,7 +3879,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             d.stride = stride;
         }
         if (!program) d.fvf = c.vertex_shader;
-        if (program) d.vertices = h.stream_vertices;
+        if (program && !d.inputs) d.vertices = h.stream_vertices;
         d.vertex_count = vertices;
         d.primitive_count = primitives;
         if (indexed)

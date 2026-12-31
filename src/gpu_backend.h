@@ -89,6 +89,13 @@ enum Primitive : unsigned
 // position format is model space, and the backend runs the fixed function
 // pipeline of DirectX 7 on it with the transforms, lights and material of the
 // State.
+// An input register where the program has it, for a backend with ReadsInputs.
+struct Input
+{
+    unsigned reg = 0, type = 0, stride = 0, bytes = 0;   // the type is a D3DDECLTYPE
+    const unsigned char *data = nullptr, *buffer = nullptr;   // of vertex 0, and the program's buffer it is in
+    unsigned buffer_bytes = 0;
+};
 struct Draw
 {
     unsigned primitive = 0;      // Primitive
@@ -108,6 +115,9 @@ struct Draw
     // made for this draw. It may change at any time without a word.
     const unsigned char *buffer = nullptr;
     unsigned buffer_bytes = 0;
+    // In place of the sixteen bytes a register each.
+    const Input *inputs = nullptr;
+    unsigned input_count = 0;
 };
 
 // D3DLIGHT7 as the HAL keeps it, in world space as the program set it.
@@ -347,6 +357,8 @@ class Backend
     virtual bool DriverModel9() const = 0;
     // Whether the backend draws with pixel shaders 1.0 to 1.4 (State::pixel_shader).
     virtual bool PixelShaders() const = 0;
+    // Whether the backend takes a register of this D3DDECLTYPE as it is (Draw::inputs).
+    virtual bool ReadsInputs(unsigned /*type*/) const { return false; }
     // Whether the backend runs vertex shaders 1.1 (State::vertex_shader, Draw::shader_inputs).
     virtual bool VertexShaders() const = 0;
     // One batch on one render target, with or without a depth surface. Begin

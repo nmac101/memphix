@@ -270,10 +270,10 @@ static void TestLargerDepth(Gpu::Backend &gpu)
 }
 static void TestResidentReads(Gpu::Backend &gpu)
 {
-    std::vector<unsigned> memory[6];
-    Gpu::Surface surfaces[6];
+    std::vector<unsigned> memory[18];
+    Gpu::Surface surfaces[18];
     Gpu::State state; state.viewport_width = state.viewport_height = 64;
-    for (unsigned i = 0; i < 6; ++i)
+    for (unsigned i = 0; i < 18; ++i)
     {
         memory[i].resize(64 * 64, 0xa5a5a5a5);
         auto &s = surfaces[i]; s.bits = reinterpret_cast<unsigned char *>(memory[i].data());
@@ -283,9 +283,9 @@ static void TestResidentReads(Gpu::Backend &gpu)
         gpu.Clear(1, 0xff000000 | (0x11u + i), 1, 0, nullptr, 0, state);
         gpu.End();
     }
-    // No renderer keeps six targets: the first went to memory, and the last two stay lazy.
-    assert(memory[0][0] == 0x11 && memory[4][0] == 0xa5a5a5a5 && memory[5][0] == 0xa5a5a5a5);
-    for (unsigned i = 0; i < 6; ++i)
+    // No renderer keeps eighteen targets: the first went to memory, and the last two stay lazy.
+    assert(memory[0][0] == 0x11 && memory[16][0] == 0xa5a5a5a5 && memory[17][0] == 0xa5a5a5a5);
+    for (unsigned i = 0; i < 18; ++i)
     {
         gpu.CpuAccess(surfaces[i].bits, i == 2);
         assert(memory[i][0] == 0x11 + i);
@@ -1159,6 +1159,29 @@ int main()
         gpu->Draw(draw, state);
         finish();
         assert(pixels[16 * 64 + 16] == 0xff0000);
+        if (gpu->ReadsInputs(2) && gpu->ReadsInputs(4))
+        {
+            // Where the program has them: FLOAT3 positions without a w, and D3DCOLOR from another stream.
+            float places[] = {9, -.8f, .8f, .5f, 9, .8f, .8f, .5f, 9, -.8f, -.8f, .5f};
+            unsigned colours[] = {0xff00ff00, 0xff00ff00, 0xff00ff00};
+            Gpu::Input given[2];
+            given[0] = {0, 2, 16, 12, reinterpret_cast<const unsigned char *>(places + 1), reinterpret_cast<const unsigned char *>(places), sizeof places};
+            given[1] = {1, 4, 4, 4, reinterpret_cast<const unsigned char *>(colours), reinterpret_cast<const unsigned char *>(colours), sizeof colours};
+            auto direct = draw;
+            direct.inputs = given;
+            direct.input_count = 2;
+            direct.stride = 16;
+            for (unsigned i = 0; i < 12; ++i)   // the first ones from memory, the later ones kept on the card
+            {
+                if (i == 10) for (auto &c : colours) c = 0xff0000ff;
+                assert(gpu->Begin(surface, nullptr));
+                gpu->Clear(1, 0xffff0000, 1, 0, nullptr, 0, state);
+                gpu->Draw(direct, state);
+                finish();
+                assert(pixels[16 * 64 + 16] == (i < 10 ? 0xff00u : 0xffu));
+            }
+            printf("SHADER INPUTS PASS\n");
+        }
         const unsigned ps2[] = {0xffff0200, 0x02000001, 0x800f0800, 0xa0e40000, 0xffff}; // mov oC0,c0
         state.pixel_shader = {ps2, 5, 3};
         assert(gpu->Begin(surface, nullptr));

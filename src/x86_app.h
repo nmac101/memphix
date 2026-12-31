@@ -37,7 +37,7 @@
 #include "crash_report.h"
 #include "x86_cpu.h"
 namespace PcVga { struct Device; }
-namespace Gpu { class Backend; struct Surface; }
+namespace Gpu { class Backend; struct Surface; struct Input; }
 namespace Win98Nls { struct Table; }
 namespace Win98KeyboardXlat { struct Tables; }
 namespace OpenGL { class Context; struct Picture; }
@@ -1916,6 +1916,10 @@ private:
     const HalVertexShader *HalVertexShaderOf(HalContext &);
     const HalVertexShader *HalVertexShaderOf(HalContext &, unsigned handle);
     unsigned HalElementsOf(const HalVertexShader &, HalElement *elements);
+    bool HalStream(HalContext &, unsigned stream, unsigned offset, unsigned vertices, unsigned extent, unsigned vertex_base,
+                   unsigned &at, unsigned &length, unsigned &buffer, unsigned &buffer_bytes);
+    unsigned HalInputs(HalContext &, const HalElement *elements, unsigned count, unsigned offset, unsigned vertices, unsigned vertex_base,
+                       Gpu::Input *inputs);
     bool HalGatherInputs(HalContext &, const HalElement *elements, unsigned count, unsigned offset, unsigned vertices,
                          unsigned vertex_base, unsigned &slots);
     bool HalPackDeclaration(const HalElement *elements, unsigned count, bool pretransformed, unsigned vertices, unsigned slots,

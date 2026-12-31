@@ -1748,6 +1748,27 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (will_write)
             for (auto &i : images) if (i.first.bits == surface.bits) i.second.current = false;
     }
+    bool CopyColor(const Gpu::Surface &from, const Gpu::Surface &to) override
+    {
+        const Current current(*this);
+        const auto held = [&]() -> Color * {
+            for (auto &c : colors)
+                if (!c.invalid && c.surface.bits == from.bits && c.width == to.width && c.height == to.height &&
+                    c.surface.bit_count == 32 && to.bit_count == 32) return &c;
+            return nullptr;
+        };
+        if (from.bits == to.bits || !held() || !SelectColor(to)) return false;
+        Color *const source = held(), &c = *target;
+        if (!source) return false;   // its place went to the other one
+        const GLuint color = attached_color, z = attached_depth;
+        Attach(source->texture, source->texture == color ? z : 0);
+        gl.ActiveTexture(GL_TEXTURE0);
+        gl.BindTexture(GL_TEXTURE_2D, c.texture);
+        gl.CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, c.width, c.height);
+        Attach(color, z);
+        c.Draw(0, 0, c.width, c.height);
+        return true;
+    }
     void CpuAccess(const unsigned char *bits, bool write) override
     {
         Gpu::Surface surface;

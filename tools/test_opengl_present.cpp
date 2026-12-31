@@ -145,6 +145,25 @@ int main()
         CHECK((XGetPixel(image, 10, 128) & 0xffffff) == (whole ? 0u : 0xffffffu));
         XDestroyImage(image);
     }
+    // A copy of a picture is made on the card: the source goes on alone, and the bytes come when they are asked for.
+    {
+        std::vector<unsigned> copied(100 * 100, 0x123456);
+        Gpu::Surface front = s;
+        front.bits = reinterpret_cast<unsigned char *>(copied.data());
+        CHECK(!gpu->CopyColor(front, s));   // nothing of it is on the card
+        CHECK(gpu->Begin(s, nullptr));
+        gpu->Clear(1, 0xffff0000, 1, 0, nullptr, 0, state);
+        gpu->End();
+        CHECK(gpu->CopyColor(s, front) && copied[0] == 0x123456 && HostOpenGL::CanPresent(front.bits));
+        CHECK(gpu->Begin(s, nullptr));
+        gpu->Clear(1, 0xff00ff00, 1, 0, nullptr, 0, state);
+        gpu->End();
+        gpu->Sync(front, false);
+        gpu->Sync(s, false);
+        CHECK((copied[0] & 0xffffff) == 0xff0000 && (copied[9999] & 0xffffff) == 0xff0000 && (small[0] & 0xffffff) == 0xff00);
+        gpu->Release(front.bits, 40000);
+        small[0] = 0;
+    }
     // The screen of a Glide program is another picture under a gamma; its bytes are written when somebody asks.
     static unsigned char screen[4];
     static unsigned reads = 0;

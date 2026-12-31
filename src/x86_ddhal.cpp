@@ -38,6 +38,9 @@
 #include <string.h>
 namespace X86
 {
+// Asked for with every draw.
+static bool TraceTarget() { static const bool on = getenv("NEO98_TRACE_DDHAL_TARGET"); return on; }
+static bool TraceD3D() { static const bool on = getenv("NEO98_TRACE_D3D"); return on; }
 namespace H = Win98DDHal;
 namespace Modes = Win98DisplayModes;
 
@@ -1927,7 +1930,7 @@ unsigned Application::HalRegisterShadow(unsigned lcl, unsigned local, unsigned d
             }
         }
     }
-    if (log && (trace_calls || getenv("NEO98_TRACE_DDHAL_TARGET")))
+    if (log && (trace_calls || TraceTarget()))
     {
         char text[160];
         snprintf(text, sizeof text, "DDHAL shadow handle=%u lcl=%08x copy=%08x caps=%08x vidmem=%08x size=%u attached=%u", handle, lcl, copy_lcl,
@@ -1972,7 +1975,7 @@ void Application::HalEvictHandles(const HalKeep *list, unsigned count)
         }
         if (stale)
         {
-            if (log && (trace_calls || getenv("NEO98_TRACE_DDHAL_TARGET")))
+            if (log && (trace_calls || TraceTarget()))
             {
                 char text[96];
                 snprintf(text, sizeof text, "DDHAL handle %u given anew, record of %08x forgotten", handle, r.lcl);
@@ -2193,7 +2196,7 @@ unsigned Application::HalCanCreateSurface(unsigned data)
         User::ScreenMode(width, height, depth);
         if (!DriverFormat(FormatOf(pf), depth, gpu_backend->CompressedTextures())) result = H::DDERR_INVALIDPIXELFORMAT;
     }
-    if (log && (trace_calls || getenv("NEO98_TRACE_D3D")) && desc)
+    if (log && (trace_calls || TraceD3D()) && desc)
     {
         char text[160];
         snprintf(text, sizeof text, "DDHAL CanCreateSurface caps=%08x different=%u result=%08x", Read32(desc + D::DescCaps),
@@ -2267,7 +2270,7 @@ unsigned Application::HalCreateSurface(unsigned data)
         Write32(gbl + H::SurfaceGlobal::BlockSizeX, allocation(pitch * h * (slices ? slices : 1)));
         Write32(gbl + H::SurfaceGlobal::BlockSizeY, 1);
         Write32(gbl + H::SurfaceGlobal::VidMem, D::PleaseAllocBlockSize);
-        if (log && (trace_calls || getenv("NEO98_TRACE_D3D")))
+        if (log && (trace_calls || TraceD3D()))
         {
             char text[160];
             snprintf(text, sizeof text, "DDHAL CreateSurface lcl=%08x caps=%08x %ux%u bits=%u pitch=%u", lcl, caps, w, h, bits, pitch);
@@ -3201,7 +3204,7 @@ unsigned Application::HalContextCreate(unsigned data)
     Write32(data + H::Data::ContextHandle, c.handle);
     Write32(data + H::Data::ContextResult, H::DD_OK);
     DriverTrace("DDHAL ContextCreate", c.handle);
-    if (log && (trace_calls || getenv("NEO98_TRACE_DDHAL_TARGET")))
+    if (log && (trace_calls || TraceTarget()))
     {
         char text[400];
         snprintf(text, sizeof text, "DDHAL ContextCreate handle=%u target=%08x z=%08x pid=%08x local=%08x",
@@ -3239,7 +3242,7 @@ bool Application::HalBeginBatch(HalContext &c)
     const bool view = HalSurfaceView(c.target, target);
     if (!view || target.depth)
     {
-        if (log && getenv("NEO98_TRACE_DDHAL_TARGET"))
+        if (log && TraceTarget())
         {
             char text[256];
             snprintf(text, sizeof text, "DDHAL target rejected context=%u lcl=%08x view=%d depth=%d size=%dx%d pitch=%d bpp=%u bits=%p",
@@ -3250,7 +3253,7 @@ bool Application::HalBeginBatch(HalContext &c)
     }
     const bool has_z = c.z && HalSurfaceView(c.z, z) && z.depth;
     const bool begun = gpu_backend->Begin(target, has_z ? &z : nullptr);
-    if (!begun && log && getenv("NEO98_TRACE_DDHAL_TARGET"))
+    if (!begun && log && TraceTarget())
     {
         char text[256];
         snprintf(text, sizeof text, "DDHAL backend rejected context=%u lcl=%08x size=%dx%d pitch=%d bpp=%u bits=%p z=%d %dx%d",
@@ -3587,15 +3590,22 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     // when a primitive actually refers to it.
     unsigned vertex_count = 0;
     bool vertices_loaded = false;
+    const unsigned char *vertices = nullptr;
+    bool in_place = false;
     auto read_vertices = [&](unsigned needed) {
         if (vertices_loaded && needed <= vertex_count) return true;
         if (!vertex_base || !needed || needed > vertex_length) return false;
         const unsigned long long wide_bytes = (unsigned long long)needed * stride;
         if (wide_bytes > ~0u - 64) return false;
         const unsigned bytes = (unsigned)wide_bytes;
-        if (!virtual_memory.Access(vertex_base, bytes, false) ||
-            !Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base, h.vertices, bytes))
-            return false;
+        if (!virtual_memory.Access(vertex_base, bytes, false)) return false;
+        vertices = static_cast<const unsigned char *>(cpu->HostPointer(vertex_base, bytes));
+        in_place = vertices != nullptr;
+        if (!in_place)
+        {
+            if (!Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base, h.vertices, bytes)) return false;
+            vertices = h.vertices;
+        }
         vertex_count = needed;
         vertices_loaded = true;
         return true;
@@ -3633,8 +3643,15 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         if (needed > ~0u || !read_vertices(unsigned(needed)) || !begin()) return false;
         d.fvf = fvf;
         d.stride = stride;
-        d.vertices = h.vertices;
+        d.vertices = vertices;
         d.vertex_count = vertex_count;
+        // The whole buffer, so that it is the same one for every part a call draws.
+        const unsigned long long whole = (unsigned long long)vertex_offset + (unsigned long long)vertex_length * stride;
+        if (in_place && !(flags & D::DP2UserMemVertices) && whole < 0x4000000 && virtual_memory.Access(vertex_base - vertex_offset, unsigned(whole), false))
+        {
+            d.buffer = static_cast<const unsigned char *>(cpu->HostPointer(vertex_base - vertex_offset, unsigned(whole)));
+            d.buffer_bytes = d.buffer ? unsigned(whole) : 0;
+        }
         HalBindTextures(c);
         if (log && trace_calls)
         {
@@ -3781,11 +3798,21 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             if (widened && size != ~0u && (offset > size || vertices * stride > size - offset)) declared_range();
             const unsigned bytes = vertices * stride;
             if (size != ~0u && (offset > size || bytes > size - offset)) { DriverTrace("DDHAL draw8 past the stream", offset); return false; }
-            if (!Grow(h.stream_vertices, h.stream_capacity, bytes + 64) || !Read(address + offset, h.stream_vertices, bytes)) return false;
+            d.vertices = static_cast<const unsigned char *>(cpu->HostPointer(address + offset, bytes));
+            if (d.vertices && size != ~0u && virtual_memory.Access(address, size, false))
+            {
+                d.buffer = static_cast<const unsigned char *>(cpu->HostPointer(address, size));
+                d.buffer_bytes = d.buffer ? size : 0;
+            }
+            if (!d.vertices)
+            {
+                if (!Grow(h.stream_vertices, h.stream_capacity, bytes + 64) || !Read(address + offset, h.stream_vertices, bytes)) return false;
+                d.vertices = h.stream_vertices;
+            }
             d.stride = stride;
         }
         if (!program) d.fvf = c.vertex_shader;
-        d.vertices = h.stream_vertices;
+        if (program) d.vertices = h.stream_vertices;
         d.vertex_count = vertices;
         d.primitive_count = primitives;
         if (indexed)
@@ -3825,9 +3852,9 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             log(text);
             if (vertex_count && (op == H::DP2::TriangleList || op == H::DP2::IndexedTriangleList2 || op == H::DP2::TriangleFan) && at + 2 <= command_length)
             {
-                float v[4]; memcpy(v, h.vertices + word(at) * stride, 16);
-                unsigned color = 0, specular = 0; memcpy(&color, h.vertices + word(at) * stride + 16, 4);
-                if (stride >= 24) memcpy(&specular, h.vertices + word(at) * stride + 20, 4);
+                float v[4]; memcpy(v, vertices + word(at) * stride, 16);
+                unsigned color = 0, specular = 0; memcpy(&color, vertices + word(at) * stride + 16, 4);
+                if (stride >= 24) memcpy(&specular, vertices + word(at) * stride + 20, 4);
                 snprintf(text, sizeof text, "DDHAL DP2 first vertex %u: x=%.2f y=%.2f z=%.4f rhw=%.4f color=%08x specular=%08x", word(at), v[0], v[1], v[2], v[3], color, specular);
                 log(text);
             }
@@ -4022,7 +4049,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
                 if (begun) { gpu_backend->End(); begun = false; }
                 auto *target = HalSurfaceByHandle(dword(at + i * 8), false, c.local);
                 auto *z = HalSurfaceByHandle(dword(at + i * 8 + 4), false, c.local);
-                if (log && (trace_calls || getenv("NEO98_TRACE_DDHAL_TARGET")))
+                if (log && (trace_calls || TraceTarget()))
                 {
                     char text[160];
                     snprintf(text, sizeof text, "DDHAL DP2 SetRenderTarget handles=%u,%u lcl=%08x,%08x records=%u", dword(at + i * 8), dword(at + i * 8 + 4),

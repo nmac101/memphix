@@ -104,6 +104,10 @@ struct Draw
     // The vertices are the input registers of State::vertex_shader, sixteen
     // bytes each (four floats), stride bytes per vertex, from v0 on.
     bool shader_inputs = false;
+    // The buffer of the program that holds the vertices, none when they were
+    // made for this draw. It may change at any time without a word.
+    const unsigned char *buffer = nullptr;
+    unsigned buffer_bytes = 0;
 };
 
 // D3DLIGHT7 as the HAL keeps it, in world space as the program set it.

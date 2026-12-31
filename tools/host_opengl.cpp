@@ -56,6 +56,9 @@ namespace Texture = HostVulkan::Texture;
     X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
     X(void, TexParameteri, (GLenum, GLenum, GLint)) X(void, TexParameterf, (GLenum, GLenum, GLfloat)) \
     X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) X(void, ActiveTexture, (GLenum)) \
+    X(void, BindBuffer, (GLenum, GLuint)) X(void, BufferData, (GLenum, GLsizeiptr, const void *, GLenum)) \
+    X(void, BufferSubData, (GLenum, GLintptr, GLsizeiptr, const void *)) \
+    X(void, DeleteBuffers, (GLsizei, const GLuint *)) X(void, GenBuffers, (GLsizei, GLuint *)) \
     X(void, AttachShader, (GLuint, GLuint)) X(void, BindAttribLocation, (GLuint, GLuint, const GLchar *)) \
     X(void, CompileShader, (GLuint)) X(GLuint, CreateProgram, ()) X(GLuint, CreateShader, (GLenum)) \
     X(void, DeleteShader, (GLuint)) X(void, DisableVertexAttribArray, (GLuint)) \
@@ -979,6 +982,68 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         p.set = c;
         if (p.at >= 0) gl.Uniform4fv(p.at, GLsizei(c.size()), c[0].v);
     }
+    // The vertex buffers of the program that stay as they are, on the card. A
+    // program changes one without a word, so what a draw uses is compared
+    // first: a read, where a draw from memory is copied by the driver.
+    struct Kept
+    {
+        GLuint id = 0;
+        std::vector<unsigned char> bytes, known;   // as the card has them; which blocks it has
+        unsigned draws = 0, changes = 0;
+        unsigned long long used = 0;
+    };
+    static constexpr unsigned Block = 4096, MostKept = 48u << 20;
+    std::unordered_map<const unsigned char *, Kept> kept;
+    size_t kept_bytes = 0;
+    void Drop(Kept &k)
+    {
+        if (k.id) gl.DeleteBuffers(1, &k.id);
+        kept_bytes -= k.bytes.size();
+        k.id = 0;
+        k.bytes = {};
+        k.known = {};
+    }
+    // Binds the buffer of a draw that uses `size` bytes from `from` on, if it is worth one.
+    bool Keep(const Gpu::Draw &draw, const unsigned char *from, size_t size)
+    {
+        if (!draw.buffer || from < draw.buffer || size_t(from - draw.buffer) + size > draw.buffer_bytes || draw.buffer_bytes > MostKept / 4) return false;
+        if (kept.size() > 4096) { for (auto &[at, k] : kept) Drop(k); kept.clear(); }
+        Kept &k = kept[draw.buffer];
+        k.used = ++clock;
+        // One that keeps changing is left to the driver, and looked at again later.
+        if (++k.draws < 4) return false;
+        if (k.draws > 1000) k.draws = 4, k.changes = 0;
+        if (k.changes * 4 > k.draws + 16) { if (k.id) Drop(k); return false; }
+        if (k.bytes.size() < draw.buffer_bytes)
+        {
+            Drop(k);
+            while (kept_bytes + draw.buffer_bytes > MostKept)
+            {
+                Kept *oldest = nullptr;
+                for (auto &[at, other] : kept) if (other.id && (!oldest || other.used < oldest->used)) oldest = &other;
+                if (!oldest) return false;
+                Drop(*oldest);
+            }
+            k.bytes.resize(draw.buffer_bytes);
+            k.known.assign((draw.buffer_bytes + Block - 1) / Block, 0);
+            kept_bytes += k.bytes.size();
+            gl.GenBuffers(1, &k.id);
+            gl.BindBuffer(GL_ARRAY_BUFFER, k.id);
+            gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(k.bytes.size()), nullptr, GL_STATIC_DRAW);
+        }
+        else gl.BindBuffer(GL_ARRAY_BUFFER, k.id);
+        const size_t start = size_t(from - draw.buffer);
+        for (size_t block = start / Block; block * Block < start + size; ++block)
+        {
+            const size_t at = block * Block, length = std::min<size_t>(Block, draw.buffer_bytes - at);
+            if (k.known[block] && !memcmp(k.bytes.data() + at, draw.buffer + at, length)) continue;
+            k.changes += k.known[block];
+            k.known[block] = 1;
+            memcpy(k.bytes.data() + at, draw.buffer + at, length);
+            gl.BufferSubData(GL_ARRAY_BUFFER, GLintptr(at), GLsizeiptr(length), k.bytes.data() + at);
+        }
+        return true;
+    }
     // Whether the card transforms and lights the vertices of a draw; then with
     // the shader's part of the key, its constants and the range of the indices.
     bool OnCard(const Gpu::Draw &draw, const Gpu::State &state, unsigned count, Key &key)
@@ -1280,8 +1345,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     bool CompressedTextures() const override { return true; }
     bool SignedByteTextures() const override { return true; }
     bool TransformAndLight() const override { return true; }
-    bool DriverModel8() const override { return !getenv("NEO98_D3D_DX7_DRIVER"); }
-    bool DriverModel9() const override { return DriverModel8() && !getenv("NEO98_D3D_DX8_DRIVER"); }
+    bool DriverModel8() const override { static const bool on = !getenv("NEO98_D3D_DX7_DRIVER"); return on; }
+    bool DriverModel9() const override { static const bool on = DriverModel8() && !getenv("NEO98_D3D_DX8_DRIVER"); return on; }
     bool PixelShaders() const override { return true; }
     // Shaders 1.1 count on 96 constants; the position needs one more.
     bool VertexShaders() const override { return vertex_constants >= 96; }
@@ -1299,7 +1364,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         for (unsigned i = 0; i < 8 && pixel; ++i) key.v[First + i * PerStage + 6] = kind;
         return Use(key) != nullptr;
     }
-    bool Glide() const override { return !getenv("NEO98_NO_GLIDE"); }
+    bool Glide() const override { static const bool on = !getenv("NEO98_NO_GLIDE"); return on; }
     bool Begin(const Gpu::Surface &surface, const Gpu::Surface *z) override
     {
         if (active || !Texture::Drawable(surface, z)) return false;
@@ -1473,6 +1538,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         // The registers a vertex lacks keep OpenGL's (0, 0, 0, 1). Those of a
         // shader are read where the program put them.
         // shortcut: flat shading (D3DRS_SHADEMODE) of shaded vertices is smooth, as OpenGL 2.1 takes the colour of the last one; when a game shows it.
+        bool in_buffer = false;
         if (programmed)
         {
             for (unsigned i = 0; i < draw.stride / 16; ++i)
@@ -1483,6 +1549,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         {
             const auto f = Gpu::VertexLayout::Of(draw.fvf);
             unsigned wanted = 0;
+            if (!draw.indices) lowest = draw.first_vertex, highest = draw.first_vertex + count - 1;
+            in_buffer = Keep(draw, first + size_t(lowest) * draw.stride, size_t(highest - lowest) * draw.stride + f.stride);
+            if (in_buffer) first = reinterpret_cast<const unsigned char *>(first - draw.buffer);
             auto attribute = [&](unsigned index, int at, unsigned size, GLenum type) {
                 if (at < 0) return;
                 gl.VertexAttribPointer(index, GLint(size), type, type == GL_UNSIGNED_BYTE, GLsizei(draw.stride), first + at);
@@ -1509,6 +1578,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (draw.indices)
             gl.DrawRangeElements(primitive, on_card ? lowest : 0, on_card ? highest : draw.vertex_count - draw.base_vertex - 1, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
         else gl.DrawArrays(primitive, GLint(draw.first_vertex), GLsizei(count));
+        if (in_buffer) gl.BindBuffer(GL_ARRAY_BUFFER, 0);
         Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, programmed || on_card);
     }
     void DrawGlide(unsigned primitive, const Gpu::GlideVertex *vertices, unsigned count, const Gpu::GlideState &g) override

@@ -570,6 +570,43 @@ static void TestTransformAlike(Gpu::Backend &gpu)
     gpu.Release(image.bits, picture.size() * 4);
     puts("VULKAN TRANSFORM PASS: 300 states come out alike from the card and the processor");
 }
+// A vertex buffer that a renderer may keep on the card, changed without a word:
+// all of it, then only its last vertex, then at every draw.
+static void TestKeptBuffer(Gpu::Backend &gpu)
+{
+    struct Vertex { float x, y, z; unsigned diffuse; };
+    unsigned pixels[8 * 8];
+    Gpu::Surface surface;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels);
+    surface.width = surface.height = 8; surface.pitch = 32; surface.bit_count = 32;
+    surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    Gpu::State state;
+    state.render[22] = 1; state.render[9] = 2; state.render[8] = 3;
+    state.stage[0][1] = state.stage[0][4] = 2;
+    for (unsigned i = 0; i < 4; ++i) state.view[i * 5] = state.projection[i * 5] = state.world[0][i * 5] = 1;
+    std::vector<Vertex> v(1500);   // more than one block
+    Gpu::Draw d;
+    d.primitive = Gpu::TriangleStrip; d.fvf = 0x42; d.stride = sizeof(Vertex);
+    d.vertices = d.buffer = reinterpret_cast<const unsigned char *>(v.data());
+    d.vertex_count = unsigned(v.size()); d.buffer_bytes = d.vertex_count * d.stride;
+    d.first_vertex = 1496; d.primitive_count = 2;
+    for (unsigned i = 0; i < 100; ++i)
+    {
+        const unsigned whole = i < 80 ? i / 20 : i, last = i < 80 ? i / 10 : i;
+        for (unsigned j = 0; j < 4; ++j)
+            v[1496 + j] = {j & 1 ? 1.f : -1.f, j & 2 ? 1.f : -1.f, .5f, (j == 3 ? last : whole) * 2 + 40};
+        assert(gpu.Begin(surface, nullptr));
+        gpu.Clear(1, 0, 1, 0, nullptr, 0, state);
+        gpu.Draw(d, state);
+        gpu.End();
+        gpu.Sync(surface, false);
+        // The first two vertices are the lower corners, the last the upper right one.
+        assert(std::abs(int(pixels[7 * 8] & 255) - int(whole * 2 + 40)) <= 1);
+        assert(std::abs(int(pixels[7] & 255) - int(last * 2 + 40)) <= 2);
+    }
+    gpu.Release(surface.bits, sizeof pixels);
+    puts("VULKAN KEPT BUFFER PASS: a buffer changed without a word is drawn as it is");
+}
 // D3DRENDERSTATE_DITHERENABLE on a 16-bit target: a colour between two steps
 // becomes a mix of both, also when the picture is read again after a draw
 // without the state. After a clear it is rounded; 32 bits never dither.
@@ -731,6 +768,7 @@ int main()
     TestSignedBytesShader(*gpu);
     TestClippedSky(*gpu);
     TestTransformAlike(*gpu);
+    TestKeptBuffer(*gpu);
     TestBatches(*gpu);
     TestLargerDepth(*gpu);
     TestPackedClip(*gpu);

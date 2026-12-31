@@ -2106,6 +2106,7 @@ private:
         Layout();
         Look(app);
         trails.Pump(display, User::PointerTrails());
+        if (X86::Application::logon_screen) panel.Keyboard(); // it has no agent, and passwords have more than letters
         if (!agent) return;
         volume.Pump();
         const SDL_Rect screen = Screen();

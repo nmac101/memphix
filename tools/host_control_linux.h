@@ -318,20 +318,6 @@ class Panel
         if (New("chosen", chosen, false)) g_file_set_contents((config / "keyboard").c_str(), (chosen + "\n").c_str(), -1, nullptr);
         New("layout", Preload()); // no news from Windows
     }
-    void Keyboard()
-    {
-        if (relayout) { relayout = false; FromLinux(); }
-        const auto &settings = User::SystemSettings();
-        // 2 to 30 characters a second after a quarter to a whole second.
-        if (settings.typematic && New("repeat", std::to_string(settings.keyboard)))
-            XkbSetAutoRepeatRate(display, XkbUseCoreKbd, ((settings.keyboard >> 5 & 3) + 1) * 250, unsigned(1000 / (2 + 28 * (settings.keyboard & 31) / 31.)));
-        const std::string id = Preload();
-        if (const std::string layout = Layout(id); New("layout", id, false) && !layout.empty())
-        {
-            const size_t space = layout.find(' ');
-            Command({"setxkbmap", "-layout", layout.substr(0, space), "-variant", space == std::string::npos ? "" : layout.substr(space + 1)});
-        }
-    }
     // Accessibility Options, for Linux windows: Windows does it for its own, and
     // the X server for all, so it is on only while one of Linux has the keyboard.
     unsigned access = 0;
@@ -619,6 +605,20 @@ public:
         else screens = 0;
         if (DPMSQueryExtension(display, &events, &errors)) DPMSSetTimeouts(display, 0, 0, 0);
         g_bus_own_name(G_BUS_TYPE_SESSION, "org.freedesktop.ScreenSaver", G_BUS_NAME_OWNER_FLAGS_NONE, Serve, nullptr, nullptr, this, nullptr);
+    }
+    void Keyboard()
+    {
+        if (relayout) { relayout = false; FromLinux(); }
+        const auto &settings = User::SystemSettings();
+        // 2 to 30 characters a second after a quarter to a whole second.
+        if (settings.typematic && New("repeat", std::to_string(settings.keyboard)))
+            XkbSetAutoRepeatRate(display, XkbUseCoreKbd, ((settings.keyboard >> 5 & 3) + 1) * 250, unsigned(1000 / (2 + 28 * (settings.keyboard & 31) / 31.)));
+        const std::string id = Preload();
+        if (const std::string layout = Layout(id); New("layout", id, false) && !layout.empty())
+        {
+            const size_t space = layout.find(' ');
+            Command({"setxkbmap", "-layout", layout.substr(0, space), "-variant", space == std::string::npos ? "" : layout.substr(space + 1)});
+        }
     }
     // True when the numbers for the toolkits are new.
     bool Pump(X86::Application &app, int width, int height, bool linux_window)

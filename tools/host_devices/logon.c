@@ -11,7 +11,7 @@ API(USER32,H,SetWindowsHookExA,(I,void*,H,U));
 API(USER32,I,CallNextHookEx,(H,I,U,I));
 API(KERNEL32,U,GetCurrentThreadId,(void));
 enum {WRONG_PASSWORD=0x1c26,NOT_FOUND=2};
-static U answered;
+static U answered,changed; /* changed: typed is newer than the last answer */
 static char typed[260];
 
 void *memset(void *to,I value,U bytes){unsigned char *p=to;while(bytes--)*p++=(unsigned char)value;return to;}
@@ -22,7 +22,8 @@ static void copy(char *to,S from,U capacity){U i=0;for(;from[i]&&i+1<capacity;++
 static I __stdcall watch(I code,U sent,I at)
 {
     const struct {I l;U w,message;H window;} *m=(const void*)at;
-    if(code>=0&&m->message==0x111&&m->w>>16==0x300&&GetWindowLongA((H)m->l,-16)&0x20)GetWindowTextA((H)m->l,typed,sizeof typed);
+    if(code>=0&&m->message==0x111&&m->w>>16==0x300&&GetWindowLongA((H)m->l,-16)&0x20)
+    {GetWindowTextA((H)m->l,typed,sizeof typed);changed=1;}
     return CallNextHookEx(0,code,sent,at);
 }
 I __stdcall DllMain(H instance,U reason,void *reserved)
@@ -39,12 +40,12 @@ I __stdcall OpenPasswordCache(U *handle,S user,S password,I writable)
     /* An empty one is tried to see whether a user has a password at all. */
     if(!*password)return WRONG_PASSWORD;
     /* After a wrong one the same comes again in capitals, at once. */
-    if(answered&&GetTickCount()-answered<200)return WRONG_PASSWORD;
+    if(!changed&&answered&&GetTickCount()-answered<200)return WRONG_PASSWORD;
     memset(&record,0,sizeof record);
     record.version=AH_VERSION;record.op=AH_DESK_LOGON;
     copy((char*)record.pixels,user,sizeof record.pixels);
     copy(record.text,*typed?typed:password,sizeof record.text);
-    memset(typed,0,sizeof typed);
+    changed=0; /* typed stays: perhaps only the name was wrong */
     bridge=CreateFileA("\\\\.\\NEO98HOST",0,0,0,3,0,0);
     if(!DeviceIoControl(bridge,AH_IOCTL_DESKTOP,&record,sizeof record,&record,sizeof record,&done,0))record.text[0]=0;
     CloseHandle(bridge);

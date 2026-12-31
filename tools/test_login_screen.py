@@ -97,6 +97,7 @@ def case_windows():
     begin()
     window(WINDOWS)
     password(PASSWORD.upper())
+    time.sleep(2.5)
     outside()
     keys('Return')  # "The Windows password you typed is incorrect."
     window(WINDOWS)
@@ -111,9 +112,15 @@ def case_windows():
     outside()
     window(WINDOWS)
     keys('shift+Tab', 'ctrl+a')
-    run('xdotool', 'type', 'second')
+    run('xdotool', 'type', 'sekond')
     keys('Tab')
     password('two')
+    time.sleep(4)  # PAM takes its time to refuse
+    keys('Return')
+    window(WINDOWS)
+    keys('shift+Tab', 'ctrl+a')
+    run('xdotool', 'type', 'second')  # and the password as it was
+    keys('Return')
     inside('second')
     assert Path('/var/lib/memphix-dm/last').read_text() == 'second'
     assert ' second ' in run('loginctl', 'list-sessions'), 'no session for systemd'
@@ -123,11 +130,10 @@ def case_windows():
 def case_family():
     begin('Microsoft Family Logon')
     window(FAMILY)
+    run('setxkbmap', 'pt')  # where the quotes of the password are on another key than in the US
     password('wrong')
-    outside()
     keys('Return')
-    window(FAMILY)
-    password(PASSWORD)
+    password(PASSWORD)  # typed ahead, while PAM still thinks about the wrong one
     inside('tester')
     leave('tester')
     window(FAMILY)
@@ -163,7 +169,7 @@ def case_session():
     begin(session='')
     window(WINDOWS)
     password(PASSWORD)
-    wait('desktop', lambda: Path('/home/tester/.config/memphix/logon').read_text() == '' and run('pgrep', '-u', 'tester', '-x', 'neo98-host'), 30)
+    wait('desktop', lambda: Path('/home/tester/.config/memphix/logon').read_text() == '\n' and run('pgrep', '-u', 'tester', '-x', 'neo98-host'), 30)
     environment = next(Path(f'/proc/{pid}/environ').read_text().split('\0') for pid in run('pgrep', '-u', 'tester', '-x', 'neo98-host').split())
     assert 'XDG_CURRENT_DESKTOP=Memphix' in environment and not any('MEMPHIX_LOGON' in line for line in environment)
     drive = Path('/home/tester/.memphix/Windows98')

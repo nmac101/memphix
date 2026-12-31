@@ -75,10 +75,22 @@ bool HostGeometryChanged(unsigned &seen)
     for (const auto &view : popup_views) sliding |= view.used && (view.slide || !view.pixels);
     // A slide ends with a turn of its own; the outline of a drag is no window.
     static bool slid = false;
+    static unsigned flown = 0;
     const unsigned now = geometry_serial * 2 + track.outlined;
-    const bool changed = slid || sliding || track.outlined || seen != now;
-    slid = sliding; seen = now;
+    const bool changed = slid || sliding || track.outlined || seen != now || flown != flights;
+    slid = sliding; seen = now; flown = flights;
     return changed;
+}
+// Where the caption of AnimateCaption flies, or null once it is there.
+void FlyCaption(const Gdi::RECT *at)
+{
+    flying = at ? *at : Gdi::RECT{};
+    ++flights;
+}
+bool FlyingCaption(Gdi::RECT *at)
+{
+    if (at) *at = flying;
+    return flying.right > flying.left;
 }
 // Current drag-outline rectangle and border dimensions when full-window
 // dragging is disabled.

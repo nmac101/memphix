@@ -45,6 +45,7 @@ def main():
         shutil.copytree(bundle, root / 'opt/memphix', symlinks=True)
         if len(memphix_qt_style.build(root / 'opt/memphix/usr/share/memphix/qt')) < 2:
             print('Without the style for each Qt: qtbase5-dev and qt6-base-dev are not both here')
+        memphix_qt_style.gtk(root / 'opt/memphix/usr/share/memphix/libmemphix-gtk.so')
         for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),

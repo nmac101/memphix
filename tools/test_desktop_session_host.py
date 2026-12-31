@@ -19,6 +19,7 @@ MACHINES_FOLDER holds Windows98 (default ~/.local/share/neo98/Machines); it is
 only read. Needs Xvfb, xterm, xdotool, wmctrl,
 xprop, xwininfo, import (ImageMagick), GTK 3 for Python and a built neo98-host.
 """
+import memphix_qt_style
 import os
 from pathlib import Path
 import pwd
@@ -59,13 +60,17 @@ print(p and (p.get_width(), p.get_height()))
 '''
 DRAG = '''import sys, gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, GdkPixbuf
 window = Gtk.Window(title='memphix-drag')
 box = Gtk.EventBox()
 window.add(box)
 window.set_default_size(160, 80)
 box.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [Gtk.TargetEntry.new('text/uri-list', 0, 0)], Gdk.DragAction.COPY)
 box.connect('drag-data-get', lambda widget, context, data, *rest: data.set_uris(['file://' + sys.argv[1]]))
+picture = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 77, 55)
+picture.fill(0)
+GdkPixbuf.Pixbuf.new_subpixbuf(picture, 20, 10, 30, 30).fill(0xff0000ff)
+box.connect('drag-begin', lambda widget, context: Gtk.drag_set_icon_pixbuf(context, picture, 5, 5))
 window.connect('destroy', Gtk.main_quit)
 window.show_all()
 Gtk.main()
@@ -190,6 +195,8 @@ def run(home, machines):
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
                XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(),
                MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy', PATH=f"{home / 'bin'}:{os.environ['PATH']}", LIBGL_ALWAYS_SOFTWARE='1')
+    env['MEMPHIX_GTK_MODULE'] = str(home / 'module.so')
+    memphix_qt_style.gtk(env['MEMPHIX_GTK_MODULE'])
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
     log = open(home / 'log', 'wb')
     for name in ('Papers', 'Downloads', 'config'):
@@ -619,7 +626,11 @@ def run(home, machines):
         output('xdotool', 'mousemove', str(x + 50), str(y + 40), 'sleep', '.3', 'mousedown', '1')
         for step in range(1, 13):
             output('xdotool', 'mousemove', str(x + 50 + (900 - x - 50) * step // 12), str(y + 40 + (600 - y - 40) * step // 12), 'sleep', '.05')
-        output('xdotool', 'sleep', '.4', 'mouseup', '1')
+        output('xdotool', 'sleep', '.4')
+        # Its picture is cut to what is not see-through.
+        dragged = next(line.split()[0] for line in output('xwininfo', '-root', '-children').splitlines() if ' 77x55+' in line)
+        assert '30x30+20+10' in output('xwininfo', '-id', dragged, '-shape').replace(' ', ''), output('xwininfo', '-id', dragged, '-shape')
+        output('xdotool', 'mouseup', '1')
         until('the dragged file is on the desktop', lambda: any((home / 'm/Windows98/WINDOWS').glob('[Dd][Ee][Ss][Kk][Tt][Oo][Pp]/dragged.txt')))
         source.terminate()
         source.wait()

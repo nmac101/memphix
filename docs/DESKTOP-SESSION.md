@@ -202,6 +202,11 @@ loses little.
   Shift+Insert in xterm pastes the clipboard. Ctrl+C and Ctrl+V are not affected.
 - **Dropped files.** What is dragged from a Linux program to Explorer, the
   desktop or a Windows program is dropped there by OLE, always as a copy.
+- **Dragged pictures.** X11 shows no window through another without a compositor,
+  so what is see-through in the picture that a Linux program drags is cut out, and
+  what is half so becomes a pattern of dots (`tools/host_drag_picture_linux.h`).
+  GTK 3 needs a module for it (`tools/memphix/gtk_module.c`). Chromium and older
+  versions of Qt 6 fill the background themselves.
 - **Picture.** The desktop is drawn by the processor straight into its X window,
   without OpenGL, which on older graphics cards held pictures back after a change
   of the monitor's mode. The monitor takes the mode Windows asks for: that of a

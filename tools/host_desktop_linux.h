@@ -37,6 +37,7 @@
 #include "host_media_keys_linux.h"
 #include "host_windows_linux.h"
 #include "host_xembed_linux.h"
+#include "host_drag_picture_linux.h"
 #include <algorithm>
 #include <deque>
 #include <gio/gdesktopappinfo.h>
@@ -916,6 +917,7 @@ private:
     {
         if (event.type == PropertyNotify && event.xproperty.atom == Name("_XKB_RULES_NAMES")) panel.relayout = true;
         if (raw && event.type == GenericEvent && event.xcookie.extension == raw) return Heard(event);
+        dragged.Event(event); // both hear of damage
         if (older.Event(event)) return;
         const auto *pane = windows.Of(event.xany.window);
         switch (event.type)
@@ -1356,6 +1358,7 @@ private:
         AH_Desktop gone{}; gone.op = AH_DESK_TRAY_GONE; gone.id = id; Send(gone);
     }
     LinuxXEmbed::Tray older; // the icons that are windows
+    LinuxDragPicture::Pictures dragged;
     void ShowOlder(unsigned id, unsigned long window, GdkPixbuf *picture)
     {
         AH_Desktop record{}; record.op = AH_DESK_TRAY; record.id = id;
@@ -1936,6 +1939,7 @@ private:
         older.show = [this](unsigned id, Window window, GdkPixbuf *picture) { ShowOlder(id, window, picture); };
         older.hide = [this](unsigned id) { DropTray(id); };
         older.Start(display);
+        dragged.Start(display);
         Grab(); Listen();
         HostDevices::desktop = this;
         LinuxCounters::Publish(Registry::System());

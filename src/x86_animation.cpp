@@ -79,8 +79,14 @@ bool Application::AnimateCaption(unsigned hwnd, const Gdi::RECT &from, const Gdi
             GdiApi("BitBlt", args);
         };
         int x = x0, y = y0, w = w0;
-        blit(saved_dc, 0, 0, w, screen, x, y);
-        blit(screen, x, y, w, picture_dc, 0, 0);
+        const auto show = [&] {
+            blit(saved_dc, 0, 0, w, screen, x, y);
+            blit(screen, x, y, w, picture_dc, 0, 0);
+            const Gdi::RECT at = {x, y, x + w, y + height};
+            User::Render(); // the host shows the caption and its place together
+            User::FlyCaption(&at);
+        };
+        show();
         const unsigned long long start = Now();
         for (;;)
         {
@@ -95,8 +101,7 @@ bool Application::AnimateCaption(unsigned hwnd, const Gdi::RECT &from, const Gdi
                 x = nx;
                 y = ny;
                 w = nw < 1 ? 1 : nw;
-                blit(saved_dc, 0, 0, w, screen, x, y);
-                blit(screen, x, y, w, picture_dc, 0, 0);
+                show();
             }
             // The host shows the screen meanwhile. Two steps for each picture
             // of it: one alone would drift against it.
@@ -104,6 +109,7 @@ bool Application::AnimateCaption(unsigned hwnd, const Gdi::RECT &from, const Gdi
             Api("Sleep", frame);
         }
         blit(screen, x, y, w, saved_dc, 0, 0);
+        User::FlyCaption(nullptr);
         drawn = true;
         const unsigned back_picture[] = {picture_dc, old_picture}, back_saved[] = {saved_dc, old_saved};
         GdiApi("SelectObject", back_picture);

@@ -634,7 +634,8 @@ public:
                    {"Net/DndDragThreshold", 4}, {"Net/EnableEventSounds", noise}};
         strings = {{"Net/SoundThemeName", "Memphix"}};
         static const bool module = Module();
-        if (module) strings["Gtk/Modules"] = "canberra-gtk-module";
+        static const std::string own = [] { const char *path = getenv("MEMPHIX_GTK_MODULE"); return std::string(path && !::access(path, R_OK) ? path : ""); }();
+        if (module || !own.empty()) strings["Gtk/Modules"] = (module ? "canberra-gtk-module" : "") + std::string(module && !own.empty() ? ":" : "") + own;
         kde = "DoubleClickInterval=" + std::to_string(User::GetDoubleClickTime()) + "\nCursorBlinkRate=" + std::to_string(blink > 0 ? 2 * blink : 0) +
               "\nWheelScrollLines=" + std::to_string(std::max(1, std::min(20, int(User::SystemSettings().wheel_lines)))) + "\n";
         return New("toolkits", kde) || changed;

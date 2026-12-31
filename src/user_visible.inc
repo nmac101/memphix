@@ -402,6 +402,8 @@ struct ShownRecord
 };
 ShownRecord shown[MaxWindows + 1];
 unsigned geometry_serial = 1, settled_serial = 0;
+Gdi::RECT flying{};   // FlyCaption
+unsigned flights = 0;
 bool settling = false;
 // A settle that only takes note: WM_SETREDRAW switches WS_VISIBLE without
 // SetWindowPos (USER over ), so nothing is copied, restored or

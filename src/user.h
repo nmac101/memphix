@@ -938,6 +938,8 @@ void SetHostPointerWindow(HWND);
 HWND HostWindowOwner(HWND);
 void SetHostHiddenWindow(HWND); // host-only: omitted from drawing, clipping and hit testing
 bool DragOutline(Gdi::RECT *rect, int *edge_width, int *edge_height);
+void FlyCaption(const Gdi::RECT *at);
+bool FlyingCaption(Gdi::RECT *at);
 // The same without the windows in front, and whether any window changed its
 // place, size, shape or order since `seen`, which becomes the present.
 unsigned WindowShapeRects(HWND, Gdi::RECT *out, unsigned capacity);

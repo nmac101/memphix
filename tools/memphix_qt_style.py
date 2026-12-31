@@ -30,5 +30,12 @@ def build(folder):
     return made
 
 
+
+def gtk(out):
+    """Build tools/memphix/gtk_module.c, for GTK 3."""
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gtk+-3.0'], text=True).split()
+    subprocess.run(['cc', '-O2', '-fPIC', '-shared', '-s', '-Wall', '-Wextra', str(ROOT / 'tools/memphix/gtk_module.c'), '-o', str(out), *flags], check=True)
+
+
 if __name__ == '__main__':
     print('The Qt style was built for Qt', build(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'build/qt-style') or 'none: no headers')

@@ -163,6 +163,8 @@ class Screen
     enum { Unknown, Canvas, Windows } shows = Unknown;
     bool unsent = false, due = true;
     static constexpr unsigned Outline = ~0u;   // of a drag without the contents, as a window of its own
+    static constexpr unsigned Flying = ~1u;    // the caption of a window that is minimized or restored, too
+    static bool Drawing(unsigned hwnd) { return hwnd >= Flying; }
 
     Atom Name(const char *name) { return XInternAtom(display, name, False); }
     void Set(unsigned long window, const char *name, Atom type, const std::vector<unsigned long> &values)
@@ -222,12 +224,12 @@ class Screen
     {
         Pane &p = panes[hwnd];
         p.hwnd = hwnd;
-        if (hwnd != Outline)
+        if (!Drawing(hwnd))
         {
             p.style = User::Style(hwnd); p.extended = User::ExtendedStyle(hwnd); p.owner = User::Owner(hwnd);
             p.managed = (p.style & 0xc00000u) == 0xc00000u || (p.extended & 0x40000u);
         }
-        if (const unsigned long frame = hwnd == Outline ? 0 : Frame(hwnd))
+        if (const unsigned long frame = Drawing(hwnd) ? 0 : Frame(hwnd))
         {
             p.window = frame; p.foreign = p.named = true; p.managed = false;
             // Its shape and its events: the edges and the title bar are Windows'.
@@ -235,7 +237,7 @@ class Screen
         }
         else
         {
-            const std::string name = hwnd == Outline ? "" : Class(hwnd);
+            const std::string name = Drawing(hwnd) ? "" : Class(hwnd);
             XSetWindowAttributes with{};
             with.override_redirect = !p.managed && name != "Shell_TrayWnd";
             with.bit_gravity = NorthWestGravity;
@@ -243,7 +245,7 @@ class Screen
             with.cursor = pointer;
             p.window = XCreateWindow(display, root, 0, 0, 1, 1, 0, CopyFromParent, InputOutput, CopyFromParent,
                                      CWOverrideRedirect | CWBitGravity | CWEventMask | CWCursor, &with);
-            if (hwnd == Outline) XShapeCombineRectangles(display, p.window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
+            if (Drawing(hwnd)) XShapeCombineRectangles(display, p.window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
             else
             {
                 char host[256] = {};
@@ -357,6 +359,7 @@ class Screen
             steps.push_back(std::move(s));
         };
         Rect line{}; int cx = 0, cy = 0;
+        if (User::FlyingCaption(&line)) place(Flying, line, Common({line}, screen), {line});
         if (User::DragOutline(&line, &cx, &cy))
         {
             const Rects edges = Without({line}, {{line.left + cx, line.top + cy, line.right - cx, line.bottom - cy}});
@@ -381,7 +384,7 @@ class Screen
         for (auto p = panes.begin(); p != panes.end();)
         {
             if (std::find(seen.begin(), seen.end(), p->first) != seen.end()) { ++p; continue; }
-            const bool gone = p->first != Outline && !User::IsWindow(p->first);
+            const bool gone = !Drawing(p->first) && !User::IsWindow(p->first);
             if (!gone || !p->second.foreign) Hide(p->second);
             if (gone && !p->second.foreign) XDestroyWindow(display, p->second.window);
             if (gone) { handles.erase(p->second.window); p = panes.erase(p); }
@@ -515,7 +518,7 @@ public:
                 if ((User::Style(hwnd) & 0x30c00000u) == 0x30c00000u && !panes.count(hwnd) && !Frame(hwnd) && Class(hwnd) != "MemphixProxy") Make(hwnd);
         for (auto &[hwnd, p] : panes)
         {
-            if (hwnd == Outline || p.foreign) continue;
+            if (Drawing(hwnd) || p.foreign) continue;
             if (look) { Entitle(p); if (!p.named) Identify(p); }
             const unsigned style = User::Style(hwnd), extended = User::ExtendedStyle(hwnd);
             std::vector<unsigned long> state;

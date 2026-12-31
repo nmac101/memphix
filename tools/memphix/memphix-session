@@ -76,6 +76,8 @@ export MEMPHIX_UPDATE="$here/windows-update/server"
 export MEMPHIX_LOOK="$here/gtk.css" MEMPHIX_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
 # The one of Memphix over it (tools/memphix_qt_style.py). Each Qt skips the file of the other.
 if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=Memphix QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi
+# tools/memphix/gtk_module.c, for dragged pictures.
+export MEMPHIX_GTK_MODULE="${MEMPHIX_GTK_MODULE:-$here/libmemphix-gtk.so}"
 # shortcut: a kdeglobals of the user in ~/.config comes before this one; when
 # someone with Plasma installed too wants the colours of Windows here.
 export XDG_CONFIG_DIRS="$config:${XDG_CONFIG_DIRS:-/etc/xdg}"

@@ -726,6 +726,57 @@ static void TestPoints(Gpu::Backend &gpu)
 }
 // Lights with numbers past those of the state: on, off, changed, and more of
 // them than there are shared places.
+// Every function of the alpha test with every value and the references around
+// it: 256 squares of a pixel, the alpha of each its number.
+static void TestAlphaFunctions(Gpu::Backend &gpu)
+{
+    struct Vertex { float x, y, z, w; unsigned diffuse; };
+    std::vector<unsigned> pixels(16 * 16);
+    Gpu::Surface surface;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = surface.height = 16;
+    surface.pitch = 64;
+    surface.bit_count = 32;
+    surface.r_mask = 0xff0000, surface.g_mask = 0xff00, surface.b_mask = 0xff;
+    std::vector<Vertex> squares;
+    for (unsigned a = 0; a < 256; ++a)
+    {
+        const float x = float(a % 16), y = float(a / 16);
+        const unsigned c = a << 24 | 0xffffff;
+        const Vertex v[] = {{x, y, 0, 1, c}, {x + 1, y, 0, 1, c}, {x, y + 1, 0, 1, c}, {x + 1, y, 0, 1, c}, {x + 1, y + 1, 0, 1, c}, {x, y + 1, 0, 1, c}};
+        squares.insert(squares.end(), v, v + 6);
+    }
+    Gpu::Draw draw;
+    draw.primitive = Gpu::TriangleList;
+    draw.primitive_count = 512;
+    draw.fvf = 0x44;
+    draw.stride = sizeof(Vertex);
+    draw.vertices = reinterpret_cast<const unsigned char *>(squares.data());
+    draw.vertex_count = unsigned(squares.size());
+    Gpu::State state = {};
+    state.viewport_width = state.viewport_height = 16;
+    state.render[22] = 1;
+    state.render[15] = 1;
+    state.stage[0][1] = 1;
+    for (unsigned function = 1; function <= 8; ++function)
+        for (unsigned reference : {0u, 1u, 2u, 99u, 100u, 127u, 128u, 192u, 254u, 255u})
+        {
+            state.render[24] = reference, state.render[25] = function;
+            assert(gpu.Begin(surface, nullptr));
+            gpu.Clear(1, 0, 1, 0, nullptr, 0, state);
+            gpu.Draw(draw, state);
+            gpu.End();
+            gpu.Sync(surface, false);
+            for (unsigned a = 0; a < 256; ++a)
+            {
+                const bool passes[] = {false, false, a < reference, a == reference, a <= reference, a > reference, a != reference, a >= reference, true};
+                if (((pixels[a] & 0xffffff) != 0) != passes[function])
+                    printf("alpha function %u reference %u value %u: %08x\n", function, reference, a, pixels[a]), assert(false);
+            }
+        }
+    gpu.Release(surface.bits, pixels.size() * 4);
+    puts("VULKAN ALPHA FUNCTIONS PASS: every value of alpha with every function");
+}
 static void TestLightNumbers()
 {
     auto state = std::make_unique<Gpu::State>();
@@ -1019,6 +1070,7 @@ int main()
     TestPoints(*gpu);
     TestKeptBuffer(*gpu);
     TestJoinedDraws(*gpu);
+    TestAlphaFunctions(*gpu);
     TestLightNumbers();
     TestBatches(*gpu);
     TestLargerDepth(*gpu);

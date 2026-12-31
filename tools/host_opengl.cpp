@@ -39,7 +39,7 @@ namespace Texture = HostVulkan::Texture;
 // OpenGL itself; the names after the bar carry EXT on a driver without
 // GL_ARB_framebuffer_object.
 #define GL_CALLS(X) \
-    X(void, BindTexture, (GLenum, GLuint)) X(void, BlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
+    X(void, AlphaFunc, (GLenum, GLfloat)) X(void, BindTexture, (GLenum, GLuint)) X(void, BlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
     X(void, BlendEquationSeparate, (GLenum, GLenum)) X(void, Clear, (GLbitfield)) \
     X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) X(void, ClearDepth, (GLdouble)) \
     X(void, ClearStencil, (GLint)) X(void, ColorMask, (GLboolean, GLboolean, GLboolean, GLboolean)) \
@@ -1039,7 +1039,22 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                              float(state.viewport_height ? state.viewport_height : height), points, transform);
         return transform.size() <= vertex_constants;
     }
-    void Raster(const Gpu::State &state, bool is_points)
+    // The function of the card's own alpha test that tells the same pixels as
+    // Test() does in a shader, 0 when none does. A GeForce 8 is a seventh
+    // faster with it where the pixels are hidden. Only there: llvmpipe rounds the
+    // reference to one of the 256 values.
+    bool nouveau = false;
+    GLenum CardTest(const Gpu::State &state) const
+    {
+        if (!nouveau) return 0;
+        const unsigned function = state.render[25], reference = state.render[24] & 255;
+        if (function == 7) return reference ? GL_GEQUAL : 0;
+        if (function == 5) return reference < 255 ? GL_GEQUAL : 0;
+        if (function == 2) return reference ? GL_LESS : 0;
+        if (function == 4) return reference < 255 ? GL_LESS : 0;
+        return 0;
+    }
+    void Raster(const Gpu::State &state, bool is_points, bool alpha_test = false)
     {
         const auto *r = state.render;
         const int vw = state.viewport_width ? state.viewport_width : width, vh = state.viewport_height ? state.viewport_height : height;
@@ -1056,11 +1071,12 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         memcpy(z, &state.z_min, 4);
         memcpy(z + 1, &state.z_max, 4);
         const unsigned source = r[206] ? r[207] : r[19], destination = r[206] ? r[208] : r[20];
+        const GLenum test = alpha_test && state.render[15] ? CardTest(state) : 0;
         const std::array<int, 40> now = {{state.viewport_x, state.viewport_y, vw, vh, left, top, right, bottom, z[0], z[1],
             int(r[8]), int(r[22]), int(r[47]), int(r[168] & 15), r[27] != 0, int(r[19]), int(r[20]), int(source), int(destination),
             int(r[171]), int(r[206] ? r[209] : r[171]), depth && r[7], depth && r[14], int(r[23]),
             depth && depth->surface.stencil_bits && r[52], int(r[53]), int(r[54]), int(r[55]), int(r[56]), int(r[57] & 255),
-            int(r[58]), int(r[59]), is_points, is_points && r[156]}};
+            int(r[58]), int(r[59]), is_points, is_points && r[156], int(test), test ? int(r[24] & 255) : 0, test ? int(r[25]) : 0}};
         if (raster_known && now == raster) return;
         raster = now;
         raster_known = true;
@@ -1085,6 +1101,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         gl.StencilFunc(Compare(r[56]), int(r[57] & 255), r[58]);
         gl.StencilOp(Stencil(r[53]), Stencil(r[54]), Stencil(r[55]));
         gl.StencilMask(r[59]);
+        Switch(GL_ALPHA_TEST, test != 0);
+        // Halfway to the next of the 256 values, as Test() rounds.
+        if (test) gl.AlphaFunc(test, (float(r[24] & 255) + (r[25] == 5 || r[25] == 4 ? 0.5f : -0.5f)) / 255);
         Switch(GL_VERTEX_PROGRAM_POINT_SIZE, is_points);
         Switch(GL_POINT_SPRITE, is_points && r[156]);
     }
@@ -1102,7 +1121,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     size_t stream_at = 0;
     unsigned stream_stages = 0;
     // The assembled vertices, without what the shader does not read.
-    void Submit(GLenum primitive, const Gpu::State &state, unsigned stages, bool clip)
+    void Submit(GLenum primitive, const Gpu::State &state, unsigned stages, bool clip, bool alpha_test)
     {
         stream_stages = 0;
         const unsigned floats = 14 + (clip ? 6 : 0) + 4 * stages;
@@ -1128,7 +1147,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (clip) { attribute(4, 3); attribute(5, 3); }
         for (unsigned i = 0; i < stages; ++i) attribute(6 + i, 4);
         Attributes(wanted);
-        Raster(state, primitive == GL_POINTS);
+        Raster(state, primitive == GL_POINTS, alpha_test);
         if (index_data.empty()) gl.DrawArrays(primitive, 0, GLsizei(converted.size()));
         else gl.DrawRangeElements(primitive, 0, GLuint(converted.size() - 1), GLsizei(index_data.size()), GL_UNSIGNED_INT, index_data.data());
         Drawn(state, converted.data(), converted.size(), sizeof converted[0], 1, primitive == GL_POINTS);
@@ -1223,7 +1242,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         gl.GenFramebuffers(1, &framebuffer);
         gl.BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         const char *gathers = getenv("NEO98_GPU_GATHER");
-        Nouveau::Asked().on = renderer && !strncmp(renderer, "NV", 2) && isxdigit(renderer[2]) && (!gathers || *gathers != '0');
+        nouveau = renderer && !strncmp(renderer, "NV", 2) && isxdigit(renderer[2]);
+        Nouveau::Asked().on = nouveau && (!gathers || *gathers != '0');
         snprintf(name, sizeof name, "OpenGL: %s", renderer ? renderer : "?");
         printf("NEO98 OPENGL %s, version %s\n", renderer ? renderer : "?", version);
         return true;
@@ -1285,7 +1305,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (whole && by > 1) by = int(by);
         const int across = int(c->width * by + 0.5), down = int(c->height * by + 0.5);
         gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
-        for (GLenum off : {GL_BLEND, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_VERTEX_PROGRAM_POINT_SIZE, GL_POINT_SPRITE}) gl.Disable(off);
+        for (GLenum off : {GL_ALPHA_TEST, GL_BLEND, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_VERTEX_PROGRAM_POINT_SIZE, GL_POINT_SPRITE}) gl.Disable(off);
         gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         gl.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         gl.Scissor(0, 0, w, h);
@@ -1500,7 +1520,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         while (stages < 8 && (shaded ? shader->text.coords >> stages != 0 : state.stage[stages][1] > 1)) ++stages;
         key.v[Kind] = packed ? PackedKind : on_card ? TransformKind : FixedKind;
         key.v[Stages] = stages;
-        key.v[AlphaTest] = state.render[15] ? state.render[25] : 0;
+        key.v[AlphaTest] = state.render[15] && !CardTest(state) ? state.render[25] : 0;
         key.v[Specular] = state.render[29] != 0;
         key.v[FogMode] = state.render[28] ? 1 + std::min(state.render[35], 4u) : 0;
         key.v[WBuffer] = depth && state.render[7] == 2;
@@ -1569,7 +1589,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             Set(program->points, {{{p.size, std::clamp(p.low, points[0], points[1]), std::clamp(p.high, points[0], points[1]), 0}}});
         }
         if (on_card) Set(program->vertex, transform);
-        if (!packed && !programmed && !on_card) { Submit(primitive, state, stages, key.v[Clip]); return; }
+        if (!packed && !programmed && !on_card) { Submit(primitive, state, stages, key.v[Clip], true); return; }
         const unsigned char *first = draw.vertices + size_t(draw.indices ? draw.base_vertex : 0) * draw.stride;
         // The registers a vertex lacks keep OpenGL's (0, 0, 0, 1). Those of a
         // shader are read where the program put them.
@@ -1680,7 +1700,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             else { stream_stages = 0; point(first, stages); }
             Attributes(7u | ((1u << stages) - 1) << 6);
         }
-        Raster(state, primitive == GL_POINTS);
+        Raster(state, primitive == GL_POINTS, true);
         if (draw.indices)
             gl.DrawRangeElements(primitive, lowest, highest, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
         else gl.DrawArrays(primitive, GLint(start), GLsizei(count));
@@ -1742,7 +1762,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         Program *program = Use(key);
         if (!program) return;
         Set(program->fixed, c);
-        Submit(kind, state, 2, false);
+        Submit(kind, state, 2, false, false);
     }
     void End() override { active = false; }
     void Flush() override { const Current current(*this); const Nouveau::Gather now(false); gl.Flush(); }

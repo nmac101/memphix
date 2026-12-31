@@ -116,6 +116,10 @@ struct Draw
     // made for this draw. It may change at any time without a word.
     const unsigned char *buffer = nullptr;
     unsigned buffer_bytes = 0;
+    // The vertices of all draws of this Begin, `vertices` a whole number of
+    // strides into them, none when they are not known yet. They stay until End.
+    const unsigned char *stream = nullptr;
+    unsigned stream_bytes = 0;
     // In place of the sixteen bytes a register each.
     const Input *inputs = nullptr;
     unsigned input_count = 0;

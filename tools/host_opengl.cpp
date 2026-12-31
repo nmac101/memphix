@@ -1140,9 +1140,16 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                 wanted & (1u << i) ? gl.EnableVertexAttribArray(i) : gl.DisableVertexAttribArray(i);
         enabled_attributes = wanted;
     }
+    // Where the attributes point into the buffer of a Gpu::Draw::stream, and
+    // for how many stages: 0 when they point elsewhere.
+    GLuint stream_buffer = 0;
+    bool streamed = false;   // this Begin's is on the card
+    size_t stream_at = 0;
+    unsigned stream_stages = 0;
     // The assembled vertices, without what the shader does not read.
     void Submit(GLenum primitive, const Gpu::State &state, unsigned stages, bool clip)
     {
+        stream_stages = 0;
         const unsigned floats = 14 + (clip ? 6 : 0) + 4 * stages;
         stream.resize(converted.size() * floats);
         float *to = stream.data();
@@ -1437,7 +1444,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             Attach(target->texture, wanted);
             if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
         }
-        raster_known = false;
+        raster_known = streamed = false;
+        stream_stages = 0;
         std::fill(std::begin(textured), std::end(textured), false);
         return active = true;
     }
@@ -1600,6 +1608,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         // shader are read where the program put them.
         // shortcut: flat shading (D3DRS_SHADEMODE) of shaded vertices is smooth, as OpenGL 2.1 takes the colour of the last one; when a game shows it.
         bool in_buffer = false;
+        unsigned start = draw.first_vertex;
+        if (programmed || on_card) stream_stages = 0;
         if (programmed)
         {
             unsigned wanted = 0;
@@ -1665,16 +1675,41 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         else
         {
-        gl.VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), first);
-        gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, GLsizei(draw.stride), first + 16);
-        gl.VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, GLsizei(draw.stride), first + 20);
-        for (unsigned i = 0; i < stages; ++i) gl.VertexAttribPointer(6 + i, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), first + 24 + 16 * i);
-        Attributes(7u | ((1u << stages) - 1) << 6);
+            // One buffer and the same pointers for a whole queue of draws: the
+            // driver checks and copies the vertices of each of them otherwise.
+            const auto point = [&](const unsigned char *at, unsigned coords) {
+                gl.VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), at);
+                gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, GLsizei(draw.stride), at + 16);
+                gl.VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, GLsizei(draw.stride), at + 20);
+                for (unsigned i = 0; i < coords; ++i) gl.VertexAttribPointer(6 + i, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), at + 24 + 16 * i);
+            };
+            if (draw.stream)
+            {
+                if (!stream_buffer) gl.GenBuffers(1, &stream_buffer);
+                if (!streamed)
+                {
+                    gl.BindBuffer(GL_ARRAY_BUFFER, stream_buffer);
+                    gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(draw.stream_bytes), draw.stream, GL_STREAM_DRAW);
+                    streamed = in_buffer = true;
+                }
+                // An index counts from the draw's own first vertex.
+                const size_t offset = size_t(first - draw.stream), at = draw.indices ? offset : 0;
+                if (!draw.indices) start += unsigned(offset / draw.stride);
+                if (!stream_stages || stream_at != at)
+                {
+                    if (!in_buffer) gl.BindBuffer(GL_ARRAY_BUFFER, stream_buffer);
+                    in_buffer = true;
+                    point(reinterpret_cast<const unsigned char *>(at), stream_stages = 2);
+                    stream_at = at;
+                }
+            }
+            else { stream_stages = 0; point(first, stages); }
+            Attributes(7u | ((1u << stages) - 1) << 6);
         }
         Raster(state, primitive == GL_POINTS);
         if (draw.indices)
             gl.DrawRangeElements(primitive, on_card || draw.inputs ? lowest : 0, on_card || draw.inputs ? highest : draw.vertex_count - draw.base_vertex - 1, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
-        else gl.DrawArrays(primitive, GLint(draw.first_vertex), GLsizei(count));
+        else gl.DrawArrays(primitive, GLint(start), GLsizei(count));
         if (in_buffer) gl.BindBuffer(GL_ARRAY_BUFFER, 0);
         Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, programmed || on_card);
     }

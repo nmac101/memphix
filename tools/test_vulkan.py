@@ -40,6 +40,10 @@ def main():
                        env=neo98.tool_environment(), cwd=ROOT, check=True)
         failed = subprocess.run([str(present)]).returncode
         failed = failed if failed != 77 else 0
+        groups = out / 'groups'
+        subprocess.run(['clang++', '-std=c++17', '-O2', str(ROOT / 'tools/test_opengl_groups.cpp'), '-o', str(groups)],
+                       env=neo98.tool_environment(), check=True)
+        failed |= subprocess.run([str(groups)]).returncode
     return failed or (result if result != 77 else 0)
 
 

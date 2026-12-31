@@ -2,6 +2,7 @@
 // The OpenGL 1.1 state machine of the NEO98 installable client driver. See
 // src/opengl_context.h for the interface.
 #include "opengl_context.h"
+#include "opengl_groups.h"
 #include "opengl_evaluator.h"
 #include "win98_opengl_dispatch.h"
 #include "render_profile.h"
@@ -559,7 +560,12 @@ struct Context::State
     std::vector<Output> queued;
     std::vector<unsigned short> queued_indices;
     std::vector<Operation> operations;
-    std::vector<Gpu::State> snapshots;
+    // What Snapshot fills of a backend state lies before the matrices, a fifth
+    // of it: only that is kept for each change of state of a game.
+    static constexpr size_t SnapshotBytes = offsetof(Gpu::State, world);
+    using SnapshotHead = std::array<unsigned char, SnapshotBytes>;
+    std::vector<SnapshotHead> snapshots;
+    Gpu::State built, drawn;
     bool state_dirty = true;
 
     // The maps of the evaluators, for glMap1 and glMap2. glPushAttrib saves
@@ -575,6 +581,10 @@ struct Context::State
 
     State(Gpu::Backend &b, U o, const Format &f) : backend(b), owner(o), format(f)
     {
+        // Vertex already applied OpenGL's texture matrix. The backend still
+        // transforms COUNT4 coordinates before projecting by q.
+        for (auto &matrix : drawn.texture)
+            for (int k = 0; k < 4; ++k) matrix[k * 5] = 1.0f;
         a.lights[0].diffuse[0] = a.lights[0].diffuse[1] = a.lights[0].diffuse[2] = 1.0f;
         a.lights[0].specular[0] = a.lights[0].specular[1] = a.lights[0].specular[2] = 1.0f;
         a.draw_buffer = a.read_buffer = f.double_buffer ? E::Back : E::Front;
@@ -703,18 +713,30 @@ struct Context::State
     }
 
     // -- The queue ----------------------------------------------------------
+    // Whether the picture is the same whenever a draw comes among its like.
+    bool AnyOrder(const Operation &op) const
+    {
+        if (op.clear || op.index_count || op.primitive != Gpu::TriangleList) return false;
+        const auto render = [&](unsigned state) { U v; memcpy(&v, snapshots[op.state].data() + offsetof(Gpu::State, render) + state * 4, 4); return v; };
+        return render(7) && render(14) && (render(23) == 2 || render(23) == 4) &&   // LESS, LESSEQUAL
+               !render(27) && !render(52) && render(168) == 15;
+    }
+    Groups<Output, Operation> groups;
     void Flush()
     {
         RenderProfile::Scope profile(RenderProfile::GlFlush);
         if (operations.empty()) return;
+        if (operations.size() > 8) groups.Join(queued, operations, [&](const Operation &op) { return AnyOrder(op); });
         Buffer &target = *queue_target;
         const bool began = !target.pixels.empty() && backend.Begin(target.surface, format.depth_bits ? &depth : nullptr);
         if (began)
         {
+            U shown = ~0u;
             std::array<TextureObject *, 2> bound = {reinterpret_cast<TextureObject *>(1), reinterpret_cast<TextureObject *>(1)};
             for (const auto &op : operations)
             {
-                const Gpu::State &st = snapshots[op.state];
+                if (op.state != shown) memcpy(static_cast<void *>(&drawn), snapshots[shown = op.state].data(), SnapshotBytes);
+                const Gpu::State &st = drawn;
                 if (op.clear)
                 {
                     backend.Clear(op.clear_flags, op.clear_color, op.clear_depth, op.clear_stencil,
@@ -734,6 +756,11 @@ struct Context::State
                 d.vertices = reinterpret_cast<const unsigned char *>(queued.data() + op.first);
                 d.vertex_count = unsigned(op.count);
                 d.first_vertex = 0;
+                if (operations.size() > 3)
+                {
+                    d.stream = reinterpret_cast<const unsigned char *>(queued.data());
+                    d.stream_bytes = unsigned(queued.size() * sizeof(Output));
+                }
                 if (op.index_count)
                 {
                     d.indices = queued_indices.data() + op.index_first;
@@ -764,14 +791,18 @@ struct Context::State
         if (queued.size() > (1u << 20) || queued_indices.size() > (1u << 20)) Flush();
         if (state_dirty || snapshots.empty())
         {
-            snapshots.emplace_back();
-            Snapshot(snapshots.back());
+            static const Gpu::State fresh;
+            memcpy(static_cast<void *>(&built), &fresh, SnapshotBytes);
+            Snapshot(built);
             state_dirty = false;
+            // A texture of the same kind, or a state set and set back, changes nothing.
+            if (!snapshots.empty() && !memcmp(snapshots.back().data(), &built, SnapshotBytes)) return;
+            snapshots.emplace_back();
+            memcpy(snapshots.back().data(), &built, SnapshotBytes);
         }
     }
 
-    // The backend state of the current OpenGL state, into a new one: several
-    // thousand bytes, for every change of texture of a game.
+    // The backend state of the current OpenGL state, into a fresh one.
     void Snapshot(Gpu::State &s)
     {
         auto &r = s.render;
@@ -869,9 +900,6 @@ struct Context::State
                 st[TssAddressV] = t->target == E::Texture1D ? 3 : t->wrap_t == E::Repeat ? 1 : 3;
                 st[TssTexCoordIndex] = unit;
                 st[TssTransformFlags] = 0x100 | 4;   // projected by q
-                // Vertex already applied OpenGL's texture matrix. The backend
-                // still transforms COUNT4 coordinates before projecting by q.
-                for (int i = 0; i < 4; ++i) s.texture[unit][i * 5] = 1.0f;
             }
         }
         s.stage[2][TssColorOp] = s.stage[2][TssAlphaOp] = 1;
@@ -2892,7 +2920,7 @@ U Executor::Run(U slot, const U *w)
         {
             if (s.inside) { s.Error(E::InvalidOperation); return 0; }
             if (w[0] < 0x84c0 || w[0] >= 0x84c2) { s.Error(E::InvalidEnum); return 0; }
-            if (slot == ActiveTextureEntry) { a.active_texture = w[0] - 0x84c0; s.Changed(); }
+            if (slot == ActiveTextureEntry) a.active_texture = w[0] - 0x84c0;
             else s.client.active_texture = w[0] - 0x84c0;
             return 0;
         }

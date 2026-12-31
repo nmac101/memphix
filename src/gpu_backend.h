@@ -95,6 +95,7 @@ struct Input
     unsigned reg = 0, type = 0, stride = 0, bytes = 0;   // the type is a D3DDECLTYPE
     const unsigned char *data = nullptr, *buffer = nullptr;   // of vertex 0, and the program's buffer it is in
     unsigned buffer_bytes = 0;
+    unsigned card = 0;   // as Draw::card
 };
 struct Draw
 {
@@ -116,6 +117,8 @@ struct Draw
     // made for this draw. It may change at any time without a word.
     const unsigned char *buffer = nullptr;
     unsigned buffer_bytes = 0;
+    // The renderer's own: the number of its copy of `buffer` on the card.
+    unsigned card = 0;
     // The vertices of all draws of this Begin, `vertices` a whole number of
     // strides into them, none when they are not known yet. They stay until End.
     const unsigned char *stream = nullptr;
@@ -384,6 +387,8 @@ class Backend
     // Unlike End, this preserves the logical batch and its texture bindings:
     // a front end can continue drawing after a CPU access split its pass.
     virtual void Flush() {}
+    // The program has finished a picture for the monitor.
+    virtual void Picture() {}
     // The surface is gone; a cached copy of it must go too.
     virtual void Forget(unsigned owner, unsigned handle) = 0;
     // The CPU is about to read the bytes of `surface` (and, with will_write,

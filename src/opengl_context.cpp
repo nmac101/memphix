@@ -794,7 +794,8 @@ struct Context::State
     {
         Buffer &target = DrawTarget();
         if (queue_target != &target) { Flush(); queue_target = &target; }
-        if (queued.size() > (1u << 20) || queued_indices.size() > (1u << 20)) Flush();
+        // Early enough for a renderer with a thread of its own to begin while a rich picture is still described.
+        if (queued.size() > 8192 || queued_indices.size() > (1u << 16)) Flush();
         if (state_dirty || snapshots.empty())
         {
             static const Gpu::State fresh;

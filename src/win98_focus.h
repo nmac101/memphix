@@ -26,7 +26,7 @@ inline unsigned Publish(Win98Activation::Queue &q, unsigned h)
 // USER. Publish the new focus before WM_KILLFOCUS, and observe reentrancy.
 inline void Transfer(Environment &e, unsigned h, unsigned task)
 {
-    auto queue = e.ReadTask(task).queue;
+    auto queue = e.QueueOf(task);
     auto q = e.ReadQueue(queue);
     const unsigned old = Publish(q, h);
     e.WriteQueue(queue, q);
@@ -34,7 +34,7 @@ inline void Transfer(Environment &e, unsigned h, unsigned task)
     {
         if (old)
             e.Message(old, 8, h, 0, 0);
-        if (e.ReadQueue(e.ReadTask(task).queue).focus != h)
+        if (e.ReadQueue(e.QueueOf(task)).focus != h)
             return;
         if (e.globals.accessibility)
             e.FocusEvent(h);
@@ -51,7 +51,7 @@ inline void Transfer(Environment &e, unsigned h, unsigned task)
 inline unsigned Set(Environment &e, unsigned h)
 {
     const unsigned task = e.CurrentTask();
-    auto queue = [&]() { return e.ReadTask(task).queue; };
+    auto queue = [&]() { return e.QueueOf(task); };
     if (!h)
     {
         if (e.FocusHook(0, e.ReadQueue(queue()).focus))
@@ -60,7 +60,7 @@ inline unsigned Set(Environment &e, unsigned h)
         Transfer(e, 0, task);
         return old;
     }
-    if (e.ReadTask(e.Read(h).task).queue != queue())
+    if (e.QueueOf(e.Read(h).task) != queue())
         return 0;
     unsigned root = h;
     for (unsigned n = 0;; ++n)

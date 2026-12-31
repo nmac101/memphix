@@ -171,6 +171,7 @@ class GlideHost final : public Glide::Host
         if (!state.screen || state.scanout.size() < size_t(width) * size_t(height)) return false;
         const auto *screen = reinterpret_cast<const unsigned char *>(state.scanout.data());
         auto *gpu = Application::gpu_backend;
+        gpu->Picture();
         if (!gpu->ShowAs(screen, &front, gamma, [](void *context) { static_cast<Application *>(context)->GlideReadScreen(); }, &app))
             return false;
         User::ClearOverlay();

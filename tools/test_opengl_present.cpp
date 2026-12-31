@@ -65,6 +65,14 @@ static void Textures(Gpu::Backend &gpu, unsigned bits)
     }
     for (auto &one : s) gpu.Release(one.bits, 64 * 64 * bits / 8);
 }
+// The window once the renderer's own thread has shown its last picture.
+static void Settle(Gpu::Backend &gpu, Display *display)
+{
+    const unsigned *full;
+    const unsigned short *written;
+    gpu.FullColor(nullptr, 0, 0, 0, full, written);
+    XSync(display, False);
+}
 int main()
 {
     Display *display = XOpenDisplay(nullptr);
@@ -104,7 +112,7 @@ int main()
             CHECK(HostOpenGL::CanPresent(back.bits) && HostOpenGL::Present(back.bits, 256, 256));
         }
         for (const auto &m : memory) for (unsigned char byte : m) CHECK(byte == 0xa5);
-        XSync(display, False);
+        Settle(*gpu, display);
         XImage *image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
         CHECK(image);
         gpu->Sync(surfaces[1], false);
@@ -121,7 +129,7 @@ int main()
         gpu->Clear(1, 0xffffffff, 1, 0, corner, 1, state);
         gpu->End();
         CHECK(HostOpenGL::Present(memory[2].data(), 256, 256));
-        XSync(display, False);
+        Settle(*gpu, display);
         image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
         CHECK(image && !(XGetPixel(image, 0, 0) & 0xffff00) && (XGetPixel(image, 8, 8) & 0xffffff) == 0xffffff);
         XDestroyImage(image);
@@ -139,7 +147,7 @@ int main()
         gpu->Clear(1, 0xffffffff, 1, 0, nullptr, 0, state);
         gpu->End();
         CHECK(HostOpenGL::Present(s.bits, 256, 256, whole));
-        XSync(display, False);
+        Settle(*gpu, display);
         XImage *image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
         CHECK(image && (XGetPixel(image, 128, 128) & 0xffffff) == 0xffffff && (XGetPixel(image, 30, 30) & 0xffffff) == 0xffffff);
         CHECK((XGetPixel(image, 10, 128) & 0xffffff) == (whole ? 0u : 0xffffffu));
@@ -173,7 +181,7 @@ int main()
     CHECK(!HostOpenGL::CanPresent(screen));
     HostOpenGL::SetGamma(1.2f);
     CHECK(gpu->ShowAs(screen, &s, 1.3f, [](void *) { ++reads; }, nullptr) && HostOpenGL::Present(screen, 256, 256));
-    XSync(display, False);
+    Settle(*gpu, display);
     XImage *image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
     CHECK(image && !reads);
     for (unsigned shift : {0u, 8u, 16u})
@@ -185,11 +193,11 @@ int main()
     CHECK(XQueryTree(display, window, &root, &parent, &children, &count) && count == 1);
     XSetWindowBackground(display, children[0], 0);
     XClearWindow(display, children[0]);
-    XSync(display, False);
+    Settle(*gpu, display);
     for (const bool again : {false, true})
     {
         CHECK(HostOpenGL::Present(screen, 256, 256, false, again));
-        XSync(display, False);
+        Settle(*gpu, display);
         image = XGetImage(display, window, 0, 0, 256, 256, AllPlanes, ZPixmap);
         CHECK(image && ((XGetPixel(image, 128, 128) & 0xffffff) != 0) == again);
         XDestroyImage(image);

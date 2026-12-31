@@ -63,6 +63,8 @@ struct Application::ActivationEnvironment final : Win98Focus::Environment
     Win98Activation::Window Read(unsigned h) const override { return User::ActivationWindow(h); }
     bool Valid(unsigned h) const override { return User::IsWindow(h); }
     unsigned CurrentTask() const override { return app.threads[app.current_thread].id; }
+    // Without a look at the task: a game sets the focus with every picture.
+    unsigned QueueOf(unsigned t) const override { return QueueOfTask(t); }
     Win98Activation::Task ReadTask(unsigned t) const override
     {
         unsigned slot = 0;
@@ -99,7 +101,7 @@ struct Application::ActivationEnvironment final : Win98Focus::Environment
         // The foreground transfer temporarily carries the old queue's
         // focus in the shared record. HCBT_SETFOCUS, like WM_SETFOCUS,
         // reports only the previous focus within the receiving queue.
-        if (old && ReadTask(Read(old).task).queue != ReadTask(CurrentTask()).queue)
+        if (old && QueueOf(Read(old).task) != QueueOf(CurrentTask()))
             old = 0;
         return app.CbtEvent(9,h,old);
     }
@@ -132,9 +134,9 @@ struct Application::ActivationEnvironment final : Win98Focus::Environment
         // USER deactivates another input queue with null HWND
         // parameters. The shared native foreground record must not expose
         // the other queue's active/focus window as an intra-queue transfer.
-        if (m == 6 && other && ReadTask(Read(h).task).queue != ReadTask(Read(other).task).queue)
+        if (m == 6 && other && QueueOf(Read(h).task) != QueueOf(Read(other).task))
             other = 0;
-        if ((m == 7 || m == 8) && wp && ReadTask(Read(h).task).queue != ReadTask(Read(wp).task).queue)
+        if ((m == 7 || m == 8) && wp && QueueOf(Read(h).task) != QueueOf(Read(wp).task))
             wp = 0;
         // USER's Win16 activation lParam packs the other HWND and raw WS_MINIMIZE bit.
         // The Win32 ABI carries the minimized BOOL in wParam's high word instead.
@@ -178,7 +180,7 @@ struct Application::ActivationEnvironment final : Win98Focus::Environment
     // The taskbar hears about the activation of the foreground queue only.
     void Activated(unsigned h) override
     {
-        if (ReadTask(Read(h).task).queue == globals.foreground) User::NotifyActivation(h);
+        if (QueueOf(Read(h).task) == globals.foreground) User::NotifyActivation(h);
     }
     void Focus(unsigned h, unsigned task) override { Win98Focus::Transfer(*this, h, task); }
     // The task switcher gives the caller process flag 40h first, so

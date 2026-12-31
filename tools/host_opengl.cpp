@@ -18,6 +18,8 @@
 #include <GL/glx.h>
 #include <array>
 #include "host_opengl_transform.h"
+#include "host_opengl_front.h"
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -411,18 +413,23 @@ std::string GlideFragment(const Key &k)
 
 class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPictures
 {
+  public:
+    static constexpr unsigned Pictures = 16;   // a flip chain of three and the textures a frame draws into: one that has to leave goes through memory
+    // Where the texels of a picture are for now (Prepare).
+    struct Moved { const unsigned char *bits, *at; };
+
+  private:
     struct Color
     {
         GLuint texture = 0;
         Gpu::Surface surface;
         int width = 0, height = 0;
-        bool invalid = true, dirty = false, dither = false, told = false, fresh = true;   // told: the textures of these bytes know they are old; fresh: the monitor has not had it yet
+        bool invalid = true, dirty = false, dither = false, told = false;   // told: the textures of these bytes know they are old
         int drawn[4] = {};   // left, top, right and bottom of what the bytes lack while dirty
         unsigned long long used = 0;
         void Draw(int left, int top, int right, int bottom)
         {
             if (left >= right || top >= bottom) return;
-            fresh = true;
             if (!dirty) { drawn[0] = left; drawn[1] = top; drawn[2] = right; drawn[3] = bottom; }
             drawn[0] = std::min(drawn[0], left);
             drawn[1] = std::min(drawn[1], top);
@@ -431,7 +438,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             dirty = true;
             told = false;
         }
-    } colors[16], *target = nullptr;   // a flip chain of three and the textures a frame draws into: one that has to leave goes through memory
+    } colors[Pictures], *target = nullptr;
     // Depth and stencil of a target's size. A buffer of an OpenGL context
     // exists nowhere else (gpu_only_depth) and stays until it is forgotten.
     struct Depth
@@ -467,7 +474,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     std::unordered_map<ImageKey, Image, ImageHash> images;
     Constants transform;   // of a draw that the card transforms
     unsigned lowest = 0, highest = 0;
-    bool card_vertices = true;
+    std::atomic<bool> card_vertices{true};
     struct Uniform { GLint at = -1; Constants set; };
     struct Program { GLuint id = 0; Uniform fixed, vertex, pixel, viewport; };
     // What the driver was given (Shader::key), and its variants by the
@@ -486,17 +493,14 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     bool mapped = false;
     GLuint present_program = 0;
     GLint present_levels = -1, present_power = -1;
-    // What the window shows, to leave a picture that is there already.
-    const unsigned char *last_shown = nullptr;
-    float last_gamma = 1;
-    std::chrono::steady_clock::time_point last_shown_at;
     XVisualInfo visual = {};
     GLXContext context = nullptr;
     GLuint framebuffer = 0, copy_framebuffer = 0, attached_color = 0, attached_depth = 0, fog_texture = 0;
     unsigned char fog_table[64] = {};
-    Gpu::Surface bound[8];
+    Gpu::Surface bound[8], bound_faces[8][6];
+    const Moved *moved = nullptr;
+    unsigned moved_count = 0;
     bool textured[8] = {}, active = false, compressed = false, swizzled = false;
-    unsigned long long draw_began = 0;   // the clock before a draw keeps its buffers
     int width = 0, height = 0;
     float points[2] = {1, 1}, anisotropy = 1;
     unsigned enabled_attributes = 0;
@@ -676,7 +680,6 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         c.surface = s;
         c.invalid = false;
-        c.fresh = true;
         c.used = ++clock;
         target = &c;
         return true;
@@ -816,6 +819,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                     }
                     Download(*drawn);
                 }
+                for (unsigned i = 0; i < moved_count; ++i) if (moved[i].bits == s.bits) { s.bits = const_cast<unsigned char *>(moved[i].at); break; }
                 if (blocks)
                 {
                     const int row = (s.width + 3) / 4 * (version == '1' ? 8 : 16), rows = (s.height + 3) / 4;
@@ -996,74 +1000,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         p.set = c;
         if (p.at >= 0) gl.Uniform4fv(p.at, GLsizei(c.size()), c[0].v);
     }
-    // The vertex buffers of the program that stay as they are, on the card. A
-    // program changes one without a word, so what a draw uses is compared
-    // first: a read, where a draw from memory is copied by the driver.
-    struct Kept
-    {
-        GLuint id = 0;
-        std::vector<unsigned char> bytes, known;   // as the card has them; which blocks it has
-        unsigned draws = 0, changes = 0;
-        unsigned long long used = 0;
-    };
-    static constexpr unsigned Block = 4096, MostKept = 48u << 20;
-    std::unordered_map<const unsigned char *, Kept> kept;
-    size_t kept_bytes = 0;
-    void Drop(Kept &k)
-    {
-        if (k.id) gl.DeleteBuffers(1, &k.id);
-        kept_bytes -= k.bytes.size();
-        k.id = 0;
-        k.bytes = {};
-        k.known = {};
-    }
-    // Binds the buffer of a draw that uses `size` bytes from `from` on, if it is worth one.
-    GLuint Keep(const unsigned char *buffer, size_t buffer_bytes, const unsigned char *from, size_t size)
-    {
-        if (!buffer || from < buffer || size_t(from - buffer) + size > buffer_bytes || buffer_bytes > MostKept / 4) return 0;
-        Kept &k = kept[buffer];
-        k.used = ++clock;
-        // One that keeps changing is left to the driver, and looked at again later.
-        if (++k.draws < 4) return 0;
-        if (k.draws > 1000) k.draws = 4, k.changes = 0;
-        if (k.changes * 4 > k.draws + 16) { if (k.id) Drop(k); return 0; }
-        if (k.bytes.size() < buffer_bytes)
-        {
-            Drop(k);
-            while (kept_bytes + buffer_bytes > MostKept)
-            {
-                Kept *oldest = nullptr;
-                for (auto &[at, other] : kept) if (other.id && (!oldest || other.used < oldest->used)) oldest = &other;
-                if (!oldest || oldest->used > draw_began) return 0;   // this draw reads it
-                Drop(*oldest);
-            }
-            k.bytes.resize(buffer_bytes);
-            k.known.assign((buffer_bytes + Block - 1) / Block, 0);
-            kept_bytes += k.bytes.size();
-            gl.GenBuffers(1, &k.id);
-            gl.BindBuffer(GL_ARRAY_BUFFER, k.id);
-            gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(k.bytes.size()), nullptr, GL_STATIC_DRAW);
-        }
-        else gl.BindBuffer(GL_ARRAY_BUFFER, k.id);
-        const size_t start = size_t(from - buffer);
-        for (size_t block = start / Block; block * Block < start + size; ++block)
-        {
-            const size_t at = block * Block, length = std::min<size_t>(Block, buffer_bytes - at);
-            if (k.known[block] && !memcmp(k.bytes.data() + at, buffer + at, length)) continue;
-            k.changes += k.known[block];
-            k.known[block] = 1;
-            memcpy(k.bytes.data() + at, buffer + at, length);
-            gl.BufferSubData(GL_ARRAY_BUFFER, GLintptr(at), GLsizeiptr(length), k.bytes.data() + at);
-        }
-        return k.id;
-    }
-    void Range(const Gpu::Draw &draw, unsigned count)
-    {
-        lowest = draw.lowest_index, highest = draw.highest_index;
-        if (lowest <= highest) return;
-        lowest = ~0u, highest = 0;
-        for (unsigned i = 0; i < count; ++i) lowest = std::min<unsigned>(lowest, draw.indices[i]), highest = std::max<unsigned>(highest, draw.indices[i]);
-    }
+    std::unordered_map<unsigned, GLuint> buffers;   // the front's copies of the program's vertex buffers (Gpu::Draw::card)
     // Whether the card transforms and lights the vertices of a draw; then with
     // the shader's part of the key, its constants and the range of the indices.
     bool OnCard(const Gpu::Draw &draw, const Gpu::State &state, unsigned count, Key &key)
@@ -1077,7 +1014,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (!Transform::Describe(draw, state, f, stages, words)) return false;
         if (draw.indices)
         {
-            Range(draw, count);
+            lowest = draw.lowest_index, highest = draw.highest_index;
             // The driver copies all that lies between them; Build() refuses what lies outside.
             if (uint64_t(highest) + draw.base_vertex >= draw.vertex_count || highest - lowest > 256 + 4 * count) return false;
         }
@@ -1310,57 +1247,19 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         XDestroyWindow(display, gone);
         XSync(display, False);
     }
-    // The screen another picture stands for (ShowAs).
-    struct Stand
+    // The picture at `bits` over the whole window (Front::Present).
+    void Present(const unsigned char *bits, int w, int h, bool whole, float gamma)
     {
-        const unsigned char *screen = nullptr, *picture = nullptr;
-        float gamma = 1;
-        void (*read)(void *) = nullptr;
-        void *context = nullptr;
-    } stand;
-    float screen_gamma = 1;
-    const unsigned char *Shown(const unsigned char *bits) const { return bits && bits == stand.screen ? stand.picture : bits; }
-    bool ShowAs(const unsigned char *screen, const Gpu::Surface *picture, float gamma, void (*read)(void *), void *context) override
-    {
-        if (picture) stand = {screen, picture->bits, gamma, read, context};
-        if (picture && CanScanout(screen)) return true;
-        if (stand.screen == screen) stand = {};
-        return false;
-    }
-    void ReadScanout(const unsigned char *bits)
-    {
-        if (bits && bits == stand.screen) { stand.read(stand.context); return; }
-        CpuAccess(bits, false);
-    }
-    bool CanScanout(const unsigned char *bits) const override
-    {
-        bits = Shown(bits);
-        for (const auto &c : colors)
-            if (bits && c.surface.bits == bits)
-                return shown && !c.invalid && ((c.surface.bit_count == 16 && c.surface.g_mask != 0xf0) || (c.surface.bit_count == 32 && c.surface.r_mask == 0xff0000));
-        return false;
-    }
-    // The picture at `bits` over the whole window, or as large as its shape
-    // allows; `whole`: at whole multiples of its size only; `again`: also when
-    // it is there already. A program is looked at many times before it draws
-    // the next picture, and each time would cost the card a whole screen.
-    bool Present(const unsigned char *bits, int w, int h, bool whole, bool again)
-    {
-        if (!CanScanout(bits) || w <= 0 || h <= 0) return false;
-        const Current current(*this);
-        const float gamma = screen_gamma * (bits == stand.screen ? stand.gamma : 1);
-        bits = Shown(bits);
         Color *c = nullptr;
-        for (auto &one : colors) if (one.surface.bits == bits) c = &one;
-        const auto now = std::chrono::steady_clock::now();
-        if (!again && mapped && !c->fresh && bits == last_shown && gamma == last_gamma && w == shown_width && h == shown_height &&
-            now - last_shown_at < std::chrono::seconds(1)) return true;
-        c->fresh = false;
-        last_shown = bits;
-        last_gamma = gamma;
-        last_shown_at = now;
-        if (w != shown_width || h != shown_height) XResizeWindow(display, shown, unsigned(shown_width = w), unsigned(shown_height = h));
-        if (!mapped) { XMapRaised(display, shown); mapped = true; }
+        for (auto &one : colors) if (bits && !one.invalid && one.surface.bits == bits) c = &one;
+        if (!shown || !c) return;
+        const Current current(*this);
+        const bool resized = w != shown_width || h != shown_height;
+        if (resized) XResizeWindow(display, shown, unsigned(shown_width = w), unsigned(shown_height = h));
+        if (!mapped) XMapRaised(display, shown);
+        mapped = true;
+        // Mesa learns a window's new size at a swap, and this may be the only picture for a while.
+        if (resized) { XSync(display, False); glx.SwapBuffers(display, shown); }
         double by = std::min(double(w) / c->width, double(h) / c->height);
         if (whole && by > 1) by = int(by);
         const int across = int(c->width * by + 0.5), down = int(c->height * by + 0.5);
@@ -1389,7 +1288,6 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         gl.BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         last_program = nullptr;
         raster_known = false;
-        return true;
     }
     // The host's own window is what the monitor shows again.
     void Hide()
@@ -1489,6 +1387,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         textured[stage] = s != nullptr;
         if (!s) return;
         bound[stage] = *s;
+        if (s->faces) std::copy(s->faces, s->faces + 6, bound_faces[stage]), bound[stage].faces = bound_faces[stage];
         // The textures of a picture that was drawn since take it anew.
         for (unsigned face = 0; face < (s->faces ? 6u : 1u); ++face)
         {
@@ -1496,6 +1395,45 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             Tell(image.bits);
             for (unsigned level = 0; level < std::min(image.level_count, Gpu::Surface::MaxLevels); ++level) Tell(image.levels[level].bits);
         }
+    }
+    // Takes the texture of a stage in now, while its texels are where `at` says.
+    void Prepare(unsigned stage, const Moved *at, unsigned count)
+    {
+        if (!textured[stage]) return;
+        const Current current(*this);
+        moved = at;
+        moved_count = count;
+        TextureImage(bound[stage], stage);
+        moved_count = 0;
+    }
+    // Whether the card may do the vertices of a draw itself.
+    bool CardVertices(const Gpu::Draw &draw, const Gpu::State &state) const
+    {
+        unsigned stages = 0, words[Transform::Words];
+        if (state.pixel_shader.tokens) stages = 8;
+        else while (stages < 8 && state.stage[stages][1] > 1) ++stages;
+        return card_vertices && Transform::Describe(draw, state, Gpu::VertexLayout::Of(draw.fvf), stages, words);
+    }
+    void MakeBuffer(unsigned card, size_t bytes)
+    {
+        const Current current(*this);
+        gl.GenBuffers(1, &buffers[card]);
+        gl.BindBuffer(GL_ARRAY_BUFFER, buffers[card]);
+        gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(bytes), nullptr, GL_STATIC_DRAW);
+        gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    void WriteBuffer(unsigned card, size_t at, const unsigned char *data, size_t bytes)
+    {
+        const Current current(*this);
+        gl.BindBuffer(GL_ARRAY_BUFFER, buffers[card]);
+        gl.BufferSubData(GL_ARRAY_BUFFER, GLintptr(at), GLsizeiptr(bytes), data);
+        gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    void DropBuffer(unsigned card)
+    {
+        const Current current(*this);
+        gl.DeleteBuffers(1, &buffers[card]);
+        buffers.erase(card);
     }
     // Up to UBYTE4N; OpenGL 2.1 scales the normalized shorts in another way.
     bool ReadsInputs(unsigned type) const override { return type <= 8 && (type != 4 || swizzled); }
@@ -1511,18 +1449,19 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         static const GLenum primitives[] = {GL_POINTS, GL_LINES, GL_LINE_STRIP, GL_TRIANGLES, GL_TRIANGLE_STRIP, GL_TRIANGLE_FAN};
         GLenum primitive = primitives[draw.primitive - 1];
         const Current current(*this);
-        if (kept.size() > 4096) { for (auto &[at, k] : kept) Drop(k); kept.clear(); }
-        draw_began = clock;
+        // Of the vertices only those between the lowest and the highest may be looked at.
+        lowest = draw.lowest_index, highest = draw.highest_index;
         const bool packed = Fixed::Packed(draw, state, count);
         Key key;
         const bool on_card = !packed && !programmed && OnCard(draw, state, count, key);
         bool behind = programmed || on_card;   // unknown
+        const unsigned char *const vertices = draw.vertices + size_t(draw.indices ? size_t(lowest) + draw.base_vertex : draw.first_vertex) * draw.stride;
+        const unsigned used = draw.indices ? highest - lowest + 1 : count;
         if (packed || programmed)
         {
-            if (draw.indices) Range(draw, count);
             if (draw.indices && uint64_t(highest) + draw.base_vertex >= draw.vertex_count) return;
-            for (unsigned i = 0; i < draw.vertex_count && !behind; ++i)
-                behind = reinterpret_cast<const float *>(draw.vertices + size_t(i) * draw.stride)[3] <= 0;
+            for (unsigned i = 0; i < used && !behind; ++i)
+                behind = reinterpret_cast<const float *>(vertices + size_t(i) * draw.stride)[3] <= 0;
         }
         else if (!on_card)
         {
@@ -1613,12 +1552,6 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (programmed)
         {
             unsigned wanted = 0;
-            GLuint in_card[32] = {};
-            if (draw.inputs && draw.indices)
-            {
-                Range(draw, count);
-            }
-            else if (draw.inputs) lowest = draw.first_vertex, highest = draw.first_vertex + count - 1;
             for (unsigned i = 0; i < draw.input_count; ++i)
             {
                 static const struct { GLint size; GLenum type; bool whole; } types[] = {{1, GL_FLOAT, false}, {2, GL_FLOAT, false}, {3, GL_FLOAT, false}, {4, GL_FLOAT, false},
@@ -1626,21 +1559,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                 const auto &in = draw.inputs[i];
                 const auto &t = types[in.type];
                 const unsigned char *data = in.data + size_t(draw.indices ? draw.base_vertex : 0) * in.stride;
-                // The registers of one buffer are compared with the card's copy once.
-                const unsigned char *low = in.data, *high = in.data + in.bytes;
-                bool seen = false;
-                for (unsigned j = 0; j < draw.input_count; ++j)
-                {
-                    const auto &other = draw.inputs[j];
-                    if (other.buffer != in.buffer || other.stride != in.stride) continue;
-                    if (j < i && !seen) in_card[i] = in_card[j], seen = true;
-                    low = std::min(low, other.data);
-                    high = std::max(high, other.data + other.bytes);
-                }
-                const size_t skipped = size_t(lowest + (draw.indices ? draw.base_vertex : 0)) * in.stride;
-                if (!seen) in_card[i] = Keep(in.buffer, in.buffer_bytes, low + skipped, size_t(highest - lowest) * in.stride + (high - low));
-                gl.BindBuffer(GL_ARRAY_BUFFER, in_card[i]);
-                in_buffer = in_card[i] != 0;
+                gl.BindBuffer(GL_ARRAY_BUFFER, in.card ? buffers[in.card] : 0);
+                in_buffer = in.card != 0;
                 if (in_buffer) data = reinterpret_cast<const unsigned char *>(data - in.buffer);
                 gl.VertexAttribPointer(in.reg, t.size, t.type, t.whole, GLsizei(in.stride), data);
                 wanted |= 1u << in.reg;
@@ -1656,8 +1576,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         {
             const auto f = Gpu::VertexLayout::Of(draw.fvf);
             unsigned wanted = 0;
-            if (!draw.indices) lowest = draw.first_vertex, highest = draw.first_vertex + count - 1;
-            in_buffer = Keep(draw.buffer, draw.buffer_bytes, first + size_t(lowest) * draw.stride, size_t(highest - lowest) * draw.stride + f.stride);
+            in_buffer = draw.card != 0;
+            if (in_buffer) gl.BindBuffer(GL_ARRAY_BUFFER, buffers[draw.card]);
             if (in_buffer) first = reinterpret_cast<const unsigned char *>(first - draw.buffer);
             auto attribute = [&](unsigned index, int at, unsigned size, GLenum type) {
                 if (at < 0) return;
@@ -1708,10 +1628,10 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         Raster(state, primitive == GL_POINTS);
         if (draw.indices)
-            gl.DrawRangeElements(primitive, on_card || draw.inputs ? lowest : 0, on_card || draw.inputs ? highest : draw.vertex_count - draw.base_vertex - 1, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
+            gl.DrawRangeElements(primitive, lowest, highest, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
         else gl.DrawArrays(primitive, GLint(start), GLsizei(count));
         if (in_buffer) gl.BindBuffer(GL_ARRAY_BUFFER, 0);
-        Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, programmed || on_card);
+        Drawn(state, vertices, used, draw.stride, -1, programmed || on_card);
     }
     void DrawGlide(unsigned primitive, const Gpu::GlideVertex *vertices, unsigned count, const Gpu::GlideState &g) override
     {
@@ -1831,7 +1751,6 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     {
         auto inside = [&](const unsigned char *p) { return uintptr_t(p) >= uintptr_t(bits) && uintptr_t(p) - uintptr_t(bits) < bytes; };
         for (auto &f : full_pictures) if (inside(f.bits)) f.bits = nullptr;
-        if (inside(stand.picture)) stand = {};
         Drop([&](const Gpu::Surface &s) { return inside(s.bits); });
     }
 
@@ -1872,15 +1791,16 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     }
 };
 } // namespace
-static OpenGL *Backend()
+static Front<OpenGL> *Backend()
 {
     // Never destroyed: the driver's own library may be gone by then.
-    static OpenGL *backend = [] {
-        auto *value = new OpenGL;
-        if (value->Open()) return value;
-        delete value;
-        return static_cast<OpenGL *>(nullptr);
+    static Front<OpenGL> *backend = [] {
+        auto *front = new Front<OpenGL>(*new OpenGL);
+        return front->Open() ? front : nullptr;
     }();
+    // The driver's own way out must not meet work that is still going on.
+    static const bool settles = backend && !std::atexit([] { Backend()->Settle(); });
+    (void)settles;
     return backend;
 }
 Gpu::Backend *Install() { return Backend(); }

@@ -2394,6 +2394,7 @@ unsigned Application::HalFlip(unsigned data)
         Write32(data + H::Data::FlipResult, H::DDERR_GENERIC);
         return H::DriverHandled;
     }
+    if (gpu_backend) gpu_backend->Picture();
     // A GPU presenter reads the resident image. Other hosts first need the
     // picture in guest memory for their CPU compositor.
     if (view.bits == User::ScreenBits()) User::ResetScanout();

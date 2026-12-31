@@ -29,6 +29,7 @@ struct Environment
     virtual bool Valid(unsigned hwnd) const = 0;
     virtual unsigned CurrentTask() const = 0;
     virtual Task ReadTask(unsigned task) const = 0;
+    virtual unsigned QueueOf(unsigned task) const { return ReadTask(task).queue; }
     virtual Queue ReadQueue(unsigned queue) const = 0;
     virtual void WriteTask(unsigned task, const Task &) = 0;
     virtual void WriteQueue(unsigned queue, const Queue &) = 0;
@@ -256,7 +257,7 @@ inline void Switch(Environment &e, unsigned h, unsigned alt_tab)
     if (e.Valid(h) && alt_tab && Iconic(e, h))
     {
         const auto task = e.Read(h).task;
-        e.Restore(h, task, e.ReadTask(task).queue);
+        e.Restore(h, task, e.QueueOf(task));
     }
 }
 // Return conventions differ for an already iconic window.
@@ -273,8 +274,8 @@ inline unsigned Activate(Environment &e, unsigned h, unsigned flags, unsigned ot
 {
     flags &= 255;
     const auto task = e.CurrentTask();
-    const auto queue = e.ReadTask(task).queue;
-    if (!h || h == e.globals.desktop || e.ReadTask(e.Read(h).task).queue != queue)
+    const auto queue = e.QueueOf(task);
+    if (!h || h == e.globals.desktop || e.QueueOf(e.Read(h).task) != queue)
         return 0;
     if (!e.globals.special_mode && e.globals.modal && h != e.globals.modal &&
         task != e.Read(e.globals.modal).task)
@@ -329,7 +330,7 @@ inline unsigned Activate(Environment &e, unsigned h, unsigned flags, unsigned ot
         if (!e.Valid(h))
             return 0;
     }
-    if (e.globals.special_mode && e.ReadTask(e.Read(h).task).queue == e.globals.foreground)
+    if (e.globals.special_mode && e.QueueOf(e.Read(h).task) == e.globals.foreground)
         e.SpecialWindow(h);
     if (!(flags & 8) && !(e.Read(h).style & 0x40000000))
     {
@@ -398,7 +399,7 @@ inline unsigned Activate(Environment &e, unsigned h, unsigned flags, unsigned ot
     q = e.ReadQueue(queue);
     const auto previous = q.previous;
     const unsigned minimized = Iconic(e, q.active) ? 0x20 : 0;
-    e.Message(h, 0x86, e.ReadTask(e.Read(h).task).queue == e.globals.foreground, previous, minimized);
+    e.Message(h, 0x86, e.QueueOf(e.Read(h).task) == e.globals.foreground, previous, minimized);
     if (!e.Valid(h))
     {
         cleanup();

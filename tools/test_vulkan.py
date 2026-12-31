@@ -40,10 +40,14 @@ def main():
                        env=neo98.tool_environment(), cwd=ROOT, check=True)
         failed = subprocess.run([str(present)]).returncode
         failed = failed if failed != 77 else 0
-        groups = out / 'groups'
-        subprocess.run(['clang++', '-std=c++17', '-O2', str(ROOT / 'tools/test_opengl_groups.cpp'), '-o', str(groups)],
-                       env=neo98.tool_environment(), check=True)
-        failed |= subprocess.run([str(groups)]).returncode
+        # The same with the work done at once, as on one processor.
+        for test in (binary, present):
+            alone = subprocess.run([str(test)], env=dict(os.environ, NEO98_GPU=gpu, NEO98_GPU_THREAD='0')).returncode
+            failed |= alone if alone != 77 else 0
+        for name in ('opengl_groups', 'work_queue'):
+            subprocess.run(['clang++', '-std=c++17', '-O2', str(ROOT / f'tools/test_{name}.cpp'), '-lpthread', '-o', str(out / name)],
+                           env=neo98.tool_environment(), check=True)
+            failed |= subprocess.run([str(out / name)]).returncode
     return failed or (result if result != 77 else 0)
 
 

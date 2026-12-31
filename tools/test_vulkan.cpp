@@ -284,6 +284,10 @@ static void TestResidentReads(Gpu::Backend &gpu)
         gpu.End();
     }
     // No renderer keeps eighteen targets: the first went to memory, and the last two stay lazy.
+    // This looks at bytes nobody asked for, so whatever the renderer does by itself has to be over.
+    const unsigned *full;
+    const unsigned short *written;
+    gpu.FullColor(nullptr, 0, 0, 0, full, written);
     assert(memory[0][0] == 0x11 && memory[16][0] == 0xa5a5a5a5 && memory[17][0] == 0xa5a5a5a5);
     for (unsigned i = 0; i < 18; ++i)
     {

@@ -99,6 +99,17 @@ window.show_all()
 Gtk.main()
 '''
 
+# Takes the whole screen, and writes down when the keyboard goes.
+WHOLE = '''import sys, gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk
+window = Gtk.Window(title='memphix-whole')
+window.connect('focus-out-event', lambda *rest: open(sys.argv[1], 'a').write('lost ') and False)
+window.fullscreen()
+window.show_all()
+Gtk.main()
+'''
+
 
 def main():
     machines = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / '.local/share/neo98/Machines')
@@ -633,6 +644,30 @@ def run(home, machines):
         key('Print')
         width, height = output('xdotool', 'getdisplaygeometry').split()
         until('the picture of the screen', lambda: output(sys.executable, '-c', PICTURE).strip() == f'({width}, {height})')
+        # A program that has the whole screen may choose the mode of the monitor: it
+        # keeps the keyboard, and Windows its resolution.
+        xrandr = shutil.which('xrandr')  # not the stand-in
+        output(xrandr, '--newmode', '800x600', '40', '800', '840', '968', '1056', '600', '601', '605', '628')
+        output(xrandr, '--addmode', 'screen', '800x600')
+        whole = subprocess.Popen([sys.executable, '-c', WHOLE, home / 'whole'], env=env, stderr=log)
+
+        def covers(size):
+            found = window('memphix-whole')
+            return bool(found) and f'{size}+0+0' in output('xwininfo', '-id', found) and output('xdotool', 'getwindowfocus').strip() == str(int(found, 16))
+        until('it covers the screen', lambda: covers(f'{width}x{height}'))
+        time.sleep(1)
+        (home / 'whole').unlink(missing_ok=True)
+        modes = read(home / 'log').count(b'display mode')
+        output(xrandr, '--output', 'screen', '--mode', '800x600')
+        until('it covers the smaller screen', lambda: covers('800x600'))
+        time.sleep(2)
+        assert covers('800x600') and not (home / 'whole').exists(), 'it lost the keyboard'
+        output(xrandr, '--output', 'screen', '--mode', f'{width}x{height}')
+        until('it covers all of the screen again', lambda: covers(f'{width}x{height}'))
+        time.sleep(2)
+        assert not (home / 'whole').exists() and read(home / 'log').count(b'display mode') == modes, 'Windows changed its resolution'
+        whole.terminate()
+        whole.wait()
         # The middle button pastes nothing, but the program still gets the click.
         middle = subprocess.Popen([sys.executable, '-c', MIDDLE, home / 'middle'], env=env, stderr=log)
         until('the window to click', lambda: window('memphix-middle'))
@@ -771,6 +806,8 @@ def run(home, machines):
             time.sleep(2)
         key('alt+y')
         another.wait(20)
+        closed = [match.end() for match in re.finditer(rb'desktop: [1-9]\d* Linux windows close', read(home / 'log'))][-1]
+        until('the exit sound after the Linux programs', lambda: b'SOUND session name=SystemExit' in read(home / 'log')[closed:])
         # The registry is saved when Windows ends, so Welcome is back.
         until('Welcome again', lambda: welcomes() == 5)
         time.sleep(4)

@@ -471,6 +471,10 @@ unsigned Application::session_committed_flags = 0, Application::session_committe
 static bool session_restarts_windows = false;
 bool Application::SessionRestartsWindows() { return session_restarts_windows; }
 bool Application::SessionEnding() { return session_ending; }
+bool Application::session_guests = false;
+static bool session_closes = false;
+bool Application::SessionCloses() { return session_closes; }
+void Application::SessionClosed() { session_closes = false; }
 // The restart of Shut Down: Explorer has RUNDLL32 do it, with the flags in hex
 // (SHExitWindowsEx 0x2), which has cut the name out of its command line by now.
 bool Application::ShellEndsSession()
@@ -609,6 +613,16 @@ unsigned Application::EndSession(unsigned flags, unsigned code)
         // therefore ends before any program hears WM_ENDSESSION, and the
         // machine waits exactly as long as the sound lasts. An empty entry
         // of the scheme plays nothing and costs no time.
+        // The programs of the host close before that sound; a new start of
+        // Windows alone keeps them.
+        session_closes = session_guests && !session_restarts_windows;
+        while (session_closes && state != Failed && state != Exited)
+        {
+            auto &thread = threads[current_thread];
+            thread.block = 3;
+            thread.deadline = Now() + 20000;
+            Suspend(Idle);
+        }
         PlaySessionSound("SystemExit", true);
         if (state == Failed)
             return 0;

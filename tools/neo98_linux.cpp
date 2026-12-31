@@ -327,6 +327,7 @@ int main(int argc, char **argv)
     struct SessionCleanup { LinuxHost::Session &session; ~SessionCleanup() { session.Stop(); } } session_cleanup{session};
     static SessionEnd session_end;
     X86::Application::SetSessionEndHook(&session_end, EndSession);
+    X86::Application::session_guests = options.desktop_session;
     static HostAudio::Device audio;
     audio.Install();
     auto *gpu_backend = HostGpu::Install();
@@ -1294,7 +1295,10 @@ int main(int argc, char **argv)
             const SDL_Rect now = LinuxDesktop::Desktop::Screen();
             // Back from the mode of a program; GDK hears of it a little later.
             if (now.w == screen.w && now.h == screen.h) monitor_returns = {};
-            if ((now.w != screen.w || now.h != screen.h) && !monitor_mode.Changed() && std::chrono::steady_clock::now() >= monitor_returns && !X86::Application::DosModeBoot() && !X86::Application::HostDisplayPending())
+            // A program sets the mode first and takes the whole screen a moment later.
+            static Uint32 mode_seen = 0;
+            if ((now.w == screen.w && now.h == screen.h) || desktop.OwnMode()) mode_seen = SDL_GetTicks();
+            if ((now.w != screen.w || now.h != screen.h) && SDL_GetTicks() - mode_seen >= 500 && !monitor_mode.Changed() && std::chrono::steady_clock::now() >= monitor_returns && !X86::Application::DosModeBoot() && !X86::Application::HostDisplayPending())
             {
                 screen = now;
                 X86::Application::SetHostDisplay(now.w, now.h, true);
@@ -2109,6 +2113,7 @@ int main(int argc, char **argv)
             }), nullptr);
             gtk_widget_show_all(dialog);
         }
+        if (X86::Application::SessionCloses()) { desktop.CloseAll(); X86::Application::SessionClosed(); }
         // The machine goes when ExitWindowsEx has run to its end (the hook),
         // or, as on macOS, when the shell ended on WM_ENDSESSION of an
         // ExitWindowsEx another process runs. The agreed session alone is not
@@ -2405,15 +2410,16 @@ int main(int argc, char **argv)
                         const bool in_windows = pixels == User::Pixels() && !monitor_mode.Changed() && shown_w == width && shown_h == height &&
                                                 mode_w == width && mode_h == height &&
                                                 host_shot_path.empty() && desktop.Show(pixels, touched);
-                        if (in_windows) changes.Forget();
+                        const bool hidden = !in_windows && desktop.OwnMode();
+                        if (in_windows || hidden) changes.Forget();
                         else desktop.OnCanvas();
-                        SDL_Surface *surface = !in_windows && software && shown_w == width && shown_h == height && host_shot_path.empty() ? LinuxCanvas::Surface(window.get(), width, height) : nullptr;
+                        SDL_Surface *surface = !in_windows && !hidden && software && shown_w == width && shown_h == height && host_shot_path.empty() ? LinuxCanvas::Surface(window.get(), width, height) : nullptr;
                         const bool copy = surface;
                         if (copy != copied || display_dirty || (copy && uncovered)) changes.Forget();
                         copied = copy;
-                        part = in_windows ? SDL_Rect{} : changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, {left, top, right, bottom},
+                        part = in_windows || hidden ? SDL_Rect{} : changes.Next(reinterpret_cast<const uint32_t *>(pixels), width, height, {left, top, right, bottom},
                                             copy ? static_cast<uint32_t *>(surface->pixels) : nullptr, copy ? size_t(surface->pitch) / 4 : 0);
-                        shown = in_windows || (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
+                        shown = in_windows || hidden || (!part.h && !uncovered) || (copy && !SDL_UpdateWindowSurfaceRects(window.get(), &part, 1));
                         if (copy && !shown) changes.Forget();
                     }
                     if ((texture_dirty || options.desktop_session) && !shown)

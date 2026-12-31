@@ -124,8 +124,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Welcome to Windows 98** opens at every start until you clear its box.
 - **Log Off** ends the session. **Shut Down** turns the computer off and
   **Restart** restarts it, if the session was started from the login screen; else
-  Restart is one of Windows only. All of them close the Linux programs, after a
-  question that keeps the screen dimmed. Programs of Windows are asked one by one
+  Restart is one of Windows only. All of them close the Linux programs before the
+  exit sound, after a question that keeps the screen dimmed. Programs of Windows are asked one by one
   too, and each question comes to the front, also that of a minimized program. When a
   program of Windows asks for a restart, as installers do, or Windows crashes,
   only Windows starts again, and the Linux programs stay open: after a restart
@@ -212,7 +212,9 @@ loses little.
 - **Picture.** The desktop is drawn by the processor straight into its X window,
   without OpenGL, which on older graphics cards held pictures back after a change
   of the monitor's mode. The monitor takes the mode Windows asks for: that of a
-  full screen saver, game or MS-DOS program, and back. While a window is dragged,
+  full screen saver, game or MS-DOS program, and back. A Linux program that
+  has the whole screen may choose a mode too: Windows keeps its resolution
+  behind it, and the program keeps the keyboard. While a window is dragged,
   the wallpaper and the windows below come from a kept copy of what was covered
   (`CoveredPicture` in `src/user_visible.inc`), and a window that is erased and
   painted again keeps its old picture on the monitor until it has painted, for a

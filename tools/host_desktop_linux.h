@@ -597,7 +597,7 @@ class Desktop final : public HostDevices::Desktop
                 if (first || w != c.w || h != c.h || in_x != c.in_x || in_y != c.in_y) XMoveResizeWindow(display, id, in_x, in_y, unsigned(w), unsigned(h));
                 c.x = x; c.y = y; c.w = w; c.h = h; c.in_x = in_x; c.in_y = in_y;
                 // With a proxy the frame is where that is (LinuxWindows::Screen).
-                if (!c.proxy) XMoveResizeWindow(display, c.frame, x, y, unsigned(w), unsigned(h));
+                if (!c.proxy || (full && c.whole)) XMoveResizeWindow(display, c.frame, x, y, unsigned(w), unsigned(h));
                 SetProperty(id, "_NET_FRAME_EXTENTS", XA_CARDINAL, extents);
                 Placed(id, x, y, w, h);
             }
@@ -644,7 +644,8 @@ class Desktop final : public HostDevices::Desktop
         int shown_w = 0, shown_h = 0;
         SDL_GetWindowSize(canvas, &shown_w, &shown_h);
         const bool same = width == area.w && height == area.h && shown_w == area.w && shown_h == area.h;
-        for (auto &[id, c] : clients) Follow(id, c, same);
+        // A Linux program that chose the mode of the monitor keeps the screen (OwnMode).
+        for (auto &[id, c] : clients) Follow(id, c, same || (c.proxy && c.proxy == front));
         const bool look = SDL_GetTicks() - told >= 250;
         if (look || other || !listed || windows.changed)
         {
@@ -671,6 +672,8 @@ class Desktop final : public HostDevices::Desktop
         // the rest of the drag.
         Window at = 0, over = 0; int x = 0, y = 0; unsigned mask = 0;
         if (XQueryPointer(display, root, &at, &over, &x, &y, &x, &y, &mask) && (mask & (Button1Mask | Button2Mask | Button3Mask))) return;
+        // X gives the keyboard to no window that is not on the screen yet.
+        if (XWindowAttributes on{}; want && (!XGetWindowAttributes(display, want, &on) || on.map_state != IsViewable)) return;
         // SDL lets the keys go that are down when the canvas loses the keyboard;
         // here a window of Windows loses it, perhaps by closing.
         if (clients.count(want) && !clients.count(focused)) SDL_ResetKeyboard();
@@ -2000,6 +2003,13 @@ private:
         Quiet quiet(display);
         return windows.Show(static_cast<const uint32_t *>(pixels), area, touched);
     }
+    // Whether a Linux program in front has the whole screen, in a mode of its
+    // own if it wants: Windows then keeps its resolution behind it, as behind a game.
+    bool OwnMode() const
+    {
+        for (const auto &[id, c] : clients) if (c.full && c.proxy && c.proxy == front && !switching) return true;
+        return false;
+    }
     void OnCanvas() { Quiet quiet(display); windows.Leave(); XFlush(display); }
     bool Moved() { return windows.Due(); }
     void Point(bool shown, int w, int h, int hot_x, int hot_y, const unsigned *argb) { Quiet quiet(display); windows.Point(shown, w, h, hot_x, hot_y, argb); }
@@ -2138,6 +2148,7 @@ private:
     void CloseAll()
     {
         Quiet quiet(display);
+        fprintf(stderr, "NEO98 desktop: %zu Linux windows close\n", clients.size());
         for (const auto &[id, c] : clients) Close(id);
         XFlush(display);
         for (const Uint32 end = SDL_GetTicks() + 5000; !clients.empty() && !SDL_TICKS_PASSED(SDL_GetTicks(), end); SDL_Delay(20))

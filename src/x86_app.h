@@ -4595,6 +4595,11 @@ public:
     // Whether that end is only a new start of Windows, as installers ask for,
     // and not the Restart of Shut Down. Known before WM_QUERYENDSESSION.
     static bool SessionRestartsWindows();
+    // The host has programs of its own (session_guests): it closes them when
+    // SessionCloses says so and answers with SessionClosed.
+    static bool session_guests;
+    static bool SessionCloses();
+    static void SessionClosed();
     // While programs are asked, and until the end: each dialog comes to the
     // front, for the dots of Log Off lie over it until something does.
     static bool SessionEnding();

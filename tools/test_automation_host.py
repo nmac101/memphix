@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """tools/memphix/memphix-mcp in a session of its own: Notepad, a list box page
-and a GTK program are driven without the mouse, which must not move.
+and a GTK program are driven; the pointer only shows where.
 
   python3 tools/test_automation_host.py FOLDER_WITH_WINDOWS98
 """
@@ -25,6 +25,8 @@ import gi; gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 w = Gtk.Window(title="Test of GTK"); b = Gtk.Box(); w.add(b); e = Gtk.Entry(); b.add(e)
 p = Gtk.Button(label="Press"); b.add(p); p.connect("clicked", lambda *_: p.set_label("Got " + e.get_text()))
+l = Gtk.ListBox(); b.add(l); [l.add(Gtk.Label(label=t)) for t in ("first", "second")]
+l.connect("row-selected", lambda _, r: r and w.set_title("Test of GTK row %d" % r.get_index()))
 w.show_all(); w.connect("destroy", Gtk.main_quit); Gtk.main()
 '''
 
@@ -63,7 +65,9 @@ def main(refuse):
             if subprocess.run(['pgrep', '-x', 'neo98-host'], stdout=subprocess.DEVNULL).returncode == 0:
                 break
             time.sleep(.2)
-        mcp = subprocess.Popen([ROOT / 'tools/memphix/memphix-mcp'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        env.pop('SSH_CONNECTION', None)
+        far = dict(env, SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22')
+        mcp = subprocess.Popen([ROOT / 'tools/memphix/memphix-mcp'], env=far, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
         def ask(method, **params):
             mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}) + '\n')
@@ -117,13 +121,18 @@ def main(refuse):
         if refuse:
             assert 'did not allow' in got[-1]['content'][0]['text'], got
             assert 'did not allow' in call('screenshot', fails=True), 'nor is it asked again at once'
+            # From this computer it works at once, whatever was said to the other one.
+            for here in (env, dict(env, SSH_CONNECTION='127.0.0.1 50000 127.0.0.1 22')):
+                line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'windows', 'arguments': {}}}) + '\n'
+                said = subprocess.run([ROOT / 'tools/memphix/memphix-mcp'], env=here, input=line, stdout=subprocess.PIPE, text=True, timeout=30).stdout
+                assert not json.loads(said)['result'].get('isError'), said
+            assert 'did not allow' in call('windows', fails=True), 'the other computer is still refused'
             assert not x11('search', '--onlyvisible', '--name', '^Permission Request$')
             print('automation: refused, ok')
             return
         assert not got[-1].get('isError'), got
         until('Shell_TrayWnd', lambda: call('windows'), 40)
         place = lambda: subprocess.check_output(['xdotool', 'getmouselocation'], env=env).split()[:2]
-        mouse = place()
 
         # Windows: a text, a menu, a question and its button.
         call('run', program='notepad')
@@ -185,7 +194,6 @@ def main(refuse):
         until(r'check box "Use monitor limit', lambda: call('snapshot'))
         call('click', element=until(r'\[(L\d+)\] \S* ?button "Close"', lambda: call('snapshot')))
         until(r'^(?![\s\S]*Frame Rate Limit)', lambda: call('windows'))
-        x11('mousemove', *(at.split(b':')[1].decode() for at in mouse))
 
         # Explorer: a folder is opened from its list.
         call('run', program='C:\\')
@@ -193,7 +201,13 @@ def main(refuse):
         row = until(r'(\[\w+\] SysListView32[^\[]*?row \d+ "Program Files")', lambda: call('inspect', element=folder))
         files, number = re.match(r'\[(\w+)\]', row)[1], int(re.findall(r'row (\d+) ', row)[-1])
         call('select', element=files, index=number)
+        client = [int(v) for v in re.search(rf'\[{files}\] SysListView32 "[^"]*" at (-?\d+),(-?\d+)', call('inspect', element=folder)).groups()]
+        inside = [int(v) for v in re.search(rf'row {number} "Program Files" inside at (-?\d+),(-?\d+) size (\d+)x(\d+)', call('inspect', element=files)).groups()]
+        icon = place()
+        for axis in (0, 1):  # and it stays there for the key below
+            assert abs(int(icon[axis][2:]) - (client[axis] + inside[axis] + inside[axis + 2] // 2)) < 4, (icon, client, inside)
         call('key', element=files, keys='enter')
+        assert place() == icon, (place(), icon)
         until(r'WClass "[^"]*Program Files"', lambda: call('windows'))
         call('close', window=until(r'\[(\w+)\] \w+WClass', lambda: call('windows')))
 
@@ -204,6 +218,10 @@ def main(refuse):
         call('type_text', element=until(r'\[(L\d+)\] text', lambda: call('inspect', element=gtk)), text='it')
         call('click', element=until(r'\[(L\d+)\] \S* ?button "Press"', lambda: call('inspect', element=gtk)))
         until('"Got it"', lambda: call('inspect', element=gtk))
+        before = place()
+        call('select', element=until(r'\[(L\d+)\] list', lambda: call('inspect', element=gtk)), index=1)
+        until('MemphixProxy "Test of GTK row 1"', lambda: call('windows'))
+        assert place() != before, 'the pointer went to the row'
         call('close', window=proxy)
         gone(proxy)
 
@@ -213,27 +231,38 @@ def main(refuse):
         call('key', keys='escape')
         gone(box)
 
-        assert place() == mouse, 'the mouse moved'
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
-        # The icon of Memphix is a robot now, and the pointer with the robot is where the last click was.
+        # The icon of Memphix is a robot now, and the pointer, with the robot, is where the last click was.
         def tray():
             (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
             pixels = read_png(home / 'tray.png')[2]
             return [tuple(pixels[i:i + 3]) for i in range(0, len(pixels), len(pixels) // (200 * 24))]
         assert (0, 255, 255) in tray(), 'the icon tells whoever sits there'
-        # The dot on it flashes: about 30 red pixels, a second on and a second off.
-        red = []
-        for _ in range(12):
-            red.append(tray().count((255, 0, 0)))
-            time.sleep(.2)
-        assert max(red) - min(red) > 20, red
+        # The dot on it flashes: about 30 red pixels, half a second on and half a second off.
+        red, end = [], time.monotonic() + 4
+        while time.monotonic() < end:
+            red.append(tray().count((255, 0, 0)) > 20)
+            time.sleep(.05)
+        changes = sum(a != b for a, b in zip(red, red[1:]))
+        assert 6 <= changes <= 9, (changes, red)
         robot = x11('search', '--onlyvisible', '--name', '^Memphix robot$').split()
         assert len(robot) == 1, robot
         call('click', element=until(r'\[(\w+)\] Shell_TrayWnd', lambda: call('windows')), x=500, y=14)
         spot = subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True)
-        left, top = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', spot).group(1)) + 14 for axis in 'XY')
+        left, top = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', spot).group(1)) + 12 for axis in 'XY')
         assert abs(left - 500) < 6 and top > 740, (left, top)
+        assert place() == [b'x:%d' % left, b'y:%d' % top], (place(), left, top)
+        x11('mousemove', 300, 300, 'sleep', .3)
+        assert 'Absolute upper-left X:  288' in subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True), 'the robot stays with the pointer'
         assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
+        assert call('finish') == 'ok'
+        until('NOTIFY.WAV', lambda: (home / 'log').read_text(errors='replace'), 3)
+        until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
+        call('windows')
+        until(r'\d', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$'), 3)
+        mcp.stdin.close()
+        mcp.wait(10)
+        until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
         print('automation: ok')
     finally:
         if mcp:

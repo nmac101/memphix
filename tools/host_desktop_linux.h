@@ -1957,6 +1957,7 @@ private:
         };
         LinuxAutomation::on_screen = [this](int &x, int &y) { x += area.x; y += area.y; };
         LinuxRobot::display = display;
+        LinuxRobot::moved = [] { LinuxAutomation::typed = g_get_monotonic_time(); }; // the user did not
         LinuxRobot::sound = [this] { AH_Desktop beep{}; beep.op = AH_DESK_BEEP; beep.id = 1; Send(beep); };
         LinuxAutomation::Serve();
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,

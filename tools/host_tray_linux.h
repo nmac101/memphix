@@ -193,12 +193,12 @@ inline void Start()
 inline void Busy(bool now)
 {
     if (now == busy) return;
-    // The dot, a second on and a second off.
+    // The dot, half a second on and half a second off.
     static guint timer = 0;
     static const auto draw = [] { if (bus) g_dbus_connection_emit_signal(bus, nullptr, ItemPath, ItemInterface, "NewIcon", nullptr, nullptr); };
     busy = dot = now;
     if (timer) g_source_remove(timer);
-    timer = now ? g_timeout_add_seconds(1, [](gpointer) -> gboolean { dot = !dot; draw(); return G_SOURCE_CONTINUE; }, nullptr) : 0;
+    timer = now ? g_timeout_add(500, [](gpointer) -> gboolean { dot = !dot; draw(); return G_SOURCE_CONTINUE; }, nullptr) : 0;
     draw();
 }
 inline void Show(bool now)

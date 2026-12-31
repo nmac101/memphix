@@ -62,15 +62,20 @@ inline void Answer(GDBusMethodInvocation *invocation, const std::string &text)
 {
     g_dbus_method_invocation_return_value(invocation, g_variant_new("(s)", Coded(text, "UTF-8", "WINDOWS-1252").c_str()));
 }
-// Whoever sits at the computer is told, until half a minute after the last call.
+// Whoever sits at the computer is told, until the caller says it is done or half a minute after its last call.
 constexpr char Notice[] = "A large language model is using this computer. Please do not use your mouse or keyboard until it is finished.";
 inline guint notice = 0;
 inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if (on) strcpy(record.text, Notice); return ask && ask(record); }
+inline void Unused()
+{
+    if (!notice) return;
+    notice = 0; Tell(false); LinuxTray::Busy(false); LinuxRobot::Hide();
+}
 inline void Used()
 {
     if (notice) g_source_remove(notice); else if (!Tell(true)) return; // Windows is still starting
     LinuxTray::Busy(true); LinuxRobot::Show();
-    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); LinuxTray::Busy(false); LinuxRobot::Hide(); return G_SOURCE_REMOVE; }, nullptr);
+    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { Unused(); return G_SOURCE_REMOVE; }, nullptr);
 }
 // Whoever uses the computer is asked first. A yes lasts until ten minutes after
 // the last call, a no for ten minutes.
@@ -95,19 +100,35 @@ inline void Decided(bool yes)
     if (yes) Allow(); else allowed_until = 0, refused_until = g_get_monotonic_time() + Lasts;
     Permitted(yes ? "ok" : Refused);
 }
-// Somebody uses it: input in the last two minutes that is not a key of the caller.
+// Somebody uses it: input in the last two minutes that is not of the caller.
 inline bool InUse(gint64 now)
 {
     const gint64 last = now - gint64(idle ? idle() : 0) * 1000;
     return now - last < Away && (last < typed || last > typed + 3 * G_USEC_PER_SEC);
 }
+// The caller runs on this computer: it did not come over SSH from another one.
+// This is manners, not a lock: programs of the user could change their environment.
+inline bool Local(GDBusMethodInvocation *invocation)
+{
+    GVariant *answer = g_dbus_connection_call_sync(g_dbus_method_invocation_get_connection(invocation), "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "GetConnectionUnixProcessID", g_variant_new("(s)", g_dbus_method_invocation_get_sender(invocation)), G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
+    if (!answer) return false;
+    guint32 pid = 0; g_variant_get(answer, "(u)", &pid); g_variant_unref(answer);
+    gchar *data = nullptr; gsize size = 0;
+    if (!g_file_get_contents(("/proc/" + std::to_string(pid) + "/environ").c_str(), &data, &size, nullptr)) return false;
+    const std::string all = std::string(1, '\0') + std::string(data, size), name = std::string(1, '\0') + "SSH_CONNECTION=";
+    g_free(data);
+    const size_t at = all.find(name);
+    return at == std::string::npos || !all.compare(at + name.size(), 4, "127.") || !all.compare(at + name.size(), 4, "::1 ");
+}
 // `types`: the call presses keys of the real keyboard.
 inline void Permit(GDBusMethodInvocation *invocation, bool types)
 {
     const gint64 now = g_get_monotonic_time();
-    if (now < refused_until) return Answer(invocation, Refused);
+    const bool local = Local(invocation);
+    if (!local && now < refused_until) return Answer(invocation, Refused);
     if (now >= allowed_until) said_yes = false;
-    if (said_yes || !InUse(now)) { if (types) typed = now; Allow(); return Answer(invocation, "ok"); }
+    if (local || said_yes || !InUse(now)) { if (types) typed = now; Allow(); return Answer(invocation, "ok"); }
     if (asking.empty())
     {
         if (!Question(true)) return Answer(invocation, "error: Windows is still starting");
@@ -117,8 +138,12 @@ inline void Permit(GDBusMethodInvocation *invocation, bool types)
     }
     asking.push_back(invocation);
 }
+// Where a row is, asked before the pointer goes there.
+inline std::function<void()> looked;
+inline AH_Desktop spot;
 inline void Row(const AH_Desktop &row)
 {
+    if (looked) { spot = row; return; }
     std::string text(row.text, strnlen(row.text, sizeof row.text));
     for (char &c : text) if (c == '\r' || c == '\n') c = ' ';
     rows += std::string(std::min(row.parent, 64u) * 2, ' ') + "row " + std::to_string(row.id) + " \"" + text + "\"";
@@ -127,6 +152,7 @@ inline void Row(const AH_Desktop &row)
 }
 inline void RowsEnd(bool answered)
 {
+    if (looked) return std::exchange(looked, nullptr)();
     if (waiting) Answer(std::exchange(waiting, nullptr), answered ? "ok\n" + rows : "error: the program does not answer");
     rows.clear();
 }
@@ -307,7 +333,7 @@ inline void List(GDBusMethodInvocation *invocation, unsigned h, int row)
 {
     if (!User::IsWindow(h) || !Kind(h)) return Answer(invocation, "error: not a list, tree, combo box, toolbar or tab control");
     if (row >= 0 && (!User::ReceivesInput(h))) return Answer(invocation, "error: it is disabled, or a dialog in front of it waits for an answer");
-    if (waiting) return Answer(invocation, "error: busy, try again");
+    if (waiting || looked) return Answer(invocation, "error: busy, try again");
     AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = unsigned(row + 1);
     if (!ask || !ask(record)) return Answer(invocation, "error: Windows is still starting");
     waiting = invocation;
@@ -323,10 +349,19 @@ inline void Serve()
     if (!bus) return;
     static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Memphix'><method name='Do'>"
         "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
-        "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method></interface></node>", nullptr);
+        "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method>"
+        "<method name='Finish'><arg type='b' direction='in'/><arg type='s' direction='out'/></method></interface></node>", nullptr);
     static const GDBusInterfaceVTable table = {
         [](GDBusConnection *, const char *, const char *, const char *, const char *method, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
             if (!strcmp(method, "Permit")) { gboolean types = FALSE; g_variant_get(arguments, "(b)", &types); return Permit(invocation, types); }
+            if (!strcmp(method, "Finish"))
+            {
+                gboolean aloud = FALSE; g_variant_get(arguments, "(b)", &aloud);
+                AH_Desktop done{}; done.op = AH_DESK_BEEP; done.id = 2;
+                if (aloud && ask && g_get_monotonic_time() < allowed_until) ask(done);
+                if (notice) g_source_remove(notice); Unused();
+                return Answer(invocation, "ok");
+            }
             if (g_get_monotonic_time() >= allowed_until) return Answer(invocation, "error: ask for permission first");
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
@@ -340,7 +375,30 @@ inline void Serve()
             const bool point = action == "point"; // for a control of a Linux program, by its place on the screen
             if (Spot(action, h, a, b, said, x, y, click))
             {
+                if (select && !waiting && !looked && ask && Kind(h) && User::ReceivesInput(h))
+                {
+                    AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = unsigned(a + 1); record.flags = 1;
+                    spot = {};
+                    looked = [=] {
+                        int to_x = x, to_y = y; Gdi::RECT r{};
+                        if (spot.w > 0 && User::ClientScreenRect(h, &r))
+                            to_x = std::clamp(r.left + spot.x + spot.w / 2, r.left, std::max(r.left, r.right - 1)), to_y = std::clamp(r.top + spot.y + spot.h / 2, r.top, std::max(r.top, r.bottom - 1));
+                        if (on_screen) on_screen(to_x, to_y);
+                        LinuxRobot::Go(to_x, to_y, true, [=] { List(invocation, h, a); });
+                    };
+                    if (!ask(record)) RowsEnd(false);
+                    return;
+                }
                 if (!point && on_screen) on_screen(x, y);
+                // A key to what the pointer is on already, such as an icon that was selected, leaves it there.
+                Gdi::RECT r{};
+                if (!click && !point && LinuxRobot::window && User::GetWindowRect(h, &r))
+                {
+                    if (on_screen) on_screen(r.left, r.top), on_screen(r.right, r.bottom);
+                    LinuxRobot::Look();
+                    if (LinuxRobot::at_x >= r.left && LinuxRobot::at_x < r.right && LinuxRobot::at_y >= r.top && LinuxRobot::at_y < r.bottom)
+                        return Answer(invocation, Do(action, h, a, b, said));
+                }
                 return LinuxRobot::Go(x, y, click, [=] {
                     if (point) Answer(invocation, "ok"); else if (select) List(invocation, h, a); else Answer(invocation, Do(action, h, a, b, said)); });
             }

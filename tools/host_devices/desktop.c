@@ -464,7 +464,8 @@ static I query(H to,U msg,U wp,const void *lp)
     if(answers&&!SendMessageTimeoutA(to,msg,wp,(I)lp,2,1000,&result))answers=0;       /* SMTO_ABORTIFHUNG */
     return answers?(I)result:0;
 }
-static void read_rows(H to,U kind,U chosen)
+/* With look, only the place of the chosen row is asked, and it is scrolled into view. */
+static void read_rows(H to,U kind,U chosen,U look)
 {
     static char *shared;static AH_Desktop row;
     /* Messages: how many, the text, its place, and what is selected. */
@@ -484,7 +485,12 @@ static void read_rows(H to,U kind,U chosen)
         if(chosen&&chosen!=(U)i+1){if(kind==AH_ROWS_TREE)node=query(to,0x110a,6,(void*)node);continue;}
         U hidden=0;I command=0;
         memset(&row,0,sizeof row);memset(shared,0,512);row.op=AH_DESK_ROW;row.id=(U)i;
-        if(kind==AH_ROWS_LISTVIEW)
+        if(chosen&&look)
+        {
+            if(kind==AH_ROWS_LISTVIEW){query(to,0x1013,(U)i,0);place[0]=1;}
+            if(kind==AH_ROWS_TREE){query(to,0x1114,0,(void*)node);place[0]=node;}
+        }
+        else if(kind==AH_ROWS_LISTVIEW)
         {
             if(chosen)
             {
@@ -555,9 +561,9 @@ static void receive(void)
         else if(in.op==AH_DESK_SWITCH_END)switch_end(in.id);
         else if(in.op==AH_DESK_DROP_FILE){if(drop_count<256)copy(dropped[drop_count++],in.text,260);}
         else if(in.op==AH_DESK_DROP)drop_files();
-        else if(in.op==AH_DESK_BEEP&&in.id)PlaySoundA("C:\\WINDOWS\\MEDIA\\START.WAV",0,0x20000|1|2); /* the click of Explorer, for the robot */
+        else if(in.op==AH_DESK_BEEP&&in.id)PlaySoundA(in.id==2?"C:\\WINDOWS\\MEDIA\\NOTIFY.WAV":"C:\\WINDOWS\\MEDIA\\START.WAV",0,0x20000|1|2); /* the robot is done, or clicks as Explorer does */
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
-        else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent);
+        else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent,in.flags);
         else if(in.op==AH_DESK_NOTICE)show_notice();
         else if(in.op==AH_DESK_PERMIT)ask_permit(in.id);
         else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);

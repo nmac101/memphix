@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// A second pointer with a robot at its corner: it shows where a program that
-// drives the session (host_automation_linux.h) clicks and types. The real
-// pointer stays where it is, and clicks go through this one.
+// The pointer, moved by a program that drives the session
+// (host_automation_linux.h) to where it clicks and types, with a robot at its
+// corner meanwhile. The robot is a picture only: clicks go through it.
 #pragma once
 #include <X11/Xlib.h>
 #include <X11/extensions/shape.h>
@@ -31,19 +31,14 @@ inline constexpr const char *Face[16] = {
     "..KDDDDDDDDDDK..",
     "..KKKKKKKKKKKK..",
     "................"};
-inline constexpr const char *Arrow[19] = {
-    "K...........", "KK..........", "KWK.........", "KWWK........", "KWWWK.......", "KWWWWK......", "KWWWWWK.....",
-    "KWWWWWWK....", "KWWWWWWWK...", "KWWWWWWWWK..", "KWWWWWKKKKK.", "KWWKWWK.....", "KWK.KWWK....", "KK..KWWK....",
-    "K....KWWK...", ".....KWWK...", "......KWWK..", "......KWWK..", ".......KK..."};
-constexpr int Tip = 12, Wide = Tip + 20, High = Tip + 19; // the window, and where the point of the arrow is in it
-constexpr unsigned Step = 16, Glide = 300, Click = 250; // milliseconds
+constexpr int Tip = 12, Wide = Tip + 20, High = Tip + 4; // the window, and where the point of the pointer is in it
+constexpr unsigned Step = 16, Glide = 300, Click = 250, Follow = 40; // milliseconds
 inline unsigned Colour(char c)
 {
     return c == 'W' ? 0xffffff : c == 'L' ? 0xc0c0c0 : c == 'D' ? 0x808080 : c == 'R' ? 0xff0000 : c == 'C' ? 0x00ffff : c == 'B' ? 0x000080 : 0;
 }
 inline char Pixel(int x, int y, bool click)
 {
-    if (x >= Tip && x < Tip + 12 && y >= Tip && y < Tip + 19) if (const char c = Arrow[y - Tip][x - Tip]; c != '.') return c;
     if (x >= Wide - 16 && y < 16) return Face[y][x - (Wide - 16)];
     // A click: a line to the left, one up and one between them, a little off the point.
     const int left = Tip - x, up = Tip - y;
@@ -53,12 +48,11 @@ inline char Pixel(int x, int y, bool click)
 }
 inline Display *display = nullptr;
 inline Window window = 0;
-inline double at_x, at_y, from_x, from_y;
-inline int to_x, to_y, frame = -1;
-inline guint timer = 0;
+inline int at_x, at_y, from_x, from_y, to_x, to_y, frame = -1;
+inline guint timer = 0, follow = 0;
 inline gint64 began = 0;
 inline bool clicks = false;
-inline std::function<void()> sound, arrived;
+inline std::function<void()> sound, moved, arrived;
 
 inline void Draw(int now)
 {
@@ -80,7 +74,12 @@ inline void Draw(int now)
     XClearWindow(display, window);
     XFreeGC(display, gc); XFreePixmap(display, picture);
 }
-inline void Place() { XMoveWindow(display, window, int(at_x) - Tip, int(at_y) - Tip); XRaiseWindow(display, window); XFlush(display); }
+inline void Look()
+{
+    Window root, child; int x, y; unsigned keys;
+    XQueryPointer(display, DefaultRootWindow(display), &root, &child, &at_x, &at_y, &x, &y, &keys);
+}
+inline void Place() { XMoveWindow(display, window, at_x - Tip, at_y - Tip); XRaiseWindow(display, window); XFlush(display); }
 inline gboolean Tick(gpointer)
 {
     const unsigned passed = unsigned((g_get_monotonic_time() - began) / 1000);
@@ -88,7 +87,9 @@ inline gboolean Tick(gpointer)
     {
         // Slower near both ends.
         const double part = std::min(1.0, double(passed) / Glide), eased = part * part * (3 - 2 * part);
-        at_x = from_x + (to_x - from_x) * eased; at_y = from_y + (to_y - from_y) * eased;
+        at_x = from_x + int((to_x - from_x) * eased); at_y = from_y + int((to_y - from_y) * eased);
+        XWarpPointer(display, 0, DefaultRootWindow(display), 0, 0, 0, 0, at_x, at_y);
+        if (moved) moved();
         Place();
         if (part < 1) return G_SOURCE_CONTINUE;
         began = g_get_monotonic_time();
@@ -103,6 +104,7 @@ inline gboolean Tick(gpointer)
 inline void Hide()
 {
     if (timer) g_source_remove(std::exchange(timer, 0));
+    if (follow) g_source_remove(std::exchange(follow, 0));
     if (window) { XDestroyWindow(display, window); XFlush(display); }
     window = 0;
     if (arrived) std::exchange(arrived, nullptr)();
@@ -110,15 +112,19 @@ inline void Hide()
 inline void Show()
 {
     if (!display || window) return;
-    const int screen = DefaultScreen(display);
-    at_x = DisplayWidth(display, screen) / 2; at_y = DisplayHeight(display, screen) / 2;
+    Look();
     XSetWindowAttributes with{}; with.override_redirect = True; with.event_mask = VisibilityChangeMask;
-    window = XCreateWindow(display, DefaultRootWindow(display), int(at_x) - Tip, int(at_y) - Tip, Wide, High, 0, CopyFromParent, InputOutput, CopyFromParent,
+    window = XCreateWindow(display, DefaultRootWindow(display), at_x - Tip, at_y - Tip, Wide, High, 0, CopyFromParent, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWEventMask, &with);
     XStoreName(display, window, "Memphix robot");
     XShapeCombineRectangles(display, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
     frame = -1; Draw(0);
     XMapRaised(display, window); XFlush(display);
+    // Whoever takes the mouse has the robot along.
+    follow = g_timeout_add(Follow, [](gpointer) -> gboolean {
+        const int x = at_x, y = at_y;
+        if (!timer) if (Look(); x != at_x || y != at_y) Place();
+        return G_SOURCE_CONTINUE; }, nullptr);
 }
 // Goes to a place of the screen, and there does what it came for.
 inline void Go(int x, int y, bool click, std::function<void()> then)
@@ -126,7 +132,7 @@ inline void Go(int x, int y, bool click, std::function<void()> then)
     if (!window) return then();
     if (timer) g_source_remove(std::exchange(timer, 0));
     if (arrived) std::exchange(arrived, nullptr)(); // two callers at once: neither is held up
-    Draw(0);
+    Draw(0); Look();
     from_x = at_x; from_y = at_y; to_x = x; to_y = y; clicks = click; arrived = std::move(then); began = g_get_monotonic_time();
     timer = g_timeout_add(Step, Tick, nullptr);
 }

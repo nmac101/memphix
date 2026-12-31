@@ -55,6 +55,12 @@ inline bool Perform(const char *name, const char *path)
     else if (action == "eject") request.action = Action::EjectCdrom;
     else if (action == "fullscreen") request.action = Action::Fullscreen;
     else if (action == "scale1" || action == "scale2") { request.action = Action::Scale; request.value = action == "scale2" ? 2 : 1; }
+    else if (action.compare(0, 12, "frame-limit-") == 0)
+    {
+        unsigned limit = 0;
+        if (!HostRefresh::ParseLimit(action.c_str() + 12, limit)) return false;
+        request.action = Action::FrameLimit; request.value = int(limit);
+    }
     else if (action.compare(0, 8, "refresh-") == 0)
     {
         unsigned choice = 0;
@@ -97,7 +103,7 @@ inline std::string Describe()
            "File/dos-settings\n"
            "Machine/mouse-release\nMachine/wheel-focus\nMachine/microphone\nMachine/soundfont-none\nMachine/soundfont-included\nMachine/soundfont\nMachine/extra-soundfont-none\nMachine/extra-soundfont\nView/seamless\nView/seamless-taskbar\n"
            "View/seamless-windows\nView/seamless-icons\nView/seamless-dock\nView/fullscreen\n"
-           "View/scale1\nView/scale2\nView/refresh-60\nView/refresh-monitor\nDrives/drive-d\nDrives/cdrom\nDrives/eject\n"
+           "View/scale1\nView/scale2\nView/frame-limit-monitor\nView/frame-limit-none\nView/refresh-60\nView/refresh-monitor\nDrives/drive-d\nDrives/cdrom\nDrives/eject\n"
            "Drives/com1\nDrives/com2\nDrives/com3\nDrives/com4\nNetwork/network\nNetwork/network-listen\nNetwork/network-wifi\n"
            "Window/minimize\nWindow/start-menu\nWindow/window\nHelp/about\n";
 }

@@ -50,6 +50,7 @@ class Preferences
         options.scale = saved.scale;
         options.fullscreen = saved.fullscreen;
         options.refresh = saved.refresh;
+        options.frame_limit = saved.frame_limit;
         options.offline = !saved.online;
         options.wifi = saved.wifi;
         options.microphone = saved.microphone;
@@ -104,6 +105,7 @@ class Preferences
         saved.scale = state.scale;
         saved.fullscreen = state.fullscreen;
         saved.refresh = state.refresh;
+        saved.frame_limit = state.frame_limit;
         saved.online = state.online;
         saved.wifi = state.wifi;
         saved.microphone = state.microphone;

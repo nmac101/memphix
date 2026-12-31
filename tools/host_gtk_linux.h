@@ -221,6 +221,52 @@ inline void Preferences()
                      nullptr);
     gtk_widget_show_all(dialog);
 }
+// View > Frame rate limit: the most frames a second a game may draw. The slider
+// moves in steps of 5; one step above the highest rate is no limit.
+inline void FrameLimit()
+{
+    constexpr unsigned Step = 5, None = HostRefresh::Highest / Step + 1;
+    static GtkWidget *dialog = nullptr;
+    if (dialog) { gtk_window_present(GTK_WINDOW(dialog)); return; }
+    dialog = gtk_dialog_new_with_buttons("Frame Rate Limit", shell ? GTK_WINDOW(shell) : nullptr,
+                                         GTK_DIALOG_DESTROY_WITH_PARENT, "Close", GTK_RESPONSE_CLOSE, nullptr);
+    g_signal_connect(dialog, "destroy", G_CALLBACK(gtk_widget_destroyed), &dialog);
+    gtk_window_set_resizable(GTK_WINDOW(dialog), FALSE);
+    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    gtk_container_set_border_width(GTK_CONTAINER(box), 12);
+    static GtkWidget *monitor = nullptr, *slider = nullptr, *chosen = nullptr; // of the one dialog
+    monitor = gtk_check_button_new_with_mnemonic(("_Use monitor limit (" + std::to_string(HostRefresh::Guest(current.refresh, current.monitor_refresh)) + " Hz)").c_str());
+    GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6), *label = gtk_label_new_with_mnemonic("_Maximum frames per second in games:");
+    chosen = gtk_label_new(nullptr);
+    gtk_box_pack_start(GTK_BOX(line), label, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(line), chosen, FALSE, FALSE, 0);
+    slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, HostRefresh::LowestLimit / Step, None, 1);
+    gtk_scale_set_draw_value(GTK_SCALE(slider), FALSE);
+    gtk_scale_add_mark(GTK_SCALE(slider), HostRefresh::LowestLimit / Step, GTK_POS_BOTTOM, std::to_string(HostRefresh::LowestLimit).c_str());
+    gtk_scale_add_mark(GTK_SCALE(slider), None, GTK_POS_BOTTOM, "No limit");
+    gtk_label_set_mnemonic_widget(GTK_LABEL(label), slider);
+    gtk_widget_set_size_request(slider, 300, -1);
+    const bool follows = current.frame_limit == HostRefresh::Monitor;
+    const unsigned frames = follows ? HostRefresh::Guest(current.refresh, current.monitor_refresh) : current.frame_limit;
+    gtk_range_set_value(GTK_RANGE(slider), frames == HostRefresh::NoLimit ? None : (frames + Step / 2) / Step);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(monitor), follows);
+    static constexpr auto show = +[] {
+        const bool follows = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(monitor));
+        const unsigned value = unsigned(gtk_range_get_value(GTK_RANGE(slider)));
+        for (GtkWidget *part : {slider, gtk_widget_get_parent(chosen)}) gtk_widget_set_sensitive(part, !follows);
+        gtk_label_set_text(GTK_LABEL(chosen), value >= None ? "No limit" : std::to_string(value * Step).c_str());
+        return follows ? HostRefresh::Monitor : value >= None ? HostRefresh::NoLimit : value * Step;
+    };
+    show();
+    static constexpr auto apply = +[] { HostMenu::Perform(("frame-limit-" + HostRefresh::LimitText(show())).c_str(), nullptr); };
+    g_signal_connect(monitor, "toggled", G_CALLBACK(+[](GtkToggleButton *, gpointer) { apply(); }), nullptr);
+    g_signal_connect(slider, "value-changed", G_CALLBACK(+[](GtkRange *, gpointer) { apply(); }), nullptr);
+    GtkWidget *note = gtk_label_new("Some older games run too fast above the monitor limit.");
+    gtk_label_set_xalign(GTK_LABEL(note), 0);
+    for (GtkWidget *part : {monitor, line, slider, note}) gtk_box_pack_start(GTK_BOX(box), part, FALSE, FALSE, 4);
+    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint, gpointer) { gtk_widget_destroy(GTK_WIDGET(dialog)); }), nullptr);
+    gtk_widget_show_all(dialog);
+}
 inline void Activate(const std::string &action)
 {
     if (updating)
@@ -230,6 +276,8 @@ inline void Activate(const std::string &action)
         Choose(action);
     else if (action == "preferences")
         Preferences();
+    else if (action == "frame-limit")
+        FrameLimit();
     else if (action == "dos-settings")
         HostMenu::Perform("dos-settings", current.dos_program.c_str());
     else if (action.size() == 4 && action.compare(0, 3, "com") == 0)
@@ -366,6 +414,7 @@ inline GtkWidget *MenuBar()
     Item(menu, "_Fullscreen", "fullscreen", true);
     Item(menu, "Scale _1×", "scale1", true);
     Item(menu, "Scale _2×", "scale2", true);
+    Item(menu, "Frame rate _limit…", "frame-limit");
     refresh_menu = Submenu(menu, "_Refresh rate");
     refresh_shown = {~0u, 0};
     menu = Submenu(bar, "_Drives");

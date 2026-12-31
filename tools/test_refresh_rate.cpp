@@ -37,6 +37,9 @@ int main(int argc, char **argv)
     // Windows gets the chosen rate, the window no more than the monitor shows.
     Check(Guest(120, 60) == 120 && Shown(120, 60) == 60 && Shown(120, 144) == 120 && Shown(144, 120) == 120, "the window's rate");
     Check(Interval(120).count() == 8000 && Interval(240).count() == 4000, "a picture of the window");
+    unsigned limit = 77;
+    for (const char *wrong : {"", "29", "241", "0", "-1", "None", "60x"}) Check(!ParseLimit(wrong, limit) && limit == 77, wrong);
+    for (const char *right : {"30", "60", "240", "monitor", "none"}) Check(ParseLimit(right, limit) && LimitText(limit) == right, right);
     const auto flip = std::chrono::steady_clock::time_point{} + std::chrono::seconds(1);
     for (const unsigned hz : {60u, 120u, 144u, 240u}) {
         const auto period = std::chrono::microseconds((1000000 + hz / 2) / hz);
@@ -63,6 +66,12 @@ int main(int argc, char **argv)
     {
         settings.refresh = wanted;
         Check(HostSettings::Save(settings) && stored() == wanted, "saved and read");
+    }
+    for (const unsigned wanted : {60u, NoLimit, Monitor})
+    {
+        settings.frame_limit = wanted;
+        HostSettings::Settings read;
+        Check(HostSettings::Save(settings) && HostSettings::Load(read) && read.frame_limit == wanted, "the limit saved and read");
     }
     if (FILE *file = fopen(HostSettings::File().c_str(), "w"))
     {

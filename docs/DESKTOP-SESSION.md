@@ -67,8 +67,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   Electron) appear beside the Windows ones, with their menus. Icons of
   the older XEmbed kind are there too; their menu is the program's own.
 - **Memphix icon.** The window with a penguin in the tray has the menu of Memphix: open a program
-  or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, serial
-  ports, network. Seamless mode of the plain host has the same icon, in the tray of the
+  or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, the
+  frame rate limit of games, serial ports, network. Seamless mode of the plain host has the same icon, in the tray of the
   desktop around it, if that shows StatusNotifierItem icons.
 - **File dialogs.** A Linux program that asks its desktop for one (the portal
   FileChooser: GTK 3 and 4, Firefox, Flatpak) gets Open, Save As or Browse for

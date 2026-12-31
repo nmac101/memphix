@@ -66,6 +66,7 @@ int main(int argc, char **argv)
     X86::Application::SetGpuBackend(HostGpu::Install());
     if (!session.Start(true))
         return session.forwarded ? 0 : 1;
+    X86::Application::SetFrameLimit(options.frame_limit);
     X86::Application::SetRefreshRate(HostRefresh::Guest(options.refresh, HostRefresh::MonitorOr(60)));
     if (options.refresh != HostRefresh::Usual)
         fprintf(stderr, "NEO98 HEADLESS refresh choice=%s guest=%u monitor=%u\n", HostRefresh::Text(options.refresh).c_str(),

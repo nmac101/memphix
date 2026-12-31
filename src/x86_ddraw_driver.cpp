@@ -170,11 +170,12 @@ unsigned Application::DciBeginAccess(unsigned surface, int x, int y, int dx, int
 // picture before, not from now: one that comes later than that waits no more.
 void Application::PaceFrame(unsigned periods)
 {
-    // Benchmark opt-in. Normal runs retain the display clock because some
-    // games advance animations once per frame rather than by elapsed time.
-    if (getenv("NEO98_UNCAPPED")) return;
+    // The display's rate unless the person chose otherwise: some games advance
+    // animations once per frame rather than by elapsed time.
+    const unsigned limit = frame_limit;
+    if (limit == ~0u) return;
     ++paced_frame_serial;
-    const unsigned long long period = RefreshMicroseconds() * periods, now = Now();
+    const unsigned long long period = (limit ? 1000000ull / limit : RefreshMicroseconds()) * periods, now = Now();
     if (getenv("NEO98_TRACE_PACING"))
         fprintf(stderr, "PACE now=%llu previous=%llu presents=%u thread=%u\n", now, dci_frame_time,
                 hal_presents, current_thread);

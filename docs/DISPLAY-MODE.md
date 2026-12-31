@@ -31,6 +31,15 @@ What the rate changes in Windows (`RefreshHertz`, `src/x86_app.h`):
   for its end wakes in time for both;
 - `GetMonitorFrequency` and the display mode of Direct3D 8 and 9 name it.
 
+**View > Frame rate limit** (in the tray menu of the desktop session too) is
+the most frames a second a game may draw. "Use monitor limit", the default,
+is the rate above. Without it a slider goes from 30 to 240, and its end is no
+limit: only then does a benchmark show what the machine can do, and only then
+do games race that count pictures. It works at once, is kept as
+`display.limit` in `settings.ini` (a number, `monitor` or `none`), and
+`--frame-limit` takes the same for one start. It changes the first of these
+points alone: `PaceFrame`.
+
 The list of display modes names no rates, as before: a program that asks for
 60 Hz or for the chosen rate gets the mode, and the rate stays the person's.
 
@@ -41,7 +50,7 @@ another monitor; a monitor of 59.94 Hz is one of 60, and one below 60 leaves
 Windows at 60.
 
 `tools/test_ddraw_flip_pace_host.py` measures flips and vertical blanks at
-60 and 120 Hz, `tools/test_refresh_rate.py` the choice, the menu's rates and
+60 and 120 Hz and with other limits, `tools/test_refresh_rate.py` the choice, the menu's rates and
 the setting, `tools/test_refresh_rate_host.py` the menu and the restart.
 `NEO98_HOST_REFRESH=N` names the rate of the monitor for a test.
 

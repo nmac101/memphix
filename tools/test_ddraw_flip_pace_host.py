@@ -8,7 +8,8 @@ took the retrace away, about ten on a machine of the game's time. The driver
 does not report DDCAPS2_FLIPNOVSYNC, and 120 such flips take the two seconds
 they take at 60 pictures a second. With --refresh-rate 120 (View > Refresh
 rate, docs/DISPLAY-MODE.md) they take one, DirectDraw names 120 Hz, and the
-vertical blank comes as often.
+vertical blank comes as often. --frame-limit (View > Frame rate limit) changes
+the flips alone: 40 a second at 120 Hz, or as many as the program can.
 
 Run through a shared serial test lock with an already built host.
 """
@@ -43,23 +44,27 @@ def main():
         reports = {}
         try:
             with machine(folder) as drive:
-                for rate, options in ((60, ()), (120, ('--refresh-rate', '120'))):
+                for rate, limit, options in ((60, 60, ()), (120, 120, ('--refresh-rate', '120')),
+                                             (120, 40, ('--refresh-rate', '120', '--frame-limit', '40')),
+                                             (60, None, ('--refresh-rate', '60', '--frame-limit', 'none'))):
                     log = host(folder, drive, r'E:\FLIPPACE.EXE', seconds=20,
                                extra=('--drive-readonly', 'E=' + str(out), *options))
                     assert 'NEO98 HOST exited code=0 ' in log, log[-3000:]
                     written = next(drive.glob('[Ff][Ll][Ii][Pp][Pp][Aa][Cc][Ee].[Tt][Xx][Tt]'))
-                    reports[rate] = written.read_text()
+                    reports[rate, limit] = written.read_text()
                     written.unlink()
         finally:
             (folder / 'c.registry').unlink(missing_ok=True)
-        usual, faster = (check(cpu, rate, report) for rate, report in reports.items())
+        usual, faster, limited, free = (check(cpu, rate, limit, report) for (rate, limit), report in reports.items())
         # A wait for the end of a blank that wakes too late takes one picture
         # more, at every rate; so the rates are compared with each other.
+        assert limited[0] > usual[0] * 5 // 4, f'40 frames a second take {limited[0]} ms, 60 take {usual[0]} ms'
+        assert free[0] < usual[0] // 2, f'without a limit {free[0]} ms, {usual[0]} ms with one'
         for what, before, after in zip(('flips', 'vertical blanks'), usual, faster):
             assert after < before * 3 // 4, f'{what}: {before} ms at 60 Hz, {after} ms at 120 Hz'
 
 
-def check(cpu, rate, report):
+def check(cpu, rate, limit, report):
     found = re.fullmatch(r'caps2=([0-9a-f]{8}) frames=(\d+) ms=(\d+) novsync=([01]) hz=(\d+) blanks=(\d+)\s*', report)
     assert found, report
     caps2, frames, elapsed, novsync = int(found[1], 16), int(found[2]), int(found[3]), found[4] == '1'
@@ -71,9 +76,9 @@ def check(cpu, rate, report):
     assert not caps2 & FLIPNOVSYNC, f'the driver reports DDCAPS2_FLIPNOVSYNC: {caps2:08x}'
     assert hertz == rate, f'DirectDraw names {hertz} Hz at {rate}'
     # A loaded machine only makes both slower.
-    for what, took in ((f'flips with {how}', elapsed), ('vertical blanks', blanks)):
-        assert took >= frames * 1000 // rate * 9 // 10, f'{frames} {what} took {took} ms at {rate} Hz'
-    print(cpu, f'PASS {rate} Hz: {frames} flips with {how} in {elapsed} ms, {frames} vertical blanks in {blanks} ms, '
+    for what, took, most in ((f'flips with {how}', elapsed, limit), ('vertical blanks', blanks, rate)):
+        assert not most or took >= frames * 1000 // most * 9 // 10, f'{frames} {what} took {took} ms at {most} a second'
+    print(cpu, f'PASS {rate} Hz, limit {limit}: {frames} flips with {how} in {elapsed} ms, {frames} vertical blanks in {blanks} ms, '
                f'caps2 {caps2:08x}', flush=True)
     return elapsed, blanks
 

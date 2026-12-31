@@ -97,6 +97,7 @@ scale trough { min-height: 2px; min-width: 2px; background-color: @dkshadow; bor
 scale highlight, scale fill { background: none; }
 scale.horizontal slider { min-width: 9px; min-height: 19px; margin: -9px 0; }
 scale.vertical slider { min-width: 19px; min-height: 9px; margin: 0 -9px; }
+scale.horizontal marks.bottom { margin-top: 9px; } scale.horizontal marks.top { margin-bottom: 9px; }
 progressbar trough, levelbar trough { min-height: 14px; background-color: @face; border: 1px solid; border-color: @shadow @hilight @hilight @shadow; padding: 1px; }
 progressbar progress { min-height: 14px; background-color: transparent; background-image: repeating-linear-gradient(to right, @highlight 0px, @highlight 8px, @face 8px, @face 10px); }
 progressbar.vertical progress { background-image: repeating-linear-gradient(to top, @highlight 0px, @highlight 8px, @face 8px, @face 10px); }

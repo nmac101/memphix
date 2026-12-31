@@ -639,6 +639,10 @@ private:
     {
         refresh_hertz = hertz < UsualRefresh ? UsualRefresh : hertz > HighestRefresh ? HighestRefresh : hertz;
     }
+    // The most frames a second PaceFrame lets a game draw: 0 for the refresh
+    // rate, ~0u for no limit.
+    static inline std::atomic<unsigned> frame_limit{0};
+    static void SetFrameLimit(unsigned frames) { frame_limit = frames; }
     static unsigned long long RefreshMicroseconds() { return 1000000ull / refresh_hertz; }
     // The time the beam takes on its way back up, the same at every rate: a
     // thread that waited for its begin and then waits for its end must wake

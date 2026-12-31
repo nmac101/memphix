@@ -20,6 +20,7 @@ enum class Action
     ComPort,      // Machine > Serial ports > COMn...; value 1 to 4, path the endpoint (empty: none)
     Scale,        // View > Scale 1x/2x; value 1 or 2
     Fullscreen,   // View > Fullscreen
+    FrameLimit,   // View > Frame rate limit; HostRefresh::Monitor, a number or NoLimit (tools/host_refresh.h)
     RefreshRate,  // View > Refresh rate; value in Hz, 0 for the rate of the monitor (tools/host_refresh.h)
     Seamless, // View > Seamless
     SeamlessTaskbar, // View > Taskbar in seamless mode
@@ -57,6 +58,7 @@ struct Request
 struct State
 {
     int scale = 1;
+    unsigned frame_limit = 0; // the most pictures a second of a game (0: the display's rate)
     unsigned refresh = 60, monitor_refresh = 60; // the chosen refresh rate (0: the monitor's), and the monitor's
     bool fullscreen = false;
     bool seamless = false, seamless_taskbar = false, seamless_windows = true, seamless_icons = false, seamless_dock = true;

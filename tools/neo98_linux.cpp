@@ -553,6 +553,8 @@ int main(int argc, char **argv)
     menu.scale = options.scale;
     menu.fullscreen = options.fullscreen;
     menu.refresh = options.desktop_session ? HostRefresh::Monitor : options.refresh;
+    menu.frame_limit = options.frame_limit;
+    X86::Application::SetFrameLimit(menu.frame_limit);
     X86::Application::refresh_from_registry = options.desktop_session;
     // The refresh rate of Windows and of the window (tools/host_refresh.h).
     // The monitor is asked once a second: the window can move to another one.
@@ -912,7 +914,6 @@ int main(int argc, char **argv)
     unsigned long long uploads = 0, presentations = 0;
     unsigned long long gpu_presentations = 0;
     const bool frame_stats = getenv("NEO98_FRAME_STATS") != nullptr;
-    const bool uncapped = getenv("NEO98_UNCAPPED") != nullptr;
     auto frame_sample = start;
     unsigned frame_presents = session.app->HalPresents();
     unsigned long long frame_displayed = 0;
@@ -1772,6 +1773,13 @@ int main(int argc, char **argv)
                 menu.scale = request.value;
                 resize_after_frame = true;
             }
+            else if (request.action == Action::FrameLimit)
+            {
+                menu.frame_limit = unsigned(request.value);
+                X86::Application::SetFrameLimit(menu.frame_limit);
+                printf("NEO98 HOST frame limit %s\n", HostRefresh::LimitText(menu.frame_limit).c_str());
+                fflush(stdout);
+            }
             else if (request.action == Action::RefreshRate)
             {
                 menu.refresh = unsigned(request.value);
@@ -2279,7 +2287,7 @@ int main(int argc, char **argv)
         if (!follow_canvas())
             return 1;
         const auto now = std::chrono::steady_clock::now();
-        if ((texture_dirty || display_dirty || uncovered) && (uncapped || now - last_present >= present_interval))
+        if ((texture_dirty || display_dirty || uncovered) && now - last_present >= present_interval)
         {
             bool gpu_shown = false;
 #ifdef NEO98_WITH_VULKAN
@@ -2552,6 +2560,7 @@ int main(int argc, char **argv)
         arguments.emplace_back("--scale");
         arguments.emplace_back(std::to_string(menu.scale));
         arguments.insert(arguments.end(), {"--refresh-rate", HostRefresh::Text(menu.refresh)});
+        arguments.insert(arguments.end(), {"--frame-limit", HostRefresh::LimitText(menu.frame_limit)});
         std::vector<char *> again;
         for (auto &argument : arguments)
             again.push_back(argument.data());

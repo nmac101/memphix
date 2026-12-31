@@ -60,6 +60,7 @@ struct Options
     std::string extra_soundfont; // --soundfont-extra FILE, for User Bank 1
     // --refresh-rate N|monitor, tools/host_refresh.h.
     unsigned refresh = HostRefresh::Usual;
+    unsigned frame_limit = HostRefresh::Monitor; // --frame-limit N|monitor|none
     bool quiet = true, offline = false, fullscreen = false, help = false, wifi = false, microphone = true;
     bool seamless = false, seamless_taskbar = false, seamless_windows = true, seamless_icons = false, seamless_dock = true;
     bool pause_unfocused = false, wheel_focus = false;
@@ -157,6 +158,12 @@ inline bool Parse(int argc, char **argv, Options &out)
             if (!value || !HostRefresh::Parse(value, out.refresh))
             { fprintf(stderr, "--refresh-rate %u to %u, or monitor\n", HostRefresh::Usual, HostRefresh::Highest); return false; }
         }
+        else if (option == "--frame-limit")
+        {
+            const char *value = next();
+            if (!value || !HostRefresh::ParseLimit(value, out.frame_limit))
+            { fprintf(stderr, "--frame-limit %u to %u, monitor or none\n", HostRefresh::LowestLimit, HostRefresh::Highest); return false; }
+        }
         else if (option == "--desktop")
         {
             const char *value = next(); if (!value) return false;
@@ -198,6 +205,7 @@ inline void Help(bool window)
            "  --net-listen ADDRESS   127.0.0.1, any or an IPv4 address for game servers\n"
            "  --desktop WIDTHxHEIGHT  Guest desktop size\n"
            "  --refresh-rate N      Refresh rate of Windows, 60 (the default) to 240, or monitor\n"
+           "  --frame-limit N       Frames a second a game may draw: 30 to 240, monitor (the default) or none\n"
            "  --screenshot FILE    Save the screen as PNG\n"
            "  --verbose             Log API calls\n", window ? "neo98-host" : "neo98-cli");
     if (window) puts("  --seamless             Show guest windows on the Linux desktop\n"

@@ -36,6 +36,21 @@ inline std::string Text(unsigned choice)
 {
     return choice == Monitor ? "monitor" : std::to_string(choice);
 }
+// The most pictures a second a game may draw (View > Frame rate limit, the
+// option --frame-limit, `display.limit` of settings.ini): Monitor for the rate
+// of Windows' display, a number, or NoLimit.
+constexpr unsigned LowestLimit = 30, NoLimit = ~0u;
+inline bool ParseLimit(const char *text, unsigned &limit)
+{
+    if (!strcmp(text, "monitor")) { limit = Monitor; return true; }
+    if (!strcmp(text, "none")) { limit = NoLimit; return true; }
+    char *end = nullptr;
+    const unsigned long pictures = strtoul(text, &end, 10);
+    if (*text < '0' || *text > '9' || *end || pictures < LowestLimit || pictures > Highest) return false;
+    limit = unsigned(pictures);
+    return true;
+}
+inline std::string LimitText(unsigned limit) { return limit == NoLimit ? "none" : Text(limit); }
 // The rate Windows gets. A monitor of 59.94 Hz is one of 60, and below 60
 // Windows keeps 60: its window then shows fewer pictures.
 inline unsigned Guest(unsigned choice, unsigned monitor)

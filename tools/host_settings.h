@@ -12,6 +12,7 @@
 // scale = 1 View > Scale
 // fullscreen = 0 View > Fullscreen
 // display.refresh = 60 View > Refresh rate; a rate in Hz, or monitor (tools/host_refresh.h)
+// display.limit = monitor View > Frame rate limit; frames a second, monitor or none
 // online = 1 Network > Internet connected
 // net.listen = 127.0.0.1 Network > Allow LAN connections; any opens all interfaces
 // net.wifi = 0 Network > Wi-Fi in Windows
@@ -49,7 +50,7 @@ struct Settings
     std::string machine;
     int scale = 1;
     bool fullscreen = false, online = true;
-    unsigned refresh = HostRefresh::Usual;
+    unsigned refresh = HostRefresh::Usual, frame_limit = HostRefresh::Monitor;
     std::string net_listen = "127.0.0.1";
     bool wifi = false;
     // Windows sees the microphone of the host as its recording device.
@@ -208,6 +209,8 @@ inline bool Load(Settings &settings)
             settings.fullscreen = atoi(value.c_str()) != 0;
         else if (name == "display.refresh")
             HostRefresh::Parse(value.c_str(), settings.refresh);
+        else if (name == "display.limit")
+            HostRefresh::ParseLimit(value.c_str(), settings.frame_limit);
         else if (name == "seamless")
             settings.seamless = atoi(value.c_str()) != 0;
         else if (name == "seamless.taskbar")
@@ -267,6 +270,7 @@ inline bool Save(const Settings &settings)
     if (!settings.desktop.empty()) fprintf(file, "desktop = %s\n", settings.desktop.c_str());
     fprintf(file, "fullscreen = %d\n", settings.fullscreen ? 1 : 0);
     if (settings.refresh != HostRefresh::Usual) fprintf(file, "display.refresh = %s\n", HostRefresh::Text(settings.refresh).c_str());
+    if (settings.frame_limit != HostRefresh::Monitor) fprintf(file, "display.limit = %s\n", HostRefresh::LimitText(settings.frame_limit).c_str());
     fprintf(file, "seamless = %d\n", settings.seamless ? 1 : 0);
     fprintf(file, "seamless.taskbar = %d\n", settings.seamless_taskbar ? 1 : 0);
     fprintf(file, "seamless.windows = %d\n", settings.seamless_windows ? 1 : 0);

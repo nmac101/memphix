@@ -228,6 +228,27 @@ static I __stdcall switch_proc(H hwnd,U msg,U wp,I lp)
     DrawTextA(dc,title,-1,&line,0x8824);SelectObject(dc,old);EndPaint(hwnd,&paint); /* one line, middle, no prefix, ellipsis */
     return 0;
 }
+/* That somebody else uses the computer: a tooltip of Windows, which no click hits. */
+static void show_notice(void)
+{
+    static H tip;
+    static char text[260];
+    static struct { U bytes,flags;H owner;U id;RECT area;H module;char *text; } tool;
+    if(tip){DestroyWindow(tip);tip=0;}
+    if(!in.text[0])return;
+    LoadLibraryA("COMCTL32.DLL");
+    copy(text,in.text,sizeof text);
+    tip=CreateWindowExA(0x88,"tooltips_class32",text,0x80000003u,0,0,0,0,agent,0,instance,0); /* always, no prefix */
+    tool.bytes=sizeof tool;tool.flags=0x1a0;tool.owner=agent;tool.module=instance;tool.text=text; /* TTF_TRACK, _ABSOLUTE, _TRANSPARENT */
+    SendMessageA(tip,0x404,0,(I)&tool);                                       /* TTM_ADDTOOL */
+    RECT all;
+    for(U pass=0;pass<2;++pass)                                               /* its width is known once it shows */
+    {
+        GetWindowRect(tip,&all);
+        SendMessageA(tip,0x412,0,(GetSystemMetrics(0)-(all.right-all.left))/2|4<<16); /* TTM_TRACKPOSITION */
+        if(!pass)SendMessageA(tip,0x411,1,(I)&tool);                          /* TTM_TRACKACTIVATE */
+    }
+}
 static void switch_step(I step)
 {
     if(!switcher)
@@ -487,6 +508,7 @@ static void receive(void)
         else if(in.op==AH_DESK_DROP)drop_files();
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
         else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent);
+        else if(in.op==AH_DESK_NOTICE)show_notice();
         else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }

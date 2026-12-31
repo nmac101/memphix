@@ -69,6 +69,8 @@ enum AH_DesktopOp {
     /* The rows of the control hwnd, for tools/host_automation_linux.h: id its
        kind, parent 0 or the row to select, from 1. */
     AH_DESK_ROWS,
+    /* A tip at the top of the screen says text, until one comes without text. */
+    AH_DESK_NOTICE,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.

@@ -61,6 +61,15 @@ inline void Answer(GDBusMethodInvocation *invocation, const std::string &text)
 {
     g_dbus_method_invocation_return_value(invocation, g_variant_new("(s)", Coded(text, "UTF-8", "WINDOWS-1252").c_str()));
 }
+// Whoever sits at the computer is told, until half a minute after the last call.
+constexpr char Notice[] = "A large language model is using this computer. Please do not use your mouse or keyboard until it is finished.";
+inline guint notice = 0;
+inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if (on) strcpy(record.text, Notice); return ask && ask(record); }
+inline void Used()
+{
+    if (notice) g_source_remove(notice); else if (!Tell(true)) return; // Windows is still starting
+    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); return G_SOURCE_REMOVE; }, nullptr);
+}
 inline void Row(const AH_Desktop &row)
 {
     std::string text(row.text, strnlen(row.text, sizeof row.text));
@@ -152,7 +161,7 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
     if (what == "windows")
     {
         std::string out;
-        for (unsigned top = User::GetTopWindow(0); top; top = User::GetWindow(top, 2)) if (User::IsVisible(top)) out += Line(top);
+        for (unsigned top = User::GetTopWindow(0); top; top = User::GetWindow(top, 2)) if (User::IsVisible(top) && Text(top) != Notice) out += Line(top);
         return out;
     }
     if (!User::IsWindow(h)) return "error: there is no such window now";
@@ -230,6 +239,7 @@ inline void Serve()
         [](GDBusConnection *, const char *, const char *, const char *, const char *, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
+            Used();
             const bool select = !strcmp(what, "select");
             if (!strcmp(what, "drawn"))
                 return !User::IsWindow(h) ? Answer(invocation, "error: there is no such window now") : heard.asked ? Answer(invocation, "error: busy, try again") : Listen(invocation, h);

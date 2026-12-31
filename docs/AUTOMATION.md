@@ -32,6 +32,9 @@ last two packages it still drives the programs of Windows.
 Every action answers with the screen after it, as `snapshot` would, so a picture
 is only needed for pictures.
 
+While it is used, and half a minute longer, a yellow tip at the top of the screen
+asks whoever sits there to leave the mouse and the keyboard alone.
+
 ## Limits
 
 - Texts a program draws itself have no control: `snapshot` and `read_text` have the

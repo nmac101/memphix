@@ -52,6 +52,7 @@ namespace Texture = HostVulkan::Texture;
     X(void, TexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) \
     X(void, CompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *)) \
     X(void, TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) \
+    X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
     X(void, TexParameteri, (GLenum, GLenum, GLint)) X(void, TexParameterf, (GLenum, GLenum, GLfloat)) \
     X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) X(void, ActiveTexture, (GLenum)) \
     X(void, AttachShader, (GLuint, GLuint)) X(void, BindAttribLocation, (GLuint, GLuint, const GLchar *)) \
@@ -62,7 +63,7 @@ namespace Texture = HostVulkan::Texture;
     X(void, GetShaderInfoLog, (GLuint, GLsizei, GLsizei *, GLchar *)) \
     X(GLint, GetUniformLocation, (GLuint, const GLchar *)) X(void, LinkProgram, (GLuint)) \
     X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *)) \
-    X(void, Uniform1i, (GLint, GLint)) X(void, Uniform4fv, (GLint, GLsizei, const GLfloat *)) \
+    X(void, Uniform1i, (GLint, GLint)) X(void, Uniform1f, (GLint, GLfloat)) X(void, Uniform4fv, (GLint, GLsizei, const GLfloat *)) \
     X(void, UseProgram, (GLuint)) \
     X(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *))
 #define GL_FRAMEBUFFER_CALLS(X) \
@@ -83,6 +84,7 @@ struct Glx
     decltype(&glXGetCurrentDisplay) GetCurrentDisplay;
     decltype(&glXGetCurrentDrawable) GetCurrentDrawable;
     decltype(&glXMakeCurrent) MakeCurrent;
+    decltype(&glXSwapBuffers) SwapBuffers;
     decltype(&glXGetProcAddressARB) GetProcAddress;
 } glx;
 
@@ -95,21 +97,16 @@ struct Key
     bool operator==(const Key &o) const { return !memcmp(v, o.v, sizeof v); }
 };
 enum { Kind, Stages, AlphaTest, Specular, FogMode, WBuffer, Clip, Colors, First }; // of a Key
-// How a colour is linear on the screen: by the card (GL_EXT_gpu_shader4), by
-// its product with w, or not at all where a vertex is behind the eye.
-enum { ColorsLinear, ColorsTimesW, ColorsPerspective };
+// How a colour is linear on the screen: by its product with w, or not at all
+// where a vertex is behind the eye.
+enum { ColorsTimesW, ColorsPerspective };
 enum { FixedKind, PackedKind, GlideKind };
 enum { VertexProgram = First + 64, PixelShader };   // of shaders, from one on
 constexpr unsigned PerStage = 8;   // colour op, alpha op, four arguments, texture kind and key, projection
 
 std::string Text(unsigned n) { return std::to_string(n); }
 
-std::string Header(const Key &k)
-{
-    const bool linear = k.v[Colors] == ColorsLinear && k.v[Kind] != GlideKind;
-    return std::string("#version 120\n") + (linear ? "#extension GL_EXT_gpu_shader4 : require\nnoperspective " : "") +
-           "varying vec4 v_diffuse,v_specular;varying vec2 v_extra;\n";
-}
+const std::string Header = "#version 120\nvarying vec4 v_diffuse,v_specular;varying vec2 v_extra;\n";
 // A shader of Direct3D 8 or 9 with its loops and branches settled.
 struct Shader { HostVulkan::Program::Glsl120 text; std::string body; };
 std::vector<std::unique_ptr<Shader>> shaders;   // a Key names them by position, from one on
@@ -117,7 +114,7 @@ std::string ProgramVertex(const Key &k, unsigned constants)
 {
     const Shader &shader = *shaders[k.v[VertexProgram] - 1];
     const auto &text = shader.text;
-    std::string s = Header(k) + "uniform vec4 viewport;\n";
+    std::string s = Header + "uniform vec4 viewport;\n";
     if (constants) s += "uniform vec4 vk[" + Text(constants) + "];\n#define K_LAST " + Text(constants - 1) + "\n";
     s += HostVulkan::Program::Helpers120();
     for (unsigned i = 0; i < 16; ++i) if (text.inputs & (1u << i)) s += "attribute vec4 v_" + Text(i) + ";\n";
@@ -135,7 +132,7 @@ std::string VertexShader(const Key &k)
 {
     const bool packed = k.v[Kind] == PackedKind, glide = k.v[Kind] == GlideKind;
     const unsigned stages = k.v[Stages];
-    std::string s = Header(k) + "attribute vec4 position,color,secondary;attribute vec2 extra;\n";
+    std::string s = Header + "attribute vec4 position,color,secondary;attribute vec2 extra;\n";
     for (unsigned i = 0; i < stages; ++i) s += "attribute vec4 coords" + Text(i) + ";varying vec4 texcoord" + Text(i) + ";\n";
     if (k.v[Clip]) s += "attribute vec3 clip0,clip1;varying vec3 v_clip0,v_clip1;\n";
     s += "void main(){vec4 p=position;\n";
@@ -236,7 +233,7 @@ std::string ProgramFragment(const Key &k)
 {
     const Shader &shader = *shaders[k.v[PixelShader] - 1];
     const auto &text = shader.text;
-    std::string s = Header(k) + "uniform vec4 c[" + Text(text.bump ? 20 : 4) + "];\n";
+    std::string s = Header + "uniform vec4 c[" + Text(text.bump ? 20 : 4) + "];\n";
     if (text.constants) s += "uniform vec4 pk[" + Text(text.constants) + "];\n#define K_LAST " + Text(text.constants - 1) + "\n";
     s += HostVulkan::Program::Helpers120();
     for (unsigned i = 0; i < k.v[Stages]; ++i) s += "varying vec4 texcoord" + Text(i) + ";\n";
@@ -260,7 +257,7 @@ std::string ProgramFragment(const Key &k)
 std::string FixedFragment(const Key &k)
 {
     const unsigned stages = k.v[Stages];
-    std::string s = Header(k) + "uniform vec4 c[" + Text(4 + 2 * stages) + "];\n";
+    std::string s = Header + "uniform vec4 c[" + Text(4 + 2 * stages) + "];\n";
     for (unsigned i = 0; i < stages; ++i)
     {
         const unsigned kind = k.v[First + i * PerStage + 6] & 255;
@@ -341,7 +338,7 @@ constexpr unsigned GlideConstants = 11;
 enum { GlideColor = First, GlideAlpha = First + 4, GlideUnits = First + 8, GlideFlags = First + 24, GlideDepth, GlideFog };
 std::string GlideFragment(const Key &k)
 {
-    std::string s = Header(k) + "uniform vec4 c[" + Text(GlideConstants) + "];uniform sampler2D image0,image1,fog_table;\n"
+    std::string s = Header + "uniform vec4 c[" + Text(GlideConstants) + "];uniform sampler2D image0,image1,fog_table;\n"
         "varying vec4 texcoord0,texcoord1;\n"
         // The W buffer value of a pixel: a 4.12 floating point number of 1/w.
         "float wdepth(float oow){if(oow>=1.0)return 0.0;if(oow<=0.0)return 65535.0;float e=floor(-log2(oow));\n"
@@ -414,7 +411,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         GLuint texture = 0;
         Gpu::Surface surface;
         int width = 0, height = 0;
-        bool invalid = true, dirty = false, dither = false;
+        bool invalid = true, dirty = false, dither = false, told = false;   // told: the textures of these bytes know they are old
         int drawn[4] = {};   // left, top, right and bottom of what the bytes lack while dirty
         unsigned long long used = 0;
         void Draw(int left, int top, int right, int bottom)
@@ -426,8 +423,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             drawn[2] = std::max(drawn[2], right);
             drawn[3] = std::max(drawn[3], bottom);
             dirty = true;
+            told = false;
         }
-    } colors[2], *target = nullptr;   // the pictures of a flip chain; more only cost video memory
+    } colors[4], *target = nullptr;   // a flip chain of three and a texture that is drawn into
     // Depth and stencil of a target's size. A buffer of an OpenGL context
     // exists nowhere else (gpu_only_depth) and stays until it is forgotten.
     struct Depth
@@ -474,12 +472,17 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     Key last_key;
     Program *last_program = nullptr;
     Display *display = nullptr;
-    Window window = 0;
+    Window window = 0, shown = 0;   // shown: over the host's window while the card shows the picture itself
+    int shown_width = 0, shown_height = 0;
+    bool mapped = false;
+    GLuint present_program = 0;
+    GLint present_levels = -1;
+    XVisualInfo visual = {};
     GLXContext context = nullptr;
-    GLuint framebuffer = 0, attached_color = 0, attached_depth = 0, fog_texture = 0;
+    GLuint framebuffer = 0, copy_framebuffer = 0, attached_color = 0, attached_depth = 0, fog_texture = 0;
     unsigned char fog_table[64] = {};
     Gpu::Surface bound[8];
-    bool textured[8] = {}, active = false, compressed = false, linear_colors = false;
+    bool textured[8] = {}, active = false, compressed = false;
     int width = 0, height = 0;
     float points[2] = {1, 1}, anisotropy = 1;
     unsigned enabled_attributes = 0;
@@ -503,10 +506,18 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         {
             if (before == o.context) return;
             if (before) { display = glx.GetCurrentDisplay(); drawable = glx.GetCurrentDrawable(); }
-            glx.MakeCurrent(o.display, o.window, o.context);
+            glx.MakeCurrent(o.display, o.shown ? o.shown : o.window, o.context);
         }
         ~Current() { if (display) glx.MakeCurrent(display, drawable, before); }
     };
+    Window MakeWindow(Window parent)
+    {
+        XSetWindowAttributes attributes = {};
+        attributes.colormap = XCreateColormap(display, RootWindow(display, visual.screen), visual.visual, AllocNone);
+        attributes.override_redirect = True;
+        return XCreateWindow(display, parent, 0, 0, 1, 1, 0, visual.depth, InputOutput, visual.visual,
+                             CWColormap | CWOverrideRedirect | CWBorderPixel, &attributes);
+    }
     static GLenum Compare(unsigned op) { return op >= 1 && op <= 8 ? GL_NEVER + op - 1 : GL_ALWAYS; }
     static GLenum Stencil(unsigned op)
     {
@@ -566,6 +577,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     {
         if (!c.dirty || !c.surface.bits) return;
         RenderProfile::Scope profile(RenderProfile::GpuReadback);
+        Tell(c.surface.bits);
         const GLuint color = attached_color, z = attached_depth;
         Attach(c.texture, c.texture == color ? z : 0);
         const bool dithers = Dithers(c.surface, c.dither);
@@ -622,7 +634,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             if (same && c.width == s.width && c.height == s.height) to = &c;
             else if (c.surface.bits == s.bits) { Download(c); c.invalid = true; }
         }
-        if (!to) to = colors[0].used <= colors[1].used ? &colors[0] : &colors[1];
+        if (!to) to = std::min_element(std::begin(colors), std::end(colors), [](const Color &a, const Color &b) { return a.used < b.used; });
         auto &c = *to;
         const auto &o = c.surface;
         const bool keep = !c.invalid && o.bits == s.bits && o.owner == s.owner && o.handle == s.handle &&
@@ -775,6 +787,20 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                     (volume && s.slices != std::max(given.slices >> level, 1)))
                     return nullptr;
                 const GLenum to = given.faces ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : kind;
+                if (Color *drawn = Drawn(s.bits))
+                {
+                    if (direct && !volume && drawn->width == s.width && drawn->height == s.height)
+                    {
+                        if (fresh) gl.TexImage2D(to, GLint(level), layout.internal, s.width, s.height, 0, layout.format, layout.type, nullptr);
+                        if (!copy_framebuffer) gl.GenFramebuffers(1, &copy_framebuffer);
+                        gl.BindFramebuffer(GL_FRAMEBUFFER, copy_framebuffer);
+                        gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, drawn->texture, 0);
+                        gl.CopyTexSubImage2D(to, GLint(level), 0, 0, 0, 0, s.width, s.height);
+                        gl.BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                        continue;
+                    }
+                    Download(*drawn);
+                }
                 if (blocks)
                 {
                     const int row = (s.width + 3) / 4 * (version == '1' ? 8 : 16), rows = (s.height + 3) / 4;
@@ -839,6 +865,38 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         Sampler(*e, sampler);
         return true;
     }
+    // A program of a vertex and a fragment shader, none when the card refuses it.
+    static GLuint Link(const std::string (&sources)[2], bool registers)
+    {
+        const GLuint id = gl.CreateProgram();
+        GLuint parts[2];
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            parts[i] = gl.CreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+            const char *text = sources[i].c_str();
+            gl.ShaderSource(parts[i], 1, &text, nullptr);
+            gl.CompileShader(parts[i]);
+            gl.AttachShader(id, parts[i]);
+        }
+        static const char *const attributes[] = {"position", "color", "secondary", "extra", "clip0", "clip1", "coords0", "coords1",
+                                                 "coords2", "coords3", "coords4", "coords5", "coords6", "coords7"};
+        for (unsigned i = 0; i < 14; ++i) gl.BindAttribLocation(id, i, attributes[i]);
+        for (unsigned i = 0; i < 16 && registers; ++i) gl.BindAttribLocation(id, i, ("v_" + Text(i)).c_str());
+        gl.LinkProgram(id);
+        GLint linked = 0;
+        gl.GetProgramiv(id, GL_LINK_STATUS, &linked);
+        if (!linked)
+        {
+            char log[1024] = {};
+            unsigned wrong = 1;
+            gl.GetShaderInfoLog(parts[1], sizeof log, nullptr, log);
+            if (!*log) gl.GetShaderInfoLog(parts[wrong = 0], sizeof log, nullptr, log);
+            if (!*log) gl.GetProgramInfoLog(id, sizeof log, nullptr, log);
+            fprintf(stderr, "NEO98 OPENGL shader: %s\n%s\n", log, sources[wrong].c_str());
+        }
+        for (GLuint part : parts) gl.DeleteShader(part);
+        return linked ? id : 0;
+    }
     Program *Use(const Key &key)
     {
         if (last_program && key == last_key) return last_program->id ? last_program : nullptr;
@@ -849,33 +907,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             const std::string sources[] = {
                 key.v[VertexProgram] ? ProgramVertex(key, VertexConstants(shaders[key.v[VertexProgram] - 1]->text)) : VertexShader(key),
                 key.v[Kind] == GlideKind ? GlideFragment(key) : key.v[PixelShader] ? ProgramFragment(key) : FixedFragment(key)};
-            const GLuint id = gl.CreateProgram();
-            GLuint parts[2];
-            for (unsigned i = 0; i < 2; ++i)
-            {
-                parts[i] = gl.CreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
-                const char *text = sources[i].c_str();
-                gl.ShaderSource(parts[i], 1, &text, nullptr);
-                gl.CompileShader(parts[i]);
-                gl.AttachShader(id, parts[i]);
-            }
-            static const char *const attributes[] = {"position", "color", "secondary", "extra", "clip0", "clip1", "coords0", "coords1",
-                                                     "coords2", "coords3", "coords4", "coords5", "coords6", "coords7"};
-            for (unsigned i = 0; i < 14; ++i) gl.BindAttribLocation(id, i, attributes[i]);
-            for (unsigned i = 0; i < 16 && key.v[VertexProgram]; ++i) gl.BindAttribLocation(id, i, ("v_" + Text(i)).c_str());
-            gl.LinkProgram(id);
-            GLint linked = 0;
-            gl.GetProgramiv(id, GL_LINK_STATUS, &linked);
-            if (!linked)
-            {
-                char log[1024] = {};
-                unsigned wrong = 1;
-                gl.GetShaderInfoLog(parts[1], sizeof log, nullptr, log);
-                if (!*log) gl.GetShaderInfoLog(parts[wrong = 0], sizeof log, nullptr, log);
-                if (!*log) gl.GetProgramInfoLog(id, sizeof log, nullptr, log);
-                fprintf(stderr, "NEO98 OPENGL shader: %s\n%s\n", log, sources[wrong].c_str());
-            }
-            else
+            const GLuint id = Link(sources, key.v[VertexProgram] != 0);
+            if (id)
             {
                 found->second.id = id;
                 gl.UseProgram(id);
@@ -887,7 +920,6 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                     if (const GLint at = gl.GetUniformLocation(id, ("image" + Text(i)).c_str()); at >= 0) gl.Uniform1i(at, GLint(i));
                 if (const GLint at = gl.GetUniformLocation(id, "fog_table"); at >= 0) gl.Uniform1i(at, 2);
             }
-            for (GLuint part : parts) gl.DeleteShader(part);
         }
         last_key = key;
         last_program = &found->second;
@@ -1061,22 +1093,22 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (!library) return false;
 #define GLX_CALL(name) if (!(glx.name = reinterpret_cast<decltype(glx.name)>(dlsym(library, "glX" #name)))) return false;
         GLX_CALL(ChooseVisual) GLX_CALL(CreateContext) GLX_CALL(GetCurrentContext) GLX_CALL(GetCurrentDisplay)
-        GLX_CALL(GetCurrentDrawable) GLX_CALL(MakeCurrent)
+        GLX_CALL(GetCurrentDrawable) GLX_CALL(MakeCurrent) GLX_CALL(SwapBuffers)
 #undef GLX_CALL
         glx.GetProcAddress = reinterpret_cast<decltype(glx.GetProcAddress)>(dlsym(library, "glXGetProcAddressARB"));
         display = glx.GetProcAddress ? XOpenDisplay(nullptr) : nullptr;
         if (!display) return false;
-        int wanted[] = {GLX_RGBA, None};
-        XVisualInfo *visual = glx.ChooseVisual(display, DefaultScreen(display), wanted);
-        if (!visual) return false;
+        int wanted[] = {GLX_RGBA, GLX_DOUBLEBUFFER, GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, None}, any[] = {GLX_RGBA, None};
+        XVisualInfo *found = glx.ChooseVisual(display, DefaultScreen(display), wanted);
+        const bool shows = found;
+        if (!found) found = glx.ChooseVisual(display, DefaultScreen(display), any);
+        if (!found) return false;
+        visual = *found;
+        XFree(found);
         // Never shown: a context needs a window to be current.
-        XSetWindowAttributes attributes = {};
-        attributes.colormap = XCreateColormap(display, RootWindow(display, visual->screen), visual->visual, AllocNone);
-        attributes.override_redirect = True;
-        window = XCreateWindow(display, RootWindow(display, visual->screen), 0, 0, 1, 1, 0, visual->depth, InputOutput,
-                               visual->visual, CWColormap | CWOverrideRedirect, &attributes);
-        context = glx.CreateContext(display, visual, nullptr, True);
-        XFree(visual);
+        window = MakeWindow(RootWindow(display, visual.screen));
+        context = glx.CreateContext(display, &visual, nullptr, True);
+        if (!shows) visual.visual = nullptr;
         XSync(display, False);
         if (!context) return false;
         const Current current(*this);
@@ -1101,9 +1133,6 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
 #define X(result, call, arguments) if (!(gl.call = reinterpret_cast<decltype(gl.call)>(find(("gl" #call + suffix).c_str())))) return false;
         GL_FRAMEBUFFER_CALLS(X)
 #undef X
-        // NEO98_OPENGL=2.1 leaves out what a card of 2005 lacks.
-        const char *plain = getenv("NEO98_OPENGL");
-        linear_colors = has("GL_EXT_gpu_shader4") && !(plain && !strcmp(plain, "2.1"));
         compressed = has("GL_EXT_texture_compression_s3tc");
         if (has("GL_EXT_texture_filter_anisotropic")) gl.GetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &anisotropy);
         gl.GetFloatv(GL_ALIASED_POINT_SIZE_RANGE, points);
@@ -1122,6 +1151,97 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         snprintf(name, sizeof name, "OpenGL: %s", renderer ? renderer : "?");
         printf("NEO98 OPENGL %s, version %s\n", renderer ? renderer : "?", version);
         return true;
+    }
+    // The card shows full-screen pictures itself, in a window over `parent`,
+    // which keeps the mouse and the keyboard: this one asks for no events.
+    bool Attach(Window parent)
+    {
+        if (!visual.visual) return false;
+        if (!present_program)
+        {
+            const Current current(*this);
+            // A 16-bit picture that was not dithered shows the steps of its pixels.
+            const std::string sources[] = {
+                "#version 120\nattribute vec4 position;varying vec2 at;\n"
+                "void main(){at=position.zw;gl_Position=vec4(position.xy,0.0,1.0);}\n",
+                "#version 120\nuniform sampler2D image0;uniform float levels;varying vec2 at;\n"
+                "void main(){gl_FragColor=vec4(floor(texture2D(image0,at).rgb*levels+0.5)/levels,1.0);}\n"};
+            present_program = Link(sources, false);
+            if (!present_program) return false;
+            present_levels = gl.GetUniformLocation(present_program, "levels");
+            last_program = nullptr;
+        }
+        shown = MakeWindow(parent);
+        const Current current(*this);
+        if (glx.GetCurrentDrawable() != shown && !glx.MakeCurrent(display, shown, context)) return false;
+        // A new picture comes with the monitor's next one, not in the middle of it.
+        for (const char *call : {"glXSwapIntervalMESA", "glXSwapIntervalSGI"})
+            if (auto interval = reinterpret_cast<int (*)(int)>(glx.GetProcAddress(reinterpret_cast<const GLubyte *>(call)))) { interval(1); break; }
+        return true;
+    }
+    void Detach()
+    {
+        if (!shown) return;
+        const Window gone = shown;
+        shown = 0;
+        mapped = false;
+        if (glx.GetCurrentContext() == context) glx.MakeCurrent(display, window, context);
+        XDestroyWindow(display, gone);
+        XSync(display, False);
+    }
+    bool CanScanout(const unsigned char *bits) const override
+    {
+        for (const auto &c : colors)
+            if (bits && c.surface.bits == bits)
+                return shown && !c.invalid && ((c.surface.bit_count == 16 && c.surface.g_mask != 0xf0) || (c.surface.bit_count == 32 && c.surface.r_mask == 0xff0000));
+        return false;
+    }
+    // The picture at `bits` over the whole window, or as large as its shape
+    // allows; `whole`: at whole multiples of its size only.
+    bool Present(const unsigned char *bits, int w, int h, bool whole)
+    {
+        if (!CanScanout(bits) || w <= 0 || h <= 0) return false;
+        const Current current(*this);
+        const Color *c = nullptr;
+        for (const auto &one : colors) if (one.surface.bits == bits) c = &one;
+        if (w != shown_width || h != shown_height) XResizeWindow(display, shown, unsigned(shown_width = w), unsigned(shown_height = h));
+        if (!mapped) { XMapRaised(display, shown); mapped = true; }
+        double by = std::min(double(w) / c->width, double(h) / c->height);
+        if (whole && by > 1) by = int(by);
+        const int across = int(c->width * by + 0.5), down = int(c->height * by + 0.5);
+        gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        for (GLenum off : {GL_BLEND, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_VERTEX_PROGRAM_POINT_SIZE}) gl.Disable(off);
+        gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        gl.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        gl.Scissor(0, 0, w, h);
+        if (across != w || down != h) { gl.ClearColor(0, 0, 0, 1); gl.Clear(GL_COLOR_BUFFER_BIT); }
+        gl.Viewport((w - across) / 2, (h - down) / 2, across, down);
+        gl.UseProgram(present_program);
+        // As the readback does: a picture of 565 has 63 steps of green, but the screen itself is 555.
+        gl.Uniform1f(present_levels, c->surface.bit_count == 16 && !Dithers(c->surface, c->dither) ? 31.0f : 255.0f);
+        gl.ActiveTexture(GL_TEXTURE0);
+        gl.BindTexture(GL_TEXTURE_2D, c->texture);
+        const GLint filter = across == c->width && down == c->height ? GL_NEAREST : GL_LINEAR;
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        // The first row of a picture lies at the bottom.
+        static const float corners[] = {-1, -1, 0, 1, 1, -1, 1, 1, -1, 1, 0, 0, 1, 1, 1, 0};
+        gl.VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, corners);
+        Attributes(1);
+        gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glx.SwapBuffers(display, shown);
+        gl.BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        last_program = nullptr;
+        raster_known = false;
+        return true;
+    }
+    // The host's own window is what the monitor shows again.
+    void Hide()
+    {
+        if (!mapped) return;
+        XUnmapWindow(display, shown);
+        XFlush(display);
+        mapped = false;
     }
     const char *Name() const override { return name; }
     unsigned Limit(Capability kind, unsigned value) const override
@@ -1148,7 +1268,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         key.v[pixel ? PixelShader : VertexProgram] = Find({tokens, count, number++}, pixel, integers, booleans);
         if (!key.v[pixel ? PixelShader : VertexProgram]) return false;
         key.v[Stages] = 8;
-        key.v[Colors] = linear_colors ? ColorsLinear : ColorsPerspective;
+        key.v[Colors] = ColorsPerspective;
         for (unsigned i = 0; i < 8 && pixel; ++i) key.v[First + i * PerStage + 6] = kind;
         return Use(key) != nullptr;
     }
@@ -1212,12 +1332,12 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         textured[stage] = s != nullptr;
         if (!s) return;
         bound[stage] = *s;
-        // A picture that was drawn becomes a texture through its bytes.
+        // The textures of a picture that was drawn since take it anew.
         for (unsigned face = 0; face < (s->faces ? 6u : 1u); ++face)
         {
             const auto &image = s->faces ? s->faces[face] : *s;
-            Drawn(image.bits);
-            for (unsigned level = 0; level < std::min(image.level_count, Gpu::Surface::MaxLevels); ++level) Drawn(image.levels[level].bits);
+            Tell(image.bits);
+            for (unsigned level = 0; level < std::min(image.level_count, Gpu::Surface::MaxLevels); ++level) Tell(image.levels[level].bits);
         }
     }
     void Draw(const Gpu::Draw &draw, const Gpu::State &state) override
@@ -1238,7 +1358,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         {
             for (unsigned i = 0; draw.indices && i < count; ++i)
                 if (uint64_t(draw.indices[i]) + draw.base_vertex >= draw.vertex_count) return;
-            for (unsigned i = 0; i < draw.vertex_count && !behind && !linear_colors; ++i)
+            for (unsigned i = 0; i < draw.vertex_count && !behind; ++i)
                 behind = reinterpret_cast<const float *>(draw.vertices + size_t(i) * draw.stride)[3] <= 0;
         }
         else
@@ -1262,7 +1382,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         key.v[FogMode] = state.render[28] ? 1 + std::min(state.render[35], 4u) : 0;
         key.v[WBuffer] = depth && state.render[7] == 2;
         key.v[Clip] = !packed && !programmed && state.render[136] && state.render[152];
-        key.v[Colors] = linear_colors ? ColorsLinear : behind ? ColorsPerspective : ColorsTimesW;
+        key.v[Colors] = behind ? ColorsPerspective : ColorsTimesW;
         const unsigned images = shaded ? 8 : stages;
         Constants c(4 + 2 * (shaded ? shader->text.bump ? 8 : 0 : stages));
         c[0] = Fixed::Color(state.render[60]);
@@ -1440,17 +1560,27 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     }
 
   private:
-    // Bytes about to be read as a texture.
-    void Drawn(const unsigned char *bits)
+    // The picture on the card whose bytes are older than it.
+    Color *Drawn(const unsigned char *bits)
     {
-        for (auto &c : colors)
-            if (bits && c.dirty && c.surface.bits == bits)
-            {
-                Gpu::Surface s;
-                s.bits = const_cast<unsigned char *>(bits);
-                Sync(s, false);
-                for (auto &i : images) if (i.first.bits == bits) i.second.current = false;
-            }
+        for (auto &c : colors) if (bits && c.dirty && c.surface.bits == bits) return &c;
+        return nullptr;
+    }
+    // A texture's own bits are its first picture's; its faces and levels have others.
+    void Tell(const unsigned char *bits)
+    {
+        Color *c = Drawn(bits);
+        if (!c || c->told) return;
+        c->told = true;
+        const auto holds = [&](const Gpu::Surface &s) {
+            for (unsigned i = 0; i < std::min(s.level_count, Gpu::Surface::MaxLevels); ++i) if (s.levels[i].bits == bits) return true;
+            return s.bits == bits;
+        };
+        for (auto &i : images)
+        {
+            const auto &s = i.second.surface;
+            if (i.first.bits == bits || s.faces || holds(s)) i.second.current = false;
+        }
     }
     template <class Gone> void Drop(Gone &&gone)
     {
@@ -1478,5 +1608,10 @@ static OpenGL *Backend()
     return backend;
 }
 Gpu::Backend *Install() { return Backend(); }
+bool AttachX11(unsigned long window) { return Backend() && Backend()->Attach(window); }
+void Detach() { if (Backend()) Backend()->Detach(); }
+bool CanPresent(const unsigned char *bits) { return Backend() && Backend()->CanScanout(bits); }
+bool Present(const unsigned char *bits, int width, int height, bool whole) { return Backend() && Backend()->Present(bits, width, height, whole); }
+void Hide() { if (Backend()) Backend()->Hide(); }
 bool Compiles(const unsigned *tokens, unsigned count, bool pixel, unsigned kind) { return Backend() && Backend()->Compiles(tokens, count, pixel, kind); }
 } // namespace HostOpenGL

@@ -409,7 +409,8 @@ int main(int argc, char **argv)
         }
     } gtk_end;
 #ifdef NEO98_WITH_VULKAN
-    bool vulkan_desktop = false;
+    // Who shows full-screen pictures without the way through guest memory.
+    bool vulkan_desktop = false, opengl_desktop = false;
     if (gpu_backend && !strncmp(gpu_backend->Name(), "Vulkan", 6) &&
         !(getenv("NEO98_VULKAN_PRESENT") && !strcmp(getenv("NEO98_VULKAN_PRESENT"), "copy")))
     {
@@ -417,13 +418,23 @@ int main(int argc, char **argv)
         if (SDL_GetWindowWMInfo(window.get(), &wm) && wm.subsystem == SDL_SYSWM_X11)
             vulkan_desktop = HostVulkan::AttachX11(wm.info.x11.display, wm.info.x11.window);
     }
-    bool scanout_enabled = vulkan_desktop;
+    if (gpu_backend && !strncmp(gpu_backend->Name(), "OpenGL", 6) && !getenv("MEMPHIX_NO_SCANOUT"))
+    {
+        SDL_SysWMinfo wm; SDL_VERSION(&wm.version);
+        opengl_desktop = SDL_GetWindowWMInfo(window.get(), &wm) && wm.subsystem == SDL_SYSWM_X11 && HostOpenGL::AttachX11(wm.info.x11.window);
+    }
+    bool scanout_enabled = vulkan_desktop || opengl_desktop;
+    if (opengl_desktop)
+        User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
+            if (read) { Gpu::Surface s; s.bits = const_cast<unsigned char *>(bits); HostOpenGL::Install()->Sync(s, false); return true; }
+            return *static_cast<bool *>(context) && HostOpenGL::CanPresent(bits);
+        });
     if (vulkan_desktop)
         User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
             if (read) { HostVulkan::ReadScanout(bits); return true; }
             return *static_cast<bool *>(context) && HostVulkan::CanPresent(bits);
         });
-    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); HostVulkan::Detach(); } } vulkan_end;
+    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); HostVulkan::Detach(); if (opengl) HostOpenGL::Detach(); } bool opengl; } vulkan_end{opengl_desktop};
 #endif
     LinuxHost::Seamless seamless;
     if (options.seamless && !seamless.Supported(window.get()))
@@ -2121,7 +2132,7 @@ int main(int argc, char **argv)
         }
         const auto render_begin = frame_stats ? std::chrono::steady_clock::now() : start;
 #ifdef NEO98_WITH_VULKAN
-        scanout_enabled = vulkan_desktop && !seamless_enabled;
+        scanout_enabled = (vulkan_desktop || opengl_desktop) && !seamless_enabled;
 #endif
         texture_dirty |= User::Render();
         if (frame_stats)
@@ -2283,6 +2294,16 @@ int main(int argc, char **argv)
                     HostVulkan::Detach();
                 }
             }
+#endif
+#ifdef NEO98_WITH_VULKAN
+            if (!pixels && opengl_desktop && !machine_paused)
+            {
+                int output_width = 0, output_height = 0;
+                SDL_GetWindowSize(window.get(), &output_width, &output_height);
+                gpu_shown = HostOpenGL::Present(User::ScanoutBits(), output_width, output_height, whole_monitor);
+                gpu_presentations += gpu_shown;
+            }
+            if (opengl_desktop && !gpu_shown) HostOpenGL::Hide();
 #endif
             if (gpu_shown) { changes.Forget(); if (options.desktop_session) desktop.OnCanvas(); }
             else

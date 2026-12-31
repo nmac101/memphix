@@ -150,8 +150,8 @@ python3 neo98.py run
 compile shaders while a game runs. A graphics card without a Vulkan driver
 is used through OpenGL 2.1 with framebuffer objects instead, with the
 vertex and pixel shaders of Direct3D 8 and 9 (1.0 to 2.0). `NEO98_GPU=vulkan`, `opengl` or `none` in the
-environment chooses one, and `NEO98_OPENGL=2.1` leaves out what cards of 2005
-lack. `python3 tools/memphix_deb.py` makes the .deb of it
+environment chooses one. `MEMPHIX_NO_SCANOUT=1` shows full-screen games through
+guest memory instead of straight from the card. `python3 tools/memphix_deb.py` makes the .deb of it
 ([DESKTOP-SESSION.md](DESKTOP-SESSION.md)). It needs the same or a newer glibc
 than the machine that built it.
 

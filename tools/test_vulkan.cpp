@@ -268,25 +268,26 @@ static void TestLargerDepth(Gpu::Backend &gpu)
 }
 static void TestResidentReads(Gpu::Backend &gpu)
 {
-    std::vector<unsigned> memory[3];
-    Gpu::Surface surfaces[3];
+    std::vector<unsigned> memory[6];
+    Gpu::Surface surfaces[6];
     Gpu::State state; state.viewport_width = state.viewport_height = 64;
-    for (unsigned i = 0; i < 3; ++i)
+    for (unsigned i = 0; i < 6; ++i)
     {
         memory[i].resize(64 * 64, 0xa5a5a5a5);
         auto &s = surfaces[i]; s.bits = reinterpret_cast<unsigned char *>(memory[i].data());
         s.width = s.height = 64; s.pitch = 256; s.bit_count = 32;
         s.r_mask = 0xff0000; s.g_mask = 0xff00; s.b_mask = 0xff; s.handle = 100 + i;
         assert(gpu.Begin(s, nullptr));
-        gpu.Clear(1, 0xff000000 | (0x11u << (i * 8)), 1, 0, nullptr, 0, state);
+        gpu.Clear(1, 0xff000000 | (0x11u + i), 1, 0, nullptr, 0, state);
         gpu.End();
     }
-    // The third target evicts the first; the two resident targets stay lazy.
-    assert(memory[0][0] == 0x11 && memory[1][0] == 0xa5a5a5a5);
-    gpu.CpuAccess(surfaces[1].bits, false);
-    assert(memory[1][0] == 0x1100);
-    gpu.CpuAccess(surfaces[2].bits, true);
-    assert(memory[2][0] == 0x110000);
+    // No renderer keeps six targets: the first went to memory, and the last two stay lazy.
+    assert(memory[0][0] == 0x11 && memory[4][0] == 0xa5a5a5a5 && memory[5][0] == 0xa5a5a5a5);
+    for (unsigned i = 0; i < 6; ++i)
+    {
+        gpu.CpuAccess(surfaces[i].bits, i == 2);
+        assert(memory[i][0] == 0x11 + i);
+    }
     struct Vertex { float x,y,z,w; unsigned color; float u,v; };
     const Vertex triangle[] = {{0,0,0,1,0xffffffff,0,0}, {64,0,0,1,0xffffffff,1,0}, {0,64,0,1,0xffffffff,0,1}};
     Gpu::Draw draw; draw.primitive = Gpu::TriangleList; draw.fvf = 0x144;
@@ -884,6 +885,20 @@ int main()
     gpu->Draw(draw, state);
     finish();
     assert(pixels[16 * 64 + 16] == 0xff0000);
+    // Ground that begins behind the camera keeps its colour up to the lower edge.
+    struct Ground { float x, y, z; unsigned color; };
+    const Ground ground[] = {{-30, -1, -2, 0xffffffff}, {30, -1, -2, 0xffffffff}, {0, -1, 30, 0xffffffff}};
+    state.render[137] = state.render[143] = 0;
+    state.projection[11] = 1; state.projection[14] = -.1f; state.projection[15] = 0;
+    draw.fvf = 0x42;
+    draw.stride = sizeof(Ground);
+    draw.vertices = reinterpret_cast<const unsigned char *>(ground);
+    assert(gpu->Begin(surface, nullptr));
+    gpu->Clear(1, 0xff0000ff, 1, 0, nullptr, 0, state);
+    gpu->Draw(draw, state);
+    finish();
+    for (unsigned x = 0; x < 64; ++x) assert(pixels[58 * 64 + x] == 0xffffff);
+    assert(pixels[8 * 64 + 32] == 0xff);
     // The indexed path must use the base vertex and reject an out-of-bounds index.
     state = {};
     state.viewport_width = state.viewport_height = 64;

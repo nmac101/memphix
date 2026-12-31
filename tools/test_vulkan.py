@@ -33,6 +33,13 @@ def main():
                     *map(str, objects), '-lvulkan', '-lX11', '-ldl', '-o', str(shaders)],
                    env=neo98.tool_environment(), cwd=ROOT, check=True)
     result = subprocess.run([str(shaders)]).returncode
+    if gpu == 'opengl' and not failed:
+        present = out / 'present'
+        subprocess.run(['clang++', '-std=c++17', '-O2', str(ROOT / 'tools/test_opengl_present.cpp'),
+                        *map(str, objects), '-lvulkan', '-lX11', '-ldl', '-o', str(present)],
+                       env=neo98.tool_environment(), cwd=ROOT, check=True)
+        failed = subprocess.run([str(present)]).returncode
+        failed = failed if failed != 77 else 0
     return failed or (result if result != 77 else 0)
 
 

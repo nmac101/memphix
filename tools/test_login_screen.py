@@ -100,8 +100,11 @@ def case_windows():
     outside()
     keys('Return')  # "The Windows password you typed is incorrect."
     window(WINDOWS)
+    run('xsetroot', '-name', 'the same server')
     password(PASSWORD)
     inside('tester')
+    # A reset blanks the monitor and forgets what the programs before the session have set.
+    assert run('xdotool', 'search', '--maxdepth', '0', '--name', '^the same server$'), 'the X server was reset on the way to the session'
     leave('tester')
     window(WINDOWS)
     keys('Escape')  # Cancel lets nobody in

@@ -107,7 +107,8 @@ for file in /etc/default/keyboard /etc/X11/xorg.conf.d/00-keyboard.conf /etc/vco
 done
 if [ -r "$config/keyboard" ] && { read -r layout variant < "$config/keyboard" || [ -n "$layout" ]; }; then setxkbmap -layout "$layout" -variant "${variant-}" 2>/dev/null || :; fi
 
-command -v xsetroot >/dev/null && xsetroot -solid '#008080' -cursor_name left_ptr
+# The hourglass, until Windows has its own pointer there.
+command -v xsetroot >/dev/null && xsetroot -solid '#008080' -cursor_name watch
 # The programs of the login start once, when the taskbar is there.
 [ -n "$login" ] && export MEMPHIX_AUTOSTART=1
 host=

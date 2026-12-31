@@ -181,7 +181,8 @@ class Server:
         ready, tell = os.pipe()
         try:
             self.process = subprocess.Popen([*(shlex.split(command) if command else ['X', '-seat', 'seat0', 'vt' + self.vt, '-novtswitch']),
-                                             '-displayfd', str(tell), '-auth', str(self.auth), '-nolisten', 'tcp'],
+                                             '-displayfd', str(tell), '-auth', str(self.auth), '-nolisten', 'tcp',
+                                             '-noreset'],  # else it blanks the monitor after each program that is alone on it
                                             pass_fds=[tell], stdin=subprocess.DEVNULL)
         finally:
             os.close(tell)
@@ -294,6 +295,8 @@ def start(server, person, command, environment):
     except OSError as error:
         log(f'{errors}: {error}')
     cookie(environment['XAUTHORITY'], server.display, server.cookie, env=environment)
+    # The hourglass of Windows (tools/host_cursors_linux.h): the desktop takes some seconds on an old computer.
+    subprocess.run(['xsetroot', '-cursor_name', 'watch'], env={**environment, 'XCURSOR_THEME': 'Memphix', 'XCURSOR_SIZE': '32'})
     # Debian's script reads the files of the user, ~/.xsessionrc and so on; elsewhere the login shell does.
     wrapper = '/etc/X11/Xsession'
     words = [wrapper, command] if os.access(wrapper, os.X_OK) else [shell, '-l', '-c', 'exec ' + command]
@@ -353,7 +356,7 @@ def one_login(server):
                    'XCURSOR_PATH': f'{home}/.icons:/usr/share/icons', 'XCURSOR_THEME': 'Memphix', 'XCURSOR_SIZE': '32', 'MEMPHIX_CONFIG': str(home),
                    'NEO98_SETTINGS_FILE': str(home / 'settings.ini'), 'MEMPHIX_LOGON': ''.join(name + '\n' for name in people), 'MEMPHIX_LOGON_PRIMARY': primary_logon(people[0]) if people else '', 'MEMPHIX_LOGON_SOCKET': str(theirs.fileno())}
     cookie(home / 'authority', server.display, server.cookie, env=environment, **who)
-    subprocess.run(['xsetroot', '-solid', '#008080', '-cursor_name', 'left_ptr'], env=environment, **who)
+    subprocess.run(['xsetroot', '-solid', '#008080'], env=environment, **who)
     process = subprocess.Popen([APP.parent / 'AppRun', '--desktop-session', '--drive-c', throwaway_windows()], env=environment, pass_fds=[theirs.fileno()], stdin=subprocess.DEVNULL, **who)
     theirs.close()
     child = 0

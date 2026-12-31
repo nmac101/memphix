@@ -915,22 +915,19 @@ class DirectCpu final : public NativeCpu
     void RemoveMappings(unsigned address, unsigned size)
     {
         const uint64_t end = uint64_t(address) + size;
-        std::vector<DirectMapping> kept;
-        for (auto map : mappings)
-        {
+        // In place: games map and unmap in every picture, and a copy of the list counts every backing up and down.
+        std::vector<DirectMapping> rest;
+        mappings.erase(std::remove_if(mappings.begin(), mappings.end(), [&](const DirectMapping &map) {
             const uint64_t stop = uint64_t(map.address) + map.size;
             if (stop <= address || map.address >= end)
-                kept.push_back(map);
-            else
-            {
-                if (map.address < address)
-                    kept.push_back({map.address, address - map.address, map.offset, map.backing});
-                if (stop > end)
-                    kept.push_back(
-                        {unsigned(end), unsigned(stop - end), map.offset + end - map.address, map.backing});
-            }
-        }
-        mappings.swap(kept);
+                return false;
+            if (map.address < address)
+                rest.push_back({map.address, address - map.address, map.offset, map.backing});
+            if (stop > end)
+                rest.push_back({unsigned(end), unsigned(stop - end), map.offset + end - map.address, map.backing});
+            return true;
+        }), mappings.end());
+        mappings.insert(mappings.end(), rest.begin(), rest.end());
         layout_stale = true;
         for (uint64_t at = address; at < end; at += Page)
             gate_ready[at / Page] = 0;

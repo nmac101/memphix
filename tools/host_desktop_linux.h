@@ -4,6 +4,11 @@
 // Start menu of Linux programs. LINUX.EXE (tools/host_devices/desktop.c) is
 // the other half.
 #pragma once
+#define Status int // an earlier header takes the name of Xlib away
+#include <X11/Xlib.h>
+#include <X11/extensions/XInput2.h>
+#include <X11/extensions/XTest.h>
+#undef Status
 #include "host_automation_linux.h"
 #include "host_counters_linux.h"
 #include "host_sleep_linux.h"
@@ -910,6 +915,7 @@ private:
     void Event(XEvent &event)
     {
         if (event.type == PropertyNotify && event.xproperty.atom == Name("_XKB_RULES_NAMES")) panel.relayout = true;
+        if (raw && event.type == GenericEvent && event.xcookie.extension == raw) return Heard(event);
         if (older.Event(event)) return;
         const auto *pane = windows.Of(event.xany.window);
         switch (event.type)
@@ -1092,6 +1098,70 @@ private:
     {
         for (const SDL_Scancode code : std::exchange(chord, {})) Press(code, 0, false);
     }
+    // Whether another program has the key as a global shortcut: then it cannot be had.
+    bool Theirs(unsigned code, unsigned held)
+    {
+        XSync(display, False);
+        Quiet quiet(display); failed = false;
+        XGrabKey(display, int(code), held, root, False, GrabModeAsync, GrabModeAsync);
+        XSync(display, False);
+        if (failed) return true;
+        XUngrabKey(display, int(code), held, root);
+        return false;
+    }
+    // A chord with the Windows key that Windows has no use for goes to the program that wants it.
+    SDL_Scancode super_key = SDL_SCANCODE_LGUI;
+    bool Passed(const XKeyEvent &event, KeySym symbol)
+    {
+        const unsigned held = event.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+        const unsigned vk = symbol >= XK_F1 && symbol <= XK_F12 ? unsigned(0x70 + (symbol - XK_F1)) : symbol == XK_Tab ? 9u : symbol == XK_Pause || symbol == XK_Break ? 0x13u
+                          : symbol < 128 ? unsigned(g_ascii_toupper(gchar(symbol))) : 0u;
+        if (User::HotKeyTaken(8 | (held & ShiftMask ? 4 : 0) | (held & ControlMask ? 2 : 0) | (held & Mod1Mask ? 1 : 0), vk) || !Theirs(event.keycode, held)) return false;
+        // A key in between, or Start opens when the Windows key goes up.
+        Press(SDL_SCANCODE_LCTRL, KMOD_LGUI | KMOD_LCTRL, true); Press(SDL_SCANCODE_LCTRL, KMOD_LGUI, false);
+        super = false; Unchord(); Press(super_key, 0, false);
+        // The server gives a key to nobody else while this one has the keyboard, so it comes once more without.
+        // shortcut: it is down for a moment only, not as long as it is held; XInput 2 devices if a program needs that.
+        XUngrabKeyboard(display, CurrentTime);
+        for (const int down : {False, True, False}) XTestFakeKeyEvent(display, event.keycode, down, CurrentTime);
+        XFlush(display);
+        return true;
+    }
+    // Print Screen: the screen, or with Alt the window in use, as a picture on
+    // the clipboard. The key is heard, not taken, and left to a program that has it.
+    int raw = 0;
+    Uint32 printed = 0;
+    void Listen()
+    {
+        int first = 0, error = 0, major = 2, minor = 2;
+        if (!XQueryExtension(display, "XInputExtension", &raw, &first, &error) || XIQueryVersion(display, &major, &minor)) { raw = 0; return; }
+        unsigned char bits[XIMaskLen(XI_RawKeyPress)] = {};
+        XISetMask(bits, XI_RawKeyPress);
+        XIEventMask mask{XIAllMasterDevices, sizeof bits, bits};
+        XISelectEvents(display, root, &mask, 1);
+    }
+    void Heard(XEvent &event)
+    {
+        if (!XGetEventData(display, &event.xcookie)) return;
+        const unsigned code = unsigned(static_cast<XIRawEvent *>(event.xcookie.data)->detail);
+        XFreeEventData(display, &event.xcookie);
+        if (code != XKeysymToKeycode(display, XK_Print) || (printed && SDL_GetTicks() - printed < 300)) return;
+        XkbStateRec state{}; XkbGetState(display, XkbUseCoreKbd, &state);
+        const unsigned held = state.mods & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+        if (Theirs(code, held)) return;
+        printed = SDL_GetTicks();
+        SDL_Rect part = area;
+        Gdi::RECT r{};
+        if (const unsigned window = held & Mod1Mask ? User::ForegroundActiveWindow() : 0; window && User::GetWindowRect(window, &r))
+        {
+            const SDL_Rect frame{area.x + r.left, area.y + r.top, r.right - r.left, r.bottom - r.top};
+            if (!SDL_IntersectRect(&area, &frame, &part)) part = area;
+        }
+        GdkPixbuf *picture = gdk_pixbuf_get_from_window(gdk_get_default_root_window(), part.x, part.y, part.w, part.h);
+        if (!picture) return;
+        gtk_clipboard_set_image(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), picture);
+        g_object_unref(picture);
+    }
     // The Windows key belongs to Explorer whatever program is in front. The
     // grab lasts until it is released, so Win+E, Win+R and the rest come too.
     void Key(XKeyEvent &event)
@@ -1101,12 +1171,13 @@ private:
         if (Media(event, symbol)) return;
         if (symbol == XK_Super_L || symbol == XK_Super_R)
         {
-            super = down;
+            super = down; super_key = symbol == XK_Super_L ? SDL_SCANCODE_LGUI : SDL_SCANCODE_RGUI;
             if (!down) Unchord();
-            Press(symbol == XK_Super_L ? SDL_SCANCODE_LGUI : SDL_SCANCODE_RGUI, down ? KMOD_LGUI : 0, down);
+            Press(super_key, down ? KMOD_LGUI : 0, down);
         }
         else if (super)
         {
+            if (down && Passed(event, symbol)) return;
             // shortcut: letters, digits and F-keys only, extend for Win+Pause.
             SDL_Scancode code = symbol >= XK_F1 && symbol <= XK_F12 ? SDL_Scancode(SDL_SCANCODE_F1 + (symbol - XK_F1))
                                                                     : SDL_GetScancodeFromKey(SDL_Keycode(symbol & 0xff));
@@ -1865,7 +1936,7 @@ private:
         older.show = [this](unsigned id, Window window, GdkPixbuf *picture) { ShowOlder(id, window, picture); };
         older.hide = [this](unsigned id) { DropTray(id); };
         older.Start(display);
-        Grab();
+        Grab(); Listen();
         HostDevices::desktop = this;
         LinuxCounters::Publish(Registry::System());
         // The id of a .desktop file with or without the ending, or a command.

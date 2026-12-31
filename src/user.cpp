@@ -5613,6 +5613,11 @@ bool UnregisterHotKey(HWND h, unsigned id)
     return Win98HotKey::UnregisterEntry(environment, h, id) != 0;
 }
 unsigned HotKeyError() { return hot_key_error; }
+bool HotKeyTaken(unsigned modifiers, unsigned vk)
+{
+    for (const auto &r : hot_keys) if (r.used && r.vk == vk && r.modifiers == modifiers) return true;
+    return false;
+}
 unsigned HotKeyCount() { unsigned n = 0; for (auto &r : hot_keys) n += r.used; return n; }
 unsigned HotKeyOwnerQueue() { return hot_key_task; }
 // The hot keys of windows (WM_SETHOTKEY), below at WindowHotKeyInput.

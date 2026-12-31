@@ -1438,6 +1438,10 @@ int main(int argc, char **argv)
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
+            // The Windows key comes from the grab of the desktop (those events have no window). SDL
+            // finds it held when another program gets the rest of a chord, and Start would open.
+            if (options.desktop_session && (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.windowID &&
+                (event.key.keysym.scancode == SDL_SCANCODE_LGUI || event.key.keysym.scancode == SDL_SCANCODE_RGUI)) continue;
             if (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERMOTION || event.type == SDL_FINGERUP)
             {
                 if (SDL_GetTouchDeviceType(event.tfinger.touchId) != SDL_TOUCH_DEVICE_DIRECT) continue;

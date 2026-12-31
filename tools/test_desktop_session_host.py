@@ -36,6 +36,27 @@ from win98_folder import JOURNAL_SIGNATURE, journal_walk
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'build/native-app/neo98-host'
 TITLE = 'memphix-test'
+# Takes global shortcuts as programs of Linux do, and writes down those that come.
+KEYS = '''import ctypes as C, sys
+x = C.CDLL('libX11.so.6'); x.XOpenDisplay.restype = C.c_void_p; d = C.c_void_p(x.XOpenDisplay(None)); root = C.c_ulong(x.XDefaultRootWindow(d))
+codes = {}
+for name, held in (('z', 64), ('e', 64)):
+    codes[x.XKeysymToKeycode(d, C.c_ulong(ord(name)))] = name
+    x.XGrabKey(d, x.XKeysymToKeycode(d, C.c_ulong(ord(name))), held, root, 0, 1, 1)
+event = (C.c_long * 24)()
+open(sys.argv[1], 'w').close()
+while True:
+    x.XNextEvent(d, event)
+    if C.cast(event, C.POINTER(C.c_int))[0] == 2:
+        open(sys.argv[1], 'a').write(codes.get(C.cast(event, C.POINTER(C.c_uint))[21], '?'))
+'''
+# The size of the picture on the clipboard.
+PICTURE = '''import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk
+p = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_image()
+print(p and (p.get_width(), p.get_height()))
+'''
 DRAG = '''import sys, gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk
@@ -560,6 +581,23 @@ def run(home, machines):
         assert menus() == opened, 'the release opened it again'
         output('xdotool', 'key', 'Escape', 'sleep', '.5', 'key', 'Escape', 'sleep', '.5')
         assert not menus()
+        # A chord that Windows has no use for reaches the program that wants it, and Start stays shut.
+        taker = subprocess.Popen([sys.executable, '-c', KEYS, home / 'keys'], env=env, stderr=log)
+        until('the program that takes keys', (home / 'keys').exists)
+        output('xdotool', 'key', 'super+z', 'sleep', '1')
+        assert read(home / 'keys') == b'z' and not menus(), (read(home / 'keys'), menus())
+        before = output('wmctrl', '-l').count('Exploring')
+        key('super+e')
+        until('Win+E is still that of Windows', lambda: output('wmctrl', '-l').count('Exploring') > before)
+        assert read(home / 'keys') == b'z', read(home / 'keys')
+        taker.terminate()
+        taker.wait()
+        key('alt+F4')
+        until('it closes', lambda: output('wmctrl', '-l').count('Exploring') == before)
+        # Print Screen puts the whole screen on the clipboard.
+        key('Print')
+        width, height = output('xdotool', 'getdisplaygeometry').split()
+        until('the picture of the screen', lambda: output(sys.executable, '-c', PICTURE).strip() == f'({width}, {height})')
         # The middle button pastes nothing, but the program still gets the click.
         middle = subprocess.Popen([sys.executable, '-c', MIDDLE, home / 'middle'], env=env, stderr=log)
         until('the window to click', lambda: window('memphix-middle'))

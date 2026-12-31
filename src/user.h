@@ -593,6 +593,7 @@ bool PostThreadMessage(unsigned thread, unsigned message, unsigned wparam, unsig
 // The keyboard path posts WM_HOTKEY and swallows the keystroke on a hit.
 bool RegisterHotKey(HWND, unsigned id, unsigned modifiers, unsigned vk);
 bool UnregisterHotKey(HWND, unsigned id);
+bool HotKeyTaken(unsigned modifiers, unsigned vk); // some program of Windows has it
 unsigned HotKeyError();      // the last 16-bit thunk parameter-error code
 unsigned HotKeyCount();      // live records, for the tests
 unsigned HotKeyOwnerQueue(); // USER's DGROUP word at 150h

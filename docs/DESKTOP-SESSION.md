@@ -212,10 +212,17 @@ loses little.
   While a window is dragged, the pointer stops at the taskbar, as in Windows.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
   scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
-  "Windows" style with its colours (`kdeglobals`), and both the fonts of drive C:
-  (`fonts.conf`). None of it applies outside of the session. A scheme chosen in
+  "Windows" style with its colours (`kdeglobals`) and, in the package, the style
+  Memphix over it (`tools/memphix/qt_style.cpp`), which has the measures of
+  Windows. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
+  fonts, so MS Sans Serif is a TrueType font made of the dots of `SSERIFE.FON`
+  (`tools/host_sans_font_linux.h`, `tools/test_sans_font.cpp`), and Tahoma has the
+  letters that it lacks. GTK cannot do all that Windows does: rows of lists are a
+  little higher, trees have no lines, GTK 4 has no arrows on scroll bars and GTK 3
+  has the buttons of a number side by side. None of it applies outside of the session. A scheme chosen in
   Display Properties shows in open GTK programs at once and in Qt programs when
-  they next start. Programs made with libadwaita take no themes, and a
+  they next start. Programs made with libadwaita take no themes, one with
+  a Qt of its own that is older than that of the package looks like Fusion, and a
   `~/.config/kdeglobals` of Plasma comes before the one of Memphix.
 - **Icons.** Folders, files, drives, toolbars and messages of GTK and Qt
   programs, and plain tools such as a calculator or a terminal, have the icons
@@ -301,7 +308,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
-| `tools/host_look_linux.h`, `tools/memphix/gtk.css` | the controls, colours and fonts of Windows for GTK and Qt |
+| `tools/host_look_linux.h`, `tools/host_sans_font_linux.h`, `tools/memphix/gtk.css`, `tools/memphix/qt_style.cpp` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
 | `tools/host_counters_linux.h`, `host_sleep_linux.h`, `host_comm.h` | the counters of the kernel, Stand By, the serial ports |

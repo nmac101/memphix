@@ -426,7 +426,8 @@ class Desktop final : public HostDevices::Desktop
         }
         XWindowAttributes now{};
         if (!XGetWindowAttributes(display, window, &now) || now.override_redirect || now.c_class == InputOnly) return;
-        if (!Property(window, "_XEMBED_INFO").empty()) return; // a tray icon that looks for its tray
+        // A tray icon that looks for its tray. Qt 4, 5 and early 6 give every window of theirs the property, and a type.
+        if (!Property(window, "_XEMBED_INFO").empty() && (Property(window, "_NET_WM_WINDOW_TYPE").empty() || (now.width <= 48 && now.height <= 48))) return;
         if (Holds(window, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_DESKTOP"}))
         { XMapWindow(display, window); return; }
         Client c;

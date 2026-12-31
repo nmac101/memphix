@@ -49,13 +49,16 @@ window.show_all()
 Gtk.main()
 '''
 
-MIDDLE = '''import sys, gi
+MIDDLE = '''import subprocess, sys, gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GLib
+from gi.repository import Gtk, Gdk, GdkX11, GLib
 window = Gtk.Window(title='memphix-middle')
 view = Gtk.TextView()
 window.add(view)
 window.set_default_size(300, 120)
+# As Qt does with every window of its own; it is still no tray icon.
+window.realize()
+subprocess.run(['xprop', '-id', str(window.get_window().get_xid()), '-f', '_XEMBED_INFO', '32c', '-set', '_XEMBED_INFO', '0, 1'], check=True)
 selected = Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY)
 def text():
     buffer = view.get_buffer()
@@ -354,6 +357,9 @@ def run(home, machines):
         def theme():
             return [entry.name for entry in (home / '.themes').glob('Memphix-*')]
         before, = theme()
+        # The letters of Windows' own dialogs, for Linux programs too.
+        assert all((home / 'config/memphix/fonts' / name).stat().st_size > 50000 for name in ('sans.ttf', 'sansb.ttf'))
+        assert b'MS Sans Serif' in read(home / 'config/memphix/kdeglobals')
         assert b'@define-color face #c0c0c0;' in read(home / '.themes' / before / 'gtk-3.0/gtk.css')
         run_box()
         output('xdotool', 'type', 'control desk.cpl,,2')

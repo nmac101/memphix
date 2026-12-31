@@ -4,10 +4,12 @@
 //   GTK 2-4  a theme in ~/.themes, named to programs by XSETTINGS
 // shortcut: an open Qt program keeps its colours until it starts again; Qt hears
 // of new ones from the settings portal alone.
-//   Qt 5, 6  its own "Windows" style, coloured by the kdeglobals of $XDG_CONFIG_DIRS
+//   Qt 5, 6  its own "Windows" style, coloured by the kdeglobals of $XDG_CONFIG_DIRS,
+//            and over it tools/memphix/qt_style.cpp, where that is installed
 #pragma once
 #include "host_names_linux.h"
 #include "host_dos_font_linux.h"
+#include "host_sans_font_linux.h"
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <algorithm>
@@ -28,7 +30,7 @@ namespace fs = std::filesystem;
 struct Font
 {
     std::string face; int pixels = 11; bool bold = false, italic = false;
-    // A LOGFONT16. These programs show no bitmap fonts: the outline font nearest to each.
+    // A LOGFONT16. These programs show no bitmap fonts: the font nearest to each that is no such one.
     static Font From(const unsigned char (&log)[50])
     {
         Font font;
@@ -36,8 +38,8 @@ struct Font
         gchar *utf8 = g_convert(face, gssize(strnlen(face, 31)), "UTF-8", "WINDOWS-1252", nullptr, nullptr, nullptr);
         for (const char *at = utf8 ? utf8 : ""; *at; ++at) if (!strchr("\n\r,=\"<>&", *at)) font.face += *at;
         g_free(utf8);
-        static const struct { const char *bitmap, *outline; } instead[] = {{"", "Tahoma"}, {"MS Sans Serif", "Tahoma"}, {"MS Shell Dlg", "Tahoma"}, {"System", "Tahoma"}, {"Small Fonts", "Tahoma"},
-            {"Helv", "Tahoma"}, {"MS Serif", "Times New Roman"}, {"Tms Rmn", "Times New Roman"}, {"Courier", "Courier New"}, {"Fixedsys", "Courier New"}, {"Terminal", "Courier New"}};
+        static const struct { const char *bitmap, *outline; } instead[] = {{"", LinuxSansFont::Family}, {"MS Sans Serif", LinuxSansFont::Family}, {"MS Shell Dlg", LinuxSansFont::Family},
+            {"System", LinuxSansFont::Family}, {"Small Fonts", "Tahoma"}, {"Helv", LinuxSansFont::Family}, {"MS Serif", "Times New Roman"}, {"Tms Rmn", "Times New Roman"}, {"Courier", "Courier New"}, {"Fixedsys", "Courier New"}, {"Terminal", "Courier New"}};
         for (const auto &pair : instead) if (!g_ascii_strcasecmp(font.face.c_str(), pair.bitmap)) { font.face = pair.outline; break; }
         font.pixels = std::clamp(std::abs(int(short(log[0] | log[1] << 8))), 6, 72);
         font.bold = (log[8] | log[9] << 8) >= 600; font.italic = log[10];
@@ -104,6 +106,14 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
     const std::vector<std::string> right = {"...k....", "...kk...", "...kkk..", "...kkkk.", "...kkk..", "...kk...", "...k....", "........"};
     const std::vector<std::string> plus = {"sssssssss", "sbbbbbbbs", "sbbbtbbbs", "sbbbtbbbs", "sbtttttbs", "sbbbtbbbs", "sbbbtbbbs", "sbbbbbbbs", "sssssssss"};
     auto minus = plus; for (const size_t y : {2u, 3u, 5u, 6u}) minus[y][4] = 'b';
+    const auto centred = [](const std::vector<std::string> &rows, size_t height = 14) {
+        std::vector<std::string> out(height, std::string(14, '.'));
+        for (size_t y = 0; y < 9; ++y) out[y + (height - 8) / 2].replace(2, 9, rows[y]);
+        return out;
+    };
+    std::vector<std::string> thumb = {"wwwwwwwwwwk", "wllllllllsk"};
+    thumb.insert(thumb.end(), 14, "wlfffffffsk");
+    for (const char *row : {".wlfffffsk.", "..wlfffsk..", "...wlfsk...", "....wsk....", ".....k....."}) thumb.push_back(row);
     return draw("dither", {"wf", "fw"}) &&
         draw("down", {"........", "........", ".kkkkkkk", "..kkkkk.", "...kkk..", "....k...", "........", "........"}) &&
         draw("up", {"........", "........", "....k...", "...kkk..", "..kkkkk.", ".kkkkkkk", "........", "........"}) &&
@@ -112,7 +122,9 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
         draw("check0", box) && draw("check1", ticked) && draw("check2", ticked, "bfts") && draw("check3", box, "bf") && draw("check4", ticked, "bfts") &&
         draw("radio0", ring) && draw("radio1", dotted) && draw("radio3", ring, "bf") && draw("radio4", dotted, "bfts") &&
         draw("tick", mark, "tm") && draw("ticklit", mark, "th") && draw("dot", dot, "tm") && draw("dotlit", dot, "th") &&
-        draw("plus", plus) && draw("minus", minus) &&
+        draw("smallup", {"..k..", ".kkk.", "kkkkk"}) && draw("smalldown", {"kkkkk", ".kkk.", "..k.."}) && draw("thumb", thumb) &&
+        draw("plus", plus) && draw("minus", minus) && draw("treeplus", centred(plus)) && draw("treeminus", centred(minus)) &&
+        draw("treeplus4", centred(plus, 17)) && draw("treeminus4", centred(minus, 17)) &&
         // On the 14 by 12 inside a caption button.
         draw("close", {"..............", "..............", "...kk....kk...", "....kk..kk....", ".....kkkk.....", "......kk......", ".....kkkk.....", "....kk..kk....", "...kk....kk...", "..............", "..............", ".............."}) &&
         draw("maximize", {"..............", "..kkkkkkkkk...", "..kkkkkkkkk...", "..k.......k...", "..k.......k...", "..k.......k...", "..k.......k...", "..k.......k...", "..k.......k...", "..kkkkkkkkk...", "..............", ".............."}) &&
@@ -172,7 +184,10 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
                "\nForegroundInactive=" + rgb(17) + "\nForegroundLink=" + rgb(26) + "\nForegroundVisited=" + rgb(26) + "\nDecorationFocus=" + rgb(13) + "\nDecorationHover=" + rgb(13) + "\n";
     };
     group("Window", 15, 18); group("Button", 15, 18); group("View", 5, 8); group("Selection", 13, 14); group("Tooltip", 24, 23);
-    if (!Put(config / "kdeglobals", kde)) return false;
+    std::string shades;
+    for (const auto &[name, i] : {std::pair<const char *, int>{"light", 20}, {"midlight", 22}, {"dark", 16}, {"shadow", 21}, {"gray", 17}})
+    { snprintf(line, sizeof line, "%s=#%06x\n", name, c[i] & 0xffffff); shades += line; }
+    if (!Put(config / "kdeglobals", kde) || !Put(config / "memphix-qt.ini", shades)) return false;
     // Those of the schemes before; a program that has one keeps it in memory.
     for (const auto &entry : fs::directory_iterator(themes, error))
     {
@@ -195,12 +210,32 @@ inline bool Fonts(const fs::path &config, const fs::path &drive)
         Put(config / "fonts/dos.bdf", LinuxDosFont::Make(std::string(cpi ? cpi : "", size)));
         g_free(cpi);
     }
+    if (!fs::exists(config / "fonts/sans.ttf", error))
+    {
+        LinuxSansFont::Strikes strikes;
+        std::vector<std::string> files;
+        if (!folder.empty()) for (const auto &file : fs::directory_iterator(folder, error))
+            if (const std::string name = file.path().filename(); !g_ascii_strncasecmp(name.c_str(), "SSERIFE", 7) && name.size() < 13) files.push_back(file.path());
+        std::sort(files.begin(), files.end()); // that of the Western languages first
+        for (const auto &file : files)
+        {
+            gchar *data = nullptr; gsize size = 0;
+            if (g_file_get_contents(file.c_str(), &data, &size, nullptr)) LinuxSansFont::Read(strikes, std::string(data, size));
+            g_free(data);
+        }
+        for (const bool bold : {true, false})
+            if (const std::string font = LinuxSansFont::Make(strikes, bold); !font.empty()) Put(config / (bold ? "fonts/sansb.ttf" : "fonts/sans.ttf"), font);
+    }
     gchar *own = g_markup_escape_text((config / "fonts").c_str(), -1);
     const fs::path file = config / "fonts.conf";
     gchar *name = g_markup_escape_text(folder.c_str(), -1);
     const std::string text = std::string("<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n<fontconfig>\n"
         "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include>\n") + (folder.empty() ? "" : std::string("<dir>") + name + "</dir>\n") + "<dir>" + own + "</dir>\n"
         "<!-- Pango shows no bitmap fonts. -->\n<selectfont><acceptfont><pattern><patelt name=\"family\"><string>" + LinuxDosFont::Family + "</string></patelt></pattern></acceptfont><rejectfont><glob>*.FON</glob></rejectfont><rejectfont><glob>*.fon</glob></rejectfont></selectfont>\n"
+        // For letters that the bitmaps lack, or when there are none.
+        "<alias binding=\"same\"><family>MS Sans Serif</family><accept><family>Tahoma</family></accept></alias>\n"
+        "<match target=\"font\"><test name=\"family\"><string>MS Sans Serif</string></test><edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
+        "<edit name=\"embeddedbitmap\" mode=\"assign\"><bool>true</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit></match>\n"
         "<match target=\"font\"><test name=\"family\"><string>Tahoma</string></test>"
         "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
         "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit></match>\n</fontconfig>\n";

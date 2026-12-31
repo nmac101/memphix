@@ -73,6 +73,8 @@ fi
 config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix${window:+-window}
 mkdir -p "$config"
 export MEMPHIX_LOOK="$here/gtk.css" MEMPHIX_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
+# The one of Memphix over it (tools/memphix_qt_style.py). Each Qt skips the file of the other.
+if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=Memphix QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi
 # shortcut: a kdeglobals of the user in ~/.config comes before this one; when
 # someone with Plasma installed too wants the colours of Windows here.
 export XDG_CONFIG_DIRS="$config:${XDG_CONFIG_DIRS:-/etc/xdg}"
@@ -91,7 +93,7 @@ folder MEMPHIX_VIDEOS "${XDG_VIDEOS_DIR:-$HOME/Videos}"
 folder MEMPHIX_DOWNLOAD "${XDG_DOWNLOAD_DIR:-$HOME/Downloads}"
 command -v dbus-update-activation-environment >/dev/null &&
     dbus-update-activation-environment ${login:+--systemd} DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GDK_BACKEND XCURSOR_THEME XCURSOR_SIZE MOZ_GTK_TITLEBAR_DECORATION GTK_USE_PORTAL GDK_DEBUG \
-        XDG_CONFIG_DIRS KDE_SESSION_VERSION QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE FONTCONFIG_FILE
+        XDG_CONFIG_DIRS KDE_SESSION_VERSION QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE ${QT_PLUGIN_PATH:+QT_PLUGIN_PATH} FONTCONFIG_FILE
 
 # The monitor and keyboard as last chosen in the Control Panel of Windows
 # (tools/host_control_linux.h).

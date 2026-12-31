@@ -6,6 +6,8 @@ Ubuntu 24.04 or later."""
 from pathlib import Path
 import shutil, subprocess, tempfile
 
+import memphix_qt_style
+
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6', 'libxext6', 'libxrandr2', 'libxss1',
            'libxcursor1', 'libxi6', 'libxfixes3', 'libxcomposite1', 'libxdamage1', 'libxtst6', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
@@ -41,6 +43,8 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
         root = Path(name) / 'root'
         shutil.copytree(bundle, root / 'opt/memphix', symlinks=True)
+        if len(memphix_qt_style.build(root / 'opt/memphix/usr/share/memphix/qt')) < 2:
+            print('Without the style for each Qt: qtbase5-dev and qt6-base-dev are not both here')
         for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),

@@ -184,7 +184,8 @@ bool Application::FastGate(unsigned gate)
     // conversion path belongs in the hook, including after a state restore.
     if (!system_locale.initialized &&
         (item.id == API_ID("GetCPInfo") || item.id == API_ID("MultiByteToWideChar") ||
-         item.id == API_ID("WideCharToMultiByte")))
+         item.id == API_ID("WideCharToMultiByte") || item.id == API_ID("lstrcmpA") ||
+         item.id == API_ID("lstrcmpiA")))
         return false;
     const unsigned count = item.argc & 255;
     const unsigned sp = Register(Reg::Esp);

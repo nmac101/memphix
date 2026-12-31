@@ -2504,6 +2504,8 @@ unsigned Application::HalDriverInfo2(unsigned out, unsigned expected)
         return expected;
     }
     const bool nine = type == I::GetCaps9;
+    // DirectX 8 never tells its version, only the runtime of 9 does; it asks for these capabilities.
+    if (type == I::GetCaps8 && !ddhal->dx_version) ddhal->dx_version = 0x800;
     if (nine ? (expected < I::Caps9Size || !gpu_backend->DriverModel9()) : (type != I::GetCaps8 || expected < I::Caps8Size)) return 0;
     // D3DCAPS8, from the same blocks the DirectX 7 runtime reads: the
     // D3DDEVICEDESC_V1 of the global driver data and the extended caps.

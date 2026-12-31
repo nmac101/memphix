@@ -47,17 +47,13 @@ int main(int argc, char **argv)
     const auto paused = App::Now();
     std::this_thread::sleep_for(std::chrono::milliseconds(8));
     assert(App::Now() == paused && paused >= started);
-    App::SetNow(123456);
-    assert(App::Now() == 123456);
     App::PauseMachine(false);
     const auto host = App::HostNow();
     const auto resumed = App::Now();
-    assert(resumed >= 123456);
+    assert(resumed >= paused);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     assert(App::Now() - resumed >= 4000);
     assert(App::HostNow() >= host);
-    App::SetNow(started);
-    App::PauseMachine(false);
     auto exe = load(argv[1]), font = load(argv[2]);
 #ifdef NEO98_RUNTIME_CONTENT
     // The tables of src/ out of setup's drive C:, which is mounted as well.

@@ -9,8 +9,15 @@ of the drive:
 | Windows | DirectX | `DDRAW.DLL`, `DSOUND.DLL` |
 | --- | --- | --- |
 | Windows 98 SE as setup installs it | 6.1 | 4.06.03.0518 |
+| Windows 98 SE with DirectX 7.0a | 7.0a | 4.07.00.0700 |
+| Windows 98 SE with DirectX 8.1 | 8.1 | 4.08.01.0881 |
 | Windows 98 SE with DirectX 9.0c | 9.0c | 4.09.00.0904 |
 | Windows 95 OSR2 | 3 | 4.03.00.1096 |
+
+The setups of 7.0a, 8.1 and 9.0c run in Memphix and only Windows restarts.
+3DMark99 MAX draws alike under 6.1, 7.0a and 8.1, 3DMark2000 under 7.0a, 8.1
+and 9.0c, 3DMark2001 SE under 8.1 and 9.0c. The runtime of DirectX 8 never
+sends `DD_DXVERSION`; the driver knows it by its question for `D3DCAPS8`.
 
 The tests that start the original DLLs run against any of these drives. What
 they have to know of the oldest one (`DDRAW.DLL` and `DSOUND.DLL`

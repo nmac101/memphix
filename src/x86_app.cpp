@@ -8572,23 +8572,10 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     API(lstrcmpA)
     API(lstrcmpiA)
     {
-        // KERNEL32/: compare directly from guest memory.
-        // Valid strings have no staging-buffer length limit. The SBCS
-        // insensitive branch folds ASCII to uppercase before comparison.
-        const bool insensitive=API_IS(name,"lstrcmpiA");
-        if(!a[0]||!a[1])return a[0]?1:a[1]?~0u:0;
-        unsigned x=a[0],y=a[1];
-        for (;;) {
-            unsigned char left=0,right=0;
-            if(!Read(x,&left,1)||!Read(y,&right,1))return 0;
-            if(insensitive){
-                if(left>='a'&&left<='z')left-=32;
-                if(right>='a'&&right<='z')right-=32;
-            }
-            if(left!=right)return left<right?-1:1;
-            if(!left)return 0;
-            ++x;++y;
-        }
+        // KERNEL32 of Windows 98 asks CompareStringA and takes 2 off. Its
+        // order counts: SETUPAPI.DLL of DirectX keeps names in chains with "version" before "Version".
+        const unsigned order[]={0x800,API_IS(name,"lstrcmpiA")?1u:0u,a[0],~0u,a[1],~0u};
+        return CompareStringApi(order)-2;
     }
     API(CompareStringA) return CompareStringApi(a);
     API(CharLowerA) return CharacterCaseApi(name,a);

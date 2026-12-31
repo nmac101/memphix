@@ -188,6 +188,11 @@ void run_fast_gate_test(void)
     TWICE(260, InterlockedCompareExchange(&counter, 9, 25));
     TWICE(270, lstrlenA(text));
     TWICE(280, lstrlenW(wide));
+    /* The order of the language, not of the bytes: small letters before their
+     * capitals, and A before b. The DirectX setups lose names otherwise. */
+    if (lstrcmpA("Version", "version") != 1 || lstrcmpA("a", "B") != (U)-1 ||
+        lstrcmpiA("Version", "version") || lstrcmpiA("co-op", "coop") != 1)
+        ExitProcess(7302);
     TWICE(290, lstrcmpA(text, other));
     TWICE(300, lstrcmpiA(text, other));
     TWICE(310, IsBadReadPtr(text, 8));

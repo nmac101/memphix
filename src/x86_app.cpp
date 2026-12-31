@@ -2164,6 +2164,7 @@ Application::~Application()
     OpenGLRelease();
     GlideRelease();
     Ati3dcifRelease();
+    SglRelease();
     delete[] stub_arguments;
     stub_arguments = nullptr;
     for (char *&slot : strings)
@@ -2934,6 +2935,7 @@ bool Application::NativeModule(const char *dll) const
     if (Equal(leaf, GlideModule())) return GlideAvailable();
     if (Equal(leaf, GlidePageModule())) return GlideAvailable();
     if (Equal(leaf, Ati3dcifModule())) return Ati3dcifAvailable();
+    if (Equal(leaf, SglModule())) return SglAvailable();
     for (const auto &spec : specs) if (Equal(leaf, spec.dll)) return true;
     return false;
 }
@@ -2958,6 +2960,7 @@ bool Application::NativeProcedure(const char *dll, const char *name, unsigned or
     if(!name&&Equal(dll,"COMDLG32.DLL")&&(ordinal==105||ordinal==117))name=ordinal==105?"CommDlgExtendedError":"PrintDlgA";
     auto &a = *this;
     if (!name && Equal(dll, GlideModule())) name = GlideExportName(ordinal);
+    if (!name && Equal(dll, SglModule())) name = SglExportName(ordinal);
     if (!name)
         for (const auto &alias : NativeExportAliases)
             if (alias.ordinal == ordinal && Equal(alias.dll, dll)) { name = alias.name; break; }
@@ -3062,6 +3065,8 @@ bool Application::NativeProcedure(const char *dll, const char *name, unsigned or
         item.argc = GlideArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, Ati3dcifModule()))
         item.argc = Ati3dcifArgumentCount(item.name);
+    if (item.argc == 0xffffffff && Equal(dll, SglModule()))
+        item.argc = SglArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, GlidePageModule()))
         item.argc = GlidePageArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, "ADVAPI32.DLL"))
@@ -4179,6 +4184,7 @@ void Application::BindRoute(Import &item)
     else if (Equal(item.dll, GlideModule())) Set(RouteGlide, GlideEntry(item.name));   // src/x86_glide.cpp
     else if (Equal(item.dll, GlidePageModule())) Set(RouteGlide, GlidePageEntry(item.name));   // src/x86_glide_page.inc
     else if (Equal(item.dll, Ati3dcifModule())) Set(RouteAti3dcif, Ati3dcifEntry(item.name));   // src/x86_ati3dcif.cpp
+    else if (Equal(item.dll, SglModule())) Set(RouteSgl, SglEntry(item.name));   // src/x86_sgl.cpp
     else if (Equal(item.dll, "GDI32.DLL")) Set(RouteGdi);
     else Set(Equal(item.dll, "MSVCRT.DLL") ? RouteCrt : RouteApi);
     // Whether this export writes or reads the pixels of a DC or a window, and
@@ -4405,6 +4411,7 @@ bool Application::Dispatch()
         case RouteOpenGL: value = OpenGLApi(item.route_argument, args); break;
         case RouteGlide: value = GlideApi(item.route_argument, args); break;
         case RouteAti3dcif: value = Ati3dcifApi(item.route_argument, args); break;
+        case RouteSgl: value = SglApi(item.route_argument, args); break;
         case RouteGdi: value = GdiApi(name, args); break;
         case RouteCrt: value = CrtApi(name, args); break;
         default: value = Api(name, args); break;

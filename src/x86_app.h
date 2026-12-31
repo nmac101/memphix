@@ -1867,6 +1867,18 @@ private:
     unsigned Ati3dcifVariable(const char *name);
     unsigned Ati3dcifApi(unsigned entry, const unsigned *args);
     void Ati3dcifRelease();
+    // src/x86_sgl.cpp: SGL.DLL, the PowerSGL Direct interface of the PowerVR
+    // cards, on the same rasterizer.
+    struct SglState;
+    friend class Sgl;
+    SglState *sgl = nullptr;
+    static const char *SglModule();
+    static bool SglAvailable();
+    static unsigned SglEntry(const char *name);
+    static unsigned SglArgumentCount(const char *name);   // as Import::argc, or ~0u
+    static const char *SglExportName(unsigned ordinal);
+    unsigned SglApi(unsigned entry, const unsigned *args);
+    void SglRelease();
     // Whether the loader takes the native driver for this file name wherever the
     // program names it: its own copy drives real hardware and cannot run here.
     bool CardDriver(const char *leaf) const;
@@ -4197,7 +4209,7 @@ private:
         RouteShellIconCache, RouteShellPolicy, RouteRegisterShell, RouteCommonControl, RouteShellStopwatch,
         RouteShellModule, RouteShellOs, RouteShellThread, RouteShellRegistry, RouteShellPathSyntax,
         RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide,
-        RouteAti3dcif
+        RouteAti3dcif, RouteSgl
     };
     struct Import
     {

@@ -18,15 +18,18 @@ button, .raised, spinbutton > button, scrollbar slider, scale slider, combobox b
   box-shadow: inset 1px 1px @light, inset -1px -1px @shadow;
 }
 button { min-height: 15px; min-width: 16px; padding: 2px 6px; }
-button:active { border-color: @dkshadow; box-shadow: inset 0 0 0 1px @shadow; padding: 3px 5px 1px 7px; }
-button:checked { border-color: @dkshadow @hilight @hilight @dkshadow; box-shadow: inset 1px 1px @shadow, inset -1px -1px @light; padding: 3px 5px 1px 7px; }
-button:checked { background-image: url("dither.png"); background-repeat: repeat; }
 button:focus, button:focus-visible, checkbutton:focus, radiobutton:focus, tab:focus { outline-color: @btntext; }
-button.default, button:focus:not(.flat):not(.combo):not(.titlebutton), button.suggested-action { border-color: @dkshadow; box-shadow: inset 1px 1px @hilight, inset -2px -2px @shadow, inset -1px -1px @dkshadow; }
-button.flat, toolbar button, toolbutton > button, button.link, menubutton > button.flat, .toolbar button, actionbar button.flat, infobar button.close, tab button {
+.toolbar button { outline: none; }
+button.default, button:focus:not(.flat):not(.combo):not(.titlebutton):not(.toggle), button.suggested-action { border-color: @dkshadow; box-shadow: inset 1px 1px @hilight, inset -2px -2px @shadow, inset -1px -1px @dkshadow; }
+/* Held down it is sunken, within the black frame if it has one; one that stays down has none */
+button:active, button:checked { border-color: @dkshadow @hilight @hilight @dkshadow; box-shadow: inset 1px 1px @shadow, inset -1px -1px @light; padding: 3px 5px 1px 7px; }
+button:checked { background-image: url("dither.png"); background-repeat: repeat; }
+button:active { background-image: none; }
+button.default:active, button.suggested-action:active, button:focus:not(.flat):not(.combo):not(.titlebutton):not(.toggle):active { border-color: @dkshadow; box-shadow: inset 1px 1px @dkshadow, inset -1px -1px @hilight, inset 2px 2px @shadow, inset -2px -2px @light; }
+button.flat, toolbar button, toolbutton > button, button.link, menubutton > button.flat, .toolbar button, actionbar button.flat, infobar button.close, tab button, .toolbar button:focus:not(.flat):not(.combo):not(.titlebutton):not(.toggle) {
   background-color: transparent; background-image: none; border-color: transparent; box-shadow: none; }
 button.flat:hover, toolbar button:hover, toolbutton > button:hover, .toolbar button:hover, tab button:hover { border-color: @hilight @shadow @shadow @hilight; box-shadow: none; }
-button.flat:active, button.flat:checked, toolbar button:active, toolbar button:checked, toolbutton > button:active, toolbutton > button:checked { border-color: @shadow @hilight @hilight @shadow; box-shadow: none; }
+button.flat:active, button.flat:checked, toolbar button:active, toolbar button:checked, toolbutton > button:active, toolbutton > button:checked, .toolbar button:active, .toolbar button:checked, .toolbar button:focus:not(.flat):not(.combo):not(.titlebutton):not(.toggle):active { border-color: @shadow @hilight @hilight @shadow; box-shadow: none; }
 
 /* Sunken */
 entry, spinbutton, scrolledwindow.frame, scrolledwindow.has-frame, scrolledwindow > frame, textview.frame, combobox entry, frame.view, iconview.frame {
@@ -66,13 +69,13 @@ spinbutton.horizontal > button.up { margin: 1px 1px 9px 0; } /* GTK 4 */
 spinbutton.horizontal > button:active { background-position: 5px 3px; } /* GTK 4 */
 
 /* Combo boxes and drop-downs: a field with a button at its end */
-combobox > box > button.combo, dropdown > button { background-color: @window; color: @windowtext; padding: 0 0 0 3px; min-height: 17px; outline: none;
+combobox > box > button.combo, dropdown > button, dropdown > button:active, dropdown > button:checked { background-color: @window; color: @windowtext; padding: 0 0 0 3px; min-height: 17px; outline: none;
   border-color: @shadow @hilight @hilight @shadow; box-shadow: inset 1px 1px @dkshadow, inset -1px -1px @light; }
 combobox > box > entry { border-right: none; box-shadow: inset 1px 1px @dkshadow, inset 0 -1px @light; }
 combobox > box > entry + button.combo { padding: 0; border-left: none; background-color: @window; box-shadow: inset 0 1px @dkshadow, inset -1px -1px @light; }
 combobox arrow, dropdown arrow { -gtk-icon-source: none; background: @face url("down.png") no-repeat center; background-size: 8px 8px; color: transparent;
   min-width: 14px; min-height: 15px; padding: 0; margin: 1px; border: 1px solid; border-color: @light @dkshadow @dkshadow @light; box-shadow: inset 1px 1px @hilight, inset -1px -1px @shadow; }
-combobox button.combo:active arrow, combobox button.combo:checked arrow, dropdown > button:checked arrow { border-color: @shadow; box-shadow: none; background-position: 4px 5px; }
+combobox button.combo:active arrow, combobox button.combo:checked arrow, dropdown > button:active arrow, dropdown > button:checked arrow { border-color: @shadow; box-shadow: none; background-position: 4px 5px; }
 combobox > box.linked > button.combo:only-child { padding-left: 1px; } /* GTK 3 */
 combobox:disabled button.combo { background-color: @face; }
 

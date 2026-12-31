@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The style "Memphix" for Qt 5 and 6: Qt's own "Windows" with the measures and
 // colours of Windows 98 where it departs from them (tools/memphix_qt_style.py).
+#include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
 #include <QMenu>
@@ -78,9 +79,9 @@ public:
             }
             return;
         }
-        if (const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option); element == CE_PushButtonBevel && button && button->state & State_HasFocus)
+        if (const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option); element == CE_PushButtonBevel && button && button->state & State_HasFocus && !(qobject_cast<const QAbstractButton *>(widget) && static_cast<const QAbstractButton *>(widget)->isCheckable()))
         {
-            // The button that Enter presses has a black frame around it.
+            // The button that Enter presses has a black frame around it; one that stays down has none.
             QStyleOptionButton inner(*button);
             inner.rect.adjust(1, 1, -1, -1);
             QProxyStyle::drawControl(element, &inner, painter, widget);

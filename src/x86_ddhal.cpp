@@ -223,6 +223,37 @@ static unsigned ElementBytes(unsigned type)
     return type < 17 ? sizes[type] : 0;
 }
 
+// Whole loops over one type: a level of detail is tens of thousands of indices.
+template <typename T> static void IndexRangeOf(const unsigned char *raw, unsigned count, unsigned &lowest, unsigned &highest)
+{
+    T low = T(~T(0)), high = 0;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        T value;
+        memcpy(&value, raw + i * sizeof(T), sizeof value);
+        low = value < low ? value : low;
+        high = value > high ? value : high;
+    }
+    lowest = low;
+    highest = high;
+}
+static void IndexRange(const unsigned char *raw, unsigned count, bool wide, unsigned &lowest, unsigned &highest)
+{
+    if (wide) IndexRangeOf<unsigned>(raw, count, lowest, highest);
+    else IndexRangeOf<unsigned short>(raw, count, lowest, highest);
+}
+// Counted from `first`; one outside of the vertices names the first.
+template <typename T> static void RelativeIndices(const unsigned char *raw, unsigned short *to, unsigned count, unsigned first, unsigned vertices)
+{
+    for (unsigned i = 0; i < count; ++i)
+    {
+        T value;
+        memcpy(&value, raw + i * sizeof(T), sizeof value);
+        const unsigned relative = unsigned(value) - first;
+        to[i] = (unsigned short)(relative < vertices ? relative : 0);
+    }
+}
+
 // A declared vertex shader: the D3DVSD declaration and the function (none
 // for the fixed function pipeline fed through a declaration).
 struct Application::HalVertexShader
@@ -3783,6 +3814,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         // ranges that are too small: a range that misses an index grows to
         // the vertices the indices really use.
         unsigned char *raw = nullptr;
+        unsigned lowest = ~0u, highest = 0;
         bool widened = false;
         if (indexed)
         {
@@ -3794,15 +3826,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             if (!GrowIndices(h.indices, h.index_capacity, elements * (c.index_stride == 4 ? 3 : 2))) return false;
             raw = reinterpret_cast<unsigned char *>(h.indices + elements);
             if (!Read(index_at + index_offset, raw, index_bytes)) return false;
-            unsigned lowest = ~0u, highest = 0;
-            for (unsigned i = 0; i < elements; ++i)
-            {
-                const unsigned value = c.index_stride == 4 ? unsigned(raw[i * 4]) | unsigned(raw[i * 4 + 1]) << 8 |
-                                                                 unsigned(raw[i * 4 + 2]) << 16 | unsigned(raw[i * 4 + 3]) << 24
-                                                           : unsigned(raw[i * 2]) | unsigned(raw[i * 2 + 1]) << 8;
-                if (value < lowest) lowest = value;
-                if (value > highest) highest = value;
-            }
+            IndexRange(raw, elements, c.index_stride == 4, lowest, highest);
             const long long moved = (long long)declared_offset + ((long long)lowest - declared_min) * stride;
             if (stride && (lowest < declared_min || highest - declared_min >= vertex_total) &&
                 highest - lowest < 0x10000 && moved >= 0 && moved <= ~0u)
@@ -3884,15 +3908,13 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         d.primitive_count = primitives;
         if (indexed)
         {
-            for (unsigned i = 0; i < elements; ++i)
-            {
-                const unsigned value = c.index_stride == 4 ? unsigned(raw[i * 4]) | unsigned(raw[i * 4 + 1]) << 8 |
-                                                                 unsigned(raw[i * 4 + 2]) << 16 | unsigned(raw[i * 4 + 3]) << 24
-                                                           : unsigned(raw[i * 2]) | unsigned(raw[i * 2 + 1]) << 8;
-                const unsigned relative = value - min_index;
-                h.indices[i] = (unsigned short)(relative < vertices ? relative : 0);
-            }
+            // Within the range, as nearly always, 16-bit ones that start at 0 are ready as they are.
+            const bool within = lowest >= min_index && highest - min_index < vertices;
             d.indices = h.indices;
+            if (within && !min_index && c.index_stride != 4) d.indices = h.indices + elements;
+            else if (c.index_stride == 4) RelativeIndices<unsigned>(raw, h.indices, elements, min_index, vertices);
+            else RelativeIndices<unsigned short>(raw, h.indices, elements, min_index, vertices);
+            if (within) d.lowest_index = lowest - min_index, d.highest_index = highest - min_index;
             d.index_count = elements;
         }
         if (!begin()) return false;

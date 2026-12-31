@@ -52,7 +52,7 @@ namespace Texture = HostVulkan::Texture;
     X(void, StencilMask, (GLuint)) X(void, StencilOp, (GLenum, GLenum, GLenum)) \
     X(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) \
     X(void, TexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) \
-    X(void, CompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *)) \
+    X(void, CompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *)) X(void, CompressedTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, const void *)) \
     X(void, TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) \
     X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
     X(void, TexParameteri, (GLenum, GLenum, GLint)) X(void, TexParameterf, (GLenum, GLenum, GLfloat)) \
@@ -822,7 +822,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                     if (s.pitch < row) return nullptr;
                     scratch.resize(size_t(row) * rows);
                     for (int y = 0; y < rows; ++y) memcpy(scratch.data() + size_t(y) * row, s.bits + size_t(y) * s.pitch, row);
-                    gl.CompressedTexImage2D(to, GLint(level), GLenum(layout.internal), s.width, s.height, 0, row * rows, scratch.data());
+                    if (fresh) gl.CompressedTexImage2D(to, GLint(level), GLenum(layout.internal), s.width, s.height, 0, row * rows, scratch.data());
+                    else gl.CompressedTexSubImage2D(to, GLint(level), 0, 0, s.width, s.height, GLenum(layout.internal), row * rows, scratch.data());
                     continue;
                 }
                 const void *texels = s.bits;
@@ -871,9 +872,14 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     }
     bool BindImage(unsigned stage, bool key, const unsigned *sampler)
     {
-        Gpu::Surface s = bound[stage];
-        s.color_key = s.color_key && key;
-        Image *e = TextureImage(s, stage);
+        Image *e;
+        if (!key && bound[stage].color_key)
+        {
+            Gpu::Surface s = bound[stage];
+            s.color_key = false;
+            e = TextureImage(s, stage);
+        }
+        else e = TextureImage(bound[stage], stage);
         if (!e) return false;
         gl.ActiveTexture(GL_TEXTURE0 + stage);
         gl.BindTexture(e->kind, e->texture);
@@ -1051,6 +1057,13 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         return k.id;
     }
+    void Range(const Gpu::Draw &draw, unsigned count)
+    {
+        lowest = draw.lowest_index, highest = draw.highest_index;
+        if (lowest <= highest) return;
+        lowest = ~0u, highest = 0;
+        for (unsigned i = 0; i < count; ++i) lowest = std::min<unsigned>(lowest, draw.indices[i]), highest = std::max<unsigned>(highest, draw.indices[i]);
+    }
     // Whether the card transforms and lights the vertices of a draw; then with
     // the shader's part of the key, its constants and the range of the indices.
     bool OnCard(const Gpu::Draw &draw, const Gpu::State &state, unsigned count, Key &key)
@@ -1064,8 +1077,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (!Transform::Describe(draw, state, f, stages, words)) return false;
         if (draw.indices)
         {
-            lowest = ~0u, highest = 0;
-            for (unsigned i = 0; i < count; ++i) { lowest = std::min<unsigned>(lowest, draw.indices[i]); highest = std::max<unsigned>(highest, draw.indices[i]); }
+            Range(draw, count);
             // The driver copies all that lies between them; Build() refuses what lies outside.
             if (uint64_t(highest) + draw.base_vertex >= draw.vertex_count || highest - lowest > 256 + 4 * count) return false;
         }
@@ -1499,8 +1511,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         bool behind = programmed || on_card;   // unknown
         if (packed || programmed)
         {
-            for (unsigned i = 0; draw.indices && i < count; ++i)
-                if (uint64_t(draw.indices[i]) + draw.base_vertex >= draw.vertex_count) return;
+            if (draw.indices) Range(draw, count);
+            if (draw.indices && uint64_t(highest) + draw.base_vertex >= draw.vertex_count) return;
             for (unsigned i = 0; i < draw.vertex_count && !behind; ++i)
                 behind = reinterpret_cast<const float *>(draw.vertices + size_t(i) * draw.stride)[3] <= 0;
         }
@@ -1594,8 +1606,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             GLuint in_card[32] = {};
             if (draw.inputs && draw.indices)
             {
-                lowest = ~0u, highest = 0;
-                for (unsigned i = 0; i < draw.index_count; ++i) lowest = std::min<unsigned>(lowest, draw.indices[i]), highest = std::max<unsigned>(highest, draw.indices[i]);
+                Range(draw, count);
             }
             else if (draw.inputs) lowest = draw.first_vertex, highest = draw.first_vertex + count - 1;
             for (unsigned i = 0; i < draw.input_count; ++i)

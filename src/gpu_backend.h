@@ -106,6 +106,7 @@ struct Draw
     unsigned first_vertex = 0;   // the start vertex of a non-indexed primitive
     const unsigned short *indices = nullptr;   // null for a non-indexed primitive
     unsigned index_count = 0;
+    unsigned lowest_index = 1, highest_index = 0;   // of the indices, when they are known: not the lowest above the highest
     unsigned base_vertex = 0;    // added to every index
     unsigned primitive_count = 0;
     // The vertices are the input registers of State::vertex_shader, sixteen

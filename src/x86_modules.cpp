@@ -278,7 +278,7 @@ unsigned Application::FindModule(const char *input)
         return Missing;
     // Every glide2x.dll is the one native driver, wherever the program names
     // it, so a path finds it by its leaf.
-    const bool glide = Same(Leaf(name), GlideModule()) && NativeModule(Leaf(name));
+    const bool glide = (Same(Leaf(name), GlideModule()) || CardModule(Leaf(name))) && NativeModule(Leaf(name));
     const bool absolute = (Leaf(name) != name || strchr(name, ':')) && !glide;
     if (absolute && files.FullPath(name, path))
         return Missing;
@@ -357,7 +357,7 @@ unsigned Application::LoadModule(const char *input, unsigned parent)
         // A glide2x.dll a program brings along drives a real card through
         // its VxD and cannot run here; the name alone picks the native
         // driver.
-        if (Same(Leaf(name), GlideModule())) provider = NativeModule(Leaf(name));
+        if (Same(Leaf(name), GlideModule()) || CardModule(Leaf(name))) provider = NativeModule(Leaf(name));
     }
     if (provider)
     {

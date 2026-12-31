@@ -1855,6 +1855,19 @@ private:
     unsigned GlidePageApi(unsigned entry, const unsigned *args);
     unsigned GlidePageTables();
     bool GlidePageStore(int scale, bool smooth);
+    // src/x86_card_apis.cpp: the drivers of the interfaces of other makers'
+    // cards, METAL.DLL of S3.
+    struct CardState;
+    friend class CardHost;
+    CardState *card = nullptr;
+    static const char *CardModule(const char *leaf);   // the module's name, or null for any other
+    static unsigned CardEntry(const char *dll, const char *name);
+    static unsigned CardArgumentCount(const char *dll, const char *name);   // stack words, or ~0u
+    static const char *CardExportName(const char *dll, unsigned ordinal);
+    static bool CardAvailable();
+    static bool CardFastEntry(unsigned entry);
+    unsigned CardApi(unsigned entry, const unsigned *args);
+    void CardRelease();
     HalSurface *HalSurfaceByLcl(unsigned lcl);
     HalSurface *HalSurfaceByHandle(unsigned handle, bool buffer = false, unsigned local = 0);
     bool HalBufferBytes(unsigned lcl, unsigned &address, unsigned &size);
@@ -4180,7 +4193,7 @@ private:
         RouteShellRegistryOrdinal, RouteCabinet, RouteShellCommand, RouteShellFileInfo, RouteShellDragDrop,
         RouteShellIconCache, RouteShellPolicy, RouteRegisterShell, RouteCommonControl, RouteShellStopwatch,
         RouteShellModule, RouteShellOs, RouteShellThread, RouteShellRegistry, RouteShellPathSyntax,
-        RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide
+        RouteShellSearch, RoutePath, RouteCommonInit, RouteDisplayDriver, RouteOpenGL, RouteGlide, RouteCard
     };
     struct Import
     {

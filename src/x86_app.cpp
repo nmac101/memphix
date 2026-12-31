@@ -2163,6 +2163,7 @@ Application::~Application()
     DeleteKeyboardDriverTables();
     OpenGLRelease();
     GlideRelease();
+    CardRelease();
     delete[] stub_arguments;
     stub_arguments = nullptr;
     for (char *&slot : strings)
@@ -2932,6 +2933,7 @@ bool Application::NativeModule(const char *dll) const
     // machine has no 3dfx driver, and the name finds no file.
     if (Equal(leaf, GlideModule())) return GlideAvailable();
     if (Equal(leaf, GlidePageModule())) return GlideAvailable();
+    if (CardModule(leaf)) return CardAvailable();
     for (const auto &spec : specs) if (Equal(leaf, spec.dll)) return true;
     return false;
 }
@@ -2956,6 +2958,7 @@ bool Application::NativeProcedure(const char *dll, const char *name, unsigned or
     if(!name&&Equal(dll,"COMDLG32.DLL")&&(ordinal==105||ordinal==117))name=ordinal==105?"CommDlgExtendedError":"PrintDlgA";
     auto &a = *this;
     if (!name && Equal(dll, GlideModule())) name = GlideExportName(ordinal);
+    if (!name && CardModule(dll)) name = CardExportName(dll, ordinal);
     if (!name)
         for (const auto &alias : NativeExportAliases)
             if (alias.ordinal == ordinal && Equal(alias.dll, dll)) { name = alias.name; break; }
@@ -3054,6 +3057,8 @@ bool Application::NativeProcedure(const char *dll, const char *name, unsigned or
         item.argc = GlideArgumentCount(item.name);
     if (item.argc == 0xffffffff && Equal(dll, GlidePageModule()))
         item.argc = GlidePageArgumentCount(item.name);
+    if (item.argc == 0xffffffff && CardModule(dll))
+        item.argc = CardArgumentCount(dll, item.name);
     if (item.argc == 0xffffffff && Equal(dll, "ADVAPI32.DLL"))
         for (const auto &entry : OriginalSecurityUnsupportedExports)
             if ((name && !strcmp(name, entry.name)) || (!name && ordinal == entry.ordinal)) {
@@ -4168,6 +4173,7 @@ void Application::BindRoute(Import &item)
     else if (Equal(item.dll, OpenGLIcdModule())) Set(RouteOpenGL, OpenGLEntry(item.name));   // src/x86_opengl.cpp
     else if (Equal(item.dll, GlideModule())) Set(RouteGlide, GlideEntry(item.name));   // src/x86_glide.cpp
     else if (Equal(item.dll, GlidePageModule())) Set(RouteGlide, GlidePageEntry(item.name));   // src/x86_glide_page.inc
+    else if (CardModule(item.dll)) Set(RouteCard, CardEntry(item.dll, item.name));   // src/x86_card_apis.cpp
     else if (Equal(item.dll, "GDI32.DLL")) Set(RouteGdi);
     else Set(Equal(item.dll, "MSVCRT.DLL") ? RouteCrt : RouteApi);
     // Whether this export writes or reads the pixels of a DC or a window, and
@@ -4393,6 +4399,7 @@ bool Application::Dispatch()
         case RouteDisplayDriver: value = DisplayDriverApi(name, args); break;
         case RouteOpenGL: value = OpenGLApi(item.route_argument, args); break;
         case RouteGlide: value = GlideApi(item.route_argument, args); break;
+        case RouteCard: value = CardApi(item.route_argument, args); break;
         case RouteGdi: value = GdiApi(name, args); break;
         case RouteCrt: value = CrtApi(name, args); break;
         default: value = Api(name, args); break;

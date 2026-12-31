@@ -107,8 +107,12 @@ struct Matrix
     }
     void Apply(const float in[4], float out[4]) const
     {
-        for (int row = 0; row < 4; ++row)
-            out[row] = m[row] * in[0] + m[4 + row] * in[1] + m[8 + row] * in[2] + m[12 + row] * in[3];
+        // Four rows at once, with the sums in the same order.
+        typedef float Row __attribute__((vector_size(16)));
+        Row c[4];
+        memcpy(c, m, sizeof c);
+        const Row sum = c[0] * in[0] + c[1] * in[1] + c[2] * in[2] + c[3] * in[3];
+        memcpy(out, &sum, sizeof sum);
     }
     bool IsIdentity() const
     {
@@ -526,6 +530,7 @@ struct Context::State
 
     // Derived from the matrices, made again when they change.
     bool derived_valid = false;
+    bool texture_identity[2] = {};
     Matrix mvp, normal_matrix;   // normal_matrix: the inverse of the modelview, transposed on use
     TextureObject default_1d, default_2d;
 
@@ -634,6 +639,7 @@ struct Context::State
         if (derived_valid) return;
         mvp = projection.back() * modelview.back();
         normal_matrix = modelview.back().Inverse();
+        for (int unit = 0; unit < 2; ++unit) texture_identity[unit] = texture[unit].back().IsIdentity();
         derived_valid = true;
     }
 
@@ -1155,7 +1161,7 @@ static void ProcessVertex(Context::State &s, const float object[4])
             }
         }
     }
-    if (!s.texture[unit].back().IsIdentity())
+    if (!s.texture_identity[unit])
     {
         float in[4] = {t[0], t[1], t[2], t[3]};
         s.texture[unit].back().Apply(in, t);
@@ -3846,6 +3852,42 @@ U Executor::Run(U slot, const U *w)
 } // namespace
 
 // ---------------------------------------------------------------------------
+bool Context::Vertex(unsigned slot, const unsigned *args)
+{
+    auto &s = *state;
+    if (!s.inside || s.compiling) return false;
+    auto &a = s.a;
+    const auto byte = [&](int i) { return float(args[i] & 255) / 255.0f; };
+    switch (slot)
+    {
+    case S::Vertex3f:
+    {
+        const float at[4] = {Float(args[0]), Float(args[1]), Float(args[2]), 1.0f};
+        ProcessVertex(s, at);
+        return true;
+    }
+    case MultiTexCoordBase + 10:   // glMultiTexCoord2fARB
+        if (args[0] - 0x84c0 > 1) return false;
+        memcpy(a.units[args[0] - 0x84c0].texcoord, args + 1, 8);
+        a.units[args[0] - 0x84c0].texcoord[2] = 0.0f;
+        a.units[args[0] - 0x84c0].texcoord[3] = 1.0f;
+        return true;
+    case S::TexCoord2f:
+        memcpy(a.units[0].texcoord, args, 8);
+        a.units[0].texcoord[2] = 0.0f;
+        a.units[0].texcoord[3] = 1.0f;
+        return true;
+    case S::Color4f: memcpy(a.color, args, 16); return true;
+    case S::Color3f: memcpy(a.color, args, 12); a.color[3] = 1.0f; return true;
+    case S::Color4ub: case S::Color3ub:
+        for (int i = 0; i < 3; ++i) a.color[i] = byte(i);
+        a.color[3] = slot == S::Color4ub ? byte(3) : 1.0f;
+        return true;
+    case S::Normal3f: memcpy(a.normal, args, 12); return true;
+    default: return false;
+    }
+}
+
 unsigned Context::Call(unsigned slot, const unsigned *args, Guest &guest)
 {
     RenderProfile::Scope profile(RenderProfile::GlCall, slot);

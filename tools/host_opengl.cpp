@@ -1689,7 +1689,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                 if (!streamed)
                 {
                     gl.BindBuffer(GL_ARRAY_BUFFER, stream_buffer);
-                    gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(draw.stream_bytes), draw.stream, GL_STREAM_DRAW);
+                    gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(draw.stream_bytes), draw.stream, GL_STATIC_DRAW);
                     streamed = in_buffer = true;
                 }
                 // An index counts from the draw's own first vertex.

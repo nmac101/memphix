@@ -203,9 +203,10 @@ class OpenGLGuest final : public OpenGL::Guest
         for (const auto &command : commands)
         {
             if (!OpenGLBatch::Eligible(command.slot)) { app.Fail("Invalid OpenGL batch entry"); return; }
-            const auto &entry = *OpenGLBatch::Entry(command.slot);
             ++app.api_calls;
             ++app.fast_gate_calls;
+            if (context->Vertex(command.slot, command.args)) continue;
+            const auto &entry = *OpenGLBatch::Entry(command.slot);
             const unsigned token = app.api_ring.Begin(app.OpenGLIcdModule(), entry.name, thread, 0,
                                                       command.args, entry.argument_bytes / 4);
             context->Call(command.slot, command.args, *this);

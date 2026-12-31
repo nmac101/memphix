@@ -62,6 +62,9 @@ class Context
     // One function of the dispatch table: its slot (Win98OpenGL::Slot) and
     // the stack words of its arguments. The answer goes to EAX.
     unsigned Call(unsigned slot, const unsigned *args, Guest &guest);
+    // The same for what a program sends most between glBegin and glEnd, the
+    // short way; false when it is no such call.
+    bool Vertex(unsigned slot, const unsigned *args);
     // The client area of the window the context draws into; the buffers
     // follow it. Called when the context becomes current and before a swap.
     void Drawable(int width, int height);

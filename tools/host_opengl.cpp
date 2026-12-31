@@ -17,6 +17,7 @@
 #include <GL/glext.h>
 #include <GL/glx.h>
 #include <array>
+#include "host_opengl_transform.h"
 #include <cstdio>
 #include <cstdlib>
 #include <dlfcn.h>
@@ -100,8 +101,8 @@ enum { Kind, Stages, AlphaTest, Specular, FogMode, WBuffer, Clip, Colors, First 
 // How a colour is linear on the screen: by its product with w, or not at all
 // where a vertex is behind the eye.
 enum { ColorsTimesW, ColorsPerspective };
-enum { FixedKind, PackedKind, GlideKind };
-enum { VertexProgram = First + 64, PixelShader };   // of shaders, from one on
+enum { FixedKind, PackedKind, GlideKind, TransformKind };
+enum { VertexProgram = First + 64, PixelShader, Transformed };   // of shaders, from one on
 constexpr unsigned PerStage = 8;   // colour op, alpha op, four arguments, texture kind and key, projection
 
 std::string Text(unsigned n) { return std::to_string(n); }
@@ -459,6 +460,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         { return std::hash<const void *>{}(k.bits) ^ (size_t(k.owner) * size_t(0x9e3779b9u)) ^ k.handle; }
     };
     std::unordered_map<ImageKey, Image, ImageHash> images;
+    Constants transform;   // of a draw that the card transforms
+    unsigned lowest = 0, highest = 0;
+    bool card_vertices = true;
     struct Uniform { GLint at = -1; Constants set; };
     struct Program { GLuint id = 0; Uniform fixed, vertex, pixel, viewport; };
     // What the driver was given (Shader::key), and its variants by the
@@ -905,7 +909,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         {
             found = programs.emplace(key, Program{}).first;
             const std::string sources[] = {
-                key.v[VertexProgram] ? ProgramVertex(key, VertexConstants(shaders[key.v[VertexProgram] - 1]->text)) : VertexShader(key),
+                key.v[Kind] == TransformKind ? Header + Transform::Shader(reinterpret_cast<const unsigned (&)[Transform::Words]>(key.v[Transformed]), key.v[Stages], unsigned(transform.size()), key.v[Colors] == ColorsTimesW)
+                : key.v[VertexProgram] ? ProgramVertex(key, VertexConstants(shaders[key.v[VertexProgram] - 1]->text)) : VertexShader(key),
                 key.v[Kind] == GlideKind ? GlideFragment(key) : key.v[PixelShader] ? ProgramFragment(key) : FixedFragment(key)};
             const GLuint id = Link(sources, key.v[VertexProgram] != 0);
             if (id)
@@ -973,6 +978,28 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         if (p.set.size() == c.size() && !memcmp(p.set.data(), c.data(), c.size() * sizeof c[0])) return;
         p.set = c;
         if (p.at >= 0) gl.Uniform4fv(p.at, GLsizei(c.size()), c[0].v);
+    }
+    // Whether the card transforms and lights the vertices of a draw; then with
+    // the shader's part of the key, its constants and the range of the indices.
+    bool OnCard(const Gpu::Draw &draw, const Gpu::State &state, unsigned count, Key &key)
+    {
+        if (!card_vertices) return false;
+        const auto f = Gpu::VertexLayout::Of(draw.fvf);
+        unsigned stages = 0;
+        if (state.pixel_shader.tokens) stages = 8;
+        else while (stages < 8 && state.stage[stages][1] > 1) ++stages;
+        auto &words = reinterpret_cast<unsigned (&)[Transform::Words]>(key.v[Transformed]);
+        if (!Transform::Describe(draw, state, f, stages, words)) return false;
+        if (draw.indices)
+        {
+            lowest = ~0u, highest = 0;
+            for (unsigned i = 0; i < count; ++i) { lowest = std::min<unsigned>(lowest, draw.indices[i]); highest = std::max<unsigned>(highest, draw.indices[i]); }
+            // The driver copies all that lies between them; Build() refuses what lies outside.
+            if (uint64_t(highest) + draw.base_vertex >= draw.vertex_count || highest - lowest > 256 + 4 * count) return false;
+        }
+        Transform::Constants(state, words, stages, float(state.viewport_width ? state.viewport_width : width),
+                             float(state.viewport_height ? state.viewport_height : height), transform);
+        return transform.size() <= vertex_constants;
     }
     void Raster(const Gpu::State &state, bool is_points)
     {
@@ -1353,7 +1380,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         GLenum primitive = primitives[draw.primitive - 1];
         const Current current(*this);
         const bool packed = Fixed::Packed(draw, state, count);
-        bool behind = programmed;   // unknown
+        Key key;
+        const bool on_card = !packed && !programmed && OnCard(draw, state, count, key);
+        bool behind = programmed || on_card;   // unknown
         if (packed || programmed)
         {
             for (unsigned i = 0; draw.indices && i < count; ++i)
@@ -1361,7 +1390,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             for (unsigned i = 0; i < draw.vertex_count && !behind; ++i)
                 behind = reinterpret_cast<const float *>(draw.vertices + size_t(i) * draw.stride)[3] <= 0;
         }
-        else
+        else if (!on_card)
         {
             if (Build(draw, state, count, width, height, points[0], points[1]))
                 primitive = draw.primitive <= Gpu::LineStrip ? GL_LINES : GL_TRIANGLES;
@@ -1369,13 +1398,12 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             for (const auto &v : converted) behind |= v.position[3] <= 0;
         }
         unsigned stages = 0;
-        Key key;
         if (programmed && !(key.v[VertexProgram] = Find(state.vertex_shader, false, state.vs_integers, state.vs_booleans))) return;
         if (shaded) key.v[PixelShader] = Find(state.pixel_shader, true, state.ps_integers, state.ps_booleans);
         if (shaded && !key.v[PixelShader]) return;
         const Shader *const shader = shaded ? shaders[key.v[PixelShader] - 1].get() : nullptr;
         while (stages < 8 && (shaded ? shader->text.coords >> stages != 0 : state.stage[stages][1] > 1)) ++stages;
-        key.v[Kind] = packed ? PackedKind : FixedKind;
+        key.v[Kind] = packed ? PackedKind : on_card ? TransformKind : FixedKind;
         key.v[Stages] = stages;
         key.v[AlphaTest] = state.render[15] ? state.render[25] : 0;
         key.v[Specular] = state.render[29] != 0;
@@ -1417,6 +1445,11 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             if (textured[i] && !BindImage(i, state.render[41] != 0, s)) return;
         }
         Program *program = Use(key);
+        if (!program && on_card)
+        {
+            card_vertices = false;   // too long for it: the processor does them from now on
+            return Draw(draw, state);
+        }
         if (!program && shaded)
         {
             // Too long for the card: the stages' own states are better than a hole.
@@ -1434,7 +1467,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             Set(program->viewport, {{{1.0f / float(state.viewport_width ? state.viewport_width : width),
                                       1.0f / float(state.viewport_height ? state.viewport_height : height), points[0], points[1]}}});
         }
-        if (!packed && !programmed) { Submit(primitive, state, stages, key.v[Clip]); return; }
+        if (on_card) Set(program->vertex, transform);
+        if (!packed && !programmed && !on_card) { Submit(primitive, state, stages, key.v[Clip]); return; }
         const unsigned char *first = draw.vertices + size_t(draw.indices ? draw.base_vertex : 0) * draw.stride;
         // The registers a vertex lacks keep OpenGL's (0, 0, 0, 1). Those of a
         // shader are read where the program put them.
@@ -1444,6 +1478,24 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             for (unsigned i = 0; i < draw.stride / 16; ++i)
                 gl.VertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, GLsizei(draw.stride), first + 16 * i);
             Attributes((1u << draw.stride / 16) - 1);
+        }
+        else if (on_card)
+        {
+            const auto f = Gpu::VertexLayout::Of(draw.fvf);
+            unsigned wanted = 0;
+            auto attribute = [&](unsigned index, int at, unsigned size, GLenum type) {
+                if (at < 0) return;
+                gl.VertexAttribPointer(index, GLint(size), type, type == GL_UNSIGNED_BYTE, GLsizei(draw.stride), first + at);
+                wanted |= 1u << index;
+            };
+            attribute(0, 0, 3, GL_FLOAT);
+            attribute(1, f.diffuse, 4, GL_UNSIGNED_BYTE);
+            attribute(2, f.specular, 4, GL_UNSIGNED_BYTE);
+            attribute(3, f.weights ? 12 : -1, std::min(f.weights, 4u), GL_FLOAT);
+            attribute(4, f.normal, 3, GL_FLOAT);
+            for (unsigned i = 0; i < stages; ++i)
+                attribute(6 + i, f.texture[state.stage[i][11] & 7], std::clamp(f.texture_size[state.stage[i][11] & 7], 1u, 4u), GL_FLOAT);
+            Attributes(wanted);
         }
         else
         {
@@ -1455,9 +1507,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         }
         Raster(state, primitive == GL_POINTS);
         if (draw.indices)
-            gl.DrawRangeElements(primitive, 0, draw.vertex_count - draw.base_vertex - 1, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
+            gl.DrawRangeElements(primitive, on_card ? lowest : 0, on_card ? highest : draw.vertex_count - draw.base_vertex - 1, GLsizei(draw.index_count), GL_UNSIGNED_SHORT, draw.indices);
         else gl.DrawArrays(primitive, GLint(draw.first_vertex), GLsizei(count));
-        Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, programmed);
+        Drawn(state, draw.vertices, draw.vertex_count, draw.stride, -1, programmed || on_card);
     }
     void DrawGlide(unsigned primitive, const Gpu::GlideVertex *vertices, unsigned count, const Gpu::GlideState &g) override
     {

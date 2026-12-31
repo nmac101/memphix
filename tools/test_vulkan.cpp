@@ -468,6 +468,108 @@ static void TestClippedSky(Gpu::Backend &gpu)
     gpu.Release(surface.bits,pixels.size()*4);
     puts("VULKAN CLIPPED SKY PASS: indexed and expanded lists cover all viewport edges");
 }
+// Random states of the fixed function, each drawn twice: as they are, which the
+// OpenGL renderer leaves to the card (host_opengl_transform.h), and with a
+// far index added, which makes the processor convert the vertices.
+static void TestTransformAlike(Gpu::Backend &gpu)
+{
+    struct Vertex { float x, y, z, weight, nx, ny, nz; unsigned diffuse, specular; float u, v; };
+    unsigned seed = 7;
+    auto random = [&] { seed = seed * 1103515245 + 12345; return float(seed >> 16 & 0x7fff) / 0x7fff; };
+    auto bits = [](float f) { unsigned r; memcpy(&r, &f, 4); return r; };
+    const int Side = 32;
+    std::vector<unsigned> pixels(Side * Side), first, picture(16 * 16);
+    for (unsigned i = 0; i < 256; ++i) picture[i] = 0xff000000 | (i % 16 * 17) << 16 | (i / 16 * 17) << 8 | 128;
+    Gpu::Surface surface, image;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = surface.height = Side; surface.pitch = Side * 4; surface.bit_count = 32;
+    surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    image = surface;
+    image.bits = reinterpret_cast<unsigned char *>(picture.data());
+    image.width = image.height = 16; image.pitch = 64;
+    std::vector<Vertex> v(9000);
+    unsigned lit = 0, wrong = 0;
+    for (unsigned round = 0; round < 300; ++round)
+    {
+        Gpu::State state;
+        state.render[22] = 1; state.render[9] = 2; state.render[8] = 3;
+        for (unsigned i = 0; i < 4; ++i)
+        {
+            state.view[i * 5] = state.projection[i * 5] = 1;
+            for (auto &world : state.world) for (unsigned j = 0; j < 3; ++j) world[i * 4 + j] = (i == j ? 1.f : 0.f) + (j < 2 ? (random() - .5f) * .3f : 0);   // stays parallel to the screen
+            for (auto &world : state.world) world[i * 5] += i == 3 ? 1 : 0;
+        }
+        state.view[14] = 3;                                       // looks from three away
+        state.projection[10] = 1.1f; state.projection[11] = 1; state.projection[14] = -1.1f; state.projection[15] = 0;
+        for (Vertex &one : v) if (&one < &v[4])
+        {
+            const unsigned i = unsigned(&one - v.data());
+            one = {i & 1 ? 7.f : -7.f, i & 2 ? 7.f : -7.f, 0, random(), random() - .5f, random() - .5f, -random(), seed * 77 | 0xff000000, seed * 7, random(), random()};
+        }
+        state.render[137] = round % 4 != 0; state.render[141] = random() < .5f; state.render[143] = random() < .7f;
+        state.render[142] = random() < .5f; state.render[29] = random() < .5f; state.render[139] = 0xff202020;
+        for (unsigned i = 145; i < 149; ++i) state.render[i] = unsigned(random() * 2.9f);
+        state.render[151] = random() < .3f;
+        if (random() < .4f)
+        {
+            state.render[28] = 1; state.render[34] = 0x8040c0; state.render[140] = 1 + unsigned(random() * 2.9f); state.render[48] = random() < .5f;
+            state.render[36] = bits(1); state.render[37] = bits(6); state.render[38] = bits(.2f);
+        }
+        for (float *color : {state.material.diffuse, state.material.specular, state.material.ambient, state.material.emissive})
+            for (unsigned i = 0; i < 4; ++i) color[i] = random() * (color == state.material.emissive ? .2f : 1);
+        state.material.power = random() * 20;
+        for (unsigned i = 0; i < 1 + round % 4; ++i)
+        {
+            auto &l = state.lights[i * 3];
+            l.enabled = true; l.type = 1 + unsigned(random() * 2.9f); l.range = random() < .2f ? 3 : 50; l.falloff = 1; l.phi = 2.5f; l.theta = 1;
+            l.attenuation[0] = .5f; l.attenuation[1] = random() * .3f;
+            for (unsigned j = 0; j < 3; ++j)
+            {
+                l.diffuse[j] = random(); l.specular[j] = random(); l.ambient[j] = random() * .2f;
+                l.position[j] = random() * 4 - 2 - (j == 2 ? 2 : 0); l.direction[j] = j == 2 ? 1 : random() - .5f;
+            }
+        }
+        state.stage[0][1] = 4; state.stage[0][2] = 2; state.stage[0][3] = 0; state.stage[0][4] = 3; state.stage[0][6] = 0;
+        state.stage[0][11] = unsigned(random() * 3.9f) << 16; state.stage[0][12] = 3;
+        state.stage[0][16] = state.stage[0][17] = 2;
+        if (random() < .5f)
+        {
+            state.stage[0][24] = 2;
+            for (unsigned i = 0; i < 16; ++i) state.texture[0][i] = random() * .4f;
+        }
+        state.stage[1][1] = 1;
+        const unsigned short indices[] = {0, 1, 2, 2, 1, 3, 0, 0, 8999};
+        const int left = int(random() * 4);
+        state.viewport_x = left; state.viewport_width = Side - left;
+        for (unsigned way = 0; way < 2; ++way)
+        {
+            Gpu::Draw d;
+            d.primitive = Gpu::TriangleList; d.fvf = 0x6 | 0x10 | 0x40 | 0x80 | 0x100; d.stride = sizeof(Vertex);
+            d.vertices = reinterpret_cast<const unsigned char *>(v.data()); d.vertex_count = unsigned(v.size());
+            d.indices = indices; d.index_count = way ? 9 : 6; d.primitive_count = d.index_count / 3;
+            assert(gpu.Begin(surface, nullptr));
+            gpu.Clear(1, 0, 1, 0, nullptr, 0, state);
+            gpu.SetTexture(0, &image);
+            gpu.Draw(d, state);
+            gpu.End();
+            gpu.Sync(surface, false);
+            if (!way) { first = pixels; continue; }
+            // At the corners, where it does not matter how a colour runs between them.
+            for (unsigned corner : {1u * Side + left + 1, 2u * Side - 2, (Side - 2u) * Side + left + 1, (Side - 1u) * Side - 2})
+                for (unsigned shift = 0; shift < 24; shift += 8)
+                {
+                    const int a = int(first[corner] >> shift & 255), b = int(pixels[corner] >> shift & 255);
+                    if (std::abs(a - b) > 6) wrong += 1, fprintf(stderr, "round %u corner %u shift %u: %d and %d; lit %u gen %u matrix %u blend %u fog %u\n", round, corner, shift, a, b,
+                        state.render[137], state.stage[0][11] >> 16, state.stage[0][24], state.render[151], state.render[28] * state.render[140]);
+                    lit += a > 8;
+                }
+        }
+    }
+    assert(!wrong && lit > 1000);   // not all of it black
+    gpu.Release(surface.bits, pixels.size() * 4);
+    gpu.Release(image.bits, picture.size() * 4);
+    puts("VULKAN TRANSFORM PASS: 300 states come out alike from the card and the processor");
+}
 // D3DRENDERSTATE_DITHERENABLE on a 16-bit target: a colour between two steps
 // becomes a mix of both, also when the picture is read again after a draw
 // without the state. After a clear it is rounded; 32 bits never dither.
@@ -628,6 +730,7 @@ int main()
     }
     TestSignedBytesShader(*gpu);
     TestClippedSky(*gpu);
+    TestTransformAlike(*gpu);
     TestBatches(*gpu);
     TestLargerDepth(*gpu);
     TestPackedClip(*gpu);

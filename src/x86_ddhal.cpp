@@ -488,6 +488,12 @@ unsigned char *Application::HalHostPointer(unsigned flat, unsigned bytes)
     return nullptr;
 }
 
+void Application::HalVideoMemory(unsigned &address, unsigned &bytes) const
+{
+    address = ddhal ? ddhal->heap.guest : 0;
+    bytes = ddhal ? ddhal->heap.bytes : 0;
+}
+
 static void PutFormat(unsigned char *at, const Format &f)
 {
     auto put = [&](unsigned offset, unsigned value) {

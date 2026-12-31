@@ -473,6 +473,9 @@ class Desktop final : public HostDevices::Desktop
         XSetWindowBorderWidth(display, window, 0);
         XReparentWindow(display, window, c.frame, 0, 0);
         XMapWindow(display, window);
+        // Nothing of Windows is around this one, so it need not wait for its proxy: a panel
+        // that Qt takes off the screen and puts back when it is dropped would flash.
+        if ((c.flags & (AH_DESK_PLAIN | AH_DESK_PLACED)) == (AH_DESK_PLAIN | AH_DESK_PLACED) && !c.full) XMapWindow(display, c.frame);
         for (const unsigned locks : {0u, unsigned(LockMask), unsigned(Mod2Mask), unsigned(LockMask | Mod2Mask)})
         {
             // A press reaches Windows first, which activates the proxy and

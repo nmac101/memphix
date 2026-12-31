@@ -79,6 +79,11 @@ inline bool Stock(std::string command)
         if (command.find(place) != std::string::npos) return true;
     return false;
 }
+inline bool CdImage(const std::string &type)
+{
+    for (const char *one : {"vnd.efi.iso", "x-cd-image", "x-iso9660-image", "x-cue", "x-nrg", "x-discjuggler-cd-image"}) if (type == std::string("application/") + one) return true;
+    return false;
+}
 class Types
 {
     std::vector<std::pair<std::string, std::string>> pending; // extension or scheme, MIME type
@@ -105,9 +110,11 @@ class Types
         char *ansi = text ? g_convert_with_fallback(text, -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr) : nullptr;
         Put(name, ansi ? ansi : type);
         g_free(ansi); g_free(text);
-        const std::string leaf = Icon(app);
+        const std::string leaf = Icon(app), disc = icons.substr(0, icons.rfind('\\')) + "\\PROGMAN.EXE";
         unsigned node = 0;
-        if (!Files::System().Lookup((icons + leaf).c_str(), node)) Put(name + "\\DefaultIcon", icons + leaf + ",0");
+        // The image of a CD is a CD, whatever opens it.
+        if (CdImage(type) && !Files::System().Lookup(disc.c_str(), node)) Put(name + "\\DefaultIcon", disc + ",13");
+        else if (!Files::System().Lookup((icons + leaf).c_str(), node)) Put(name + "\\DefaultIcon", icons + leaf + ",0");
         Put(name + "\\shell\\open\\command", "\"" + opener + "\" \"%1\"");
         return name;
     }

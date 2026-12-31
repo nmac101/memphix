@@ -166,7 +166,7 @@ loses little.
 - **Disc images.** A double click on an `.iso` or `.img`, in Explorer or a Linux
   program, puts it into the drive it belongs to: a CD image into D:, one of the
   size of a floppy into A:. The next one takes its place, and Eject takes it out.
-  udisks2 mounts them.
+  udisks2 mounts them. CD images have the icon of a CD, whatever opens them.
 - **Recycle Bin.** For H: it is the trash of Linux (`~/.local/share/Trash`):
   what one side deletes the other shows, restores and empties. Windows does not
   empty it by itself when it is full. Drive C: has its own bin.

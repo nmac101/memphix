@@ -24,5 +24,6 @@ int main()
     assert(Latest(Remember("", true, "winzip"), "", "", false, false) == Last::Nobody);
     assert(Stock("\"C:\\PROGRA~1\\INTERN~1\\iexplore.exe\" -nohome") && Stock("rundll32.exe x.dll,Open %1") && !Stock("C:\\Program Files\\WinZip\\winzip32.exe \"%1\""));
     assert(Link("HTTP://a") && Link("mailto:a@b") && !Link("C:\\http") && !Link("file:///etc/passwd"));
+    assert(CdImage("application/vnd.efi.iso") && CdImage("application/x-cue") && !CdImage("application/vnd.efi.img"));
     puts("Linux types: ok");
 }

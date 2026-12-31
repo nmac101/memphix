@@ -153,12 +153,7 @@ bool Application::GrowHeap(unsigned required, bool relocate)
     {
         const unsigned rest = heap_end - next_alloc;
         if (rest >= 16)
-            for (auto &b : AllocationBlocks())
-                if (!b.address)
-                {
-                    b = {next_alloc, rest, false};
-                    break;
-                }
+            if (auto *b = FreeBlockSlot()) *b = {next_alloc, rest, false};
         next_alloc = base;
     }
     heap_end = base + grow;

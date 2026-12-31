@@ -2754,6 +2754,16 @@ bool Application::Free(unsigned address)
         }
     return false;
 }
+Application::Block *Application::FreeBlockSlot()
+{
+    for (auto &b : AllocationBlocks()) if (!b.address) return &b;
+    if (allocations_used < sizeof allocations / sizeof *allocations) return &allocations[allocations_used++];
+    auto *page = new (std::nothrow) AllocationPage;
+    if (!page) return nullptr;
+    page->next = allocation_pages;
+    allocation_pages = page;
+    return page->blocks;
+}
 unsigned Application::Allocate(unsigned size)
 {
     if (size > HeapArenaLimit - 15)
@@ -2766,13 +2776,7 @@ unsigned Application::Allocate(unsigned size)
     size = (size + 15) & ~15u;
     if (size < 16)
         size = 16;
-    Block *empty = nullptr;
-    for (auto &b : AllocationBlocks())
-        if (!b.address)
-        {
-            empty = &b;
-            break;
-        }
+    Block *empty = FreeBlockSlot();
     for (auto &b : AllocationBlocks())
         if (b.address && !b.used && b.size >= size)
         {
@@ -2784,25 +2788,12 @@ unsigned Application::Allocate(unsigned size)
             b.used = true;
             return b.address;
         }
-    auto acquire_slot = [&]() -> Block *
-    {
-        for (auto &b : AllocationBlocks()) if (!b.address) return &b;
-        auto *page = new (std::nothrow) AllocationPage;
-        if (page)
-        {
-            page->next = allocation_pages;
-            allocation_pages = page;
-            return page->blocks;
-        }
-        return nullptr;
-    };
-    if (!empty) empty = acquire_slot();
     if (empty && size > heap_end - next_alloc)
     {
         GrowHeap(size);
         // Moving to a new segment records the old tail as a free block,
         // possibly in our slot. Keep that record instead of overwriting it.
-        if (empty->address) empty = acquire_slot();
+        if (empty->address) empty = FreeBlockSlot();
     }
     if (!empty || size > heap_end - next_alloc)
     {

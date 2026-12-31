@@ -4665,9 +4665,13 @@ private:
         AllocationPage *next = nullptr;
     };
     AllocationPage *allocation_pages = nullptr;
+    // Entries of `allocations` in use so far: every call walks the table, and most programs need few of its 8192.
+    unsigned allocations_used = 1;
+    Block *FreeBlockSlot();
     template<class B, class P> struct AllocationRange
     {
         B *first;
+        unsigned count;
         P *pages;
         struct Iterator
         {
@@ -4685,11 +4689,11 @@ private:
                 }
             }
         };
-        Iterator begin() const { return {first, first + 8192, pages}; }
+        Iterator begin() const { return {first, first + count, pages}; }
         Iterator end() const { return {nullptr, nullptr, nullptr}; }
     };
-    AllocationRange<Block, AllocationPage> AllocationBlocks() { return {allocations, allocation_pages}; }
-    AllocationRange<const Block, const AllocationPage> AllocationBlocks() const { return {allocations, allocation_pages}; }
+    AllocationRange<Block, AllocationPage> AllocationBlocks() { return {allocations, allocations_used, allocation_pages}; }
+    AllocationRange<const Block, const AllocationPage> AllocationBlocks() const { return {allocations, allocations_used, allocation_pages}; }
     struct HeapSystem;
     HeapSystem *heap_system = nullptr;
     unsigned HeapApi(ApiName, const unsigned *);

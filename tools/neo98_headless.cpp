@@ -64,7 +64,7 @@ int main(int argc, char **argv)
     static HostAudio::Device audio;
     audio.Install();
     X86::Application::SetGpuBackend(HostGpu::Install());
-    if (!session.Start(true, {}, [](X86::Application &, const unsigned short *) { return 0; }))
+    if (!session.Start(true))
         return session.forwarded ? 0 : 1;
     X86::Application::SetRefreshRate(HostRefresh::Guest(options.refresh, HostRefresh::MonitorOr(60)));
     if (options.refresh != HostRefresh::Usual)

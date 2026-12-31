@@ -2128,7 +2128,7 @@ int main(int argc, char **argv)
             const unsigned end = session_end.requested ? session_end.flags : end_flags;
             if (options.desktop_session && !(end & 0xb) && !dos_mode_next) reboot = false;
             relaunch = options.desktop_session && !dos_mode_next && X86::Application::SessionRestartsWindows();
-            if (relaunch) reboot = true;
+            if (relaunch) { reboot = true; desktop.Away(); }
             power_off = options.desktop_session && !reboot && (end & 9);
             exitwindows_reboot = reboot;
             windows_ended = true;

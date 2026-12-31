@@ -22,9 +22,10 @@ last two packages it still drives the programs of Windows.
 | `windows` | lists the windows, with their ids |
 | `programs` | lists the running programs of Windows, also those without a window |
 | `inspect` | the menu, controls, texts and list rows inside one |
-| `read_text`, `type_text` | the text of a control |
+| `read_text`, `type_text` | the text of a control; `type_text` clicks into it first, and with `enter` presses Enter, as for an address bar |
+| `icon` | an icon of the desktop or of a folder's window by its name: `select`, `open`, `menu` (right click), `rename`, `delete` |
 | `click` | a button, a row, or a place inside a control |
-| `menu` | an item by its path, `File\|Save As` |
+| `menu` | an item by its path, `File\|Save As`; also of an open menu |
 | `select` | a row of a list, tree, drop-down list or tab control |
 | `key` | a key to a control, or a chord on the real keyboard |
 | `focus`, `close`, `run` | windows and programs; `run` with `command` takes a whole command line as it is |
@@ -58,7 +59,7 @@ Explorer (`START.WAV`). The click itself goes to the control, not through the mo
 it also works when another window is in the way. The robot can be in a screenshot. When the use begins, a balloon at the icon says for fifteen
 seconds that a language model uses the computer. None of them is in the lists of
 windows, and no click hits the balloon. All of them go when the server calls
-`finish`, which plays `NOTIFY.WAV`, or its client leaves, else half a minute after the last call.
+`finish` or its client leaves, which a balloon and `NOTIFY.WAV` tell, else half a minute after the last call.
 
 ## Limits
 

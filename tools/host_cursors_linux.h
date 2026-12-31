@@ -154,7 +154,9 @@ inline void Root(Display *display)
     const auto renew = [&](const char *all) {
         std::istringstream names(all);
         for (std::string name; names >> name;)
-            if (const Cursor fresh = XcursorLibraryLoadCursor(display, name.c_str()))
+            // The program xterm gives its own the colours of its text; a black one is lost on black.
+            if (name == "xterm") continue;
+            else if (const Cursor fresh = XcursorLibraryLoadCursor(display, name.c_str()))
             {
                 XFixesChangeCursorByName(display, fresh, name.c_str());
                 XFreeCursor(display, fresh);

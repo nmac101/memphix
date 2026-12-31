@@ -581,6 +581,7 @@ bool PopupHoverOpen(unsigned window){auto*v=PopupForWindow(window);if(!v||!Popup
  auto*m=FindMenu(v->popup.menu);if(!m||v->popup.selected<0||unsigned(v->popup.selected)>=m->count)return true;
  const auto&item=m->items[v->popup.selected];if(!item.submenu||(item.state&3))return true;
  OpenPopupChild(*v,false);return true;}
+HMENU PopupMenuOfWindow(HWND h){auto*v=PopupForWindow(h);return v?v->popup.menu:0;}
 unsigned PopupWindowForMenu(HMENU h){auto*v=PopupForMenu(h);return v?v->popup.window:0;}
 bool MenuIdleTarget(HWND &owner,HWND &popup){
  if(PopupActive()){auto*p=PopupSession()->current;owner=p->owner;popup=p->window;return true;}

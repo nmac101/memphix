@@ -74,7 +74,7 @@ def main(refuse):
             mcp.stdin.flush()
             return json.loads(mcp.stdout.readline())
 
-        def call(name, fails=False, **arguments):
+        def call(name, /, fails=False, **arguments):
             result = ask('tools/call', name=name, arguments=arguments)['result']
             assert bool(result.get('isError')) == fails, (name, arguments, result)
             return next(value for key, value in result['content'][0].items() if key in ('text', 'data'))
@@ -255,7 +255,25 @@ def main(refuse):
         x11('mousemove', 300, 300, 'sleep', .3)
         assert 'Absolute upper-left X:  288' in subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True), 'the robot stays with the pointer'
         assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
+        # Icons by name, an address bar in one call, and the menu of a right click with a submenu that Explorer draws.
+        folder = call('run', program='C:\\')
+        folder = until(r'\[(\w+)\] CabinetWClass " \(C:\)"', lambda: call('windows'))
+        opened = call('icon', name='Autoexec', action='menu', window=folder)
+        call('menu', window=re.search(r'\[(\w+)\] #32768', opened)[1], path='Send To|My Documents')  # moves it, on the same drive
+        until('yes', lambda: 'yes' if any(each.name.lower().startswith('autoexec') for each in (home / 'm/Windows98/My Documents').iterdir()) else '')
+        call('icon', name='Netlog', window=folder)
+        both = call('icon', name='Command', window=folder, add=True)
+        assert len(re.findall(r'"(?:Netlog|Command)"[^\n]* selected', both)) == 2, both
+        call('icon', name='Netlog', action='rename', window=folder, new_name='Renamed')
+        until('yes', lambda: 'yes' if any(each.name.lower() == 'renamed.txt' for each in (home / 'm/Windows98').iterdir()) else '')
+        call('type_text', element=until(r'\[(\w+)\] ComboBoxEx32', lambda: call('inspect', element=folder)), text='C:\\My Documents', enter=True)
+        until(rf'\[{folder}\] CabinetWClass "My Documents"', lambda: call('windows'))
+        call('close', window=folder)
+        call('icon', name='My Computer', action='open')
+        call('close', window=until(r'\[(\w+)\] CabinetWClass "My Computer"', lambda: call('windows')))
+        assert 'Recycle Bin' in call('icon', fails=True, name='Nothing')
         assert call('finish') == 'ok'
+        until(r'\d', lambda: x11('search', '--onlyvisible', '--name', 'has finished using this computer'), 3)
         until('NOTIFY.WAV', lambda: (home / 'log').read_text(errors='replace'), 3)
         until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
         call('windows')

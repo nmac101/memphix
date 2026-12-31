@@ -726,6 +726,7 @@ bool PendingPopupInput();bool DispatchPopupInput();
 bool MenuItemRect(HWND,HMENU,unsigned,Gdi::RECT*);
 int MenuItemFromPoint(HWND,HMENU,int,int);
 unsigned PopupWindowForMenu(HMENU);
+HMENU PopupMenuOfWindow(HWND);
 bool IsPopupMenu(HWND);
 bool MenuIdleTarget(HWND &owner, HWND &popup);
 unsigned GetDoubleClickTime();

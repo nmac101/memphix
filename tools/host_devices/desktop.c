@@ -230,7 +230,7 @@ static I tray_place(void)
     H bar=FindWindowA("Shell_TrayWnd",0),tray=bar?FindWindowExA(bar,0,"TrayNotifyWnd",0):0;RECT r={0,0,0,0};
     if(!tray||!GetWindowRect(tray,&r))return (GetSystemMetrics(0)-60)|(GetSystemMetrics(1)-28)<<16;
     H dc=GetDC(tray);I x=(r.right-r.left)/2-8,y=(r.bottom-r.top)/2-8;
-    for(I b=0;b+16<=r.bottom-r.top;++b)for(I a=0;a+16<=r.right-r.left;++a)
+    I b=0;for(;b+16<=r.bottom-r.top;++b)for(I a=0;a+16<=r.right-r.left;++a)
     {
         U i=0;
         for(;i<128;++i)
@@ -241,7 +241,9 @@ static I tray_place(void)
         if(i==128){x=a;y=b;a=b=0x7000;}
     }
     ReleaseDC(tray,dc);
-    return (r.left+x+8)|(r.top+y+2)<<16;
+    static I last;                                          /* the robot is in its place while the computer is used */
+    if(b<0x7000&&last)return last;
+    return last=(r.left+x+8)|(r.top+y+2)<<16;
 }
 /* That somebody else uses the computer: a balloon of Windows at the icon of
    Memphix, for a while. No click hits it. */
@@ -260,7 +262,7 @@ static void show_notice(void)
     tool.bytes=sizeof tool;tool.flags=0x120;tool.owner=agent;tool.module=instance;tool.text=text; /* TTF_TRACK, _TRANSPARENT */
     SendMessageA(tip,0x418,0,250);                                            /* TTM_SETMAXTIPWIDTH */
     SendMessageA(tip,0x404,0,(I)&tool);                                       /* TTM_ADDTOOL */
-    SendMessageA(tip,0x420,1,(I)"This computer is in use");                   /* TTM_SETTITLE, with the i */
+    SendMessageA(tip,0x420,1,(I)(in.flags?"This computer is ready to use":"This computer is in use")); /* TTM_SETTITLE, with the i */
     SendMessageA(tip,0x412,0,tray_place());                                   /* TTM_TRACKPOSITION */
     SendMessageA(tip,0x411,1,(I)&tool);                                       /* TTM_TRACKACTIVATE */
     SetTimer(agent,NOTICE_TIMER,15000,0);
@@ -465,7 +467,7 @@ static I query(H to,U msg,U wp,const void *lp)
     return answers?(I)result:0;
 }
 /* With look, only the place of the chosen row is asked, and it is scrolled into view. */
-static void read_rows(H to,U kind,U chosen,U look)
+static void read_rows(H to,U kind,U chosen,U look,U add)
 {
     static char *shared;static AH_Desktop row;
     /* Messages: how many, the text, its place, and what is selected. */
@@ -494,7 +496,7 @@ static void read_rows(H to,U kind,U chosen,U look)
         {
             if(chosen)
             {
-                item[3]=0;item[4]=3;query(to,0x102b,~0u,item);                         /* nothing, then this one */
+                item[3]=0;item[4]=3;if(!add)query(to,0x102b,~0u,item);                 /* nothing, then this one */
                 item[3]=item[4]=3;query(to,0x102b,(U)i,item);query(to,0x1013,(U)i,0);break;
             }
             for(I c=0,at=0;c<(columns<1?1:columns)&&c<8&&at<250;++c)
@@ -563,7 +565,7 @@ static void receive(void)
         else if(in.op==AH_DESK_DROP)drop_files();
         else if(in.op==AH_DESK_BEEP&&in.id)PlaySoundA(in.id==2?"C:\\WINDOWS\\MEDIA\\NOTIFY.WAV":"C:\\WINDOWS\\MEDIA\\START.WAV",0,0x20000|1|2); /* the robot is done, or clicks as Explorer does */
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
-        else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent,in.flags);
+        else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent,in.flags&1,in.flags&2);
         else if(in.op==AH_DESK_NOTICE)show_notice();
         else if(in.op==AH_DESK_PERMIT)ask_permit(in.id);
         else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);

@@ -227,12 +227,12 @@ def run(home, machines):
         return next((line.split()[0] for line in output('wmctrl', '-l').splitlines()
                      if line.split(None, 3)[3:] == [title]), None)
 
-    def until(what, check, seconds=15):
+    def until(what, check, seconds=15, every=.2):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if check():
                 return
-            time.sleep(.2)
+            time.sleep(every)
         sys.stderr.write((home / 'log').read_text(errors='replace')[-3000:])
         # What the screen and the Linux window looked like, for a failure that comes only now and then.
         picture = Path(tempfile.gettempdir()) / 'memphix-session-failure.png'
@@ -678,13 +678,23 @@ def run(home, machines):
         key('Return')
         until('the highlight is stored', lambda: b'Registry write name=Hilight ' in read(home / 'log'))
         # An installer that restarts the computer gets a new start of Windows, and Linux programs stay.
+        terminal, before = window(TITLE), hosts()
+
+        def shown():
+            return 'IsViewable' in output('xwininfo', '-id', terminal)
+        output('wmctrl', '-i', '-a', terminal)
+        until('the Linux program is on the screen', shown)
+        time.sleep(1)
+        spot = output('xwininfo', '-id', terminal).split('Relative')[0]
         run_box()
         output('xdotool', 'type', 'rundll32 shell32.dll,SHExitWindowsEx 2')
-        terminal, before = window(TITLE), hosts()
         key('Return')
+        until('the Linux program leaves the screen with Windows', lambda: not shown(), 30, .03)
         until('Windows starts again', lambda: b'restart reason=exitwindows' in read(home / 'log'), 30)
+        until('the Linux program is back', shown, 40)
         until('Welcome after the installer', lambda: welcomes() == 2, 40)
         assert hosts() == before and window(TITLE) == terminal, 'the computer or a Linux program was restarted'
+        assert output('xwininfo', '-id', terminal).split('Relative')[0] == spot, 'the Linux program moved'
         time.sleep(4)
         first = hosts()
         assert len(first) == 1, first
@@ -697,7 +707,9 @@ def run(home, machines):
         until('Welcome after the crash', lambda: welcomes() == 3)
         time.sleep(4)
         assert not minimized(), 'a window on the screen is still called hidden'
-        # The icon is highlighted while its menu is open, and only then.
+        # The icon is highlighted while its menu is open, and only then. Explorer's own windows may be in front.
+        output('wmctrl', '-i', '-a', window(TITLE))
+        time.sleep(1)
         x, y = place()
 
         def icon():

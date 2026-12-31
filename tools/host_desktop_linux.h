@@ -44,7 +44,9 @@
 #include <map>
 #include <memory>
 #include <poll.h>
+#include <iterator>
 #include <set>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -460,7 +462,12 @@ class Desktop final : public HostDevices::Desktop
         Client c;
         c.x = now.x; c.y = now.y; c.w = now.width; c.h = now.height;
         Read(id, c);
-        if (adopted) c.flags |= AH_DESK_PLACED;
+        if (adopted)
+        {
+            // The inside of the window stays where it is: the frame of the Windows before was around it.
+            c.flags |= AH_DESK_PLACED;
+            if (const auto frame = Property(window, "_NET_FRAME_EXTENTS"); frame.size() == 4) c.x -= int(frame[0]), c.y -= int(frame[2]);
+        }
         c.state = c.other = Property(window, "_NET_WM_STATE"); // also what a Windows that crashed left there
         c.full = Holds(window, "_NET_WM_STATE", {"_NET_WM_STATE_FULLSCREEN"});
         for (const char *ours : {"_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN", "_NET_WM_STATE_FOCUSED",
@@ -481,7 +488,8 @@ class Desktop final : public HostDevices::Desktop
         XMapWindow(display, window);
         // Nothing of Windows is around this one, so it need not wait for its proxy: a panel
         // that Qt takes off the screen and puts back when it is dropped would flash.
-        if ((c.flags & (AH_DESK_PLAIN | AH_DESK_PLACED)) == (AH_DESK_PLAIN | AH_DESK_PLACED) && !c.full) XMapWindow(display, c.frame);
+        // While Windows starts it waits all the same.
+        if (agent && (c.flags & (AH_DESK_PLAIN | AH_DESK_PLACED)) == (AH_DESK_PLAIN | AH_DESK_PLACED) && !c.full) XMapWindow(display, c.frame);
         for (const unsigned locks : {0u, unsigned(LockMask), unsigned(Mod2Mask), unsigned(LockMask | Mod2Mask)})
         {
             // A press reaches Windows first, which activates the proxy and
@@ -1034,12 +1042,16 @@ private:
     }
     void Adopt()
     {
+        // Those that the Windows before took off the screen (Away).
+        std::istringstream before(getenv("MEMPHIX_AWAY") ? getenv("MEMPHIX_AWAY") : "");
+        const std::set<unsigned long> away{std::istream_iterator<unsigned long>(before), {}};
+        unsetenv("MEMPHIX_AWAY");
         Window at = 0, parent = 0, *children = nullptr; unsigned count = 0;
         if (!XQueryTree(display, root, &at, &parent, &children, &count)) return;
         for (unsigned i = 0; i < count; ++i)
         {
             XWindowAttributes now{};
-            if (children[i] != shell && XGetWindowAttributes(display, children[i], &now) && now.map_state != IsUnmapped) Manage(children[i], true);
+            if (children[i] != shell && XGetWindowAttributes(display, children[i], &now) && (now.map_state != IsUnmapped || away.count(children[i]))) Manage(children[i], true);
         }
         if (children) XFree(children);
         List();
@@ -2104,6 +2116,22 @@ private:
             if (files[i].size() < sizeof record.text) { strcpy(record.text, files[i].c_str()); Send(record); }
             if (i % 256 == 255 || i + 1 == files.size()) Send(end);
         }
+    }
+    // Windows starts again without the computer: the programs of Linux go on, off the
+    // screen like those of Windows, and the next one shows them with its desktop.
+    void Away()
+    {
+        Quiet quiet(display);
+        std::string all;
+        for (const auto &[id, c] : clients)
+        {
+            XUnmapWindow(display, c.frame);
+            XRemoveFromSaveSet(display, id); // the server keeps the first entry of a window
+            XFixesChangeSaveSet(display, id, SetModeInsert, SaveSetNearest, SaveSetUnmap);
+            all += std::to_string(id) + " ";
+        }
+        XSync(display, False);
+        setenv("MEMPHIX_AWAY", all.c_str(), 1);
     }
     // Windows ended, for MS-DOS mode too. It asked about unsaved work
     // before, so what is still there after five seconds is ended.

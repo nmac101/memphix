@@ -192,7 +192,7 @@ def x11():
     x.XGetImage.restype, x.XGetImage.argtypes = pointer, [pointer, number, integer, integer, ctypes.c_uint, ctypes.c_uint, number, integer]
     x.XStringToKeysym.restype, x.XStringToKeysym.argtypes = number, [ctypes.c_char_p]
     x.XKeysymToKeycode.argtypes, x.XSync.argtypes, x.XCloseDisplay.argtypes = [pointer, number], [pointer, integer], [pointer]
-    test.XTestFakeKeyEvent.argtypes = [pointer, ctypes.c_uint, integer, number]
+    test.XTestFakeButtonEvent.argtypes = test.XTestFakeKeyEvent.argtypes = [pointer, ctypes.c_uint, integer, number]
     display = x.XOpenDisplay(None)
     if not display:
         raise Failed('the display cannot be opened')
@@ -240,6 +240,17 @@ def press(chord):
                 test.XTestFakeKeyEvent(display, code, down, 0)
                 x.XSync(display, 0)
                 time.sleep(.02)
+    finally:
+        x.XCloseDisplay(display)
+
+
+def button():
+    x, test, display = x11()
+    try:
+        for down in (1, 0):
+            test.XTestFakeButtonEvent(display, 1, down, 0)
+            x.XSync(display, 0)
+            time.sleep(.05)
     finally:
         x.XCloseDisplay(display)
 
@@ -322,7 +333,7 @@ def look(everything=False, listen=False, only=None):
     out = []
     for line in listed:
         element = line[1:line.index(']')] if line.startswith('[') else None
-        if element and (element == active or everything and 'MemphixProxy' not in line):
+        if element and (element == active or everything and 'MemphixProxy' not in line or '] #32768 ' in line):
             try:
                 inside = inspect(element).rstrip('\n')
                 if listen and element[0] != 'L':
@@ -375,10 +386,12 @@ def click(element, x=None, y=None, kind='click', row=None):
     windows98(kind, window, -1 if x is None else int(x), -1 if y is None else int(y))
 
 
-def type_text(element, text, append=False):
+def type_text(element, text, append=False, enter=False):
     window, thing = target(element)
     if window is not None:
-        return windows98('type', window, 0 if append else 1, 0, text) and None
+        # The field inside a combo box, such as the address bar.
+        field = re.search(r'^\[\w+\] ComboBox.*\n(?:.*\n)*? *\[(\w+)\] Edit ', windows98('inspect', window))
+        return windows98('type', int(field[1], 16) if field else window, 0 if append else 1, int(enter), text) and None
     edit = thing.get_editable_text_iface()
     if not edit:
         raise Failed('it takes no text')
@@ -387,6 +400,8 @@ def type_text(element, text, append=False):
         Atspi.EditableText.insert_text(edit, Atspi.Text.get_character_count(thing.get_text_iface()), text, len(text.encode()))
     else:
         Atspi.EditableText.set_text_contents(edit, text)
+    if enter:
+        key('enter', element)
 
 
 def key(keys, element=None):
@@ -402,18 +417,77 @@ def key(keys, element=None):
         press(keys)
 
 
+def drawn_item(name):
+    """Where an open menu shows an item that its program draws, as those of Send To."""
+    for popup, left, top in re.findall(r'^\[(\w+)\] #32768 .* at (-?\d+),(-?\d+) ', windows98('windows'), re.M):
+        for said, x, y in re.findall(r'^text "(.*)" at (-?\d+),(-?\d+) in ', drawn(int(popup, 16)), re.M):
+            if said.replace('&', '').lower() == name.lower():
+                return int(left) + int(x) + 8, int(top) + int(y) + 8
+
+
 def menu(window, path):
     number, thing = target(window)
-    if number is not None:
+    if number is not None and '#32768' in windows98('inspect', number).split('"')[0]:
+        # An open menu listens to the mouse alone.
+        parts = [part.strip() for part in path.split('|')]
+        for depth in range(1, len(parts) + 1):
+            for again in range(20):  # a submenu takes a moment to open, and Send To to fill
+                try:
+                    x, y = map(int, windows98('item', number, 0, 0, '|'.join(parts[:depth])).split())
+                    break
+                except Failed as error:
+                    if 'disabled' in str(error):
+                        raise
+                    if place := drawn_item(parts[depth - 1]):
+                        x, y = place
+                        break
+                    if again == 19 or depth == 1:
+                        raise
+                    time.sleep(.1)
+            if depth > 1:  # sideways first: another item on the way would close the submenu
+                windows98('point', 0, x, row)
+            row = y
+            windows98('point', 0, x, y, 'click')
+            button()
+    elif number is not None:
         windows98('menu', number, 0, 0, '|'.join(part.strip() for part in path.split('|')))
     else:
         linux_menu(thing, path)
 
 
-def select(element, index):
+def icon(name, action='select', window=None, add=False, new_name=''):
+    if action not in ('select', 'open', 'menu', 'rename', 'delete'):
+        raise Failed('action is select, open, menu, rename or delete')
+    if action == 'rename' and not new_name:
+        raise Failed('give the new_name')
+    top = target(window)[0] if window else next((int(line[1:].split(']')[0], 16) for line in windows98('windows').splitlines() if '] Progman ' in line), None)
+    view = top and re.findall(r'\[(\w+)\] SysListView32 ', windows98('inspect', top))
+    if not view:
+        raise Failed('there are no icons in that window')
+    view = int(view[-1], 16)
+    icons = [(int(row), said.split(' | ')[0]) for row, said in re.findall(r'^ *row (\d+) "(.*?)"(?: inside| selected|$)', '\n'.join(rows_of(view)), re.M)]
+    row = next((row for row, said in icons if said.lower() == name.lower()), None)
+    if row is None:
+        raise Failed(f'no icon "{name}"; there are: ' + ', '.join(said for _, said in icons))
+    windows98('focus', top)
+    windows98('select', view, row, int(bool(add)))
+    if action == 'menu':
+        click(f'{view:x}', kind='right', row=row)
+    elif action == 'rename':
+        windows98('key', view, 0, 0, 'f2')
+        for _ in range(20):
+            if field := re.search(r'\[(\w+)\] Edit ', windows98('inspect', view)):
+                return windows98('type', int(field[1], 16), 1, 1, new_name) and None
+            time.sleep(.1)
+        raise Failed('it cannot be renamed')
+    elif action != 'select':
+        windows98('key', view, 0, 0, 'enter' if action == 'open' else 'delete')
+
+
+def select(element, index, add=False):
     window, thing = target(element)
     if window is not None:
-        windows98('select', window, int(index))
+        windows98('select', window, int(index), int(bool(add)))
     else:
         selection = thing.get_selection_iface()
         child = selection and thing.get_child_at_index(int(index))
@@ -450,10 +524,10 @@ def run(program, argument='', linux=False, command=False):
 used = False
 
 
-def finish(aloud=True):
+def finish():
     global used
     used = False
-    return session('Finish', GLib.Variant('(b)', (aloud,)))
+    return session('Finish', None)
 
 
 def shot(x=0, y=0, width=0, height=0):
@@ -472,17 +546,21 @@ TOOLS = {
     'read_text': (read_text, 'The whole text of a control.', {'element': E}, ['element']),
     'click': (click, 'Presses a button or uses a Linux element. In other controls of Windows, such as toolbars, give a row, or x and y inside the control. The mouse pointer goes there.',
               {'element': E, 'row': I, 'x': I, 'y': I, 'kind': {'type': 'string', 'enum': ['click', 'double', 'right']}}, ['element']),
-    'type_text': (type_text, 'Replaces the text of a field, or adds to it with append.', {'element': E, 'text': S, 'append': B}, ['element', 'text']),
+    'type_text': (type_text, 'Clicks into a field and replaces its text, or adds to it with append; with enter, presses Enter after it. The address bar of Explorer and '
+                  'Internet Explorer is the ComboBoxEx32 of the window.', {'element': E, 'text': S, 'append': B, 'enter': B}, ['element', 'text']),
+    'icon': (icon, 'Uses an icon by its name: on the desktop, or in the window of a folder. menu right-clicks it: the open menu is then in the answer, for the tool menu. '
+             'delete asks first, as Windows does. add selects it besides the others.',
+             {'name': S, 'action': {'type': 'string', 'enum': ['select', 'open', 'menu', 'rename', 'delete']}, 'window': E, 'add': B, 'new_name': S}, ['name']),
     'key': (key, 'Sends one key to a control of Windows (enter, escape, tab, home, down, f5 ...). Without an element, or for a Linux one, it is the real '
             'keyboard, with chords such as ctrl+s or win+r, and goes where the focus is.', {'keys': S, 'element': E}, ['keys']),
-    'menu': (menu, 'Chooses a menu item by its path, such as File|Save As.', {'window': E, 'path': S}, ['window', 'path']),
-    'select': (select, 'Selects a row (from 0) of a list, tree, combo box or tab control; key enter then opens it.', {'element': E, 'index': I}, ['element', 'index']),
+    'menu': (menu, 'Chooses a menu item by its path, such as File|Save As. For an open menu, such as one of a right click, window is that menu (#32768).', {'window': E, 'path': S}, ['window', 'path']),
+    'select': (select, 'Selects a row (from 0) of a list, tree, combo box or tab control; key enter then opens it. With add, the others stay selected.', {'element': E, 'index': I, 'add': B}, ['element', 'index']),
     'focus': (focus, 'Brings a window to the front.', {'window': E}, ['window']),
     'close': (close, 'Asks a window to close; it may ask about unsaved work.', {'window': E}, ['window']),
     'run': (run, 'Starts a program: of Windows by name or path (notepad with the argument C:\\A.TXT, or a file or address alone), or with linux a .desktop id or command. '
             'With command, program is a whole command line and goes as it is, as in Start > Run: "C:\\My Folder\\SETUP.EXE" /s -x.',
             {'program': S, 'argument': S, 'linux': B, 'command': B}, ['program']),
-    'finish': (finish, 'Say that you are done with the computer: the balloon, the robot and the flashing dot that tell its user go at once, with a sound. Call it at the end.', {}, []),
+    'finish': (finish, 'Say that you are done with the computer: the robot and the flashing dot that tell its user go at once, and a balloon with a sound says that you are done. Call it at the end.', {}, []),
     'screenshot': (shot, 'A picture of the screen, or of a part of it.', {'x': I, 'y': I, 'width': I, 'height': I}, []),
 }
 
@@ -538,7 +616,7 @@ def main():
         print(json.dumps(reply), flush=True)
     if used:  # the client went without a word
         try:
-            finish(aloud=False)
+            finish()
         except Failed:
             pass
     if Atspi:

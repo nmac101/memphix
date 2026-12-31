@@ -128,7 +128,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   question that keeps the screen dimmed. Programs of Windows are asked one by one
   too, and each question comes to the front, also that of a minimized program. When a
   program of Windows asks for a restart, as installers do, or Windows crashes,
-  only Windows starts again, and the Linux programs stay open. When only Explorer
+  only Windows starts again, and the Linux programs stay open: after a restart
+  they are off the screen until the new desktop is there. When only Explorer
   crashes, it alone starts again, and all other programs stay open.
 - **MS-DOS mode** has the computer to itself: Linux programs are closed, after
   the question of Windows about unsaved work, and one that does not go within

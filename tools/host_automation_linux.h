@@ -66,6 +66,7 @@ inline void Answer(GDBusMethodInvocation *invocation, const std::string &text)
 constexpr char Notice[] = "A large language model is using this computer. Please do not use your mouse or keyboard until it is finished.";
 inline guint notice = 0;
 inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if (on) strcpy(record.text, Notice); return ask && ask(record); }
+constexpr char Done[] = "The large language model has finished using this computer. You can now use your mouse and keyboard.";
 inline void Unused()
 {
     if (!notice) return;
@@ -181,17 +182,21 @@ inline std::string Line(unsigned h)
     if (h == User::GetFocus()) out += " focus";
     return out + "\n";
 }
+// The menu of a window, or the one that an open menu is.
+inline unsigned OpenMenu(unsigned h) { const unsigned popup = User::PopupMenuOfWindow(h); return popup ? popup : User::GetMenu(h); }
 inline void Tree(std::string &out, unsigned h, unsigned depth)
 {
     out += std::string(depth * 2, ' ') + Line(h);
-    if (!(User::Style(h) & 0x40000000u)) Menu(out, User::GetMenu(h), depth + 1);
+    if (!(User::Style(h) & 0x40000000u)) Menu(out, OpenMenu(h), depth + 1);
     for (unsigned child = User::GetWindow(h, 5); child && depth < 32; child = User::GetWindow(child, 2))
         if (User::IsVisible(child)) Tree(out, child, depth + 1);
 }
 inline void Post(unsigned h, unsigned message, unsigned wp = 0, unsigned lp = 0) { User::PostMessage(h, message, wp, lp); }
-inline std::string Pick(unsigned h, const std::string &path)
+inline std::function<void(int &, int &)> on_screen; // from the picture of Windows to the screen; the host sets it
+// Chooses an item; with `where`, only tells its place in the open menu.
+inline std::string Pick(unsigned h, const std::string &path, bool where = false)
 {
-    unsigned menu = User::GetMenu(h);
+    unsigned menu = OpenMenu(h);
     for (size_t from = 0;;)
     {
         const size_t bar = path.find('|', from);
@@ -203,6 +208,14 @@ inline std::string Pick(unsigned h, const std::string &path)
         if (at == ~0u) return "error: no menu item \"" + name + "\"";
         if (User::MenuState(menu, at, 0x400) & 3) return "error: the menu item is disabled";
         if (bar != std::string::npos) { menu = User::GetSubMenu(menu, at); from = bar + 1; continue; }
+        if (where)
+        {
+            const unsigned window = User::PopupWindowForMenu(menu); Gdi::RECT r{};
+            if (!window || !User::MenuItemRect(window, menu, at, &r)) return "error: that menu is not open";
+            int x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            if (on_screen) on_screen(x, y);
+            return std::to_string(x) + " " + std::to_string(y);
+        }
         if (User::GetSubMenu(menu, at)) return "error: that is a submenu; name one of its items";
         Post(h, 0x111, User::MenuItemID(menu, at) & 0xffff);
         return "ok";
@@ -257,6 +270,7 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
     // What a user could not reach is refused, as behind a question of the program.
     if (!User::ReceivesInput(h)) return "error: it is disabled, or a dialog in front of it waits for an answer";
     if (what == "menu") return Pick(h, text);
+    if (what == "item") return Pick(h, text, true);
     if (what == "key") return Key(h, text);
     if (what == "click" && a < 0)
     {
@@ -272,17 +286,27 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
     }
     if (what == "type")
     {
-        if (a) Post(h, 0xb1, 0, ~0u); // EM_SETSEL: all of it is replaced
+        // As a user does it: a click into the field, which is then the one with the keys.
+        if (Gdi::RECT r{}; User::IsEdit(h) && User::ClientScreenRect(h, &r))
+        {
+            unsigned top = h;
+            while (User::Style(top) & 0x40000000u) top = User::Parent(top);
+            X86::Application::RequestForeground(top);
+            const unsigned at = unsigned((r.bottom - r.top) / 2) << 16 | unsigned((r.right - r.left) / 2);
+            Post(h, 0x201, 1, at); Post(h, 0x202, 0, at);
+            if (!a) Post(h, 0xb1, 0x7fffffff, 0x7fffffff); // EM_SETSEL: added at the end
+        }
+        if (a) Post(h, 0xb1, 0, ~0u); // all of it is replaced
         if (a && text.empty()) Post(h, 0x102, 8, 1);
         for (const char c : text) if (c != '\r') Post(h, 0x102, c == '\n' ? 13 : (unsigned char)c, 1);
-        return "ok";
+        return b ? Key(h, "enter") : "ok";
     }
     return "error: unknown action";
 }
 // Where the robot goes for a call, in the picture of Windows, and whether it clicks there.
 inline bool Spot(const std::string &what, unsigned h, int a, int b, const std::string &text, int &x, int &y, bool &click)
 {
-    click = what == "click" || what == "double" || what == "right" || what == "menu" || what == "select" || what == "close";
+    click = what == "click" || what == "double" || what == "right" || what == "menu" || what == "select" || what == "close" || (what == "type" && User::IsWindow(h) && User::IsEdit(h));
     if (what == "point") { x = a; y = b; click = text == "click"; return true; }
     if ((!click && what != "type" && what != "key") || !User::IsWindow(h) || !User::IsVisible(h)) return false;
     Gdi::RECT r{};
@@ -294,11 +318,10 @@ inline bool Spot(const std::string &what, unsigned h, int a, int b, const std::s
         for (unsigned i = 0, count = User::IsMenu(menu) ? User::MenuItemCount(menu) : 0; i < count; ++i)
             if (Lower(ItemText(menu, i)) == name) { User::MenuItemRect(h, menu, i, &r); break; }
     }
-    else if (click && a >= 0 && what != "select" && User::ClientScreenRect(h, &r)) { x = r.left + a; y = r.top + b; return true; }
+    else if (click && a >= 0 && what != "select" && what != "type" && User::ClientScreenRect(h, &r)) { x = r.left + a; y = r.top + b; return true; }
     x = (r.left + r.right) / 2; y = (r.top + r.bottom) / 2;
     return true;
 }
-inline std::function<void(int &, int &)> on_screen; // from the picture of Windows to the screen; the host sets it
 // What a window draws itself has no control to ask: it is painted once more,
 // and the texts it draws meanwhile are the answer.
 struct Heard { unsigned window = 0, process = 0; std::string texts; GDBusMethodInvocation *asked = nullptr; };
@@ -329,12 +352,12 @@ inline void Listen(GDBusMethodInvocation *invocation, unsigned h)
     }, nullptr);
 }
 // The rows of a list, or picks one.
-inline void List(GDBusMethodInvocation *invocation, unsigned h, int row)
+inline void List(GDBusMethodInvocation *invocation, unsigned h, int row, bool add = false)
 {
     if (!User::IsWindow(h) || !Kind(h)) return Answer(invocation, "error: not a list, tree, combo box, toolbar or tab control");
     if (row >= 0 && (!User::ReceivesInput(h))) return Answer(invocation, "error: it is disabled, or a dialog in front of it waits for an answer");
     if (waiting || looked) return Answer(invocation, "error: busy, try again");
-    AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = unsigned(row + 1);
+    AH_Desktop record{}; record.op = AH_DESK_ROWS; record.hwnd = h; record.id = Kind(h); record.parent = unsigned(row + 1); record.flags = add ? 2 : 0;
     if (!ask || !ask(record)) return Answer(invocation, "error: Windows is still starting");
     waiting = invocation;
 }
@@ -350,16 +373,18 @@ inline void Serve()
     static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Memphix'><method name='Do'>"
         "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
         "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method>"
-        "<method name='Finish'><arg type='b' direction='in'/><arg type='s' direction='out'/></method></interface></node>", nullptr);
+        "<method name='Finish'><arg type='s' direction='out'/></method></interface></node>", nullptr);
     static const GDBusInterfaceVTable table = {
         [](GDBusConnection *, const char *, const char *, const char *, const char *method, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
             if (!strcmp(method, "Permit")) { gboolean types = FALSE; g_variant_get(arguments, "(b)", &types); return Permit(invocation, types); }
             if (!strcmp(method, "Finish"))
             {
-                gboolean aloud = FALSE; g_variant_get(arguments, "(b)", &aloud);
-                AH_Desktop done{}; done.op = AH_DESK_BEEP; done.id = 2;
-                if (aloud && ask && g_get_monotonic_time() < allowed_until) ask(done);
                 if (notice) g_source_remove(notice); Unused();
+                if (ask && g_get_monotonic_time() < allowed_until)
+                {
+                    AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, Done); ask(record);
+                    record = {}; record.op = AH_DESK_BEEP; record.id = 2; ask(record);
+                }
                 return Answer(invocation, "ok");
             }
             if (g_get_monotonic_time() >= allowed_until) return Answer(invocation, "error: ask for permission first");
@@ -384,7 +409,7 @@ inline void Serve()
                         if (spot.w > 0 && User::ClientScreenRect(h, &r))
                             to_x = std::clamp(r.left + spot.x + spot.w / 2, r.left, std::max(r.left, r.right - 1)), to_y = std::clamp(r.top + spot.y + spot.h / 2, r.top, std::max(r.top, r.bottom - 1));
                         if (on_screen) on_screen(to_x, to_y);
-                        LinuxRobot::Go(to_x, to_y, true, [=] { List(invocation, h, a); });
+                        LinuxRobot::Go(to_x, to_y, true, [=] { List(invocation, h, a, b != 0); });
                     };
                     if (!ask(record)) RowsEnd(false);
                     return;
@@ -400,7 +425,7 @@ inline void Serve()
                         return Answer(invocation, Do(action, h, a, b, said));
                 }
                 return LinuxRobot::Go(x, y, click, [=] {
-                    if (point) Answer(invocation, "ok"); else if (select) List(invocation, h, a); else Answer(invocation, Do(action, h, a, b, said)); });
+                    if (point) Answer(invocation, "ok"); else if (select) List(invocation, h, a, b != 0); else Answer(invocation, Do(action, h, a, b, said)); });
             }
             if (!select && action != "rows") return Answer(invocation, Do(action, h, a, b, said));
             List(invocation, h, select ? a : -1);

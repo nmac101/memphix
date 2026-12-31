@@ -3901,6 +3901,7 @@ private:
     unsigned MidiHeaderCheck(unsigned,unsigned);
     bool ReadStreamEvent(unsigned,unsigned,void *);
     void PumpMidiStream(void *);
+    void FeedMidiStream(void *);
     void RetireMidiHeader(void *,unsigned);
     void PumpMidiCallbacks();
     bool MidiActive();

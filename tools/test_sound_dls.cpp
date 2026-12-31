@@ -117,6 +117,28 @@ int main(int argc, char **argv)
     const auto starts = [&](unsigned side) { size_t i = side; while (i < both.size() && !both[i]) i += 2; assert(i < both.size()); return int(i / 2); };
     std::fprintf(stderr, "notes start at %d and %d\n", starts(0), starts(1));
     assert(starts(0) > 64 && std::abs(starts(1) - starts(0) - 882) <= 96);
+    // A note that comes 150 ms before its time is heard 150 ms later, and one can be taken back.
+    synth.Reset();
+    play(synth, 4096);
+    std::this_thread::sleep_for(std::chrono::milliseconds(93));
+    synth.Play(0xb0 | 10 << 8);
+    synth.Play(0xb1 | 10 << 8 | 127 << 16);
+    synth.Play(0x90 | 60 << 8 | 127 << 16);
+    synth.Play(0x91 | 60 << 8 | 127 << 16, -150000);
+    both.clear();
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        const auto more = play(synth, 4096);
+        both.insert(both.end(), more.begin(), more.end());
+        std::this_thread::sleep_for(std::chrono::milliseconds(93));
+    }
+    std::fprintf(stderr, "early note %d frames later\n", starts(1) - starts(0));
+    assert(std::abs(starts(1) - starts(0) - 6615) <= 300);
+    synth.Reset();
+    synth.Play(0x90 | 60 << 8 | 127 << 16, -400000);
+    assert(synth.Sounding());
+    synth.Recall();
+    assert(!synth.Sounding());
     // Ending the music drops the notes that wait and keeps the order.
     synth.Reset();
     synth.Play(0x90 | 60 << 8 | 127 << 16);

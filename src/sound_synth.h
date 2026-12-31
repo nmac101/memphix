@@ -71,7 +71,13 @@ class Synth
     // are heard the same short time later and at the distance they had: a
     // block of sound is too long for its notes to start together. A port of
     // the host gets it at once.
-    void Play(unsigned message, unsigned long long age = 0);
+    // A message of a file may come before it is due, with a negative age: it is
+    // heard in time however long the player is held up then.
+    void Play(unsigned message, long long age = 0);
+    static constexpr long long Ahead = 500000;   // microseconds a player may be early
+    bool TakesAhead() const { return port < 0 && timed_count < Waiting / 2; }
+    // Takes back what is not due yet.
+    void Recall();
     // A system exclusive block. Only the two messages that change the sound
     // are followed: the General MIDI reset and the master volume of the
     // universal real time block.

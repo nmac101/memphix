@@ -70,5 +70,13 @@ A note starts at the moment it was due, not at the start of the next block of
 sound (23 ms). `Synth::Play` takes how long ago a message was due and
 `Synth::Render` places it, to 1.5 ms, inside the block. For that all music is
 heard one block and 10 ms later, plus up to 40 ms more where a sound server
-turns out to need it. DOS programs and MIDI ports of Linux do not use this: they
+turns out to need it.
+
+The players of files (MCI and `midiStream`) know the notes that follow and give
+them to the synthesizer up to half a second early, so a desktop that stands
+still for a moment does not hold up the music: with a stop of 300 ms every two
+seconds, a beat every 250 ms stays regular, where it used to miss up to 290 ms.
+Pause, stop, seek and a new tempo take back what is not due
+(`Synth::Recall`). A program that sends its notes itself
+(`midiOutShortMsg`) still depends on its own turn. DOS programs and MIDI ports of Linux do not use this: they
 have their own timing.

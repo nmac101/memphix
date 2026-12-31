@@ -43,8 +43,8 @@ struct Format
 };
 
 // What the mixer needs from a host that owns a speaker. Lock and Unlock keep
-// Render out of the mixer while a guest thread changes its state; with SDL
-// they are SDL_LockAudioDevice and SDL_UnlockAudioDevice.
+// Render out of the mixer while a guest thread changes its state; one thread
+// may take the lock again.
 struct Output
 {
     void *owner = nullptr;

@@ -132,6 +132,8 @@ struct MciDevice
     // sequencer: the merged events of the file and the clock over them.
     Sound::Synth synth;
     unsigned events = 0, next = 0;
+    unsigned fed = 0;               // events before this one are with the synthesizer already
+    unsigned long long fed_at = 0;
     unsigned division = 96, tempo = 500000;
     unsigned long long ticks = 0, carry = 0, last = 0;
     unsigned ticks_target = 0, ticks_total = 0, milliseconds_total = 0;
@@ -448,21 +450,50 @@ void Application::PumpMciDevices()
             device.last = now;
             if (elapsed > 1000000) elapsed = 1000000;
             device.carry += elapsed;
-            const unsigned tempo = device.tempo ? device.tempo : 500000;
-            const unsigned long long due = device.carry * device.division / tempo;
-            device.carry -= due * tempo / device.division;
-            device.ticks += due;
+            const auto length = [&](unsigned long long ticks, unsigned tempo) { return ticks * (tempo ? tempo : 500000) / device.division; };
             const SequenceEvent *events =
                 (const SequenceEvent *)(media[device.slot] + device.offset);
-            while (device.next < device.events && events[device.next].tick <= device.ticks)
+            // Event by event, because each may change the tempo of the rest.
+            while (device.next < device.events)
             {
-                const SequenceEvent &event = events[device.next++];
+                const SequenceEvent &event = events[device.next];
+                const unsigned long long wait = event.tick > device.ticks ? length(event.tick - device.ticks, device.tempo) : 0;
+                if (wait > device.carry) break;
+                device.carry -= wait;
+                if (event.tick > device.ticks) device.ticks = event.tick;
                 if ((event.event >> 24) == 1) device.tempo = event.event & 0xffffff;
-                else
+                else if (device.next >= device.fed)
                 {
                     Sound::Lock();
-                    device.synth.Play(event.event, device.carry + (device.ticks - event.tick) * tempo / device.division);
+                    device.synth.Play(event.event, device.carry);
                     Sound::Unlock();
+                }
+                ++device.next;
+            }
+            const unsigned long long due = device.carry * device.division / (device.tempo ? device.tempo : 500000);
+            device.carry -= length(due, device.tempo);
+            device.ticks += due;
+            // What comes next goes to the synthesizer early (Sound::Synth::Ahead).
+            if (now - device.fed_at >= 50000 || device.fed < device.next)
+            {
+                device.fed_at = now;
+                unsigned long long tick = device.ticks;
+                unsigned tempo = device.tempo;
+                long long until = -(long long)device.carry;
+                for (unsigned i = device.next; i < device.events && events[i].tick <= device.ticks_target; ++i)
+                {
+                    if (events[i].tick > tick) { until += (long long)length(events[i].tick - tick, tempo); tick = events[i].tick; }
+                    if (until > Sound::Synth::Ahead) break;
+                    if ((events[i].event >> 24) == 1) tempo = events[i].event & 0xffffff;
+                    else if (i >= device.fed)
+                    {
+                        Sound::Lock();
+                        const bool takes = device.synth.TakesAhead();
+                        if (takes) device.synth.Play(events[i].event, -until);
+                        Sound::Unlock();
+                        if (!takes) break;
+                    }
+                    if (device.fed <= i) device.fed = i + 1;
                 }
             }
             if (device.next >= device.events || device.ticks >= device.ticks_target)
@@ -706,7 +737,10 @@ unsigned Application::MciCommand(unsigned identifier, unsigned message, unsigned
             device.ticks_target = to;
             device.carry = 0;
             device.last = 0;
-            device.next = 0;
+            device.next = device.fed = 0;
+            Sound::Lock();
+            device.synth.Recall();
+            Sound::Unlock();
             const SequenceEvent *events =
                 (const SequenceEvent *)(media[device.slot] + device.offset);
             // Everything before the start still has to reach the synthesizer,
@@ -797,6 +831,7 @@ unsigned Application::MciCommand(unsigned identifier, unsigned message, unsigned
         if (device.mode != ModePause) return finish(0);
         if (!device.sequencer) mixer.Restart(device.source);
         device.last = 0;
+        device.fed = device.next;
         device.mode = ModePlay;
         EnsureMultimediaThread();
         return 0;
@@ -830,7 +865,7 @@ unsigned Application::MciCommand(unsigned identifier, unsigned message, unsigned
             }
             if (to > device.ticks_total) return OutOfRange;
             device.ticks = to;
-            device.next = 0;
+            device.next = device.fed = 0;
             return finish(0);
         }
         unsigned to = 0;

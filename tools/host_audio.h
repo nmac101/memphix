@@ -4,8 +4,9 @@
 // src/ knows nothing about SDL, exactly as with the screen and the crash
 // report. The mixer asks for four things and this header answers them: open
 // the device when the first source opens it, close it, and keep Render out of
-// the mixer while a guest thread changes a source. SDL_LockAudioDevice is the
-// lock the audio callback already respects, so the two Lock entries are it.
+// the mixer while a guest thread changes a source. The callback takes the same
+// lock. A thread of its own opens and closes the device: a sound server takes
+// up to a fifth of a second for that, and the desktop would stand still.
 // The device is opened at the one output format of the mixer, 44.100 frames a
 // second in 16-bit stereo, and never reopened: a program that plays two
 // sounds at two rates finds one device, because the mixer converts.
@@ -13,9 +14,16 @@
 #pragma once
 #include "../src/sound.h"
 #include <SDL.h>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <pthread.h>
+#include <thread>
 // Only macOS asks for a permission before the microphone opens; Linux opens
 // it at once (PulseAudio, PipeWire or ALSA through SDL). Defining
 // NEO98_MICROPHONE_WITHOUT_PERMISSION compiles the Linux path on a Mac, for a
@@ -187,7 +195,7 @@ class Device
     // times a second, with nothing to play too.
     void Rest()
     {
-        if (device && !tap && Sound::Shared().Quiet() > 5 * Sound::OutputRate) Stop();
+        if (wanted && !getenv("NEO98_AUDIO_TAP") && Sound::Shared().Quiet() > 5 * Sound::OutputRate) Want(false);
     }
 
   private:
@@ -196,19 +204,66 @@ class Device
     // steps and its write cursor lies this far ahead (src/x86_dsound_vxd.cpp).
     static constexpr unsigned BlockFrames = 1024;
     SDL_AudioDeviceID device = 0;
-    bool refused = false;
     FILE *tap = nullptr;
+    std::recursive_mutex mixing;
+    std::thread keeper;
+    std::mutex lock;
+    std::condition_variable change;
+    std::atomic<bool> wanted{false};
+    bool leaving = false, refused = false;
 
+    void Want(bool now)
+    {
+        { std::lock_guard<std::mutex> hold(lock); wanted = now; }
+        change.notify_one();
+    }
     bool Start()
     {
-        if (device) return true;
+        if (wanted) return true;
         // One failure is enough: a machine without an audio device should not
         // be asked again at every waveOutOpen.
         if (refused) return false;
+        if (!keeper.joinable())
+        {
+            // The first time the answer counts.
+            if (!Open()) { refused = true; return false; }
+            wanted = true;
+            // Signals are for the threads that know what to do with them.
+            sigset_t all, before;
+            sigfillset(&all);
+            pthread_sigmask(SIG_SETMASK, &all, &before);
+            keeper = std::thread([this] { Keep(); });
+            pthread_sigmask(SIG_SETMASK, &before, nullptr);
+        }
+        else Want(true);
+        return true;
+    }
+    void Keep()
+    {
+        std::unique_lock<std::mutex> hold(lock);
+        while (!leaving)
+        {
+            if (wanted == (device != 0)) { change.wait(hold); continue; }
+            const bool open = wanted;
+            hold.unlock();
+            if (!open) Close();
+            else if (!Open())
+                // The sound server is gone. Programs wait for the end of their
+                // sounds, so these pass unheard until it is back.
+                for (unsigned i = 0; i < Sound::OutputRate / BlockFrames && wanted; ++i)
+                {
+                    short unheard[BlockFrames * Sound::OutputChannels];
+                    { std::lock_guard<std::recursive_mutex> own(mixing); Sound::Shared().Render(unheard, BlockFrames); }
+                    std::this_thread::sleep_for(std::chrono::microseconds(1000000ull * BlockFrames / Sound::OutputRate));
+                }
+            hold.lock();
+        }
+    }
+    bool Open()
+    {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO))
         {
             fprintf(stderr, "SDL audio: %s\n", SDL_GetError());
-            refused = true;
             return false;
         }
         SDL_AudioSpec want{}, have{};
@@ -218,6 +273,7 @@ class Device
         want.samples = BlockFrames;
         want.userdata = this;
         want.callback = [](void *self, unsigned char *stream, int bytes) {
+            std::lock_guard<std::recursive_mutex> own(((Device *)self)->mixing);
             Sound::Shared().Render((short *)stream,
                                    (unsigned)bytes / (2 * Sound::OutputChannels));
             if (auto *tap = ((Device *)self)->tap) fwrite(stream, 1, (size_t)bytes, tap);
@@ -225,13 +281,12 @@ class Device
         // NEO98_AUDIO_TAP=<file> keeps a copy of every frame the device plays,
         // 16-bit stereo at 44.100 Hz without a header: the proof of what a
         // program sounded like in the host.
-        if (const char *path = getenv("NEO98_AUDIO_TAP"))
+        if (const char *path = getenv("NEO98_AUDIO_TAP"); path && !tap)
             if ((tap = fopen(path, "wb"))) setvbuf(tap, nullptr, _IONBF, 0);
         device = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
         if (!device)
         {
             fprintf(stderr, "SDL audio: %s\n", SDL_GetError());
-            refused = true;
             return false;
         }
         SDL_PauseAudioDevice(device, 0);
@@ -240,19 +295,29 @@ class Device
                     SDL_GetCurrentAudioDriver(), have.freq, have.channels, have.samples);
         return true;
     }
-    void Stop()
+    void Close()
     {
-        if (!device) return;
         SDL_CloseAudioDevice(device);
         device = 0;
+    }
+    void Stop()
+    {
+        if (keeper.joinable())
+        {
+            { std::lock_guard<std::mutex> hold(lock); leaving = true; }
+            wanted = false;
+            change.notify_one();
+            keeper.join();
+            leaving = false;
+        }
+        if (device) Close();
         if (tap) fclose(tap);
         tap = nullptr;
     }
-    void Hold(bool lock)
+    void Hold(bool keep)
     {
-        if (!device) return;
-        if (lock) SDL_LockAudioDevice(device);
-        else SDL_UnlockAudioDevice(device);
+        if (keep) mixing.lock();
+        else mixing.unlock();
     }
 };
 } // namespace HostAudio

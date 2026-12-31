@@ -140,6 +140,14 @@ inline int Clamp(int value)
 }
 } // namespace
 
+namespace
+{
+unsigned long long Microseconds()
+{
+    return (unsigned long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+} // namespace
+
 bool Synth::Route(unsigned device)
 {
     if (port >= 0) { Reset(); HostMidi->Close(port); port = -1; }
@@ -169,6 +177,7 @@ void Synth::Clear()
 }
 void Synth::AllNotesOff()
 {
+    Recall();
     // The notes that wait are not played; programs and controllers still count.
     while (timed_count)
     {
@@ -563,13 +572,6 @@ void Synth::RenderRecordings(short *out, unsigned frames)
         frames -= count;
     }
 }
-namespace
-{
-unsigned long long Microseconds()
-{
-    return (unsigned long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-} // namespace
 void Synth::PlayNext()
 {
     const unsigned message = timed[timed_head].message;
@@ -577,7 +579,12 @@ void Synth::PlayNext()
     --timed_count;
     ShortMessage(message);
 }
-void Synth::Play(unsigned message, unsigned long long age)
+void Synth::Recall()
+{
+    const unsigned long long now = Microseconds();
+    while (timed_count && timed[(timed_head + timed_count - 1) % Waiting].when > now) --timed_count;
+}
+void Synth::Play(unsigned message, long long age)
 {
     if (port >= 0) { ShortMessage(message); return; }
     // What reads a file is done here, not between two blocks of sound.

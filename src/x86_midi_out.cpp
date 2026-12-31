@@ -132,6 +132,8 @@ struct MidiDevice
     unsigned long long played = 0;  // stream position in microseconds
     unsigned wait = 0;              // ticks still to wait before the next event
     bool wait_read = false;         // whether `wait` came from the stream
+    unsigned long long passed = 0, fed = 0;   // events whose time has come, and those the synthesizer has
+    unsigned long long fed_at = 0;
     unsigned done[QueuedHeaders] = {};
     unsigned done_head = 0, done_count = 0;
     unsigned callbacks[QueuedHeaders] = {};
@@ -293,7 +295,18 @@ void Application::PumpMidiStream(void *opaque)
         // MEVT_SHORTMSG 0, MEVT_TEMPO 1, MEVT_NOP 2.
         // How long ago it was due, for its place in the sound.
         const unsigned long long behind = device.carry + (device.division & 0x8000 ? 0 : due * (device.tempo ? device.tempo : 500000) / (device.division ? device.division : 96));
-        if (type == 0) { Sound::Shared().WakeOutput(); Sound::Lock(); device.synth.Play(parameter, behind); Sound::Unlock(); }
+        const bool played = device.passed++ < device.fed;
+        if (type == 0 && !played) { Sound::Shared().WakeOutput(); Sound::Lock(); device.synth.Play(parameter, behind); Sound::Unlock(); }
+        else if (type == 1 && parameter && !(device.division & 0x8000))
+        {
+            // What has passed since then passed in the new tempo.
+            const unsigned division = device.division ? device.division : 96;
+            device.tempo = parameter;
+            device.ticks -= due;
+            due = behind * division / parameter;
+            device.carry = behind - due * parameter / division;
+            device.ticks += due;
+        }
         else if (type == 1) device.tempo = parameter ? parameter : device.tempo;
         if ((event.event >> 24) == 0x80 && event.data_bytes)
         {
@@ -310,6 +323,52 @@ void Application::PumpMidiStream(void *opaque)
         if (event.event & 0x40000000u && device.callback_count < QueuedHeaders)
             device.callbacks[(device.callback_head + device.callback_count++) % QueuedHeaders] =
                 header;
+    }
+    FeedMidiStream(&device);
+}
+
+// Gives the synthesizer the events of the next half second, with their times.
+// Everything else about them happens when their time has come, above.
+void Application::FeedMidiStream(void *opaque)
+{
+    auto &device = *(MidiDevice *)opaque;
+    if (device.fed < device.passed) device.fed = device.passed;
+    else if (device.last - device.fed_at < 50000) return;
+    device.fed_at = device.last;
+    const unsigned division = device.division ? device.division : 96;
+    unsigned long long tick = device.division & 0x8000 ? 1000000 / ((256ull - (device.division >> 8 & 0xff)) * (device.division & 0xff ? device.division & 0xff : 1)) : 0;
+    unsigned tempo = device.tempo ? device.tempo : 500000, offset = device.offset;
+    long long until = -(long long)device.carry;
+    unsigned long long at = device.passed;
+    bool first = device.wait_read;
+    for (unsigned head = device.head; head != device.tail; ++head, offset = 0)
+    {
+        const unsigned header = device.queue[head % QueuedHeaders];
+        if (!virtual_memory.Access(header, 0x1c, true)) return;
+        const unsigned data = Read32(header), length = Read32(header + 8) ? Read32(header + 8) : Read32(header + 4);
+        StreamEvent event;
+        while (offset < length && ReadStreamEvent(data + offset, length - offset, &event))
+        {
+            const unsigned long long wait = first ? device.wait : event.delta;
+            first = false;
+            until += (long long)(tick ? wait * tick : wait * tempo / division);
+            const unsigned type = event.event >> 24 & 0x7f;
+            // A system exclusive block may reset the synthesizer, with all it has.
+            if (until > Sound::Synth::Ahead || (event.event >> 24 & 0x80 && event.data_bytes)) return;
+            if (type == 1 && event.event & 0xffffff) tempo = event.event & 0xffffff;
+            if (at >= device.fed)
+            {
+                Sound::Shared().WakeOutput();
+                Sound::Lock();
+                const bool takes = device.synth.TakesAhead();
+                if (takes && type == 0) device.synth.Play(event.event & 0xffffff, -until);
+                Sound::Unlock();
+                if (!takes) return;
+                device.fed = at + 1;
+            }
+            ++at;
+            offset += event.size;
+        }
     }
 }
 
@@ -447,6 +506,7 @@ unsigned Application::OpenMidiDevice(unsigned number, unsigned type, unsigned ca
     slot->last = slot->carry = slot->ticks = slot->played = 0;
     slot->wait = 0;
     slot->wait_read = false;
+    slot->passed = slot->fed = slot->fed_at = 0;
     found = slot;
     return record;
 }
@@ -595,6 +655,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         while (device.head != device.tail)
             RetireMidiHeader(&device, device.queue[device.head % QueuedHeaders]);
         device.running = false;
+        device.fed = device.passed;
         return NoError;
     }
     API(midiOutShortMsg)
@@ -701,6 +762,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         auto &device = *(MidiDevice *)opaque;
         if (!device.stream) return BadOpenMode;
         device.running = false;
+        device.fed = device.passed;
         Sound::Lock();
         device.synth.AllNotesOff();
         Sound::Unlock();
@@ -730,6 +792,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         while (device.head != device.tail)
             RetireMidiHeader(&device, device.queue[device.head % QueuedHeaders]);
         device.ticks = device.played = device.carry = 0;
+        device.fed = device.passed;
         return NoError;
     }
     // MIDIPROP_SET 80000000h, MIDIPROP_GET 40000000h,
@@ -758,7 +821,14 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
             else Write32(a[1] + 4, device.division);
             return NoError;
         }
-        if (set) device.tempo = Read32(a[1] + 4) ? Read32(a[1] + 4) : device.tempo;
+        if (set)
+        {
+            device.tempo = Read32(a[1] + 4) ? Read32(a[1] + 4) : device.tempo;
+            Sound::Lock();
+            device.synth.Recall();
+            Sound::Unlock();
+            device.fed = device.passed;
+        }
         else Write32(a[1] + 4, device.tempo);
         return NoError;
     }

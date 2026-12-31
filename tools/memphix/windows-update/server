@@ -15,6 +15,7 @@ import mimetypes
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -45,6 +46,13 @@ def newest(paths):
     return max((os.stat(p).st_mtime for p in paths if os.path.exists(p)), default=0)
 
 
+def run(*words):
+    done = subprocess.run(words, env=CLEAN, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace')
+    if done.returncode:
+        print(f'windows-update: {words[0]}: {done.stderr.strip()[-400:]}', file=sys.stderr)
+    return done.stdout
+
+
 class Apt:
     """Debian's package manager. The lists are refreshed in the user's own
     folder, so that looking for updates needs no password."""
@@ -61,12 +69,6 @@ class Apt:
             return []
         return ['-o', f'Dir::State::lists={self.lists}', '-o', 'Dir::Cache::pkgcache=', '-o', 'Dir::Cache::srcpkgcache=']
 
-    def run(self, *words):
-        done = subprocess.run(words, env=CLEAN, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace')
-        if done.returncode:
-            print(f'windows-update: {words[0]}: {done.stderr.strip()[-400:]}', file=sys.stderr)
-        return done.stdout
-
     def refresh(self):
         if time.time() - self.refreshed < 900:
             return
@@ -77,7 +79,7 @@ class Apt:
             target = self.lists / os.path.basename(source)
             if not target.exists() or target.stat().st_mtime < os.stat(source).st_mtime:
                 shutil.copy2(source, target)
-        self.run('apt-get', 'update', '-qq', '-o', f'Dir::State::lists={self.lists}', '-o', 'Dir::Cache::pkgcache=', '-o', 'Dir::Cache::srcpkgcache=')
+        run('apt-get', 'update', '-qq', '-o', f'Dir::State::lists={self.lists}', '-o', 'Dir::Cache::pkgcache=', '-o', 'Dir::Cache::srcpkgcache=')
 
     def stamp(self):
         return newest(['/var/lib/dpkg/status', *self.files(self.lists)])
@@ -87,7 +89,7 @@ class Apt:
         found = {}
         names = list(names)
         for at in range(0, len(names), 500):
-            for text in self.run('apt-cache', *self.options(), 'show', '--no-all-versions', *names[at:at + 500]).split('\n\n'):
+            for text in run('apt-cache', *self.options(), 'show', '--no-all-versions', *names[at:at + 500]).split('\n\n'):
                 fields = dict(re.findall(r'^([A-Za-z-]+): *(.*)$', text, re.M))
                 if 'Package' in fields:
                     found.setdefault(fields['Package'], fields)
@@ -96,7 +98,7 @@ class Apt:
     def scan(self):
         """The updates there are, and those of the last month."""
         self.refresh()
-        text = self.run('apt-get', *self.options(), '-s', '-o', 'Debug::NoLocking=1', 'dist-upgrade')
+        text = run('apt-get', *self.options(), '-s', '-o', 'Debug::NoLocking=1', 'dist-upgrade')
         waiting = {m[1]: m for m in re.finditer(r'^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*?)(?: \[[^\]]*\])?\)', text, re.M)}
         month = (datetime.date.today() - datetime.timedelta(30)).isoformat()
         past = {}
@@ -130,7 +132,7 @@ class Apt:
             items.append({'id': 100000 + zlib.crc32(source.encode()) % 1000000000 + (0 if new else 1), 'key': source, 'section': section, 'title': first.split(':')[0],
                           'text': (text[:1].upper() + text[1:] + '. ' if text else '') + note, 'installed': not new,
                           'packages': [m[0] for m in members], 'size': sum(int(m[1].get('Size', 0)) for m in members) // 1024 or 1})
-        return sorted(items, key=lambda item: item['title'])
+        return items
 
     def history(self):
         """(date, time, name, version, flags), the latest first."""
@@ -151,7 +153,7 @@ class Apt:
         return events
 
     def versions(self, names):
-        text = self.run('dpkg-query', '-W', '-f', '${Package} ${Version} ${db:Status-Status}\n', *(n.split(':')[0] for n in names)) if names else ''
+        text = run('dpkg-query', '-W', '-f', '${Package} ${Version} ${db:Status-Status}\n', *(n.split(':')[0] for n in names)) if names else ''
         return dict(line.split(' ', 1) for line in text.splitlines())
 
     # $1 is where apt tells how far it is, $2 how many packages are upgraded; the rest are packages.
@@ -164,6 +166,118 @@ new=; while [ "$count" -gt 0 ]; do new="$new $1"; shift; count=$((count - 1)); d
 
     def install(self, upgrades, again, status):
         return [status, str(len(upgrades)), *upgrades, *again]
+
+
+class Flatpak:
+    """The programs of Flatpak, those of the user and those of all users. A
+    package is INSTALLATION/ID/ARCHITECTURE/BRANCH."""
+    folders = {'user': Path(os.environ.get('FLATPAK_USER_DIR') or Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'flatpak'),
+               'system': Path(os.environ.get('FLATPAK_SYSTEM_DIR') or '/var/lib/flatpak')}
+    refreshed = 0.0
+
+    def refresh(self):
+        if time.time() - self.refreshed >= 900:   # scan() asks the servers
+            self.refreshed = time.time()
+
+    def stamp(self):
+        return self.refreshed, newest(folder / '.changed' for folder in self.folders.values())
+
+    @staticmethod
+    def table(command, *words, columns):
+        rows = [line.split('\t') for line in run('flatpak', command, *words, '--columns=' + ','.join(columns)).splitlines()]
+        rows = [dict(zip(columns, row + [''] * len(columns))) for row in rows if row[0]]   # empty columns at the end are left out
+        for row in rows:
+            row['ref'] = re.sub('^(app|runtime)/', '', row['ref'])
+        return rows
+
+    def scan(self):
+        groups = {}
+        for where in self.folders:
+            here = {row['ref']: row for row in self.table('list', '--' + where, columns=('ref', 'version'))}
+            if not here:
+                continue
+            for row in self.table('remote-ls', '--updates', '--' + where, columns=('ref', 'name', 'version', 'download-size', 'description')):
+                if row['ref'] in here:
+                    # The languages of a program are a part of it.
+                    groups.setdefault((where, re.sub(r'\.Locale(?=/)', '', row['ref'])), []).append({**row, 'old': here[row['ref']]['version']})
+        items = []
+        for (where, ref), rows in groups.items():
+            rows.sort(key=lambda row: row['ref'] != ref)
+            first, text = rows[0], rows[0]['description']
+            old, new = first['old'], first['version']
+            note = f'Version {new} replaces version {old}.' if old and new and old != new else f'A new build of version {new}.' if new else 'A new build.'
+            key = f'{where}/{ref}'
+            items.append({'id': 100000 + zlib.crc32(key.encode()) % 1000000000, 'key': key, 'section': DRIVERS if re.search(r'\.GL(32)?\.', ref) else RECOMMENDED,
+                          'title': first['name'] or ref.split('/')[0], 'text': (text[:1].upper() + text[1:] + ('' if text[-1] in '.!?' else '.') + ' ' if text else '') + note + ' From Flatpak.', 'installed': False,
+                          'packages': [f'{where}/{row["ref"]}' for row in rows], 'size': sum(self.kilobytes(row['download-size']) for row in rows) or 1})
+        return items
+
+    @staticmethod
+    def kilobytes(text):
+        size = re.match(r'([\d.]+)\s*(\S?)', text)
+        return int(float(size[1]) * {'k': 1, 'M': 1000, 'G': 1000000}.get(size[2], .001)) if size else 0
+
+    def history(self):
+        today, events = datetime.datetime.now(), []
+        for row in self.table('history', columns=('time', 'change', 'ref', 'commit')):
+            if not row['change'].endswith('update') or not row['change'].startswith('deploy') or '.Locale/' in row['ref']:
+                continue
+            try:   # it does not tell the year
+                when = datetime.datetime.strptime(f'{today.year} {row["time"]}', '%Y %b %d %H:%M:%S')
+                when = when.replace(year=today.year - (when > today + datetime.timedelta(1)))
+            except ValueError:
+                continue
+            events.append((f'{when:%Y-%m-%d}', f'{when:%H:%M:%S}', row['ref'].split('/')[0], row['commit'], 4096))
+        return events
+
+    def versions(self, names):
+        return {f'{where}/{row["ref"]}': row['active'] for where in {name.split('/')[0] for name in names} for row in self.table('list', '--' + where, columns=('ref', 'active'))}
+
+    # $1 is where it tells how far it is; the rest are packages. No root: Flatpak itself asks if it has to.
+    script = '''status=$1; shift; count=$#; at=0; bad=0
+for package; do
+echo "pmstatus:flatpak:$((at * 100 / count)):Installing ${package#*/}" >> "$status"
+flatpak update -y --"${package%%/*}" "${package#*/}" || bad=1; at=$((at + 1))
+done
+return $bad'''
+
+    def install(self, upgrades, again, status):
+        return [status, *upgrades]
+
+
+class Managers:
+    """All that this computer has. A package of Flatpak has a slash in its name, one of apt none."""
+
+    def __init__(self, *managers):
+        self.all = managers
+
+    def refresh(self):
+        for one in self.all:
+            one.refresh()
+
+    def stamp(self):
+        return [one.stamp() for one in self.all]
+
+    def scan(self):
+        return sorted((item for one in self.all for item in one.scan()), key=lambda item: item['title'].lower())
+
+    def history(self):
+        return sorted((event for one in self.all for event in one.history()), key=lambda event: event[:2], reverse=True)
+
+    def of(self, one, names):
+        return [name for name in names if ('/' in name) == isinstance(one, Flatpak)]
+
+    def versions(self, names):
+        return {name: version for one in self.all if (some := self.of(one, names)) for name, version in one.versions(some).items()}
+
+    def script(self, upgrades, again, status):
+        """Shell text that installs with each manager, and fails when one of them does."""
+        parts = ['bad=0']
+        for number, one in enumerate(self.all):
+            some = self.of(one, upgrades), self.of(one, again)
+            if any(some):
+                parts.append(f'part{number}() {{ {one.script}\n}}\n(part{number} {shlex.join(one.install(*some, status))}) || bad=1')
+        return '\n'.join([*parts, '[ $bad = 0 ]'])
 
 
 # As in tools/host_control_linux.h: `root COMMAND` asks for the password.
@@ -300,10 +414,9 @@ class Control:
         # Not in /tmp: there Linux keeps root from writing to a file of somebody else.
         self.status = tempfile.NamedTemporaryFile(prefix='status-', dir=CACHE)
         packages = [[name for item in items if item['installed'] == again for name in item['packages']] for again in (False, True)]
-        script = (ROOT + f'if ( {self.manager.script}\n); then exit 0; fi\n'
-                  "printf '\\nThe updates were not installed. Press Enter. '; read -r _; exit 1")
-        self.job = subprocess.Popen([os.environ.get('MEMPHIX_TERMINAL', 'xterm'), '-T', 'Windows Update', '-e', 'sh', '-c', script, 'sh',
-                                     *self.manager.install(*packages, self.status.name)],
+        script = (ROOT + self.manager.script(*packages, self.status.name) + ' && exit 0\n'
+                  "printf '\\nNot all updates were installed. Press Enter. '; read -r _; exit 1")
+        self.job = subprocess.Popen([os.environ.get('MEMPHIX_TERMINAL', 'xterm'), '-T', 'Windows Update', '-e', 'sh', '-c', script],
                                     env={**os.environ, 'PATH': os.environ.get('MEMPHIX_PATH', os.environ['PATH'])}, stdin=subprocess.DEVNULL)
         return None
 
@@ -471,8 +584,8 @@ def serve(connection):
         pass   # the browser went away
 
 
-# shortcut: apt alone; another package manager is a class with the methods of Apt.
-CONTROL = Control(Apt())
+# shortcut: apt and Flatpak; another package manager is a class with the methods of these.
+CONTROL = Control(Managers(*(kind() for command, kind in (('apt-get', Apt), ('flatpak', Flatpak)) if shutil.which(command))))
 
 if __name__ == '__main__':
     line = socket.socket(fileno=0)

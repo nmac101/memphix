@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Windows Update site (tools/memphix/windows-update/server) with stand-ins for apt: pages, control calls and an installation."""
+"""The Windows Update site (tools/memphix/windows-update/server) with stand-ins for apt and Flatpak: pages, control calls and an installation."""
 import os
 from pathlib import Path
 import socket
@@ -18,6 +18,14 @@ STAND_INS = {
 esac''',
     'apt-cache': '''printf 'Package: browser\\nVersion: 1.1\\nSize: 2048000\\nDescription-en: web browser\\n\\nPackage: paint\\nVersion: 2.0\\nSize: 10\\nDescription: picture editor\\n\\n' ''',
     'dpkg-query': '''v=1.0; grep -q new "$STATE" && v=1.1; echo "browser $v installed"''',
+    # An application of the user's with its languages, and nothing for all users.
+    'flatpak': '''case "$*" in
+"list --user"*active*) printf 'org.test.Draw/x86_64/stable\\t%s\\n' "$(cat "$STATE.draw" 2>/dev/null || echo aaa)" ;;
+"list --user"*) printf 'org.test.Draw/x86_64/stable\\t1.0\\norg.test.Draw.Locale/x86_64/stable\\n' ;;
+"remote-ls --updates --user"*) [ -e "$STATE.draw" ] || printf 'app/org.test.Draw/x86_64/stable\\tDraw\\t2.0\\t1.5\\302\\240MB\\tdraw pictures\\nruntime/org.test.Draw.Locale/x86_64/stable\\tDraw translations\\t\\t10.0\\302\\240kB\\n' ;;
+history*) printf 'Jan  1 00:00:01\\tdeploy update\\tapp/org.test.Draw/x86_64/stable\\tbbb\\n' ;;
+update*) echo "flatpak $*" >> "$CALLS"; [ -e "$STATE.fail" ] && exit 1; echo bbb > "$STATE.draw" ;;
+esac''',
     'id': 'echo 0',
     'terminal': 'shift 3; exec "$@" < /dev/null',
 }
@@ -103,6 +111,22 @@ def main():
             assert progress[1:4] == ['TInstall Progress:', 'TInstalling browser', 'N50'], progress
             assert results[:3] == ['A1', '3', 'N' + number] and results[3] in ('N1', 'N3'), results
             assert calls.read_text().splitlines()[-1].endswith('install --only-upgrade -- browser'), calls.read_text()
+
+            # Flatpak: the program and its languages are one entry, and each manager gets its own packages.
+            draw = rows[titles.index('TDraw')]
+            assert titles.index('TRecommended Updates') < titles.index('TDraw') < titles.index('Tpaint'), titles
+            assert draw[2:5] == ['TDraw pictures. Version 2.0 replaces version 1.0. From Flatpak.', 'N2048', 'N1510'], draw
+            number = draw[0][1:]
+            (home / 'state.fail').touch()
+            call('ChangeItemState', number, '4')
+            assert install()[1][:4] == ['A1', '3', 'N' + number, 'N2']
+            (home / 'state.fail').unlink()
+            call('ChangeItemState', number, '4')
+            progress, results = install()
+            assert progress[2] == 'TInstalling org.test.Draw.Locale/x86_64/stable', progress
+            assert results[2] == 'N' + number and results[3] in ('N1', 'N3'), results
+            assert calls.read_text().splitlines()[-2:] == [f'flatpak update -y --user org.test.Draw{part}/x86_64/stable' for part in ('', '.Locale')], calls.read_text()
+            assert 'Torg.test.Draw' in call('GetInstallHistory'), call('GetInstallHistory')
         finally:
             ours.close()
         assert helper.wait(10) == 0

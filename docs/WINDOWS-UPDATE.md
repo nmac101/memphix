@@ -3,7 +3,7 @@
 **Start > Windows Update** opens `http://windowsupdate.microsoft.com` in
 Internet Explorer, as Windows 98 did. In the desktop session Memphix itself
 answers that address, and the updates are those of the Linux packages of the
-computer. Debian's `apt` is supported.
+computer: of Debian's `apt` and of Flatpak, whichever are there.
 
 ## How Windows 98 did it
 
@@ -17,7 +17,7 @@ division:
 | --- | --- |
 | `tools/host_net.h` | answers the name for Windows programs with an address of its own; no port is open on the computer |
 | `tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
-| `tools/memphix/windows-update/server` | serves the pages, and answers the control from `apt` |
+| `tools/memphix/windows-update/server` | serves the pages, and answers the control from `apt` and `flatpak` |
 | `tools/host_devices/update.c` | `MEMPHIXU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
 | `tools/memphix/windows-update/pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
 | `tools/memphix/windows-update/unbranded/` | pages of Memphix's own in their manner |
@@ -33,6 +33,12 @@ which asks for the password. Security updates are **Critical Updates**, the
 kernel, firmware and graphics are **Device Drivers**, the rest is **Recommended
 Updates**. Packages built from one source are one entry. What was upgraded in the
 last 30 days is there under **Show Installed Updates**.
+
+Programs of Flatpak, the user's own and those of all users, are **Recommended
+Updates** and their graphics drivers **Device Drivers**; Flatpak does not tell which
+updates are for security. The languages of a program are part of its entry. Flatpak
+asks for a password only if the rules of the computer want one. Their servers are
+asked again after 15 minutes.
 
 ## Other pages
 
@@ -81,7 +87,8 @@ control answers only pages of `http://windowsupdate.microsoft.com`.
 
 - As on a real PC, the address is not found without a network connection.
 - An update cannot be removed again; there are no licence texts.
+- **Show Installed Updates** has none of Flatpak; the installation history has them.
 - Download times assume 1 MB a second.
 - Windows 98's own files are not updated.
 
-`tools/test_windows_update.py` tests the site with stand-ins for `apt`.
+`tools/test_windows_update.py` tests the site with stand-ins for `apt` and Flatpak.

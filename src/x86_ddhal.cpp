@@ -282,6 +282,7 @@ struct Application::HalContext
     bool used = false;
     unsigned handle = 0, target = 0, z = 0, pid = 0, local = 0;
     Gpu::State state;
+    Direct3DState::LightTable lights;
     // The DirectX 8 driver model: the vertex shader (an FVF code for the
     // fixed function pipeline), the vertex streams and the index buffer. A
     // stream without a buffer handle reads the vertices DrawPrimitives2
@@ -3186,6 +3187,7 @@ unsigned Application::HalContextCreate(unsigned data)
     c.pid = Read32(data + H::Data::ContextPid);
     c.queries.Clear();
     c.signalled.Clear();
+    c.lights.Clear();
     Direct3DState::Default(c.state);
     // The render target and its Z buffer were created before the device and
     // may not have handles yet.
@@ -4152,19 +4154,18 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
                 }
                 const unsigned index = dword(at);
                 at += 8;
-                auto *light = index < Gpu::State::Lights ? &c.state.lights[index] : nullptr;
+                const bool recorded = index < Gpu::State::NumberedLights;
                 // D3DHAL_SETLIGHT_ENABLE 0, _DISABLE 1, _DATA 2 with a D3DLIGHT7.
-                if (type == 0 && light) light->enabled = true;
-                else if (type == 1 && light) light->enabled = false;
-                if ((type == 0 || type == 1) && light) HalRecord(c, KeyLightEnable + index);
+                if (type == 0 || type == 1)
+                {
+                    c.lights.Enable(c.state, index, type == 0);
+                    if (recorded) HalRecord(c, KeyLightEnable + index);
+                }
                 else if (type == 2)
                 {
                     if (at + 104 > command_length) return fail(start, "DDHAL DP2 truncated light data");
-                    if (light)
-                    {
-                        Direct3DState::Light(*light, cmd + at);
-                        HalRecord(c, KeyLight + index);
-                    }
+                    c.lights.Set(c.state, index, cmd + at);
+                    if (recorded) HalRecord(c, KeyLight + index);
                     at += 104;
                 }
             }

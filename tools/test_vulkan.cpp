@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "../src/direct3d_state.h"
 #include "../src/gpu_backend.h"
 #include "host_gpu.h"
 #include "vulkan_texture.h"
@@ -7,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <vector>
 static void Test16(unsigned green_bits)
 {
@@ -570,6 +572,28 @@ static void TestTransformAlike(Gpu::Backend &gpu)
     gpu.Release(image.bits, picture.size() * 4);
     puts("VULKAN TRANSFORM PASS: 300 states come out alike from the card and the processor");
 }
+// Lights with numbers past those of the state: on, off, changed, and more of
+// them than there are shared places.
+static void TestLightNumbers()
+{
+    auto state = std::make_unique<Gpu::State>();
+    Direct3DState::LightTable table;
+    unsigned char data[104] = {};
+    auto set = [&](unsigned index) { const float red = float(index); data[0] = 3; memcpy(data + 4, &red, 4); table.Set(*state, index, data); };
+    auto on = [&]() { std::vector<unsigned> r; for (const auto &l : state->lights) if (l.enabled) r.push_back(unsigned(l.diffuse[0])); std::sort(r.begin(), r.end()); return r; };
+    for (unsigned i = 1; i < 300; ++i) set(i);
+    for (unsigned i = 1; i < 300; ++i)
+    {
+        table.Enable(*state, i, true);
+        assert(on() == std::vector<unsigned>{i});
+        table.Enable(*state, i, false);
+    }
+    for (unsigned i : {189u, 5u, 94u}) table.Enable(*state, i, true);
+    assert((on() == std::vector<unsigned>{5, 94, 189}));
+    const float red = 7; memcpy(data + 4, &red, 4); table.Set(*state, 94, data);
+    assert((on() == std::vector<unsigned>{5, 7, 189}));
+    puts("VULKAN LIGHT NUMBERS PASS: every number of a light works");
+}
 // A vertex buffer that a renderer may keep on the card, changed without a word:
 // all of it, then only its last vertex, then at every draw.
 static void TestKeptBuffer(Gpu::Backend &gpu)
@@ -769,6 +793,7 @@ int main()
     TestClippedSky(*gpu);
     TestTransformAlike(*gpu);
     TestKeptBuffer(*gpu);
+    TestLightNumbers();
     TestBatches(*gpu);
     TestLargerDepth(*gpu);
     TestPackedClip(*gpu);

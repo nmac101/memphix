@@ -146,7 +146,9 @@ struct State
     State() { render[168] = 15; } // D3DRS_COLORWRITEENABLE defaults to every channel.
     static constexpr unsigned RenderStates = 256, Stages = 8, StageStates = 32;
     static constexpr unsigned PixelConstants = 32, VertexConstants = 256, IntegerConstants = 16;
-    static constexpr unsigned Lights = 32, ClipPlanes = 6;
+    // The lights numbered below NumberedLights have their own place, those
+    // above share the rest (Direct3DState::LightTable).
+    static constexpr unsigned NumberedLights = 32, Lights = NumberedLights + 8, ClipPlanes = 6;
     unsigned render[RenderStates] = {};
     // Filter values use the D3D7 enums: mip NONE/POINT/LINEAR = 1/2/3,
     // mag ANISOTROPIC = 5. The HAL normalizes newer runtime enums here.

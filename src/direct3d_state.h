@@ -8,6 +8,7 @@
 // land in it, and the surface formats the rasterizer takes are written once,
 // here.
 #pragma once
+#include <unordered_map>
 #include "gpu_backend.h"
 #include "win98_ddhal.h"
 #include <string.h>
@@ -178,6 +179,42 @@ inline void Light(Gpu::Light &light, const unsigned char *data)
     light.theta = FloatAt(data + 0x60);
     light.phi = FloatAt(data + 0x64);
 }
+
+// The lights of a device by their number. Direct3D limits how many are on at
+// once, not the numbers: 3DMark2001 goes past 189. High ones get a shared
+// place in the state while they are on.
+// shortcut: state blocks do not record them, until a program needs that.
+struct LightTable
+{
+    static constexpr unsigned Own = Gpu::State::NumberedLights, Shared = Gpu::State::Lights - Own, Most = 65536;
+    std::unordered_map<unsigned, Gpu::Light> high;
+    unsigned number[Shared] = {};
+    void Clear() { high.clear(); for (auto &n : number) n = 0; }
+    Gpu::Light *Place(Gpu::State &state, unsigned index)
+    {
+        if (index < Own) return &state.lights[index];
+        for (unsigned i = 0; i < Shared; ++i) if (number[i] == index) return &state.lights[Own + i];
+        return nullptr;
+    }
+    void Enable(Gpu::State &state, unsigned index, bool on)
+    {
+        auto *place = Place(state, index);
+        for (unsigned i = 0; on && !place && i < Shared; ++i)
+        {
+            if (state.lights[Own + i].enabled) continue;
+            number[i] = index;
+            place = &state.lights[Own + i];
+            const auto known = high.find(index);
+            *place = known == high.end() ? Gpu::Light{} : known->second;
+        }
+        if (place) place->enabled = on;
+    }
+    void Set(Gpu::State &state, unsigned index, const unsigned char *data)
+    {
+        if (auto *place = Place(state, index)) Light(*place, data);
+        if (index >= Own && (high.size() < Most || high.count(index))) Light(high[index], data);
+    }
+};
 
 // The 68 bytes of a D3DMATERIAL7: diffuse, ambient, specular, emissive, power.
 inline void Material(Gpu::Material &m, const unsigned char *data)

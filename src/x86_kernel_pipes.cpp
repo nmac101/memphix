@@ -260,6 +260,7 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
             if(h&&SameText(h->name,"CONFIGMG"))return app.ConfigManagerControl(a);
             if(h&&SameText(h->name,HostDevices::BatteryInterface))return app.BatteryControl(a);
             if (h && Win98DDrawDriver::DeviceName(h->name)) return app.DirectDrawVxdControl(a);
+            if (h && SameText(h->name, "VREDIR")) return app.LogonRedirector(a);
             if (h && SameText(h->name, "WSOCK2")) return app.Wsock2VxdControl(a);
             if (h && SameText(h->name, "VDHCP")) return app.VdhcpVxdControl(a);
             if (h && SameText(h->name, "VIP")) return app.VipVxdControl(a);
@@ -397,6 +398,14 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
             if (!HostDevices::current||(SameText(path,HostDevices::BatteryInterface)&&!HostDevices::HasBattery())) { last_error=2; return ~0u; }
             const unsigned handle=ps.Add(S::Device,0,path,false);
             if (!handle) { last_error=4; return ~0u; }
+            return handle;
+        }
+        // The network drivers of Client for Microsoft Networks, without which it does
+        // not ask for a password (LogonRedirector).
+        if (logon_screen && (SameText(path, "VREDIR") || SameText(path, "IFSMGR") || SameText(path, "FILESEC")))
+        {
+            const unsigned handle = S::AddGlobal(S::Device, "VREDIR"); // MSNET32 shares it
+            if (!handle) { last_error = 4; return ~0u; }
             return handle;
         }
         // The power driver: SHELL32 offers Stand By when it says yes.

@@ -9,7 +9,7 @@ import struct
 import neo98
 ROOT = Path(__file__).resolve().parents[1]
 # What the build makes and the host seeds into C: (tools/host_devices/service.h).
-FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL')
+FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL', 'MEMPHIXL.DLL')
 ICONS = ROOT/'tools/host_devices/icons'
 
 
@@ -277,6 +277,21 @@ def update_control(out, env):
                     '/out:'+str(dll),str(obj),str(out/'update.res'),*libraries],env=env,check=True)
 
 
+def logon_passwords(out, env):
+    """MEMPHIXL.DLL, the password lists of the login screen (tools/host_devices/logon.c)."""
+    source, obj, dll = ROOT/'tools/host_devices/logon.c', out/'logon.obj', out/'MEMPHIXL.DLL'
+    libraries = import_libraries(out/'logon-imports', env, [ROOT/'tools/host_devices/guest_win32.h', source])
+    # The numbers and the bytes of arguments of the original.
+    exports = {'OpenPasswordCache': (10, 16), 'ClosePasswordCache': (11, 8), 'CreatePasswordCache': (12, 12), 'CheckCacheVersion': (13, 8), 'LoadCacheImage': (14, 4),
+               'MakeCacheDirty': (15, 4), 'FindCacheResource': (16, 24), 'DeleteCacheResource': (17, 16), 'AddCacheResource': (18, 28), 'EnumCacheResources': (19, 24),
+               'UpdateCacheMRU': (20, 8), 'SetCachePassword': (21, 8), 'DeletePasswordCache': (22, 4), 'GetCacheFileName': (23, 12)}
+    subprocess.run(['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter',
+                    '-c',str(source),'-o',str(obj)],env=env,check=True)
+    subprocess.run(['lld-link','/dll','/entry:DllMain','/nodefaultlib','/machine:x86','/timestamp:0','/subsystem:windows,4.0','/osversion:4.0',
+                    *(f'/export:{name}=_{name}@{size},@{number}' for name, (number, size) in exports.items()),
+                    '/out:'+str(dll),str(obj),*libraries],env=env,check=True)
+
+
 def import_libraries(out, env, headers):
     """Import libraries for the API declarations of the given files."""
     out.mkdir(parents=True, exist_ok=True)
@@ -297,7 +312,7 @@ def import_libraries(out, env, headers):
 
 def build():
     sources = [ROOT/'tools/host_devices/guest.c', ROOT/'tools/host_devices/guest_win32.h', ROOT/'src/host_devices_abi.h',
-               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/update.c',
+               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/update.c', ROOT/'tools/host_devices/logon.c',
                *sorted(ICONS.glob('*.ico'))]
     env = neo98.tool_environment()
     compiler = subprocess.check_output(['clang', '--version'], env=env)
@@ -310,6 +325,7 @@ def build():
     camera_program(out, env)
     desktop_agent(out, env)
     update_control(out, env)
+    logon_passwords(out, env)
     libraries=import_libraries(out, env, [sources[1]])
     icon_header(out)
     obj=out/'guest.obj'

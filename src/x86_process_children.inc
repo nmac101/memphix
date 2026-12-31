@@ -425,6 +425,7 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     else if(strchr(s->application,' '))snprintf(s->line,sizeof s->line,"\"%s\"",s->application);
     else strcpy(s->line,s->application);
     if(log){char text[400];snprintf(text,sizeof text,"CreateProcess application=\"%.150s\" command=\"%.150s\"",s->application,s->command);log(text);}
+    if(logon_screen){const char*leaf=strrchr(s->application,'\\');if(strcasecmp(leaf?leaf+1:s->application,"MPREXE.EXE")){last_error=5;return 0;}}
     if(!e.Span(a[10],s->startup,68)){last_error=998;return 0;}
     // KERNEL32 touches the 68 bytes and never looks at cb. PSTOREC.DLL starts
     // PSTORES.EXE, the Protected Storage of Outlook Express and NetMeeting,

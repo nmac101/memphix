@@ -182,6 +182,9 @@ class Application final : private Pe32::AddressSpace
     // no Change Passwords. The host calls this once per machine start, after
     // Start of the program; when that program is the shell, its first thread
     // logs on before its entry point (src/x86_shell.cpp).
+    // The login screen (docs/LOGIN-SCREEN.md): no program but that of the logon
+    // starts, and no password list of the user is made.
+    static inline bool logon_screen = false;
     void LogonAtStart();
     const unsigned *ConsolePixels(); // Native host view of the active text buffer.
     // Write the GPU's pending surface changes back before the host reads pixels.
@@ -1163,6 +1166,7 @@ private:
     void RunPendingShellCommand();
     bool logon_at_start = false;
     void RunStartLogon();
+    unsigned LogonRedirector(const unsigned *a);
     unsigned StartLogonModule(const char *dll);
     void StartPasswordList();
     unsigned RegisterShell(unsigned hwnd, unsigned flags);

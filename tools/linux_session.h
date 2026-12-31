@@ -299,6 +299,12 @@ class Session
         limit.rlim_cur = std::min(limit.rlim_max, wanted);
         if (setrlimit(RLIMIT_NOFILE, &limit)) perror("NEO98 limit of open files");
     }
+    // Which logon Control Panel > Network is set to: memphix-dm shows that one.
+    static void TellLogonScreen()
+    {
+        if (const char *config = getenv("MEMPHIX_CONFIG"))
+            std::ofstream(std::string(config) + "/logon") << HostRegistry::PrimaryLogon(Registry::System()) << '\n';
+    }
     ~Session()
     {
         Stop();
@@ -306,6 +312,7 @@ class Session
     void Stop()
     {
         CdAudio::ResetAll();
+        if (app && options.desktop_session && !X86::Application::logon_screen) TellLogonScreen();
         if (app) { X86::Application::TerminateChildren(0); app.reset(); }
 #ifdef NEO98_WITH_DOSBOX
         HostDosVm::Uninstall();
@@ -399,6 +406,14 @@ class Session
             gethostname(host, sizeof host - 1);
             LinuxClock::Store(Registry::System(), time(nullptr));
             HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
+            if (const char *users = getenv("MEMPHIX_LOGON"))
+            {
+                const char *primary = getenv("MEMPHIX_LOGON_PRIMARY");
+                HostRegistry::StartLogonScreen(Registry::System(), users, primary ? primary : "",
+                                               !LinuxNames::DrivePath(drives.drive_c ? drives.drive_c : root, {"WINDOWS", "SYSTEM", "MSNP32.DLL"}).empty());
+                X86::Application::logon_screen = true;
+            }
+            else TellLogonScreen();
             LinuxNames::Found found = LinuxNames::Look();
             const std::string instruments = LinuxNames::DrivePath(drives.drive_c ? drives.drive_c : root, {"WINDOWS", "SYSTEM32", "DRIVERS", "GM.DLS"});
             LinuxMidi::Start(instruments);

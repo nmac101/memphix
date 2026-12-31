@@ -40,6 +40,9 @@ unsigned Application::LocalHandleApi(ApiName name, const unsigned *a)
         } environment(*this);
         return Win98LocalHandles::Size(environment, a[0]);
     }
+    // A driver opened for every process has such a handle already (global_handles of
+    // x86_kernel_pipes.cpp). MSNET32.DLL converts the ones of its network drivers.
+    if ((a[0] & 0xff800000) == 0x66800000) return a[0];
     struct GlobalEnvironment final : Win98LocalHandles::GlobalEnvironment
     {
         Application &app;

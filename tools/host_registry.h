@@ -194,6 +194,57 @@ inline void StartDesktopSession(Registry::Store &store, const char *user, const 
         store.Set(mark, "Welcome", 4, &done, sizeof done);
 }
 
+// "Primary Network Logon" of Control Panel > Network: the name of the network, or
+// nothing for Windows Logon.
+inline std::string PrimaryLogon(Registry::Store &store)
+{
+    unsigned key = 0; bool created = false;
+    const Registry::Value *value = nullptr;
+    if (store.Open(store.roots[2], "Network\\Logon", false, key, created) || store.Query(key, "PrimaryProvider", value) || !value->data) return "";
+    const char *text = reinterpret_cast<const char *>(value->data);
+    return std::string(text, strnlen(text, value->size));
+}
+
+// The login screen (docs/LOGIN-SCREEN.md). users: the names of the users of Linux,
+// each before a line break; the first is the one chosen. primary: PrimaryLogon of
+// the Windows of that user.
+inline void StartLogonScreen(Registry::Store &store, const char *users, const std::string &primary, bool client)
+{
+    static const char list[] = "Software\\Microsoft\\Windows\\CurrentVersion\\ProfileList", order[] = "System\\CurrentControlSet\\Control\\NetworkProvider\\Order";
+    static const struct { const char *name, *service, *path, *real, *id; } networks[] = { // as NETFAM.INF and NETCLI.INF install them
+        {"Microsoft Family Logon", "NPSTUB", "ienpstub.dll", "mslocusr.dll", "\0\0\1"}, {"Microsoft Network", "MSNP32", "msnp32.dll", nullptr, "\0\0\1"}};
+    unsigned key = 0;
+    bool created = false;
+    // Family Logon lists the users that Windows has a profile of.
+    store.DeleteKey(store.roots[2], list);
+    std::string first;
+    for (const char *at = users, *end; (end = strchr(at, '\n')); at = end + 1)
+    {
+        const std::string name(at, end), path = std::string("C:\\WINDOWS\\Profiles\\") + name;
+        if (first.empty()) first = name;
+        if (!store.Open(store.roots[2], (std::string(list) + "\\" + name).c_str(), true, key, created))
+            store.Set(key, "ProfileImagePath", 1, path.c_str(), unsigned(path.size()) + 1);
+    }
+    store.DeleteKey(store.roots[2], order);
+    std::string provider;
+    for (const auto &network : networks)
+    {
+        if (primary != network.name || (!network.real && !client)) continue;
+        provider = primary;
+        if (!store.Open(store.roots[2], order, true, key, created)) store.Set(key, network.service, 1, "", 1);
+        if (store.Open(store.roots[2], (std::string("System\\CurrentControlSet\\Services\\") + network.service + "\\NetworkProvider").c_str(), true, key, created)) continue;
+        for (const auto &[name, text] : {std::pair{"Name", network.name}, {"Description", network.name}, {"ProviderPath", network.path}, {"RealDLL", network.real}})
+            if (text) store.Set(key, name, 1, text, unsigned(strlen(text)) + 1);
+        store.Set(key, "NetID", 3, network.id, 4); store.Set(key, "CallOrder", 3, "\0\0\0\x40", 4);
+    }
+    if (store.Open(store.roots[2], "Network\\Logon", true, key, created)) return;
+    const unsigned family = primary == networks[0].name, domain = 0;
+    store.Set(key, "PrimaryProvider", 1, provider.c_str(), unsigned(provider.size()) + 1);
+    store.Set(key, "UserProfiles", 4, &family, sizeof family);
+    store.Set(key, "LMLogon", 4, &domain, sizeof domain); // it is Linux that checks
+    store.Set(key, "username", 1, first.c_str(), unsigned(first.size()) + 1);
+}
+
 // My Documents and its like: the folders of the Linux user, or with an empty
 // path those of Windows again, for Neo98 without the session on the same drive.
 // What the user set to another place stays.

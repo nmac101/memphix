@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Installs build/memphix_*.deb in containers with systemd and real accounts, and
+logs in through each logon of Windows 98 (docs/LOGIN-SCREEN.md). Needs podman and a
+folder with Windows98 and Windows98.registry, which is only read:
+  python3 tools/test_login_screen.py FOLDER [CASE...]"""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import os, pwd, subprocess, sys, time
+
+ROOT = Path(__file__).resolve().parents[1]
+IMAGE = 'localhost/memphix-login-test'
+CONTAINERFILE = '''FROM debian:trixie
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+ systemd systemd-sysv libpam-systemd dbus dbus-user-session dbus-daemon xvfb xauth xdotool xterm lightdm procps python3 cabextract sudo imagemagick \
+ libgtk-3-0t64 libxss1 libxcursor1 libxi6 libxcomposite1 libxdamage1 libxtst6 libxrandr2 libxfixes3 libpulse0 libasound2t64 libgl1 libgl1-mesa-dri \
+ libudev1 libxkbcommon0 libvulkan1 zlib1g x11-common x11-xkb-utils x11-xserver-utils xkb-data
+RUN useradd -m -s /bin/bash tester && echo 'tester:a pass "word"' | chpasswd && useradd -m -s /bin/bash second && echo second:two | chpasswd
+'''
+PASSWORD = 'a pass "word"'
+WINDOWS, FAMILY, NETWORK = 'Welcome to Windows', 'Enter Password', 'Enter Network Password'
+
+
+def run(*words, **options):
+    return subprocess.run(words, capture_output=True, text=True, **options).stdout.strip()
+
+
+# --- In the container, as root ---
+def wait(what, found, seconds=25):
+    end = time.monotonic() + seconds
+    while not (result := found()):
+        assert time.monotonic() < end, f'no {what}\n{log()[-2500:]}'
+        time.sleep(.1)
+    return result
+
+
+def log():
+    return run('journalctl', '-u', 'memphix-dm', '--no-pager', '-o', 'cat')
+
+
+def window(title):
+    wait(title, lambda: run('xdotool', 'search', '--onlyvisible', '--name', f'^{title}$'))
+    time.sleep(.7)  # until it takes keys
+
+
+def keys(*names):
+    for name in names:
+        run('xdotool', 'key', name)
+        time.sleep(.1)
+
+
+def password(text, *then):
+    keys('ctrl+a', 'BackSpace')
+    run('xdotool', 'type', '--delay', '30', text)
+    keys('Return', *then)
+
+
+def inside(user, seconds=15):
+    return wait(f'session of {user}', lambda: run('pgrep', '-u', user, '-f', '^xterm -T'), seconds)
+
+
+def outside():
+    time.sleep(1.5)
+    for user in ('tester', 'second'):
+        assert not run('pgrep', '-u', user, '-f', '^xterm -T'), f'{user} got in'
+    assert not run('pgrep', '-i', 'explorer'), 'the desktop runs at the login screen'
+
+
+def leave(user):
+    run('pkill', '-u', user, '-f', '^xterm -T')
+
+
+def setting(value):
+    folder = Path('/home/tester/.config/memphix')
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'logon').write_text(value)
+    run('chown', '-R', 'tester:', '/home/tester/.config')
+
+
+def begin(value='', session='xterm -T session'):
+    if session:
+        Path('/usr/share/xsessions/memphix.desktop').write_text(f'[Desktop Entry]\nName=Memphix\nExec={session}\nDesktopNames=Memphix\n')
+    Path('/usr/share/xsessions/other.desktop').write_text('[Desktop Entry]\nName=Other\nExec=xterm -T other\n')
+    setting(value)
+    Path('/var/lib/memphix-dm').mkdir(exist_ok=True)
+    Path('/var/lib/memphix-dm/last').write_text('tester')
+    print(run('memphix-dm', '--enable', env={**os.environ, 'SUDO_USER': 'tester'}))
+    drop = Path('/etc/systemd/system/memphix-dm.service.d')
+    drop.mkdir(parents=True)
+    (drop / 'test.conf').write_text('[Service]\nExecStart=\nExecStart=/usr/sbin/memphix-dm --server "Xvfb -screen 0 1024x768x24"\n')
+    run('systemctl', 'daemon-reload')
+    run('systemctl', 'start', 'memphix-dm')
+    os.environ.update(DISPLAY=':0', XAUTHORITY='/run/memphix-dm/server')
+
+
+def case_windows():
+    begin()
+    window(WINDOWS)
+    password(PASSWORD.upper())
+    outside()
+    keys('Return')  # "The Windows password you typed is incorrect."
+    window(WINDOWS)
+    password(PASSWORD)
+    inside('tester')
+    leave('tester')
+    window(WINDOWS)
+    keys('Escape')  # Cancel lets nobody in
+    outside()
+    window(WINDOWS)
+    keys('shift+Tab', 'ctrl+a')
+    run('xdotool', 'type', 'second')
+    keys('Tab')
+    password('two')
+    inside('second')
+    assert Path('/var/lib/memphix-dm/last').read_text() == 'second'
+    assert ' second ' in run('loginctl', 'list-sessions'), 'no session for systemd'
+    assert PASSWORD not in log() and PASSWORD.upper() not in log(), 'a password is in the journal'
+
+
+def case_family():
+    begin('Microsoft Family Logon')
+    window(FAMILY)
+    password('wrong')
+    outside()
+    keys('Return')
+    window(FAMILY)
+    password(PASSWORD)
+    inside('tester')
+    leave('tester')
+    window(FAMILY)
+    keys('Escape')
+    outside()
+    window(FAMILY)
+
+
+def case_network():
+    begin('Microsoft Network')
+    window(NETWORK)
+    password(PASSWORD)
+    inside('tester')
+    leave('tester')
+    window(NETWORK)
+    password('wrong')
+    window(WINDOWS)  # as in Windows, when the network password is not that of Windows
+    outside()
+    password(PASSWORD)
+    inside('tester')
+    leave('tester')
+    window(NETWORK)
+    keys('Escape')
+    outside()
+    window(NETWORK)
+
+
+def case_session():
+    """The real session, and Control Panel > Network > Primary Network Logon in it."""
+    setting('')
+    Path('/home/tester/.config/neo98').mkdir()
+    Path('/home/tester/.config/neo98/machine-path').write_text('/home/tester/.memphix/Windows98')
+    begin(session='')
+    window(WINDOWS)
+    password(PASSWORD)
+    wait('desktop', lambda: Path('/home/tester/.config/memphix/logon').read_text() == '' and run('pgrep', '-u', 'tester', '-x', 'neo98-host'), 30)
+    environment = next(Path(f'/proc/{pid}/environ').read_text().split('\0') for pid in run('pgrep', '-u', 'tester', '-x', 'neo98-host').split())
+    assert 'XDG_CURRENT_DESKTOP=Memphix' in environment and not any('MEMPHIX_LOGON' in line for line in environment)
+    drive = Path('/home/tester/.memphix/Windows98')
+    (drive / 'LOGON.REG').write_text('REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Network\\Logon]\r\n"PrimaryProvider"="Microsoft Family Logon"\r\n\r\n')
+    os.environ['XAUTHORITY'] = '/home/tester/.Xauthority'
+    for _ in range(30):  # until there is a taskbar to answer
+        keys('super+r')
+        time.sleep(1)
+        if run('xdotool', 'search', '--onlyvisible', '--name', '^Run$'):
+            break
+    for _ in range(15):  # Windows' own welcome takes the focus once, when it comes
+        if run('xdotool', 'search', '--onlyvisible', '--name', '^Welcome to Windows 98$'):
+            break
+        time.sleep(1)
+    keys('Escape', 'super+r')
+    window('Run')
+    run('xdotool', 'type', '--delay', '30', 'regedit /s C:\\LOGON.REG')
+    keys('Return')
+    time.sleep(3)
+    run('pkill', '-TERM', '-u', 'tester', '-x', 'neo98-host')
+    os.environ['XAUTHORITY'] = '/run/memphix-dm/server'
+    wait('setting', lambda: 'Family' in Path('/home/tester/.config/memphix/logon').read_text())
+    window(FAMILY)
+
+
+def case_computer():
+    """Accounts that may not log in, another desktop, and the way back to LightDM."""
+    link, chosen = Path('/etc/systemd/system/display-manager.service'), Path('/etc/X11/default-display-manager')
+    before = os.readlink(link), chosen.read_text()
+    assert 'lightdm' in before[0], 'installing the package changed the login screen'
+    begin()
+    assert 'memphix-dm' in os.readlink(link) and 'memphix-dm' in chosen.read_text()
+    window(WINDOWS)
+    run('chage', '-E', '0', 'tester')
+    password(PASSWORD)
+    outside()
+    keys('Return')
+    run('chage', '-E', '-1', 'tester')
+    window(WINDOWS)
+    Path('/home/tester/.dmrc').write_text('[Desktop]\nSession=other\n')
+    password(PASSWORD)
+    assert 'other' in Path(f'/proc/{inside("tester")}/cmdline').read_text()
+    assert not run('pgrep', '-r', 'R,S,D', '-u', 'memphix-dm'), 'the login screen still runs in the session'
+    assert not Path('/run/memphix-dm/drive').is_mount()
+    leave('tester')
+    window(WINDOWS)
+    run('pkill', '-KILL', '-u', 'memphix-dm', '-x', 'neo98-host')  # a crash
+    time.sleep(1)
+    window(WINDOWS)
+    run('systemctl', 'stop', 'memphix-dm')
+    assert not run('pgrep', '-u', 'memphix-dm') and not run('pgrep', '-x', 'Xvfb') and not Path('/run/memphix-dm/drive').is_mount()
+    kept = Path('/var/lib/memphix-dm/kept')
+    assert kept.stat().st_mode & 0o77 == 0 and kept.stat().st_uid == 0, 'others can reach the Windows that sees passwords'
+    run('dpkg', '--force-depends', '--purge', 'memphix')
+    assert (os.readlink(link), chosen.read_text()) == before, 'LightDM is not back'
+    assert not Path('/var/lib/memphix-dm').exists()
+
+
+# --- Outside ---
+def container(case, folder, package):
+    name = f'memphix-login-{case}-{os.getpid()}'
+    try:
+        run('podman', 'run', '-d', '--name', name, '--systemd=always', '--privileged', '--network', 'none', '--security-opt', 'label=disable',
+            '-v', f'{ROOT}:/work:ro', '-v', f'{folder}:/windows:ro', IMAGE, '/sbin/init', check=True)
+        for _ in range(60):
+            if run('podman', 'exec', name, 'systemctl', 'is-system-running') in ('running', 'degraded'):
+                break
+            time.sleep(.3)
+        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends /work/build/{package.name} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
+            mkdir /home/tester/.memphix && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.memphix/ && chown -R tester: /home/tester/.memphix
+            timeout 150 python3 /work/tools/test_login_screen.py --inside {case}
+            code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/memphix-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
+        if result.returncode:
+            run('podman', 'cp', f'{name}:/tmp/failed.png', str(ROOT / f'build/login-{case}.png'))
+        return case, result.returncode, result.stdout + result.stderr
+    finally:
+        run('podman', 'rm', '-f', '-t', '0', name)
+
+
+def main():
+    if sys.argv[1:2] == ['--inside']:
+        globals()['case_' + sys.argv[2]]()
+        return
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    package = max((ROOT / 'build').glob('memphix_*.deb'), key=lambda path: path.stat().st_mtime)
+    subprocess.run(['podman', 'build', '-q', '-t', IMAGE, '-'], input=CONTAINERFILE, text=True, check=True, stdout=subprocess.DEVNULL)
+    cases = sys.argv[2:] or [name[5:] for name in globals() if name.startswith('case_')]
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda case: container(case, Path(sys.argv[1]).resolve(), package), cases))
+    for case, code, text in results:
+        print(f'{case}: {"passed" if not code else text[-3500:]}')
+    sys.exit(any(code for _, code, _ in results))
+
+
+if __name__ == '__main__':
+    main()

@@ -37,7 +37,8 @@ python3 tools/memphix_deb.py
 sudo apt install ./build/memphix_*_amd64.deb
 ```
 
-Then choose **Memphix** on the login screen. The first time, Setup asks for the CD
+Then choose **Memphix** on the login screen (or let Memphix be the login screen too:
+[docs/LOGIN-SCREEN.md](docs/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
 image and the product key and installs Windows.
 
 [docs/BUILDING.md](docs/BUILDING.md) has the details and the tests,

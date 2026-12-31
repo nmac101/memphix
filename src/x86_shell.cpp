@@ -2,6 +2,7 @@
 #include "win98_shell_window.h"
 #include "x86_app.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 namespace X86
 {
@@ -96,6 +97,8 @@ const char *Application::ShellCommandLine(const char *program, const char *comma
 }
 void Application::LogonAtStart()
 {
+    // Whatever the drive is like: without this the shell would run with nobody logged on.
+    if (logon_screen) { logon_at_start = true; return; }
     char shell[260] = {};
     ProfileString("boot", "shell", "", shell, sizeof shell, "SYSTEM.INI");
     if (char *space = strchr(shell, ' ')) *space = 0;
@@ -218,7 +221,7 @@ void Application::StartPasswordList()
 void Application::RunStartLogon()
 {
     logon_at_start = false;
-    StartPasswordList();
+    if (!logon_screen) StartPasswordList();
     const unsigned index = StartLogonModule("MPR.DLL");
     const unsigned logon = index < ModuleCapacity ? ModuleProcedure(index, "WNetLogonA", 0) : 0;
     unsigned result = ~0u;
@@ -234,6 +237,59 @@ void Application::RunStartLogon()
                  logon ? "called" : "MPR.DLL has none", result);
         log(text);
     }
+    // Cancel, which on Windows lets anybody in: the login screen starts again.
+    if (logon_screen) _Exit(0);
+}
+// VREDIR.VXD and IFSMGR.VXD for the login screen: they are there, no server is, and
+// nobody has logged on yet. The requests as MSNP32.DLL and MSNET32.DLL send them.
+unsigned Application::LogonRedirector(const unsigned *a)
+{
+    if (a[5] && !virtual_memory.Access(a[4], a[5], true)) return 998;
+    if (a[6] && virtual_memory.Access(a[6], 4, true)) Write32(a[6], a[5]);
+    if (a[1] == 0x6d && a[5] >= 4) { Write32(a[4], 1); return 0; } // VREDIR: is it running
+    if (a[1] != 100 || a[3] != 36 || a[2] != a[4]) return 50;
+    // IFSMGR: a call of LAN Manager, with a number, its arguments and the error.
+    unsigned call[9];
+    Read(a[2], call, sizeof call);
+    const unsigned function = call[1] & 0xffff;
+    if (log)
+    {
+        char text[160];
+        snprintf(text, sizeof text, "LOGON redirector call %x: %x %x %x %x %x %x", function, call[2], call[3], call[4], call[5], call[6], call[7]);
+        log(text);
+    }
+    call[8] = 0;
+    const unsigned char none = 0;
+    if (function == 0x1184 && virtual_memory.Access(call[6], 12, false)) // the names of the computer, the user and the workgroup
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            const unsigned name = Read32(call[6] + i * 4);
+            if (name && virtual_memory.Access(name, 1, true)) Store(name, &none, 1);
+        }
+    else if (function == 0x5f44 && call[2] == 10 && call[3] >= 23 && virtual_memory.Access(call[6], call[3], true)) // NetWkstaGetInfo
+    {
+        const unsigned nothing = call[6] + 22;
+        const unsigned names[] = {0, 4, 8, 14, 18};
+        const unsigned short version = 4;
+        Store(nothing, &none, 1);
+        for (const unsigned at : names) Write32(call[6] + at, nothing);
+        Store(call[6] + 12, &version, sizeof version);
+        call[4] = 23;
+    }
+    else if (function == 0x5f44 && !call[2] && call[3] >= 83 && virtual_memory.Access(call[6], call[3], true))
+    {
+        const unsigned nothing = call[6] + 82;
+        const unsigned char empty[83] = {};
+        const unsigned names[] = {6, 10, 14, 18, 72, 76};
+        Store(call[6], empty, sizeof empty);
+        for (const unsigned at : names) Write32(call[6] + at, nothing);
+        call[4] = sizeof empty;
+    }
+    else if (function == 0x1180 && call[3] && virtual_memory.Access(call[6], 1, true)) Store(call[6], &none, 1); // who is logged on
+    // Whether it is there, and the logon itself: MEMPHIXL.DLL checks the password after it.
+    else if (function != 0x5f30 && function != 0x5f89 && function != 0x5f55 && function != 0x1181 && function != 0x118e) call[8] = 50;
+    Store(a[2], call, sizeof call);
+    return 0;
 }
 void Application::RunPendingShellCommand()
 {

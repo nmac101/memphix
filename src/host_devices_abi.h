@@ -95,7 +95,11 @@ enum AH_DesktopOp {
        program did not answer. */
     AH_DESK_ROW, AH_DESK_ROWS_END,
     /* The answer of the user to PERMIT: flags 1 is yes. */
-    AH_DESK_ANSWER };
+    AH_DESK_ANSWER,
+    /* Of the login screen (tools/host_devices/logon.c): text is the password that
+       was typed, the bytes of pixels the user. It returns only when that was
+       wrong, with a reason in text or none. */
+    AH_DESK_LOGON };
 enum AH_RowKind { AH_ROWS_LISTVIEW=1, AH_ROWS_TREE, AH_ROWS_TABS, AH_ROWS_TOOLBAR, AH_ROWS_LISTBOX, AH_ROWS_COMBO, AH_ROWS_STATUS };
 enum AH_RowFlags { AH_ROW_SELECTED=1, AH_ROW_DISABLED=2, AH_ROW_CLOSED=4 };
 enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8 };

@@ -9,6 +9,7 @@
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/XTest.h>
 #undef Status
+#include "host_logon_linux.h"
 #include "host_automation_linux.h"
 #include "host_counters_linux.h"
 #include "host_sleep_linux.h"
@@ -1849,6 +1850,7 @@ private:
     static unsigned Run(GDesktopAppInfo *app, const std::string &path = "")
     {
         if (!app) return 2;
+        if (LinuxLogon::On()) { g_object_unref(app); return 5; } // nobody has logged in
         GAppLaunchContext *context = g_app_launch_context_new();
         // The program gets the environment of the session, not the one of the
         // Windows host and its tools.
@@ -2170,6 +2172,7 @@ private:
         if (asked.op >= AH_DESK_DIALOG_ASK && asked.op <= AH_DESK_DIALOG_END) return dialogs.Exchange(asked, record);
         if (asked.op == AH_DESK_ROW) { LinuxAutomation::Row(asked); return 0; }
         if (asked.op == AH_DESK_ROWS_END) { LinuxAutomation::RowsEnd(asked.flags); return 0; }
+        if (asked.op == AH_DESK_LOGON) return LinuxLogon::Ask(asked, record);
         if (asked.op == AH_DESK_ANSWER) { LinuxAutomation::Decided(asked.flags); return 0; }
         if (asked.op == AH_DESK_LEAVING) return X86::Application::SessionRestartsWindows() ? 2 : 0;
         if (asked.op == AH_DESK_OPEN)

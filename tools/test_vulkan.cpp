@@ -576,6 +576,153 @@ static void TestTransformAlike(Gpu::Backend &gpu)
     gpu.Release(image.bits, picture.size() * 4);
     puts("VULKAN TRANSFORM PASS: 300 states come out alike from the card and the processor");
 }
+// The same for vertices that are on the screen already.
+static void TestReadyAlike(Gpu::Backend &gpu)
+{
+    struct Vertex { float x, y, z, rhw; unsigned diffuse, specular; float u, v; };
+    unsigned seed = 11;
+    auto random = [&] { seed = seed * 1103515245 + 12345; return float(seed >> 16 & 0x7fff) / 0x7fff; };
+    const int Side = 32;
+    std::vector<unsigned> pixels(Side * Side), first, picture(16 * 16);
+    for (unsigned i = 0; i < 256; ++i) picture[i] = 0xff000000 | (i % 16 * 17) << 16 | (i / 16 * 17) << 8 | 128;
+    Gpu::Surface surface, image;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = surface.height = Side; surface.pitch = Side * 4; surface.bit_count = 32;
+    surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    image = surface;
+    image.bits = reinterpret_cast<unsigned char *>(picture.data());
+    image.width = image.height = 16; image.pitch = 64;
+    std::vector<Vertex> v(9000);
+    unsigned lit = 0, wrong = 0;
+    for (unsigned round = 0; round < 200; ++round)
+    {
+        Gpu::State state;
+        state.render[22] = 1; state.render[9] = 2; state.render[8] = 3; state.render[137] = round & 1;
+        state.render[28] = round % 3 == 0; state.render[34] = 0x8040c0; state.render[29] = round % 5 == 0;
+        state.stage[0][1] = 4; state.stage[0][2] = 2; state.stage[0][3] = 0; state.stage[0][4] = 3; state.stage[0][6] = 0;
+        state.stage[0][11] = (round % 4) << 16; state.stage[0][12] = 3; state.stage[0][16] = state.stage[0][17] = 1;
+        if (round % 7 == 0)
+        {
+            state.stage[0][24] = 2;
+            for (unsigned i = 0; i < 16; ++i) state.texture[0][i] = random() * .4f;
+        }
+        state.stage[1][1] = 1;
+        state.viewport_x = int(random() * 6); state.viewport_y = int(random() * 6);
+        state.viewport_width = Side - state.viewport_x; state.viewport_height = Side - state.viewport_y;
+        for (unsigned i = 0; i < 4; ++i)
+            v[i] = {(i & 1 ? 26 : 2) + random() * 4, (i & 2 ? 26 : 2) + random() * 4, random(), .1f + random() * 3, seed * 77 | 0xff000000, seed * 7, random(), random()};
+        std::vector<unsigned short> indices;
+        for (unsigned i = 0; i < 11; ++i) for (unsigned short one : {0, 1, 2, 2, 1, 3}) indices.push_back(one);
+        for (unsigned way = 0; way < 2; ++way)
+        {
+            if (way) for (unsigned short one : {0, 0, 8999}) indices.push_back(one);
+            Gpu::Draw d;
+            d.primitive = Gpu::TriangleList; d.fvf = 0x4 | 0x40 | 0x80 | 0x100; d.stride = sizeof(Vertex);
+            d.vertices = reinterpret_cast<const unsigned char *>(v.data()); d.vertex_count = unsigned(v.size());
+            d.indices = indices.data(); d.index_count = unsigned(indices.size()); d.primitive_count = d.index_count / 3;
+            assert(gpu.Begin(surface, nullptr));
+            gpu.Clear(1, 0, 1, 0, nullptr, 0, state);
+            gpu.SetTexture(0, &image);
+            gpu.Draw(d, state);
+            gpu.End();
+            gpu.Sync(surface, false);
+            if (!way) { first = pixels; continue; }
+            for (unsigned i = 0; i < pixels.size(); ++i)
+            {
+                bool other = false;
+                for (unsigned shift = 0; shift < 24; shift += 8)
+                    other |= std::abs(int(first[i] >> shift & 255) - int(pixels[i] >> shift & 255)) > 6;
+                wrong += other; lit += (first[i] & 0xffffff) != 0;
+            }
+        }
+    }
+    // A texel's border may fall on the other side in a few places.
+    fprintf(stderr, "ready vertices: %u of %u lit pixels differ\n", wrong, lit);
+    assert(lit > 50000 && wrong * 500 < lit);
+    gpu.Release(surface.bits, pixels.size() * 4);
+    gpu.Release(image.bits, picture.size() * 4);
+    puts("VULKAN READY VERTICES PASS: 200 states come out alike from the card and the processor");
+}
+// Points: sizes of the state and of the vertex, distance, limits, and the
+// picture of a point sprite the right way up, by every way vertices go.
+static void TestPoints(Gpu::Backend &gpu)
+{
+    if (gpu.Limit(Gpu::Backend::Capability::PointSize, 1) < 32) { puts("VULKAN POINTS SKIP: no larger points"); return; }
+    struct Vertex { float x, y, z, rhw, size; unsigned diffuse; };
+    struct World { float x, y, z, size; unsigned diffuse; };
+    auto bits = [](float f) { unsigned r; memcpy(&r, &f, 4); return r; };
+    const int Side = 64;
+    std::vector<unsigned> pixels(Side * Side);
+    unsigned picture[4] = {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff};   // red and green above blue and white
+    Gpu::Surface surface, image;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = surface.height = Side; surface.pitch = Side * 4; surface.bit_count = 32;
+    surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    image = surface;
+    image.bits = reinterpret_cast<unsigned char *>(picture);
+    image.width = image.height = 2; image.pitch = 8;
+    // vs_1_1: mov oPos, v0 / mov oPts.x, v1.x / mov oD0, v5, without the size in `plain`.
+    static const unsigned sized[] = {0xfffe0101, 1, 0xc00f0000, 0x90e40000, 1, 0xc0010002, 0x90000001, 1, 0xd00f0000, 0x90e40005, 0xffff},
+                          plain[] = {0xfffe0101, 1, 0xc00f0000, 0x90e40000, 1, 0xd00f0000, 0x90e40005, 0xffff};
+    struct Case { float state, vertex, low, high, scale[3], expected; bool scaled; };
+    // Two away: 64 * size / sqrt(a + 2b + 4c).
+    static const Case cases[] = {{16, 0, 0, 0, {}, 16, false}, {4, 24, 0, 0, {}, 24, false}, {8, 0, 12, 0, {}, 12, false}, {30, 0, 0, 20, {}, 20, false},
+                                 {1, 0, 0, 0, {0, 0, 4}, 16, true}, {1, 2, 0, 0, {0, 32, 0}, 16, true}, {0, 0, 0, 0, {}, 1, false}};
+    for (unsigned way = 0; way < 6; ++way)   // card, processor, transformed on both, shader with and without a size
+        for (const Case &c : cases) for (bool sprite : {false, true})
+        {
+            const bool ready = way == 2 || way == 3, shader = way > 3;
+            if ((c.scaled && way > 1) || (way == 5 && c.vertex) || (way == 4 && !c.vertex)) continue;
+            Gpu::State state;
+            state.render[22] = 1; state.render[9] = way == 1 ? 1 : 2; state.render[8] = 3; state.render[156] = sprite; state.render[157] = c.scaled;
+            state.render[154] = c.state ? bits(c.state) : 0; state.render[155] = bits(c.low); state.render[166] = c.high ? bits(c.high) : 0;
+            for (unsigned i = 0; i < 3; ++i) state.render[158 + i] = bits(c.scale[i]);
+            for (unsigned i = 0; i < 4; ++i) state.view[i * 5] = state.projection[i * 5] = state.world[0][i * 5] = 1;
+            state.projection[10] = .25f;
+            state.viewport_width = state.viewport_height = Side;
+            state.stage[0][1] = state.stage[0][4] = 2; state.stage[0][2] = state.stage[0][5] = 2;
+            state.stage[0][12] = 3; state.stage[0][16] = state.stage[0][17] = 1; state.stage[1][1] = 1;
+            std::vector<Vertex> on(70, Vertex{32, 32, .5f, 1, c.vertex, 0xff808080});
+            std::vector<World> in(70, World{0, 0, 2, c.vertex, 0xff808080});
+            struct Registers { float at[4], size[4], none[3][4], color[4]; } registers = {{0, 0, .5f, 1}, {c.vertex, 0, 0, 1}, {}, {.5f, .5f, .5f, 1}};
+            Gpu::Draw d;
+            d.primitive = Gpu::PointList; d.primitive_count = d.vertex_count = way == 2 ? 70 : 1;
+            d.fvf = (ready ? 0x4 : 0x2) | 0x40 | (c.vertex ? 0x20 : 0);
+            // Without a size the colour follows the position at once.
+            struct { float at[4]; unsigned diffuse; } bare[70];
+            struct { float at[3]; unsigned diffuse; } near[70];
+            for (auto &b : bare) b = {{32, 32, .5f, 1}, 0xff808080};
+            for (auto &n : near) n = {{0, 0, 2}, 0xff808080};
+            if (ready) d.vertices = c.vertex ? reinterpret_cast<unsigned char *>(on.data()) : reinterpret_cast<unsigned char *>(bare), d.stride = c.vertex ? sizeof(Vertex) : 20;
+            else d.vertices = c.vertex ? reinterpret_cast<unsigned char *>(in.data()) : reinterpret_cast<unsigned char *>(near), d.stride = c.vertex ? sizeof(World) : 16;
+            if (shader)
+            {
+                state.vertex_shader = way == 4 ? Gpu::Shader{sized, 11, 9001} : Gpu::Shader{plain, 8, 9002};
+                d.vertices = reinterpret_cast<unsigned char *>(&registers); d.stride = sizeof registers; d.shader_inputs = true;
+            }
+            assert(gpu.Begin(surface, nullptr));
+            gpu.Clear(1, 0, 1, 0, nullptr, 0, state);
+            gpu.SetTexture(0, &image);
+            gpu.Draw(d, state);
+            gpu.End();
+            gpu.Sync(surface, false);
+            unsigned wide = 0, high = 0, lit = 0;
+            for (int i = 0; i < Side; ++i) wide += (pixels[31 * Side + i] & 0xffffff) != 0, high += (pixels[i * Side + 31] & 0xffffff) != 0;
+            for (unsigned p : pixels) lit += (p & 0xffffff) != 0;
+            const unsigned e = unsigned(c.expected);
+            const int q = std::max(1, int(e) / 4);
+            bool good = e == 1 ? lit == 1 : std::abs(int(wide) - int(e)) <= 1 && std::abs(int(high) - int(e)) <= 1 && std::abs(int(lit) - int(e * e)) <= 2 * int(e) + 1;
+            if (sprite && e > 1)
+                good = good && (pixels[(32 - q) * Side + 32 - q] & 0xffffff) == 0xff0000 && (pixels[(32 - q) * Side + 32 + q] & 0xffffff) == 0xff00 &&
+                       (pixels[(32 + q) * Side + 32 - q] & 0xffffff) == 0xff && (pixels[(32 + q) * Side + 32 + q] & 0xffffff) == 0xffffff;
+            if (!good) fprintf(stderr, "points: way %u size %u sprite %u: %u wide, %u high, %u in all; %06x %06x %06x\n", way, e, sprite, wide, high, lit,
+                               pixels[(32 - q) * Side + 32 - q] & 0xffffff, pixels[(32 - q) * Side + 32 + q] & 0xffffff, pixels[(32 + q) * Side + 32 - q] & 0xffffff);
+            assert(good);
+        }
+    gpu.Release(surface.bits, pixels.size() * 4);
+    gpu.Release(image.bits, sizeof picture);
+    puts("VULKAN POINTS PASS: sizes, distance, limits and sprites, by every way of the vertices");
+}
 // Lights with numbers past those of the state: on, off, changed, and more of
 // them than there are shared places.
 static void TestLightNumbers()
@@ -796,6 +943,8 @@ int main()
     TestSignedBytesShader(*gpu);
     TestClippedSky(*gpu);
     TestTransformAlike(*gpu);
+    TestReadyAlike(*gpu);
+    TestPoints(*gpu);
     TestKeptBuffer(*gpu);
     TestLightNumbers();
     TestBatches(*gpu);

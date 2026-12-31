@@ -12,19 +12,26 @@ namespace Fixed = HostVulkan::Fixed;
 using Fixed::Vec;
 constexpr unsigned Words = 5;   // of a shader's key
 enum : unsigned { Lit = 1, Shines = 2, LocalViewer = 4, Normalize = 8, RangeFog = 16, EyeDepth = 32, Planes = 64,
-                  HasDiffuse = 128, HasSpecular = 256, FogShift = 9, BlendShift = 11, SourceShift = 13 };   // sources: 2 bits each of diffuse, specular, ambient, emissive
+                  HasDiffuse = 128, HasSpecular = 256, Ready = 1u << 21,
+                  Points = 1u << 22, HasSize = 1u << 23, Scaled = 1u << 24, FogShift = 9, BlendShift = 11, SourceShift = 13 };   // sources: 2 bits each of diffuse, specular, ambient, emissive
 inline std::string Text(unsigned n) { return std::to_string(n); }
 
 // Nothing when the processor has to do it. `key` gets what the shader depends on.
 inline bool Describe(const Gpu::Draw &draw, const Gpu::State &s, const Gpu::VertexLayout &f, unsigned stages, unsigned (&key)[Words])
 {
     const auto *r = s.render;
-    if (f.transformed || f.clip_space || draw.primitive == Gpu::PointList || r[9] == 1) return false;
+    if (f.clip_space || r[9] == 1) return false;
+    // Vertices on the screen already. Small draws of them go faster together, as Submit() sends them.
+    if (f.transformed && ((r[136] && r[152]) || Fixed::VertexCount(draw) < 64)) return false;
     const unsigned blend = r[151] <= 3 ? std::min(r[151], std::min(f.weights, 3u)) : 0;
     key[0] = blend << BlendShift | (f.diffuse >= 0 ? HasDiffuse : 0) | (f.specular >= 0 ? HasSpecular : 0) | (r[143] ? Normalize : 0) |
              (s.projection[15] == 0 && s.projection[11] != 0 ? EyeDepth : 0) | (r[136] && r[152] ? Planes : 0);
-    if (r[28] && !r[35] && r[140]) key[0] |= std::min(r[140], 3u) << FogShift | (r[48] ? RangeFog : 0);
-    if (r[137])
+    if (f.transformed)
+        key[0] = Ready | (f.diffuse >= 0 ? HasDiffuse : 0) | (f.specular >= 0 ? HasSpecular : 0) |
+                 ((s.projection[15] == 0 && s.projection[11] != 0) || s.w_far > 1 ? EyeDepth : 0);
+    else if (r[28] && !r[35] && r[140]) key[0] |= std::min(r[140], 3u) << FogShift | (r[48] ? RangeFog : 0);
+    if (draw.primitive == Gpu::PointList) key[0] |= Points | (f.point_size >= 0 ? HasSize : 0) | (r[157] && !f.transformed ? Scaled : 0);
+    if (r[137] && !f.transformed)
     {
         key[0] |= Lit | (r[29] ? Shines : 0) | (r[142] ? LocalViewer : 0);
         for (unsigned i = 0; i < 4 && r[141]; ++i)
@@ -39,10 +46,10 @@ inline bool Describe(const Gpu::Draw &draw, const Gpu::State &s, const Gpu::Vert
     }
     for (unsigned i = 0; i < stages; ++i)
     {
-        const unsigned index = s.stage[i][11], made = index >> 16;
+        const unsigned index = s.stage[i][11], made = f.transformed ? 0 : index >> 16;
         if (made > 3) return false;
         unsigned how = made << 3 | (f.texture[index & 7] >= 0 ? std::clamp(f.texture_size[index & 7], 1u, 4u) : 0);
-        if (s.stage[i][24] & 255)
+        if ((s.stage[i][24] & 255) && !f.transformed)
             for (unsigned j = 0; j < 16; ++j)
                 if (s.texture[i][j] != (j % 5 == 0 ? 1.0f : 0.0f)) { how |= 32; break; }
         key[2 + i / 4] |= how << 8 * (i % 4);
@@ -53,13 +60,25 @@ inline void Column(std::vector<Vec> &to, const float *m, unsigned columns)
 {
     for (unsigned j = 0; j < columns; ++j) to.push_back({{m[j], m[4 + j], m[8 + j], m[12 + j]}});
 }
-// In the order in which Shader() reads them.
-inline void Constants(const Gpu::State &s, const unsigned (&key)[Words], unsigned stages, float width, float height, std::vector<Vec> &c)
+// In the order in which Shader() reads them. `points` are the smallest and largest point of the card.
+inline void Constants(const Gpu::State &s, const unsigned (&key)[Words], unsigned stages, float width, float height, const float (&points)[2], std::vector<Vec> &c)
 {
-    const Fixed::Prepared p(s);
     c.clear();
+    const auto point = [&] {
+        if (!(key[0] & Points)) return;
+        const Fixed::PointStates p(s);
+        c.push_back({{p.size, std::clamp(p.low, points[0], points[1]), std::clamp(p.high, points[0], points[1]), height}});
+        c.push_back({{p.scale[0], p.scale[1], p.scale[2], 0}});
+    };
     c.push_back({{1 / width, 1 / height, s.material.power, 0}});
     c.push_back({{Fixed::Float(s.render[36]), Fixed::Float(s.render[37]), Fixed::Float(s.render[38]), 0}});
+    if (key[0] & Ready)
+    {
+        c.push_back({{s.viewport_x - 0.5f, s.viewport_y - 0.5f, 2 / width, 2 / height}});
+        point();
+        return;
+    }
+    const Fixed::Prepared p(s);
     Column(c, s.projection, 4);
     for (unsigned i = 0; i <= (key[0] >> BlendShift & 3); ++i)
     {
@@ -87,6 +106,7 @@ inline void Constants(const Gpu::State &s, const unsigned (&key)[Words], unsigne
         }
     }
     for (unsigned i = 0; i < stages; ++i) if (key[2 + i / 4] >> 8 * (i % 4) & 32) Column(c, s.texture[i], 4);
+    point();
 }
 // The attributes: position, color and secondary as Direct3D packs them, extra
 // the blend weights, clip0 the normal. Varyings as the other vertex shaders.
@@ -101,15 +121,15 @@ inline std::string Shader(const unsigned (&key)[Words], unsigned stages, unsigne
         at += columns;
         return s + ")";
     };
-    std::string s = "uniform vec4 vk[" + Text(constants) + "];\nattribute vec4 position,color,secondary,extra,clip0;\ninvariant gl_Position;\n";
+    std::string s = "uniform vec4 vk[" + Text(constants) + "];\nattribute vec4 position,color,secondary,extra,clip0" + (key[0] & HasSize ? ",clip1" : "") + ";\ninvariant gl_Position;\n";
     for (unsigned i = 0; i < stages; ++i) s += "attribute vec4 coords" + Text(i) + ";varying vec4 texcoord" + Text(i) + ";\n";
     if (k & Planes) s += "varying vec3 v_clip0,v_clip1;\n";
     s += "vec3 unit(vec3 v){float n=dot(v,v);return n>0.0?v*inversesqrt(n):v;}\n"
          "void main(){vec4 p=vec4(position.xyz,1.0),n=vec4(clip0.xyz,0.0),eye=vec4(0.0),world=vec4(0.0);vec3 normal=vec3(0.0);float w=1.0,left=1.0;\n"
          "vec4 d=" + std::string(k & HasDiffuse ? "color.bgra" : "vec4(1.0)") + ",e=" + (k & HasSpecular ? "secondary.bgra" : "vec4(0.0,0.0,0.0,1.0)") + ",a=d,b=e;\n";
     const unsigned projection = at;
-    at += 4;
-    for (unsigned i = 0; i <= blend; ++i)
+    at += k & Ready ? 1 : 4;
+    for (unsigned i = 0; i <= blend && !(k & Ready); ++i)
     {
         static const char part[] = "xyz";
         if (blend) s += i < blend ? std::string("w=extra.") + part[i] + ";left-=w;\n" : "w=left;\n";
@@ -160,7 +180,11 @@ inline std::string Shader(const unsigned (&key)[Words], unsigned stages, unsigne
              (fog == 3 ? "(vk[1].y-far)/max(vk[1].y-vk[1].x,0.000001)" : fog == 1 ? "exp(-vk[1].z*far)" : "exp(-vk[1].z*vk[1].z*far*far)") + ",0.0,1.0);}\n";
     const unsigned textures = at;
     at = projection;
-    s += "p=" + by("eye", 4) + ";\nv_extra=vec2(" + (k & EyeDepth ? "eye.z" : "p.w!=0.0?p.z/p.w:0.0") + ",p.w);p.x+=p.w*vk[0].x;p.y=p.w*vk[0].y-p.y;\n";
+    if (k & Ready)
+        s += std::string("w=position.w!=0.0?1.0/position.w:1.0;p=vec4(((position.xy-vk[2].xy)*vk[2].zw-1.0)*w,position.z*w,w);v_extra=vec2(") +
+             (k & EyeDepth ? "w" : "position.z") + ",w);\n";
+    else
+        s += "p=" + by("eye", 4) + ";\nv_extra=vec2(" + (k & EyeDepth ? "eye.z" : "p.w!=0.0?p.z/p.w:0.0") + ",p.w);p.x+=p.w*vk[0].x;p.y=p.w*vk[0].y-p.y;\n";
     s += colors_times_w ? "v_diffuse=d*p.w;v_specular=e*p.w;\n" : "v_diffuse=d;v_specular=e;\n";
     at = textures;
     for (unsigned i = 0; i < stages; ++i)
@@ -175,6 +199,12 @@ inline std::string Shader(const unsigned (&key)[Words], unsigned stages, unsigne
                                     : (how & 7) == 0 ? std::string("vec4(") + carried[0] + ")" : (how & 7) == 4 ? in : "vec4(" + in + carried[how & 7] + ")";
         s += "{vec4 t=" + t + ";texcoord" + Text(i) + "=";
         s += (how & 32 ? by("t", 4) : std::string("t")) + ";}\n";
+    }
+    if (k & Points)
+    {
+        const std::string of = c(at + 1);
+        s += "{float far=sqrt(dot(eye.xyz,eye.xyz));gl_PointSize=clamp(" + (k & HasSize ? "clip1.x" : c(at) + ".x") +
+             (k & Scaled ? "*" + c(at) + ".w*inversesqrt(max(" + of + ".x+far*(" + of + ".y+far*" + of + ".z),1e-12))" : std::string()) + "," + c(at) + ".y," + c(at) + ".z);}\n";
     }
     return s + "gl_Position=vec4(p.xy,2.0*p.z-p.w,p.w);}\n";
 }

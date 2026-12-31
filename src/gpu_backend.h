@@ -342,7 +342,7 @@ struct GlideState
 class Backend
 {
   public:
-    enum class Capability { Raster, Shade, Filter, Anisotropy, TextureOps, LegacyTexture };
+    enum class Capability { Raster, Shade, Filter, Anisotropy, TextureOps, LegacyTexture, PointSize };
     virtual ~Backend() {}
     virtual const char *Name() const = 0;
     // Limit the shared HAL tables to what this provider implements.

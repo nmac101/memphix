@@ -292,6 +292,7 @@ constexpr U AlphaCmpCaps = 13, ShadeCaps = 14, TextureCaps = 15, TextureFilterCa
 constexpr U VolumeTextureFilterCaps = 18, TextureAddressCaps = 19, VolumeTextureAddressCaps = 20, LineCaps = 21;
 constexpr U MaxTextureWidth = 22, MaxTextureHeight = 23, MaxVolumeExtent = 24, MaxTextureRepeat = 25;
 constexpr U MaxTextureAspectRatio = 26, MaxAnisotropy = 27, MaxVertexW = 28, GuardBandLeft = 29, ExtentsAdjust = 33;
+constexpr U PointSizes = 0x100000;   // D3DFVFCAPS_PSIZE
 constexpr U StencilCaps = 34, FVFCaps = 35, TextureOpCaps = 36, MaxTextureBlendStages = 37, MaxSimultaneousTextures = 38;
 constexpr U VertexProcessingCaps = 39, MaxActiveLights = 40, MaxUserClipPlanes = 41, MaxVertexBlendMatrices = 42;
 constexpr U MaxVertexBlendMatrixIndex = 43, MaxPointSize = 44, MaxPrimitiveCount = 45, MaxVertexIndex = 46;

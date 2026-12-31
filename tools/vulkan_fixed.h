@@ -142,6 +142,14 @@ inline Vec Source(unsigned source, Vec material, const Gpu::VertexLayout &f, Vec
 {
     return source == 1 && f.diffuse >= 0 ? diffuse : source == 2 && f.specular >= 0 ? specular : material;
 }
+// D3DRS_POINTSIZE and its kin. A program that never set one has zero there.
+struct PointStates
+{
+    float size, low, high, scale[3];
+    bool scaled;
+    explicit PointStates(const Gpu::State &s) : size(s.render[154] ? Float(s.render[154]) : 1), low(Float(s.render[155])),
+        high(s.render[166] ? Float(s.render[166]) : 3e37f), scale{Float(s.render[158]), Float(s.render[159]), Float(s.render[160])}, scaled(s.render[157] != 0) {}
+};
 inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const Gpu::State &s, int width,
                       int height, const Prepared *prepared = nullptr, unsigned texture_stages = 8,
                       unsigned texture_transforms = 0xff)
@@ -276,8 +284,16 @@ inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const 
                         o.clip[i] += world[j] * s.clip_plane[i][j];
                 }
     }
+    const PointStates points(s);
+    o.point_size = points.size;
     if (f.point_size >= 0)
         memcpy(&o.point_size, p + f.point_size, 4);
+    if (points.scaled && !f.transformed && !f.clip_space)
+    {
+        const float far = std::sqrt(eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2]);
+        o.point_size *= vh / std::sqrt(std::max(points.scale[0] + far * (points.scale[1] + far * points.scale[2]), 1e-12f));
+    }
+    o.point_size = std::min(std::max(o.point_size, points.low), points.high);
     for (unsigned stage = 0; stage < texture_stages; ++stage)
     {
         unsigned index = s.stage[stage][11];

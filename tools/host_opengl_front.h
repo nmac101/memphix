@@ -73,7 +73,8 @@ template <class Renderer> class Front final : public Gpu::Backend
     struct Kept
     {
         unsigned card = 0;
-        std::vector<unsigned char> bytes, known;   // as the card has them; which blocks it has
+        std::vector<unsigned char> bytes;   // as the card has them
+        std::vector<unsigned> known;        // the batch each block was last compared in, 0: the card has none
         unsigned draws = 0, changes = 0;
         unsigned long long used = 0;
     };
@@ -82,6 +83,7 @@ template <class Renderer> class Front final : public Gpu::Backend
     size_t kept_bytes = 0;
     unsigned cards = 0;
     unsigned long long draw_began = 0;
+    unsigned batch = 0;   // Begin to End lies within one call of the program, which writes nothing meanwhile
     void Drop(Kept &k)
     {
         if (!k.card) return;
@@ -122,9 +124,9 @@ template <class Renderer> class Front final : public Gpu::Backend
         for (size_t block = start / Block; block * Block < start + size; ++block)
         {
             const size_t at = block * Block, length = std::min<size_t>(Block, buffer_bytes - at);
-            if (k.known[block] && !memcmp(k.bytes.data() + at, buffer + at, length)) continue;
-            k.changes += k.known[block];
-            k.known[block] = 1;
+            const unsigned before = std::exchange(k.known[block], batch);
+            if (before == batch || (before && !memcmp(k.bytes.data() + at, buffer + at, length))) continue;
+            k.changes += before != 0;
             memcpy(k.bytes.data() + at, buffer + at, length);
             Bytes data = k.bytes.data() + at;
             if (queue) data = static_cast<Bytes>(memcpy(queue->Room(length), data, length));
@@ -278,6 +280,7 @@ template <class Renderer> class Front final : public Gpu::Backend
         Select(surface);
         if (z) *(depth_newer = &drawn[z->bits]) = true;
         stream_there = false;
+        if (!++batch) { for (auto &[at, k] : kept) k.known.assign(k.known.size(), 0); batch = 1; }
         // The bytes it takes in stay until somebody asks to write them (Sync).
         if (queue) queue->Post([this, surface, depth = z ? *z : Gpu::Surface(), has = z != nullptr] { inner.Begin(surface, has ? &depth : nullptr); });
         return active = true;

@@ -2672,8 +2672,9 @@ unsigned Application::HalDriverInfo2(unsigned out, unsigned expected)
     const unsigned planes = Read32(e + H::ExtendedCaps::MaxUserClipPlanes);
     c[C::MaxUserClipPlanes] = planes & 0xffff;
     c[C::MaxVertexBlendMatrices] = planes >> 16;
-    const float one = 1.0f;
-    memcpy(&c[C::MaxPointSize], &one, 4);
+    const float point = float(gpu_backend->Limit(Gpu::Backend::Capability::PointSize, 1));
+    memcpy(&c[C::MaxPointSize], &point, 4);
+    if (point > 1) c[C::FVFCaps] |= C::PointSizes;
     c[C::MaxPrimitiveCount] = 0xffff;
     c[C::MaxVertexIndex] = 0xffff;
     c[C::MaxStreams] = 1;
@@ -4757,6 +4758,8 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             // D3DHAL_DP2BUFFERBLT: destination and source buffer, the offset
             // in the destination, the D3DRANGE of the source, flags.
             if (at + count * 24 > command_length) return fail(start, "DDHAL DP2 truncated buffer blit");
+            // The backend takes it that buffers stay as they are from Begin to End.
+            if (begun) { gpu_backend->End(); begun = false; }
             for (unsigned i = 0; i < count; ++i)
             {
                 const unsigned b = at + i * 24;

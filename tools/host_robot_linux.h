@@ -32,7 +32,7 @@ inline constexpr const char *Face[16] = {
     "..KKKKKKKKKKKK..",
     "................"};
 constexpr int Tip = 12, Wide = Tip + 20, High = Tip + 4; // the window, and where the point of the pointer is in it
-constexpr unsigned Step = 16, Glide = 300, Click = 250, Follow = 40; // milliseconds
+constexpr unsigned Step = 16, Glide = 300, Click = 100, Follow = 40; // milliseconds
 inline unsigned Colour(char c)
 {
     return c == 'W' ? 0xffffff : c == 'L' ? 0xc0c0c0 : c == 'D' ? 0x808080 : c == 'R' ? 0xff0000 : c == 'C' ? 0x00ffff : c == 'B' ? 0x000080 : 0;

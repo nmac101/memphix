@@ -764,21 +764,27 @@ struct Context::State
         if (queued.size() > (1u << 20) || queued_indices.size() > (1u << 20)) Flush();
         if (state_dirty || snapshots.empty())
         {
-            snapshots.push_back(Snapshot());
+            snapshots.emplace_back();
+            Snapshot(snapshots.back());
             state_dirty = false;
         }
     }
 
-    // The backend state of the current OpenGL state.
-    Gpu::State Snapshot()
+    // The backend state of the current OpenGL state, into a new one: several
+    // thousand bytes, for every change of texture of a game.
+    void Snapshot(Gpu::State &s)
     {
-        Gpu::State s;
         auto &r = s.render;
         // Viewport: OpenGL counts Y from the bottom, the backend from the top.
         s.viewport_x = a.viewport[0];
         s.viewport_y = height - (a.viewport[1] + a.viewport[3]);
         s.viewport_width = a.viewport[2];
         s.viewport_height = a.viewport[3];
+        r[174] = a.scissor_test ? 1 : 0;                                         // SCISSORTESTENABLE
+        s.scissor[0] = a.scissor[0];
+        s.scissor[1] = height - (a.scissor[1] + a.scissor[3]);
+        s.scissor[2] = a.scissor[0] + a.scissor[2];
+        s.scissor[3] = height - a.scissor[1];
         s.z_min = a.depth_near;
         s.z_max = a.depth_far;
         r[7] = a.depth_test && format.depth_bits ? 1 : 0;                        // ZENABLE
@@ -869,7 +875,6 @@ struct Context::State
             }
         }
         s.stage[2][TssColorOp] = s.stage[2][TssAlphaOp] = 1;
-        return s;
     }
     static constexpr U TssColorOp = 1, TssColorArg1 = 2, TssColorArg2 = 3, TssAlphaOp = 4, TssAlphaArg1 = 5,
                        TssAlphaArg2 = 6, TssTexCoordIndex = 11, TssAddressU = 13, TssAddressV = 14,
@@ -3181,6 +3186,7 @@ U Executor::Run(U slot, const U *w)
     case S::Hint: if (w[0] >= 0xc50 && w[0] <= 0xc54) a.hints[w[0] - 0xc50] = w[1]; return 0;
     case S::Scissor:
         a.scissor[0] = int(w[0]); a.scissor[1] = int(w[1]); a.scissor[2] = int(w[2]); a.scissor[3] = int(w[3]);
+        s.Changed();
         return 0;
     case S::Enable: Enable(w[0], true); return 0;
     case S::Disable: Enable(w[0], false); return 0;

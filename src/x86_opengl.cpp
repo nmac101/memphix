@@ -116,6 +116,10 @@ struct Application::OpenGLState
     std::map<unsigned, unsigned> window_formats;   // hwnd -> pixel format
     unsigned callbacks = 0;
     const unsigned char *scanout = nullptr;
+    // The bytes of a 16-bit screen, written when somebody reads them, and the
+    // picture of the card that is shown for them (Gpu::Backend::ShowAs).
+    std::vector<unsigned short> screen;
+    OpenGL::Picture picture;
     struct Batch { unsigned queue = 0, table = 0, code = 0; };
     std::map<unsigned, Batch> batches;
     unsigned batch_common = 0;
@@ -321,6 +325,21 @@ static void ClientSize(unsigned hwnd, int &width, int &height)
     }
 }
 
+void Application::OpenGLReadScreen()
+{
+    const auto &picture = opengl->picture;
+    Gpu::Surface source;
+    source.bits = const_cast<unsigned char *>(picture.bits);
+    gpu_backend->Sync(source, false);
+    auto *to = opengl->screen.data();
+    for (int y = 0; y < picture.height; ++y)
+    {
+        const auto *from = reinterpret_cast<const unsigned *>(picture.bits + size_t(y) * picture.pitch);
+        for (int x = 0; x < picture.width; ++x)
+            *to++ = (unsigned short)(((from[x] >> 9) & 0x7c00) | ((from[x] >> 6) & 0x03e0) | ((from[x] >> 3) & 0x001f));
+    }
+}
+
 // Shows a picture of a context in its window: into the window's surface as a
 // display driver's blit would put it, then the window has drawn.
 void Application::OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture)
@@ -346,12 +365,12 @@ void Application::OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture)
         log(text);
     }
     if (!dc) return;
-    // A fully visible window covering the current 32-bit screen can publish
+    // A fully visible window covering the current screen can publish
     // its resident image through the same presenter as DirectDraw flips.
     int screen_width = 0, screen_height = 0, screen_depth = 0;
     User::ScreenMode(screen_width, screen_height, screen_depth);
     Gdi::RECT client{}, clip{};
-    const bool fullscreen = screen_depth == 32 &&
+    const bool fullscreen = (screen_depth == 32 || screen_depth == 16) &&
         picture.width == screen_width && picture.height == screen_height &&
         User::IsVisible(hwnd) && User::ClientScreenRect(hwnd, &client) &&
         client.left == 0 && client.top == 0 && client.right >= screen_width && client.bottom >= screen_height &&
@@ -359,10 +378,23 @@ void Application::OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture)
         clip.right == picture.width && clip.bottom == picture.height;
     if (fullscreen)
     {
-        User::SetScanout(picture.bits, picture.pitch);
-        if (User::DeferScreenRead())
+        const auto *shown = picture.bits;
+        int pitch = picture.pitch;
+        if (screen_depth == 16)
         {
-            opengl->scanout = picture.bits;
+            opengl->picture = picture;
+            opengl->screen.resize(size_t(picture.width) * size_t(picture.height));
+            shown = reinterpret_cast<const unsigned char *>(opengl->screen.data());
+            pitch = picture.width * 2;
+            Gpu::Surface front;
+            front.bits = const_cast<unsigned char *>(picture.bits);
+            if (!gpu_backend->ShowAs(shown, &front, 1, [](void *app) { static_cast<Application *>(app)->OpenGLReadScreen(); }, this))
+                shown = nullptr;
+        }
+        if (shown) User::SetScanout(shown, pitch, screen_depth == 16);
+        if (shown && User::DeferScreenRead())
+        {
+            opengl->scanout = shown;
             User::ScreenChanged();
             User::ReleaseDC(hwnd, dc);
             return;
@@ -604,6 +636,7 @@ unsigned Application::OpenGLEscape(unsigned, unsigned, unsigned, unsigned) { ret
 unsigned Application::OpenGLApi(unsigned, const unsigned *) { return 0; }
 OpenGL::Context *Application::OpenGLContext(unsigned) { return nullptr; }
 void Application::OpenGLPresent(unsigned, const OpenGL::Picture &) {}
+void Application::OpenGLReadScreen() {}
 void Application::OpenGLRelease() { delete opengl; opengl = nullptr; }
 } // namespace X86
 #endif

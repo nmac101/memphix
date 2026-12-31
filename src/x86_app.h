@@ -1833,6 +1833,7 @@ private:
     unsigned OpenGLApi(unsigned entry, const unsigned *args);
     OpenGL::Context *OpenGLContext(unsigned dhglrc);
     void OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture);
+    void OpenGLReadScreen();  // writes the bytes of a picture shown without a copy
     void OpenGLRelease();
     // src/x86_glide.cpp: GLIDE2X.DLL, the Glide 2 driver of a 3dfx card, on
     // the same rasterizer.

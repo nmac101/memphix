@@ -458,6 +458,7 @@ class DirectCpu final : public NativeCpu
     // DirectArena::ldt_changes when SyncLdt last compared the guest's LDT
     // with the host's, and whether the guest has had descriptors there.
     uint64_t ldt_seen = ~0ull;
+    unsigned ldt_writes_seen = 0; // Cpu::descriptor_writes at that time
     bool ldt_user = false;
     std::shared_ptr<DirectBacking> private_backing;
     // Original gate bytes stay in the process image. Prepared far calls live
@@ -814,10 +815,13 @@ class DirectCpu final : public NativeCpu
             return CpuError::Ok;
         auto &arena = Arena();
         const unsigned count = state.ldtr.base ? std::min(4096u, (state.ldtr.limit + 1) / 8) : 0;
+        const unsigned writes = descriptor_writes;
+        if (writes == ldt_writes_seen && ldt_seen == arena.ldt_changes && ldt_snapshot_base == state.ldtr.base &&
+            ldt_snapshot_count == count)
+            return CpuError::Ok;
         const auto *table =
             count ? static_cast<const unsigned char *>(HostPointer(state.ldtr.base, count * 8)) : nullptr;
-        // This runs at every entry. The table of flat code is all zero, and
-        // is read alone and in whole words: with its snapshot it is as large
+        // The table of flat code is all zero, and is read alone and in whole words: with its snapshot it is as large
         // as the first cache of a Core 2, where a memcmp against itself, a
         // byte further, is slow as well.
         const auto zero = [&] {
@@ -834,7 +838,10 @@ class DirectCpu final : public NativeCpu
         };
         if (ldt_seen == arena.ldt_changes && ldt_snapshot_base == state.ldtr.base && ldt_snapshot_count == count &&
             (!count || (table && (ldt_empty ? zero() : !memcmp(ldt_snapshot, table, count * 8)))))
+        {
+            ldt_writes_seen = writes;
             return CpuError::Ok;
+        }
         auto entry = [&](unsigned index) {
             unsigned long long desc = 0;
             if (table)
@@ -868,6 +875,7 @@ class DirectCpu final : public NativeCpu
         ldt_snapshot_base = table || !count ? state.ldtr.base : ~0u;
         ldt_snapshot_count = count;
         ldt_seen = arena.ldt_changes;
+        ldt_writes_seen = writes;
         return CpuError::Ok;
     }
     // The end of a processor whose guest had descriptors: they leave the
@@ -1153,6 +1161,8 @@ class DirectCpu final : public NativeCpu
     }
     unsigned Write(unsigned address, const void *in, unsigned size) override
     {
+        if (address < uint64_t(state.ldtr.base) + state.ldtr.limit + 1 && uint64_t(address) + size > state.ldtr.base)
+            ++descriptor_writes;
         const auto error = NativeCpu::Write(address, in, size);
         if (error && getenv("NEO98_TRACE_DIRECT"))
             fprintf(stderr, "DIRECT Write failed address=%08x bytes=%u ip=%08x\n", address, size,
@@ -1439,7 +1449,8 @@ class DirectCpu final : public NativeCpu
                 return CpuError::Exception;
             if (until && InstructionAddress() == until)
                 return CpuError::Ok;
-            if (getenv("NEO98_TRACE_DIRECT") && entries < 300)
+            static const bool trace = getenv("NEO98_TRACE_DIRECT") != nullptr;
+            if (trace && entries < 300)
                 fprintf(stderr,
                         "DIRECT enter=%08x next=%08x event=%llu signal=%llu trap=%llu esp=%08x cs=%04x "
                         "ss=%04x fs=%04x\n",

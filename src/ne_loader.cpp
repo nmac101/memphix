@@ -138,6 +138,7 @@ bool Application::Win16Descriptor(unsigned selector)
         else if (base >= StringCodeBase && base - StringCodeBase < 4096)
             Protect(StringCodeBase, 4096, 7);
     }
+    ++Cpu::descriptor_writes;
     return Store(LdtBase + index * 8, bytes, sizeof bytes);
 }
 // The host of DPMI returns from INT 31h with the segment registers of its
@@ -183,6 +184,7 @@ void Application::Win16FreeSelector(unsigned selector)
     if (win16.state && index * 8 + 8 <= LdtBytes)
     {
         const unsigned char none[8] = {};
+        ++Cpu::descriptor_writes;
         Store(LdtBase + index * 8, none, sizeof none);
     }
 }

@@ -104,7 +104,7 @@ unsigned Application::OpenGLArgumentCount(const char *name)
     return ~0u;
 }
 
-bool Application::OpenGLAvailable() { return gpu_backend != nullptr && !getenv("NEO98_NO_OPENGL"); }
+bool Application::OpenGLAvailable() { static const bool off = getenv("NEO98_NO_OPENGL") != nullptr; return gpu_backend != nullptr && !off; }
 
 struct Application::OpenGLState
 {
@@ -241,21 +241,23 @@ class OpenGLGuest final : public OpenGL::Guest
         std::vector<unsigned char> code(OpenGLBatch::Slots * 32, 0xcc);
         for (unsigned index = 0; index < OpenGLBatch::Slots; ++index)
         {
-            const unsigned slot = OpenGLBatch::Slot(index);
-            if (!OpenGLBatch::Eligible(slot)) continue;
-            const unsigned words = OpenGLBatch::Entry(slot)->argument_bytes / 4;
+            const unsigned slot = OpenGLBatch::Slot(index), scalar = OpenGLBatch::Scalar(slot);
+            const bool vector = scalar != ~0u;
+            if (!vector && !OpenGLBatch::Eligible(slot)) continue;
+            const unsigned record = vector ? scalar : slot;
+            const unsigned words = OpenGLBatch::Entry(record)->argument_bytes / 4;
             const unsigned at = index * 32;
             unsigned pos = at;
             auto byte = [&](unsigned char b) { code[pos++] = b; };
             auto word = [&](unsigned w) { memcpy(code.data() + pos, &w, 4); pos += 4; };
-            // lea eax,[esp+4]; push eax; push argc; push slot; push queue;
+            // lea eax,[esp+4] (mov for values behind a pointer); push eax; push argc; push slot; push queue;
             // call Record; ret argument_bytes. Record pops its four arguments.
-            for (unsigned char b : {0x8d, 0x44, 0x24, 0x04, 0x50, 0x6a}) byte(b);
+            for (const unsigned b : {vector ? 0x8bu : 0x8du, 0x44u, 0x24u, 0x04u, 0x50u, 0x6au}) byte(static_cast<unsigned char>(b));
             byte(static_cast<unsigned char>(words));
-            byte(0x68); word(slot);
+            byte(0x68); word(record);
             byte(0x68); word(batch.queue);
             byte(0xe8); word(st.batch_common - (batch.code + pos + 4));
-            byte(0xc2); byte(static_cast<unsigned char>(words * 4)); byte(0);
+            byte(0xc2); byte(static_cast<unsigned char>(vector ? 4 : words * 4)); byte(0);
             if (slot < Win98OpenGL::DispatchCount) table[slot + 1] = batch.code + at;
         }
         if (!app.Store(batch.code, code.data(), unsigned(code.size())) ||

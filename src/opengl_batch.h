@@ -6,11 +6,13 @@ namespace OpenGLBatch
 {
 constexpr unsigned FlushEntry = 514, Capacity = 512, HeaderBytes = 16;
 constexpr unsigned ExtraSlots[] = {OpenGL::LockArraysEntry, OpenGL::UnlockArraysEntry,
-                                   OpenGL::ActiveTextureEntry, OpenGL::ClientActiveTextureEntry};
-constexpr unsigned Slots = Win98OpenGL::DispatchCount + 4;
+                                   OpenGL::ActiveTextureEntry, OpenGL::ClientActiveTextureEntry,
+                                   OpenGL::MultiTexCoordBase + 10};
+constexpr unsigned Extras = sizeof ExtraSlots / sizeof ExtraSlots[0], Slots = Win98OpenGL::DispatchCount + Extras;
 constexpr Win98OpenGL::DispatchEntry ExtraEntries[] = {
     {"glLockArraysEXT", 8}, {"glUnlockArraysEXT", 0},
-    {"glActiveTextureARB", 4}, {"glClientActiveTextureARB", 4}
+    {"glActiveTextureARB", 4}, {"glClientActiveTextureARB", 4},
+    {"glMultiTexCoord2fARB", 12}
 };
 constexpr unsigned Slot(unsigned index)
 {
@@ -19,7 +21,7 @@ constexpr unsigned Slot(unsigned index)
 constexpr unsigned Index(unsigned slot)
 {
     if (slot < Win98OpenGL::DispatchCount) return slot;
-    for (unsigned i = 0; i < 4; ++i)
+    for (unsigned i = 0; i < Extras; ++i)
         if (ExtraSlots[i] == slot) return Win98OpenGL::DispatchCount + i;
     return ~0u;
 }
@@ -50,8 +52,32 @@ constexpr bool Eligible(unsigned slot)
     case S::TexParameterf: case S::TexParameteri: case S::DrawBuffer: case S::ReadBuffer:
     case S::ClearColor: case S::ClearDepth: case S::ClearStencil:
     case S::StencilFunc: case S::StencilMask: case S::StencilOp:
+    case S::Begin: case S::End: case S::Vertex2f: case S::Vertex3f: case S::Vertex4f:
+    case S::TexCoord1f: case S::TexCoord2f: case S::TexCoord3f: case S::TexCoord4f: case S::Normal3f:
+    case OpenGL::MultiTexCoordBase + 10:
         return true;
     default: return false;
+    }
+}
+// The slot that takes the values the argument of `slot` points to, ~0 for
+// none. The guest reads them for the queue: the program may change them as
+// soon as the call returns.
+constexpr unsigned Scalar(unsigned slot)
+{
+    using S = Win98OpenGL::Slot;
+    switch (slot)
+    {
+    case S::Vertex2fv: return S::Vertex2f;
+    case S::Vertex3fv: return S::Vertex3f;
+    case S::Vertex4fv: return S::Vertex4f;
+    case S::TexCoord1fv: return S::TexCoord1f;
+    case S::TexCoord2fv: return S::TexCoord2f;
+    case S::TexCoord3fv: return S::TexCoord3f;
+    case S::TexCoord4fv: return S::TexCoord4f;
+    case S::Normal3fv: return S::Normal3f;
+    case S::Color3fv: return S::Color3f;
+    case S::Color4fv: return S::Color4f;
+    default: return ~0u;
     }
 }
 constexpr bool ArgumentsFit()

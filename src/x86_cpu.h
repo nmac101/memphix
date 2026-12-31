@@ -2,6 +2,7 @@
 // The x86 processor of one guest process, independent of the engine that
 // emulates it. The interface below defines the processor contract.
 #pragma once
+#include <atomic>
 namespace X86
 {
 // Register numbers. The eight general registers carry their encoding in the
@@ -213,6 +214,10 @@ class Cpu
     // The host address of guest bytes the caller may read and write directly,
     // or null where the engine cannot say.
     virtual void *HostPointer(unsigned address, unsigned size) = 0;
+    // Counts the writes to the descriptor table of any guest, so that an
+    // engine need not compare the table at every entry. Only the host writes
+    // there; a program is never told where the table is.
+    static inline std::atomic<unsigned> descriptor_writes{0};
 
     // Execution. Run starts at begin and returns when a hook calls Stop, when
     // the guest reaches until, or with the error of an access or instruction

@@ -46,6 +46,24 @@ static void quarters(HDC dc, HGLRC gl, int width, int height)
         {
             /* The first two are the upper ones. */
             glScissor(i % 2 * width / 2, i < 2 ? height / 2 : 0, width / 2, height / 2);
+            if (i >= 2)
+            {
+                /* Vertices from one array that changes after every call, and
+                   more of them than the driver queues at once. */
+                float at[3] = {colours[i][0], colours[i][1], colours[i][2]};
+                int k;
+                glColor3fv(at);
+                glBegin(GL_QUADS);
+                for (k = 0; k < 800; ++k)
+                {
+                    at[0] = (k & 3) == 1 || (k & 3) == 2 ? 1.f : -1.f;
+                    at[1] = (k & 3) >= 2 ? 1.f : -1.f;
+                    at[2] = 0;
+                    glVertex3fv(at);
+                }
+                glEnd();
+                continue;
+            }
             glClearColor(colours[i][0], colours[i][1], colours[i][2], 0);
             glClear(GL_COLOR_BUFFER_BIT);
         }

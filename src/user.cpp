@@ -4113,7 +4113,8 @@ bool MoveWindow(HWND h, int x, int y, int width, int height, bool defer_geometry
     const bool resized=w->width!=width||w->height!=height;
     const auto client_before = ClientScreenRect(*w);
     const auto client_old = w->client;
-    w->x = x; w->y = y; w->width = width; w->height = height; Layout(h, false, false);
+    // A move alone does not ask WM_NCCALCSIZE: the client area stays what the program last made it.
+    w->x = x; w->y = y; w->width = width; w->height = height; Layout(h, !resized, false);
     // A window of a program's class whose class asks for no redraw of what
     // changed (CS_HREDRAW, CS_VREDRAW) keeps its client pixels, which the
     // settle copies with the corner of the client area: it invalidates only

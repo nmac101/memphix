@@ -75,14 +75,6 @@ static I __stdcall proxy_proc(H hwnd,U msg,U wp,I lp)
         {const I x=GetSystemMetrics(32),y=GetSystemMetrics(33);client->left+=x;client->top+=y;client->right-=x;client->bottom-=y;}
         return 0;
     }
-    /* A move alone lays the client out as if there were a frame (MoveWindow of
-       src/user.cpp; Windows leaves it as it is), so the answer is asked again. */
-    if(msg==0x47&&p&&p->plain&&!((U)GetWindowLongA(hwnd,-16)&0x21000000))      /* WM_WINDOWPOSCHANGED */
-    {
-        RECT all,client;GetWindowRect(hwnd,&all);GetClientRect(hwnd,&client);
-        if(client.right!=all.right-all.left||client.bottom!=all.bottom-all.top)
-            SetWindowPos(hwnd,0,0,0,0,0,0x37);                                 /* SWP_FRAMECHANGED alone */
-    }
     if(msg==0x85&&p&&p->plain)return 0;                                        /* WM_NCPAINT */
     if(msg==0x86&&p&&p->plain)return 1;                                        /* WM_NCACTIVATE */
     if(msg==DRAG&&p){p->drag=wp;return 0;}

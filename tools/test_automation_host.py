@@ -148,7 +148,7 @@ def main():
 
         assert place() == mouse, 'the mouse moved'
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
-        picture = base64.b64decode(call('screenshot', x=512, y=5, width=1, height=1))
+        picture = base64.b64decode(call('screenshot', x=512, y=12, width=1, height=1))
         assert zlib.decompress(picture[picture.index(b'IDAT') + 4:-16]) == b'\0\xff\xff\xe1', 'whoever sits there is told'
         assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
         print('automation: ok')

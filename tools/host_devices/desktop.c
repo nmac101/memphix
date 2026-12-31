@@ -231,7 +231,7 @@ static I __stdcall switch_proc(H hwnd,U msg,U wp,I lp)
 /* That somebody else uses the computer: a tooltip of Windows, which no click hits. */
 static void show_notice(void)
 {
-    static H tip;
+    static H tip,font;
     static char text[260];
     static struct { U bytes,flags;H owner;U id;RECT area;H module;char *text; } tool;
     if(tip){DestroyWindow(tip);tip=0;}
@@ -240,12 +240,15 @@ static void show_notice(void)
     copy(text,in.text,sizeof text);
     tip=CreateWindowExA(0x88,"tooltips_class32",text,0x80000003u,0,0,0,0,agent,0,instance,0); /* always, no prefix */
     tool.bytes=sizeof tool;tool.flags=0x1a0;tool.owner=agent;tool.module=instance;tool.text=text; /* TTF_TRACK, _ABSOLUTE, _TRANSPARENT */
+    if(!font)font=CreateFontA(-16,0,0,0,700,0,0,0,0,0,0,0,0,"MS Sans Serif");   /* bold, 12 points */
+    RECT all={16,10,16,10};
+    SendMessageA(tip,0x30,(U)font,0);SendMessageA(tip,0x41a,0,(I)&all);         /* WM_SETFONT, TTM_SETMARGIN */
+    SendMessageA(tip,0x418,0,GetSystemMetrics(0)-48);                         /* TTM_SETMAXTIPWIDTH: more lines on a small screen */
     SendMessageA(tip,0x404,0,(I)&tool);                                       /* TTM_ADDTOOL */
-    RECT all;
     for(U pass=0;pass<2;++pass)                                               /* its width is known once it shows */
     {
         GetWindowRect(tip,&all);
-        SendMessageA(tip,0x412,0,(GetSystemMetrics(0)-(all.right-all.left))/2|4<<16); /* TTM_TRACKPOSITION */
+        SendMessageA(tip,0x412,0,(GetSystemMetrics(0)-(all.right-all.left))/2|8<<16); /* TTM_TRACKPOSITION */
         if(!pass)SendMessageA(tip,0x411,1,(I)&tool);                          /* TTM_TRACKACTIVATE */
     }
 }

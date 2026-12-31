@@ -12,7 +12,8 @@ pointer had been over a window of another thread, the link kept the arrow.
 
 tools/queue_cursor_fixture.c: window A of the main thread sets the cross on
 WM_SETCURSOR only when GetCursor answers another cursor; window B of a
-second thread has the arrow. The pointer goes into A, over to B and back
+second thread has the arrow and sets it all the time, wherever the pointer
+is, which must not show over A (or over a screen saver). The pointer goes into A, over to B and back
 into A, and A asks GetCursorInfo at each move which cursor shows: the cross
 every time.
 

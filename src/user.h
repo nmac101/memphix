@@ -521,6 +521,7 @@ void SetQueueCursorProvider(QueueCursor);
 void ShowPointer(bool);        // compose the cursor at all; off by default
 bool PointerComposited();
 unsigned SetPointerShape(unsigned cursor);
+bool PointerListens(unsigned thread);
 unsigned PointerShape();
 int ShowPointerCount(bool show); // the ShowCursor counter of the calling thread's queue
 void DropPointerLevel(unsigned process, unsigned thread); // the queue ended; thread 0 = all

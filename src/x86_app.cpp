@@ -9918,7 +9918,8 @@ unsigned Application::Api(ApiName name, const unsigned *a)
         unsigned old = CurrentCursor();
         threads[current_thread].cursor_handle = a[0];
         cursor = a[0];
-        User::SetPointerShape(a[0]);
+        // Of a program the pointer is not over it waits in the queue (User::PointerOver).
+        if (User::PointerListens(threads[current_thread].id)) User::SetPointerShape(a[0]);
         return old;
     }
     API(ClipCursor)

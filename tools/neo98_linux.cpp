@@ -2195,7 +2195,20 @@ int main(int argc, char **argv)
             User::ScreenMode(w, h, depth);
             if (own_w && !X86::Application::HostDisplayPending() && (w != own_w || h != own_h))
             {
-                if (monitor_mode.Set(w, h, x, y, false)) { printf("NEO98 HOST monitor %dx%d\n", w, h); fflush(stdout); display_dirty = true; }
+                if (monitor_mode.Set(w, h, x, y, false))
+                {
+                    printf("NEO98 HOST monitor %dx%d\n", w, h); fflush(stdout);
+                    display_dirty = true;
+                    // X pushed the pointer onto the smaller monitor. No hand did: a screen saver would end.
+                    Display *x11 = gdk_x11_get_default_xdisplay();
+                    Window at = 0; int px = 0, py = 0, in_x = 0, in_y = 0; unsigned held = 0;
+                    if (XQueryPointer(x11, DefaultRootWindow(x11), &at, &at, &px, &py, &in_x, &in_y, &held) && (px - x != last_mouse_x || py - y != last_mouse_y))
+                    {
+                        LinuxDesktop::Desktop::at_x = last_mouse_x = px - x;
+                        LinuxDesktop::Desktop::at_y = last_mouse_y = py - y;
+                        session.app->RestPointer(last_mouse_x, last_mouse_y);
+                    }
+                }
             }
             else if (monitor_mode.Changed())
             {

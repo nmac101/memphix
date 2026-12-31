@@ -28,6 +28,15 @@ and sent none for presses and releases (`User::PointerOver`,
 a button (its own echo of `SetCursorPos`) is no mouse message and asks no
 window anything.
 
+## Whose cursor shows
+
+The cursor belongs to a message queue, and the pointer shows the one of the
+queue whose window it is over. `SetCursor` of another program therefore waits
+until the pointer comes to a window of that program (`User::PointerListens`,
+`User::PointerOver`). Before, it showed at once: a program in the background
+put its arrow over a screen saver that had hidden the pointer. Test:
+`tools/test_queue_cursor_host.py`.
+
 ## Windows that change under a still pointer
 
 A window of the top level that appears, goes, moves, changes its size or

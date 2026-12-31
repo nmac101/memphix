@@ -76,6 +76,16 @@ unsigned SetPointerShape(unsigned cursor)
     return old;
 }
 unsigned PointerShape() { return cursor_shape; }
+// Whether the cursor a thread sets shows: its queue is the one of the window
+// under the pointer, or no window is there. A window and its children of
+// another thread share a queue.
+// shortcut: AttachThreadInput joins no queues here, look there if a program needs it.
+bool PointerListens(unsigned thread)
+{
+    const HWND h = PointerCapture();
+    const unsigned under = WindowThread(h);
+    return !under || under == thread || WindowThread(TopLevel(h)) == thread;
+}
 namespace {
 PointerLevel *FindPointerLevel(unsigned process, unsigned thread, bool create)
 {

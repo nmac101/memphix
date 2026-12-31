@@ -7,6 +7,7 @@
 //
 // Pictures are kept with their first row at the bottom, where OpenGL starts, so
 // rows, viewports and the winding keep the numbers of Direct3D.
+#include "host_nouveau.h"
 #include "host_opengl.h"
 #include "../src/render_profile.h"
 #include "host_surface_pixels.h"
@@ -20,6 +21,7 @@
 #include "host_opengl_transform.h"
 #include "host_opengl_front.h"
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -526,6 +528,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         Display *display = nullptr;
         GLXDrawable drawable = 0;
         const OpenGL &ours;
+        const Nouveau::Gather gather;
         explicit Current(const OpenGL &o) : ours(o)
         {
             if (before == o.context) return;
@@ -1094,7 +1097,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
     }
     // Where the attributes point into the buffer of a Gpu::Draw::stream, and
     // for how many stages: 0 when they point elsewhere.
-    GLuint stream_buffer = 0;
+    GLuint stream_buffer = 0, large_buffer = 0;
     bool streamed = false;   // this Begin's is on the card
     size_t stream_at = 0;
     unsigned stream_stages = 0;
@@ -1219,6 +1222,8 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         gl.FrontFace(GL_CCW);
         gl.GenFramebuffers(1, &framebuffer);
         gl.BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        const char *gathers = getenv("NEO98_GPU_GATHER");
+        Nouveau::Asked().on = renderer && !strncmp(renderer, "NV", 2) && isxdigit(renderer[2]) && (!gathers || *gathers != '0');
         snprintf(name, sizeof name, "OpenGL: %s", renderer ? renderer : "?");
         printf("NEO98 OPENGL %s, version %s\n", renderer ? renderer : "?", version);
         return true;
@@ -1269,6 +1274,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         for (auto &one : colors) if (bits && !one.invalid && one.surface.bits == bits) c = &one;
         if (!shown || !c) return;
         const Current current(*this);
+        const Nouveau::Gather now(false);   // the screen reads it next
         const bool resized = w != shown_width || h != shown_height;
         if (resized) XResizeWindow(display, shown, unsigned(shown_width = w), unsigned(shown_height = h));
         if (!mapped) XMapRaised(display, shown);
@@ -1570,10 +1576,34 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         // shortcut: flat shading (D3DRS_SHADEMODE) of shaded vertices is smooth, as OpenGL 2.1 takes the colour of the last one; when a game shows it.
         bool in_buffer = false;
         unsigned start = draw.first_vertex;
+        // Many vertices go to a buffer of their own first: nouveau reads those of
+        // a draw from memory at half the speed. Few are faster without.
+        const auto large = [&](const unsigned char *base, size_t stride, size_t extent) {
+            const size_t skip = (draw.indices ? lowest : start) * stride, size = (used - 1) * stride + extent;
+            if (size < 6144 || skip > 3 * size) return false;
+            if (!large_buffer) gl.GenBuffers(1, &large_buffer);
+            gl.BindBuffer(GL_ARRAY_BUFFER, large_buffer);
+            gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(skip + size), skip ? nullptr : base, GL_STATIC_DRAW);
+            if (skip) gl.BufferSubData(GL_ARRAY_BUFFER, GLintptr(skip), GLsizeiptr(size), base + skip);
+            return true;
+        };
         if (programmed || on_card) stream_stages = 0;
         if (programmed)
         {
             unsigned wanted = 0;
+            // The registers that come from one place in memory.
+            const unsigned char *base = nullptr, *end = nullptr;
+            bool alike = draw.input_count != 0;
+            for (unsigned i = 0; i < draw.input_count; ++i)
+            {
+                const auto &in = draw.inputs[i];
+                alike &= !in.card && in.stride == draw.inputs[0].stride;
+                base = i ? std::min(base, in.data) : in.data;
+                end = i ? std::max(end, in.data + in.bytes) : in.data + in.bytes;
+            }
+            if (alike) base += size_t(draw.indices ? draw.base_vertex : 0) * draw.inputs[0].stride, end += size_t(draw.indices ? draw.base_vertex : 0) * draw.inputs[0].stride;
+            alike = alike && size_t(end - base) <= draw.inputs[0].stride && large(base, draw.inputs[0].stride, size_t(end - base));
+            if (!draw.inputs && large(first, draw.stride, draw.stride)) in_buffer = true, first = nullptr;
             for (unsigned i = 0; i < draw.input_count; ++i)
             {
                 static const struct { GLint size; GLenum type; bool whole; } types[] = {{1, GL_FLOAT, false}, {2, GL_FLOAT, false}, {3, GL_FLOAT, false}, {4, GL_FLOAT, false},
@@ -1581,9 +1611,9 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
                 const auto &in = draw.inputs[i];
                 const auto &t = types[in.type];
                 const unsigned char *data = in.data + size_t(draw.indices ? draw.base_vertex : 0) * in.stride;
-                gl.BindBuffer(GL_ARRAY_BUFFER, in.card ? buffers[in.card] : 0);
-                in_buffer = in.card != 0;
-                if (in_buffer) data = reinterpret_cast<const unsigned char *>(data - in.buffer);
+                if (!alike) gl.BindBuffer(GL_ARRAY_BUFFER, in.card ? buffers[in.card] : 0);
+                in_buffer = alike || in.card;
+                if (in_buffer) data = reinterpret_cast<const unsigned char *>(data - (alike ? base : in.buffer));
                 gl.VertexAttribPointer(in.reg, t.size, t.type, t.whole, GLsizei(in.stride), data);
                 wanted |= 1u << in.reg;
             }
@@ -1601,6 +1631,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
             in_buffer = draw.card != 0;
             if (in_buffer) gl.BindBuffer(GL_ARRAY_BUFFER, buffers[draw.card]);
             if (in_buffer) first = reinterpret_cast<const unsigned char *>(first - draw.buffer);
+            else if (large(first, draw.stride, f.stride)) in_buffer = true, first = nullptr;
             auto attribute = [&](unsigned index, int at, unsigned size, GLenum type) {
                 if (at < 0) return;
                 gl.VertexAttribPointer(index, GLint(size), type, type == GL_UNSIGNED_BYTE, GLsizei(draw.stride), first + at);
@@ -1714,7 +1745,7 @@ class OpenGL final : public Gpu::Backend, Fixed::Assembler, Texture::FullPicture
         Submit(kind, state, 2, false);
     }
     void End() override { active = false; }
-    void Flush() override { const Current current(*this); gl.Flush(); }
+    void Flush() override { const Current current(*this); const Nouveau::Gather now(false); gl.Flush(); }
     void Sync(const Gpu::Surface &surface, bool will_write) override
     {
         if (!surface.bits) return;

@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <random>
 #include <vector>
 static void Test16(unsigned green_bits)
 {
@@ -782,6 +783,77 @@ static void TestKeptBuffer(Gpu::Backend &gpu)
     gpu.Release(surface.bits, sizeof pixels);
     puts("VULKAN KEPT BUFFER PASS: a buffer changed without a word is drawn as it is");
 }
+// Small draws of one buffer, in between others with another state, texture or
+// place: the picture is the same whether those that follow each other are drawn
+// as one (the vertices stay) or each for itself.
+static void TestJoinedDraws(Gpu::Backend &gpu)
+{
+    constexpr int Size = 128;
+    struct Vertex { float x, y, z; unsigned diffuse; float u, v; };
+    std::vector<unsigned> pixels(Size * Size), separate;
+    unsigned texels[2][4] = {{0xffffffff, 0xff808080, 0xff808080, 0xffffffff}, {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff}};
+    Gpu::Surface surface, texture[2];
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = surface.height = Size; surface.pitch = Size * 4; surface.bit_count = 32;
+    surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        texture[i] = surface;
+        texture[i].bits = reinterpret_cast<unsigned char *>(texels[i]);
+        texture[i].width = texture[i].height = 2; texture[i].pitch = 8; texture[i].handle = 900 + i; texture[i].generation = 1;
+    }
+    std::mt19937 random(7);
+    std::vector<Vertex> v(3000);
+    const auto any = [&](unsigned n) { return unsigned(random() % n); };
+    for (size_t i = 0; i < v.size(); i += 3)
+    {
+        const float x = any(200) / 100.f - 1, y = any(200) / 100.f - 1;
+        for (unsigned j = 0; j < 3; ++j)
+            v[i + j] = {x + any(60) / 100.f, y + any(60) / 100.f, any(100) / 100.f, unsigned(0x80000000u | (random() & 0xffffff)), any(3) * .5f, any(3) * .5f};
+    }
+    for (unsigned round = 0; round < 60; ++round)
+        for (unsigned way = 0; way < 2; ++way)
+        {
+            random.seed(1000 + round);
+            Gpu::State state;
+            state.render[22] = 1; state.render[9] = 2; state.render[8] = 3;
+            state.render[27] = 1; state.render[19] = 5; state.render[20] = 6;   // blended: the order counts
+            state.stage[0][1] = 4; state.stage[0][2] = 2; state.stage[0][3] = 0; state.stage[0][4] = 2; state.stage[0][5] = 0;
+            for (unsigned i = 0; i < 4; ++i) state.view[i * 5] = state.projection[i * 5] = state.world[0][i * 5] = 1;
+            assert(gpu.Begin(surface, nullptr));
+            gpu.Clear(1, 0xff202020, 1, 0, nullptr, 0, state);
+            gpu.SetTexture(0, &texture[0]);
+            unsigned next = any(500) * 3;
+            for (unsigned n = 0; n < 40; ++n)
+            {
+                if (!any(6)) state.world[0][12] = any(40) / 100.f;
+                gpu.SetTexture(0, any(5) ? &texture[0] : any(2) ? &texture[1] : nullptr);
+                if (!any(12)) { const int rect[4] = {int(any(60)), int(any(60)), int(60 + any(60)), int(60 + any(60))}; gpu.Clear(1, unsigned(random()), 1, 0, rect, 1, state); }
+                if (!any(4)) next = any(900) * 3;
+                unsigned short index[30];
+                Gpu::Draw d;
+                d.fvf = 0x142; d.stride = sizeof(Vertex);
+                const unsigned triangles = 1 + any(5), skip = any(3) * 3;
+                d.vertices = reinterpret_cast<const unsigned char *>(v.data() + next - std::min(next, skip));
+                d.base_vertex = std::min(next, skip);
+                for (unsigned i = 0; i < triangles * 3; ++i) index[i] = static_cast<unsigned short>(i);
+                for (unsigned i = 0; i < triangles; ++i) std::swap(index[i * 3], index[any(triangles) * 3]);
+                d.primitive = any(9) ? Gpu::TriangleList : Gpu::TriangleStrip;
+                d.vertex_count = 60; d.indices = index; d.index_count = triangles * 3;
+                d.primitive_count = d.primitive == Gpu::TriangleList ? triangles : triangles * 3 - 2;
+                if (way) d.buffer = reinterpret_cast<const unsigned char *>(v.data()), d.buffer_bytes = unsigned(v.size() * sizeof(Vertex));
+                gpu.Draw(d, state);
+                next = std::min(next + triangles * 3, 2900u);
+            }
+            gpu.End();
+            gpu.Sync(surface, false);
+            if (!way) separate = pixels;
+            else assert(separate == pixels);
+        }
+    gpu.Release(surface.bits, pixels.size() * 4);
+    for (auto &t : texture) gpu.Release(t.bits, 16);
+    puts("VULKAN JOINED DRAWS PASS: 60 pictures of draws that follow each other");
+}
 // D3DRENDERSTATE_DITHERENABLE on a 16-bit target: a colour between two steps
 // becomes a mix of both, also when the picture is read again after a draw
 // without the state. After a clear it is rounded; 32 bits never dither.
@@ -946,6 +1018,7 @@ int main()
     TestReadyAlike(*gpu);
     TestPoints(*gpu);
     TestKeptBuffer(*gpu);
+    TestJoinedDraws(*gpu);
     TestLightNumbers();
     TestBatches(*gpu);
     TestLargerDepth(*gpu);

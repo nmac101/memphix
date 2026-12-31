@@ -4,6 +4,7 @@
 // a call reads is copied, or read before the call is over; what the program
 // wants to read is waited for. With one processor each call is done at once.
 #pragma once
+#include "host_block_sum.h"
 #include "host_work_queue.h"
 #include "vulkan_fixed.h"
 #include "vulkan_texture.h"
@@ -43,6 +44,8 @@ template <class Renderer> class Front final : public Gpu::Backend
     }
     // The textures the card has, by their bytes.
     std::unordered_map<Bytes, Gpu::Surface> textures;
+    Gpu::Surface set[8];         // of the stages, and the batch they were set in
+    unsigned set_in[8] = {};
     void Select(const Gpu::Surface &s)
     {
         Held *to = nullptr;
@@ -68,13 +71,14 @@ template <class Renderer> class Front final : public Gpu::Backend
     }
 
     // The vertex buffers of the program that stay as they are, on the card. A
-    // program changes one without a word, so what a draw uses is compared
-    // first: a read, where a draw from memory is copied.
+    // program changes one without a word, so what a draw uses is looked
+    // at first: a read, where a draw from memory is copied.
     struct Kept
     {
         unsigned card = 0;
         std::vector<unsigned char> bytes;   // as the card has them
-        std::vector<unsigned> known;        // the batch each block was last compared in, 0: the card has none
+        std::vector<unsigned> known;        // the batch each block was last looked at in, 0: the card has none
+        std::vector<BlockSum> sums;
         unsigned draws = 0, changes = 0;
         unsigned long long used = 0;
     };
@@ -93,6 +97,7 @@ template <class Renderer> class Front final : public Gpu::Backend
         k.card = 0;
         k.bytes = {};
         k.known = {};
+        k.sums = {};
     }
     // The copy of a buffer a draw uses `size` bytes of from `from` on, if it is worth one.
     Kept *Keep(Bytes buffer, size_t buffer_bytes, Bytes from, size_t size)
@@ -116,6 +121,7 @@ template <class Renderer> class Front final : public Gpu::Backend
             }
             k.bytes.resize(buffer_bytes);
             k.known.assign((buffer_bytes + Block - 1) / Block, 0);
+            k.sums.resize(k.known.size());
             kept_bytes += k.bytes.size();
             k.card = ++cards;
             Post([this, card = k.card, buffer_bytes] { inner.MakeBuffer(card, buffer_bytes); });
@@ -125,7 +131,10 @@ template <class Renderer> class Front final : public Gpu::Backend
         {
             const size_t at = block * Block, length = std::min<size_t>(Block, buffer_bytes - at);
             const unsigned before = std::exchange(k.known[block], batch);
-            if (before == batch || (before && !memcmp(k.bytes.data() + at, buffer + at, length))) continue;
+            if (before == batch) continue;
+            const BlockSum sum(buffer + at, length);
+            if (before && sum == k.sums[block]) continue;
+            k.sums[block] = sum;
             k.changes += before != 0;
             memcpy(k.bytes.data() + at, buffer + at, length);
             Bytes data = k.bytes.data() + at;
@@ -231,6 +240,7 @@ template <class Renderer> class Front final : public Gpu::Backend
     bool Present(Bytes bits, int w, int h, bool whole, bool again)
     {
         if (!CanScanout(bits) || w <= 0 || h <= 0) return false;
+        Gather();
         const float gamma = screen_gamma * (bits == stand.screen ? stand.gamma : 1);
         bits = Shown(bits);
         const auto now = std::chrono::steady_clock::now();
@@ -288,6 +298,7 @@ template <class Renderer> class Front final : public Gpu::Backend
     void Clear(unsigned flags, unsigned color, float depth, unsigned stencil, const int *rects, unsigned count, const Gpu::State &state) override
     {
         if (!active) return;
+        Gather();
         Touch();
         const int view[4] = {state.viewport_x, state.viewport_y, state.viewport_width, state.viewport_height};
         const size_t bytes = rects ? size_t(count) * 16 : 0;
@@ -307,7 +318,13 @@ template <class Renderer> class Front final : public Gpu::Backend
     void SetTexture(unsigned stage, const Gpu::Surface *s) override
     {
         if (stage >= 8) return;
-        if (!queue) { inner.SetTexture(stage, s); return; }
+        // The same one again within a batch, as before nearly every draw: no picture in it can have changed.
+        const bool again = std::exchange(set_in[stage], batch) == batch;
+        if (!s && again && !set[stage].bits) return;
+        if (s && again && s->bits == set[stage].bits && textures.count(s->bits) && !memcmp(&set[stage], s, sizeof *s)) return;
+        Gather();
+        set[stage] = s ? *s : Gpu::Surface();
+        if (!queue) { inner.SetTexture(stage, s); if (s) textures[s->bits] = *s; return; }
         if (!s) { queue->Post([this, stage] { inner.SetTexture(stage, nullptr); }); return; }
         const unsigned faces = s->faces ? 6 : 1, levels = std::min(s->level_count, Gpu::Surface::MaxLevels);
         auto &o = textures[s->bits];
@@ -380,6 +397,115 @@ template <class Renderer> class Front final : public Gpu::Backend
             if (uint64_t(draw.highest_index) + draw.base_vertex >= draw.vertex_count) return;
             low = draw.lowest_index + draw.base_vertex, last = draw.highest_index + draw.base_vertex;
         }
+        // The state first: a draw with the same one as the draw before may join it.
+        Parts parts;
+        const auto part = [&](size_t from, size_t to) { Compare(parts, state, from, to - from); };
+        part(0, offsetof(Gpu::State, stage));
+        part(offsetof(Gpu::State, stage), offsetof(Gpu::State, viewport_x));
+        part(offsetof(Gpu::State, viewport_x), offsetof(Gpu::State, world));
+        // Matrices, lights, material and clip planes, for those who look at them.
+        if (!programmed || state.render[152]) part(offsetof(Gpu::State, world), offsetof(Gpu::State, pixel_shader));
+        if (state.pixel_shader.tokens) part(offsetof(Gpu::State, ps_constants), offsetof(Gpu::State, vertex_shader));
+        if (programmed) part(offsetof(Gpu::State, vs_constants), offsetof(Gpu::State, vs_integers));
+        if (programmed || state.pixel_shader.tokens) part(offsetof(Gpu::State, vs_integers), sizeof(Gpu::State));
+        const auto other = [](const Gpu::Shader &a, const Gpu::Shader &b) { return !a.tokens != !b.tokens || a.key != b.key; };
+        if (parts.count || other(sent.pixel_shader, state.pixel_shader) || other(sent.vertex_shader, state.vertex_shader))
+        {
+            Gather();
+            sent.pixel_shader = state.pixel_shader;
+            sent.vertex_shader = state.vertex_shader;
+            Tell(parts, state);
+        }
+        if (Join(draw, low, last)) return;
+        Gather();
+        const bool keeps = !programmed && inner.CardVertices(draw, state);
+        if (!Stays(draw)) { Issue(draw, low, last, programmed, keeps); return; }
+        gathered.draw = draw;
+        gathered.indices.assign(draw.indices, draw.indices + draw.index_count);
+        if (draw.inputs)
+        {
+            std::copy(draw.inputs, draw.inputs + draw.input_count, gathered.inputs);
+            gathered.draw.inputs = gathered.inputs;
+        }
+        gathered.low = low, gathered.last = last, gathered.programmed = programmed, gathered.keeps = keeps;
+        gathered.there = true;
+    }
+    // Draws of one state that follow each other, as one: the driver takes as
+    // long for two triangles as for a thousand.
+    struct
+    {
+        bool there = false, programmed = false, keeps = false;
+        unsigned low = 0, last = 0;
+        Gpu::Draw draw;
+        Gpu::Input inputs[32];
+        std::vector<unsigned short> indices;
+    } gathered;
+    // Whether its vertices are still there when the next draw comes.
+    static bool Stays(const Gpu::Draw &d)
+    {
+        if (d.primitive != Gpu::TriangleList || !d.indices || d.index_count % 3 || d.index_count > 3000 || d.input_count > 32) return false;
+        if (!d.inputs) return d.buffer || d.stream;
+        return std::all_of(d.inputs, d.inputs + d.input_count, [](const Gpu::Input &i) { return i.buffer != nullptr; });
+    }
+    bool Join(const Gpu::Draw &d, unsigned low, unsigned last)
+    {
+        auto &g = gathered;
+        if (!g.there || !Stays(d) || d.fvf != g.draw.fvf || d.stride != g.draw.stride || d.buffer != g.draw.buffer || d.stream != g.draw.stream ||
+            d.stream_bytes != g.draw.stream_bytes || d.shader_inputs != g.draw.shader_inputs || !d.inputs != !g.draw.inputs || d.input_count != g.draw.input_count) return false;
+        // How many vertices later the new one starts.
+        ptrdiff_t bytes = d.vertices - g.draw.vertices, stride = d.stride;
+        if (d.inputs && d.input_count) bytes = d.inputs[0].data - g.inputs[0].data, stride = d.inputs[0].stride;
+        if (stride <= 0 || bytes % stride) return false;
+        const ptrdiff_t later = bytes / stride;
+        for (unsigned i = 0; d.inputs && i < d.input_count; ++i)
+        {
+            const auto &a = d.inputs[i], &b = g.inputs[i];
+            if (a.reg != b.reg || a.type != b.type || a.stride != b.stride || a.bytes != b.bytes || a.buffer != b.buffer || a.buffer_bytes != b.buffer_bytes ||
+                a.data - b.data != later * ptrdiff_t(a.stride)) return false;
+        }
+        const ptrdiff_t more = later + ptrdiff_t(d.base_vertex) - ptrdiff_t(g.draw.base_vertex);
+        const ptrdiff_t from = ptrdiff_t(low) + later, to = ptrdiff_t(last) + later;
+        if (ptrdiff_t(d.lowest_index) + more < 0 || ptrdiff_t(d.highest_index) + more > 0xffff || g.indices.size() + d.index_count > 30000) return false;
+        // Not what lies between two far parts of a buffer.
+        const ptrdiff_t start = std::min<ptrdiff_t>(from, g.low), end = std::max<ptrdiff_t>(to, g.last);
+        if (!d.stream && end - start > ptrdiff_t(g.last - g.low) + (to - from) + 64) return false;
+        for (unsigned i = 0; i < d.index_count; ++i) g.indices.push_back(static_cast<unsigned short>(d.indices[i] + more));
+        g.low = unsigned(start), g.last = unsigned(end);
+        g.draw.lowest_index = std::min(g.draw.lowest_index, unsigned(d.lowest_index + more));
+        g.draw.highest_index = std::max(g.draw.highest_index, unsigned(d.highest_index + more));
+        g.draw.vertex_count = std::max(g.draw.vertex_count, unsigned(end) + 1);
+        g.draw.primitive_count += d.primitive_count;
+        return true;
+    }
+    // Everything else that reaches the card comes after the draws before it.
+    void Gather()
+    {
+        if (!std::exchange(gathered.there, false)) return;
+        gathered.draw.indices = gathered.indices.data();
+        gathered.draw.index_count = unsigned(gathered.indices.size());
+        Issue(gathered.draw, gathered.low, gathered.last, gathered.programmed, gathered.keeps);
+    }
+    void Tell(Parts &parts, const Gpu::State &state)
+    {
+        if (queue)
+        {
+            auto *room = queue->Room(parts.bytes + parts.count * 16);
+            for (unsigned i = 0; i < parts.count; ++i)
+            {
+                auto &p = parts.part[i];
+                p.data = static_cast<Bytes>(memcpy(room, p.data, p.size));
+                room += (p.size + 15) & ~size_t(15);
+            }
+        }
+        Post([this, parts, pixel = Shader(state.pixel_shader), vertex = Shader(state.vertex_shader)] {
+            for (unsigned i = 0; i < parts.count; ++i) memcpy(reinterpret_cast<unsigned char *>(&theirs) + parts.part[i].offset, parts.part[i].data, parts.part[i].size);
+            theirs.pixel_shader = pixel;
+            theirs.vertex_shader = vertex;
+        });
+    }
+    void Issue(Gpu::Draw draw, unsigned low, unsigned last, bool programmed, bool keeps)
+    {
+        const auto layout = Gpu::VertexLayout::Of(draw.fvf);
         draw_began = clock;
         if (kept.size() > 4096) { for (auto &[at, k] : kept) Drop(k); kept.clear(); }
         Range ranges[33];
@@ -430,41 +556,24 @@ template <class Renderer> class Front final : public Gpu::Backend
         {
             const Bytes start = draw.vertices + size_t(low) * draw.stride;
             const size_t size = size_t(last - low) * draw.stride + (programmed ? draw.stride : layout.stride);
-            const Kept *k = draw.buffer && inner.CardVertices(draw, state) ? Keep(draw.buffer, draw.buffer_bytes, start, size) : nullptr;
+            const Kept *k = draw.buffer && keeps ? Keep(draw.buffer, draw.buffer_bytes, start, size) : nullptr;
             // The card's copy as memory too, for a draw the card turns down.
             if (k) draw.card = k->card, draw.vertices = k->bytes.data() + (draw.vertices - draw.buffer), draw.buffer = k->bytes.data();
             else vertices_range = int(copy(start, size));
         }
-        if (!queue) { inner.Draw(draw, state); return; }
+        if (!queue) { inner.Draw(draw, theirs); return; }
         if (streamed && !stream_there)
         {
             stream_there = true;
             auto *room = static_cast<Bytes>(memcpy(queue->Room(draw.stream_bytes), draw.stream, draw.stream_bytes));
             queue->Post([this, room, size = draw.stream_bytes] { stream.assign(room, room + size); });
         }
-        Parts parts;
-        const auto part = [&](size_t from, size_t to) { Compare(parts, state, from, to - from); };
-        part(0, offsetof(Gpu::State, stage));
-        part(offsetof(Gpu::State, stage), offsetof(Gpu::State, viewport_x));
-        part(offsetof(Gpu::State, viewport_x), offsetof(Gpu::State, world));
-        // Matrices, lights, material and clip planes, for those who look at them.
-        if (!programmed || state.render[152]) part(offsetof(Gpu::State, world), offsetof(Gpu::State, pixel_shader));
-        if (state.pixel_shader.tokens) part(offsetof(Gpu::State, ps_constants), offsetof(Gpu::State, vertex_shader));
-        if (programmed) part(offsetof(Gpu::State, vs_constants), offsetof(Gpu::State, vs_integers));
-        if (programmed || state.pixel_shader.tokens) part(offsetof(Gpu::State, vs_integers), sizeof(Gpu::State));
         const size_t index_bytes = draw.indices ? (size_t(draw.index_count) * 2 + 15) & ~size_t(15) : 0, input_bytes = (input_count * sizeof(Gpu::Input) + 15) & ~size_t(15);
-        unsigned char *room = queue->Room(bytes + parts.bytes + parts.count * 16 + index_bytes + input_bytes);
+        unsigned char *room = queue->Room(bytes + index_bytes + input_bytes);
         if (!room)   // too much to carry
         {
-            Do([&] { theirs = state; inner.Draw(draw, state); });
-            sent = state;
+            Do([&] { inner.Draw(draw, theirs); });
             return;
-        }
-        for (unsigned i = 0; i < parts.count; ++i)
-        {
-            auto &p = parts.part[i];
-            p.data = static_cast<Bytes>(memcpy(room, p.data, p.size));
-            room += (p.size + 15) & ~size_t(15);
         }
         for (unsigned i = 0; i < range_count; ++i)
         {
@@ -481,10 +590,7 @@ template <class Renderer> class Front final : public Gpu::Backend
         if (vertices_range >= 0) draw.vertices += ranges[vertices_range].moved;
         for (unsigned i = 0; i < input_count; ++i) if (range_of[i] >= 0) inputs[i].data += ranges[range_of[i]].moved;
         if (input_count) draw.inputs = static_cast<Gpu::Input *>(memcpy(room, inputs, input_count * sizeof(Gpu::Input)));
-        queue->Post([this, draw, parts, streamed, pixel = Shader(state.pixel_shader), vertex = Shader(state.vertex_shader)]() mutable {
-            for (unsigned i = 0; i < parts.count; ++i) memcpy(reinterpret_cast<unsigned char *>(&theirs) + parts.part[i].offset, parts.part[i].data, parts.part[i].size);
-            theirs.pixel_shader = pixel;
-            theirs.vertex_shader = vertex;
+        queue->Post([this, draw, streamed]() mutable {
             if (streamed) draw.vertices = stream.data() + (draw.vertices - draw.stream), draw.stream = stream.data();
             inner.Draw(draw, theirs);
         });
@@ -493,6 +599,7 @@ template <class Renderer> class Front final : public Gpu::Backend
     void DrawGlide(unsigned primitive, const Gpu::GlideVertex *vertices, unsigned count, const Gpu::GlideState &state) override
     {
         if (!active || !vertices || !count || count > 1000000) return;
+        Gather();
         Touch();
         if (queue)
         {
@@ -502,10 +609,11 @@ template <class Renderer> class Front final : public Gpu::Backend
         }
         Post([this, primitive, vertices, count, state] { inner.DrawGlide(primitive, vertices, count, state); });
     }
-    void End() override { active = false; Post([this] { inner.End(); }); }
-    void Flush() override { Post([this] { inner.Flush(); }); if (queue) queue->Kick(); }
+    void End() override { Gather(); active = false; Post([this] { inner.End(); }); }
+    void Flush() override { Gather(); Post([this] { inner.Flush(); }); if (queue) queue->Kick(); }
     void Sync(const Gpu::Surface &surface, bool will_write) override
     {
+        Gather();
         if (!surface.bits) return;
         const auto found = drawn.find(surface.bits);
         const bool newer = found != drawn.end() && found->second, taken = will_write && textures.erase(surface.bits);
@@ -524,6 +632,7 @@ template <class Renderer> class Front final : public Gpu::Backend
     }
     bool CopyColor(const Gpu::Surface &from, const Gpu::Surface &to) override
     {
+        Gather();
         const Held *source = Holds(from.bits);
         if (from.bits == to.bits || !source || source->surface.width != to.width || source->surface.height != to.height ||
             source->surface.bit_count != 32 || to.bit_count != 32) return false;
@@ -539,6 +648,7 @@ template <class Renderer> class Front final : public Gpu::Backend
     }
     void SyncDepth(const Gpu::Surface &s) override
     {
+        Gather();
         const auto found = drawn.find(s.bits);
         if (found == drawn.end()) return;
         Do([this, &s] { inner.SyncDepth(s); });
@@ -558,11 +668,13 @@ template <class Renderer> class Front final : public Gpu::Backend
     // Their memory may go after this: what is still to be read of it comes first.
     void Forget(unsigned owner, unsigned handle) override
     {
+        Gather();
         Lose([&](const Gpu::Surface &s) { return s.owner == owner && s.handle == handle; });
         Do([this, owner, handle] { inner.Forget(owner, handle); });
     }
     void Release(Bytes bits, unsigned long bytes) override
     {
+        Gather();
         const auto inside = [&](Bytes p) { return uintptr_t(p) >= uintptr_t(bits) && uintptr_t(p) - uintptr_t(bits) < bytes; };
         if (inside(stand.picture)) stand = {};
         Lose([&](const Gpu::Surface &s) { return inside(s.bits); });

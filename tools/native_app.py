@@ -256,7 +256,7 @@ def build_test(source, name, *, prepare_assets=True, dos_vm=False, vulkan=None):
     gpu_flags = ['-DNEO98_WITH_VULKAN'] if with_vulkan else []
     if with_vulkan:
         extra += vulkan_objects()
-        libraries += ['-lvulkan']
+        libraries += RENDERER_LIBS
     extra += cpu_objects(FLAGS, out / 'object-cache')
     # Two tests may want the same runner at the same time: link to a private
     # name and move it into place, so neither reads a half-written binary.
@@ -387,7 +387,7 @@ def build_host(name='neo98-host', replaced=None, *, vulkan=None):
     if with_vulkan:
         extra = vulkan_objects()
         cflags += ['-DNEO98_WITH_VULKAN']
-        libs += ['-lvulkan']
+        libs += RENDERER_LIBS
     from native_build import compile_objects
     extra += compile_objects(ROOT, [ROOT / 'tools/host_devices/linux.cpp'], [*FAST_FLAGS, *gtk_flags],
                              neo98.tool_environment(), ROOT / 'build/native-app/object-cache-fast')
@@ -416,7 +416,7 @@ def build_headless_host(*, vulkan=None):
     if vulkan:
         extra += vulkan_objects()
         cflags += ['-DNEO98_WITH_VULKAN']
-        libs += ['-lvulkan', '-lX11']
+        libs += [*RENDERER_LIBS, '-lX11']
     extra += dos_vm_objects(FAST_FLAGS, cache)
     cflags += ['-DNEO98_WITH_DOSBOX']
     return build_fast('neo98_headless.cpp', 'neo98-headless', compile_flags=cflags, link_flags=['-lz', *libs], extra_inputs=extra)
@@ -437,12 +437,16 @@ def linux_gtk_flags():
                    '-l:libcairo.so.2', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-lX11', '-lXext', '-lXrandr', '-lXcursor', '-lXfixes', '-lXi', '-lXss', '-lXcomposite', '-lXdamage', '-lXtst']
 
 
+# Mesa's driver calls the program's own drm functions (host_nouveau.h).
+RENDERER_LIBS = ['-lvulkan', '-Wl,--export-dynamic-symbol=drm*']
+
+
 def vulkan_objects():
     """Compile the Linux renderer and runtime shader translator."""
     from build_vulkan_shaders import generate
     from native_build import compile_objects
     generate()
-    return compile_objects(ROOT, [ROOT / 'tools/host_vulkan.cpp', ROOT / 'tools/host_opengl.cpp', ROOT / 'tools/vulkan_program.cpp',
+    return compile_objects(ROOT, [ROOT / 'tools/host_vulkan.cpp', ROOT / 'tools/host_opengl.cpp', ROOT / 'tools/host_nouveau.cpp', ROOT / 'tools/vulkan_program.cpp',
                                  ROOT / 'src/d3d_shader_msl.cpp'], FAST_FLAGS,
                            neo98.tool_environment(), ROOT / 'build/native-app/object-cache-fast')
 
@@ -451,7 +455,7 @@ def build_probe(*, vulkan=False):
     """Build the headless native runner used for Linux graphics and app tests."""
     if vulkan:
         return build_fast('probe_application.cpp', 'neo98-probe-vulkan',
-                          compile_flags=['-DNEO98_WITH_VULKAN'], link_flags=['-lvulkan'],
+                          compile_flags=['-DNEO98_WITH_VULKAN'], link_flags=RENDERER_LIBS,
                           extra_inputs=vulkan_objects())
     return build_fast('probe_application.cpp', 'neo98-probe')
 

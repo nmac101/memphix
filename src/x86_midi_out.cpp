@@ -291,7 +291,9 @@ void Application::PumpMidiStream(void *opaque)
         const unsigned type = (event.event >> 24) & 0x7f;
         const unsigned parameter = event.event & 0xffffff;
         // MEVT_SHORTMSG 0, MEVT_TEMPO 1, MEVT_NOP 2.
-        if (type == 0) { Sound::Shared().WakeOutput(); Sound::Lock(); device.synth.ShortMessage(parameter); Sound::Unlock(); }
+        // How long ago it was due, for its place in the sound.
+        const unsigned long long behind = device.carry + (device.division & 0x8000 ? 0 : due * (device.tempo ? device.tempo : 500000) / (device.division ? device.division : 96));
+        if (type == 0) { Sound::Shared().WakeOutput(); Sound::Lock(); device.synth.Play(parameter, behind); Sound::Unlock(); }
         else if (type == 1) device.tempo = parameter ? parameter : device.tempo;
         if ((event.event >> 24) == 0x80 && event.data_bytes)
         {
@@ -604,7 +606,7 @@ unsigned Application::MidiOutApi(ApiName name, const unsigned *a)
         if (device.stream) return BadOpenMode;
         Sound::Shared().WakeOutput();
         Sound::Lock();
-        device.synth.ShortMessage(a[1]);
+        device.synth.Play(a[1]);
         Sound::Unlock();
         return NoError;
     }

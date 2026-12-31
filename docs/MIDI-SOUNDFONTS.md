@@ -63,3 +63,12 @@ Tests: `tools/test_included_soundfont.py` (the download),
 `tools/test_soundfont_host.py` (menu, settings and sound of the Mac app) and
 `tools/test_linux_soundfont.py` (the same under Linux, and MS-DOS
 programs). All use the small generated file of `tools/soundfont_fixture.py`.
+
+## Timing
+
+A note starts at the moment it was due, not at the start of the next block of
+sound (23 ms). `Synth::Play` takes how long ago a message was due and
+`Synth::Render` places it, to 1.5 ms, inside the block. For that all music is
+heard one block and 10 ms later, plus up to 40 ms more where a sound server
+turns out to need it. DOS programs and MIDI ports of Linux do not use this: they
+have their own timing.

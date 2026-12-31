@@ -461,14 +461,16 @@ void Application::PumpMciDevices()
                 else
                 {
                     Sound::Lock();
-                    device.synth.ShortMessage(event.event);
+                    device.synth.Play(event.event, device.carry + (device.ticks - event.tick) * tempo / device.division);
                     Sound::Unlock();
                 }
             }
             if (device.next >= device.events || device.ticks >= device.ticks_target)
             {
+                // After the last notes, which are still to be heard.
                 Sound::Lock();
-                device.synth.AllNotesOff();
+                for (unsigned channel = 0; channel < Sound::MidiChannels; ++channel)
+                    for (unsigned number : {64u, 123u}) device.synth.Play(0xb0 | channel | number << 8);
                 Sound::Unlock();
                 device.mode = ModeStop;
                 if (device.window) device.pending = NotifySuccessful;
@@ -716,7 +718,7 @@ unsigned Application::MciCommand(unsigned identifier, unsigned message, unsigned
                 else if ((event.event & 0xf0) != 0x90 && (event.event & 0xf0) != 0x80)
                 {
                     Sound::Lock();
-                    device.synth.ShortMessage(event.event);
+                    device.synth.Play(event.event);
                     Sound::Unlock();
                 }
             }

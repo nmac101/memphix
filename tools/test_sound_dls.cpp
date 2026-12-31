@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 using namespace Sound;
 static std::string file, sent;
@@ -102,6 +103,25 @@ int main(int argc, char **argv)
         extern bool LoadsDls(const unsigned char *, unsigned);
         LoadsDls(part.data(), unsigned(part.size()));
     }
+    // Notes that were due 20 ms apart are heard 20 ms apart, also inside one
+    // block of sound: the first on the left, the second on the right.
+    synth.Reset();
+    play(synth, 4096);
+    std::this_thread::sleep_for(std::chrono::milliseconds(93));   // as long as it is heard
+    synth.Play(0xb0 | 10 << 8, 95000);
+    synth.Play(0xb1 | 10 << 8 | 127 << 16, 95000);
+    synth.Play(0x90 | 60 << 8 | 127 << 16, 80000);
+    synth.Play(0x91 | 60 << 8 | 127 << 16, 60000);
+    std::vector<short> both;
+    for (unsigned i = 0; i < 3; ++i) { const auto more = play(synth, 4096); both.insert(both.end(), more.begin(), more.end()); }
+    const auto starts = [&](unsigned side) { size_t i = side; while (i < both.size() && !both[i]) i += 2; assert(i < both.size()); return int(i / 2); };
+    std::fprintf(stderr, "notes start at %d and %d\n", starts(0), starts(1));
+    assert(starts(0) > 64 && std::abs(starts(1) - starts(0) - 882) <= 96);
+    // Ending the music drops the notes that wait and keeps the order.
+    synth.Reset();
+    synth.Play(0x90 | 60 << 8 | 127 << 16);
+    synth.AllNotesOff();
+    assert(!synth.Sounding());
     // A port of the host gets the messages, and silence when it is left.
     static const MidiPorts ports = {[] { return 1u; }, [](unsigned, char *, unsigned) { return true; }, [](unsigned) { return 7; },
         [](int, const unsigned char *bytes, unsigned length) { sent.append((const char *)bytes, length); }, [](int) { sent += "closed"; }};

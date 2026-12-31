@@ -67,6 +67,11 @@ class Synth
     // byte, the two data bytes above it. A running status is not allowed here,
     // because midiOutShortMsg never carries one.
     void ShortMessage(unsigned message);
+    // The same for a message that was due `age` microseconds ago. All of them
+    // are heard the same short time later and at the distance they had: a
+    // block of sound is too long for its notes to start together. A port of
+    // the host gets it at once.
+    void Play(unsigned message, unsigned long long age = 0);
     // A system exclusive block. Only the two messages that change the sound
     // are followed: the General MIDI reset and the master volume of the
     // universal real time block.
@@ -116,8 +121,17 @@ class Synth
     unsigned master = 0x4000;       // 0 to 0x4000, the universal master volume
     unsigned clock = 0;
     int port = -1;
+    // What Play got and Render has not reached, and the clock of the sound.
+    struct Timed { unsigned long long when; unsigned message; };
+    static constexpr unsigned Waiting = 1024;
+    Timed timed[Waiting];
+    unsigned timed_head = 0, timed_count = 0, settled = 0;
+    unsigned long long heard = 0, spare = 0;   // microseconds: where the next block begins; more delay, learned
+    void PlayNext();
+    void Clear();
 
     bool StartRecording(unsigned channel, unsigned key, unsigned velocity);
+    void RenderVoices(short *out, unsigned frames);
     void RenderRecordings(short *out, unsigned frames);
     Voice *FreeVoice();
     // The player of this synthesizer. Reset lets it go, and so does an owner

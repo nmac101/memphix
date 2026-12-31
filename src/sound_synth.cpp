@@ -19,6 +19,7 @@
 #include "sound.h"
 #include "sound_dls.h"
 #include <atomic>
+#include <chrono>
 namespace Sound
 {
 const unsigned char *(*InstrumentFile)(unsigned &size) = nullptr;
@@ -147,6 +148,11 @@ bool Synth::Route(unsigned device)
 }
 void Synth::Reset()
 {
+    timed_count = 0;
+    Clear();
+}
+void Synth::Clear()
+{
     Recordings();
     if (port >= 0)
         for (unsigned channel = 0; channel < MidiChannels; ++channel)
@@ -163,6 +169,12 @@ void Synth::Reset()
 }
 void Synth::AllNotesOff()
 {
+    // The notes that wait are not played; programs and controllers still count.
+    while (timed_count)
+    {
+        if ((timed[timed_head].message & 0xe0) == 0x80) timed[timed_head].message = 0;
+        PlayNext();
+    }
     if (port >= 0)
         for (unsigned channel = 0; channel < MidiChannels; ++channel)
             for (unsigned number : {64u, 123u})
@@ -180,6 +192,7 @@ void Synth::AllNotesOff()
 }
 bool Synth::Sounding() const
 {
+    if (timed_count) return true;
     if (held.player) return held.player->Sounding();
     for (const auto &voice : voices)
         if (voice.used) return true;
@@ -416,7 +429,8 @@ void Synth::ShortMessage(unsigned message)
     const unsigned data1 = (message >> 8) & 0x7f, data2 = (message >> 16) & 0x7f;
     if (status >= 0xf0)
     {
-        if (status == 0xff) Reset();
+        if (status == 0xff) Clear();
+        if (status == 0xf4) master = message >> 8;   // LongMessage's, no program sends it
         return;
     }
     const unsigned channel = status & 0xf;
@@ -448,10 +462,13 @@ void Synth::LongMessage(const unsigned char *bytes, unsigned length)
     if (port >= 0 && bytes && length) { HostMidi->Send(port, bytes, length); return; }
     if (!bytes || length < 4 || bytes[0] != 0xf0) return;
     // F0 7E <device> 09 01 F7, the General MIDI system on reset.
-    if (bytes[1] == 0x7e && length >= 6 && bytes[3] == 0x09) { Reset(); return; }
+    if (bytes[1] == 0x7e && length >= 6 && bytes[3] == 0x09) { if (timed_count) Play(0xff); else Reset(); return; }
     // F0 7F <device> 04 01 <lsb> <msb> F7, the universal master volume.
     if (bytes[1] == 0x7f && length >= 8 && bytes[3] == 0x04 && bytes[4] == 0x01)
-        master = (bytes[5] & 0x7f) | ((unsigned)(bytes[6] & 0x7f) << 7);
+    {
+        const unsigned level = (bytes[5] & 0x7f) | ((unsigned)(bytes[6] & 0x7f) << 7);
+        if (timed_count) Play(0xf4 | level << 8); else master = level;
+    }
 }
 
 // One envelope for a block of time. `level` is linear while it rises, and
@@ -546,8 +563,58 @@ void Synth::RenderRecordings(short *out, unsigned frames)
         frames -= count;
     }
 }
+namespace
+{
+unsigned long long Microseconds()
+{
+    return (unsigned long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+} // namespace
+void Synth::PlayNext()
+{
+    const unsigned message = timed[timed_head].message;
+    timed_head = (timed_head + 1) % Waiting;
+    --timed_count;
+    ShortMessage(message);
+}
+void Synth::Play(unsigned message, unsigned long long age)
+{
+    if (port >= 0) { ShortMessage(message); return; }
+    // What reads a file is done here, not between two blocks of sound.
+    Recordings();
+    Follow();
+    if (timed_count == Waiting) PlayNext();
+    unsigned long long when = Microseconds() - age;
+    if (timed_count)   // the order stays, whatever the ages say
+        if (const auto last = timed[(timed_head + timed_count - 1) % Waiting].when; when < last) when = last;
+    timed[(timed_head + timed_count++) % Waiting] = {when, message};
+}
 void Synth::Render(short *out, unsigned frames)
 {
+    // A block plays what was due while the one before it was heard. 10 ms more
+    // are for the players, which look at their music every 5 ms, and the rest
+    // for a computer or a sound server that turns out to need it.
+    const unsigned long long length = frames * 1000000ull / OutputRate, aim = Microseconds() - length - 10000 - spare;
+    // Sound servers ask for several blocks at once, so only a long way off is a new start.
+    if (heard + 100000 < aim || heard > aim + 100000) { heard = aim; settled = 0; }
+    else heard += (long long)(aim - heard) / 16;
+    ++settled;
+    unsigned done = 0;
+    while (timed_count && timed[timed_head].when < heard + length)
+    {
+        const unsigned long long when = timed[timed_head].when;
+        if (when < heard && settled > 20) { spare += heard - when; if (spare > 40000) spare = 40000; }
+        // Envelopes count in blocks, so a note begins with one: 1.5 ms.
+        const unsigned at = when <= heard ? 0 : unsigned((when - heard) * OutputRate / 1000000) / Block * Block;
+        if (at > done) { RenderVoices(out + done * OutputChannels, at - done); done = at; }
+        PlayNext();
+    }
+    RenderVoices(out + done * OutputChannels, frames - done);
+    heard += length;
+}
+void Synth::RenderVoices(short *out, unsigned frames)
+{
+    if (!frames) return;
     if (held.player)
     {
         held.player->Render(out, frames);

@@ -386,13 +386,20 @@ struct Application::DirectDrawHal
     HalSurface *surfaces = nullptr;
     unsigned surface_count = 0, surface_capacity = 0;
     unsigned handle_cache[HandleCache] = {};   // handle modulo the size -> record index + 1
-    unsigned lcl_cache[HandleCache] = {};      // hash of the LCL -> record index + 1
+    // Hash of the LCL -> record index + 1, or 0 and the count of additions it had
+    // no record at. Two for each hash: textures of one draw that share one would
+    // push each other out every time.
+    struct Found { unsigned lcl = 0, record = 0, additions = 0; } lcl_cache[HandleCache / 2][2];
     // LCLs without a record, as of the last one that was added: the lower
     // levels of a texture often have none, and every draw asks for them.
-    struct Missing { unsigned lcl = 0, additions = 0; } lcl_missing[HandleCache];
+    struct Missing { unsigned lcl = 0, additions = 0; };
     unsigned additions = 0;
     Missing handle_missing[HandleCache];   // the same for handles that no texture has
     unsigned handle_misses = 0;
+    // The textures HalBindTextures gave the backend last, as long as nothing
+    // but draws and their states came since.
+    unsigned bound[Gpu::State::Stages] = {};
+    bool bound_known = false;
     struct Palette
     {
         Palette *next = nullptr;
@@ -1108,18 +1115,22 @@ Application::HalSurface *Application::HalSurfaceByLcl(unsigned lcl)
     // keeps thousands of textures (Unreal Tournament over the DirectX 9
     // runtime) spent its frames in the scan. The cache is only a hint
     // and is checked against the record, which may have moved.
-    const unsigned place = (lcl * 0x9e3779b1u >> 16) % DirectDrawHal::HandleCache;
-    unsigned &cached = ddhal->lcl_cache[place];
-    if (cached && cached <= ddhal->surface_count && matches(ddhal->surfaces[cached - 1])) return &ddhal->surfaces[cached - 1];
-    auto &missing = ddhal->lcl_missing[place];
-    if (missing.lcl == lcl && missing.additions == ddhal->additions) return nullptr;
+    auto &found = ddhal->lcl_cache[(lcl * 0x9e3779b1u >> 16) % (DirectDrawHal::HandleCache / 2)];
+    for (const auto &f : found)
+        if (f.lcl == lcl)
+        {
+            if (f.record && f.record <= ddhal->surface_count && matches(ddhal->surfaces[f.record - 1])) return &ddhal->surfaces[f.record - 1];
+            if (!f.record && f.additions == ddhal->additions) return nullptr;
+        }
+    auto &place = found[found[0].lcl == lcl || found[1].lcl != lcl ? 0 : 1];
+    if (place.lcl != lcl) found[1] = found[0];
     for (unsigned i = 0; i < ddhal->surface_count; ++i)
         if (matches(ddhal->surfaces[i]))
         {
-            cached = i + 1;
+            place = {lcl, i + 1, 0};
             return &ddhal->surfaces[i];
         }
-    missing = {lcl, ddhal->additions};
+    place = {lcl, 0, ddhal->additions};
     return nullptr;
 }
 // A flip exchanges the handles of the two surfaces of the chain (seen on a
@@ -3420,6 +3431,8 @@ void Application::HalBindTextures(HalContext &c)
         // A pixel shader samples any stage, whatever its colour operation.
         ended = ended || (!c.state.pixel_shader.tokens && c.state.stage[stage][H::TSS::ColorOp] == 1);
         const unsigned handle = ended ? 0 : c.state.stage[stage][H::TSS::TextureMap];
+        if (ddhal->bound_known && ddhal->bound[stage] == handle) continue;
+        ddhal->bound[stage] = handle;
         Gpu::Surface view;
         auto *record = HalSurfaceByHandle(handle);
         const bool ok = record && HalSurfaceView(record->lcl, view) && !view.depth;
@@ -3434,6 +3447,27 @@ void Application::HalBindTextures(HalContext &c)
                      view.r_mask, view.g_mask, view.b_mask, view.a_mask, view.color_key ? 1 : 0);
             log(text);
         }
+    }
+    ddhal->bound_known = true;
+}
+// Whether every texture is as it was after this operation of DrawPrimitives2.
+static bool KeepsTextures(unsigned op)
+{
+    switch (op)
+    {
+    case H::DP2::TriangleList: case H::DP2::TriangleStrip: case H::DP2::TriangleFan: case H::DP2::LineList:
+    case H::DP2::LineStrip: case H::DP2::Points: case H::DP2::IndexedTriangleList: case H::DP2::IndexedTriangleList2:
+    case H::DP2::IndexedLineList2: case H::DP2::IndexedLineList: case H::DP2::IndexedTriangleStrip:
+    case H::DP2::IndexedTriangleFan: case H::DP2::IndexedLineStrip: case H::DP2::TriangleFanImm: case H::DP2::LineListImm:
+    case H::DP2::DrawPrimitive: case H::DP2::DrawPrimitive2: case H::DP2::DrawIndexedPrimitive: case H::DP2::DrawIndexedPrimitive2:
+    case H::DP2::ClippedTriangleFan: case H::DP2::RenderState: case H::DP2::TextureStageState: case H::DP2::SetMaterial:
+    case H::DP2::SetLight: case H::DP2::SetTransform: case H::DP2::MultiplyTransform: case H::DP2::SetVertexShader:
+    case H::DP2::SetPixelShader: case H::DP2::SetVertexShaderConst: case H::DP2::SetPixelShaderConst:
+    case H::DP2::SetVertexShaderDecl: case H::DP2::SetVertexShaderFunc: case H::DP2::SetStreamSource:
+    case H::DP2::SetStreamSource2: case H::DP2::SetStreamSourceUM: case H::DP2::SetIndices: case H::DP2::BufferBlt:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -3648,6 +3682,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     }
     auto &c = *context;
     auto &h = *ddhal;
+    h.bound_known = false;
     const unsigned flags = Read32(data + D::DP2Flags), fvf = Read32(data + D::DP2VertexType);
     const unsigned commands_lcl = Read32(data + D::DP2Commands);
     const unsigned command_offset = Read32(data + D::DP2CommandOffset), command_length = Read32(data + D::DP2CommandLength);
@@ -3726,6 +3761,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     auto begin = [&]() {
         if (begun) return true;
         begun = HalBeginBatch(c);
+        h.bound_known = false;
         return begun;
     };
     auto draw = [&](Gpu::Draw &d) {
@@ -3952,6 +3988,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     while (at + 4 <= command_length)
     {
         const unsigned op = cmd[at], count = word(at + 2), start = at;
+        h.bound_known = h.bound_known && KeepsTextures(op);
         at += 4;
         if (log && trace_calls)
         {

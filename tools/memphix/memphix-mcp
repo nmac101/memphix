@@ -55,7 +55,7 @@ def windows98(what, window=0, a=-1, b=-1, text=''):
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         answer = bus.call_sync('io.github.nmac101.Memphix', '/io/github/nmac101/Memphix', 'io.github.nmac101.Memphix', 'Do',
-                               GLib.Variant('(suiis)', (what, window, a, b, text)), None, Gio.DBusCallFlags.NO_AUTO_START, 15000).unpack()[0]
+                               GLib.Variant('(suiis)', (what, window, a, b, text)), None, Gio.DBusCallFlags.NO_AUTO_START, 60000).unpack()[0]
     except GLib.Error as error:
         raise Failed(f'Windows does not answer. Is a Memphix session running, and started since the last update? ({error.message})')
     if answer.startswith('error: '):

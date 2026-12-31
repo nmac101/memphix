@@ -16,6 +16,10 @@ void Application::ReleaseSnapshot(unsigned index){
         auto *s=*link;if(!--s->refs){*link=s->next;delete s;}return;
     }
 }
+void Application::EachProcess(void (*each)(void *,unsigned,unsigned,const char *),void *context){
+    for(unsigned i=0,n=User::ProcessContextCount();i<n;++i)if(auto *app=static_cast<Application*>(User::ProcessContextAt(i));app&&app->state!=Exited&&app->state!=Failed)
+        each(context,app->process_id,app->parent_process?app->parent_process->process_id:0,app->program_name);
+}
 unsigned Application::ToolhelpApi(ApiName name,const unsigned *a){
     const auto bad=[&](unsigned error){last_error=error;return 0u;};
     if(API_IS(name,"Toolhelp32ReadProcessMemory")){

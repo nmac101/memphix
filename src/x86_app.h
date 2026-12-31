@@ -199,6 +199,8 @@ class Application final : private Pe32::AddressSpace
     State Pump(unsigned slices = 32, bool yield_on_frame = false);
     static void PumpChildren(unsigned slices = 8, bool yield_on_frame = false);
     static unsigned LiveChildren();
+    // Every process that runs: its id, that of the one that started it (or 0), and its file.
+    static void EachProcess(void (*each)(void *context, unsigned id, unsigned parent, const char *path), void *context);
     // Called for every child process right after its image started; a host
     // runner uses it to install its watches there too.
     static inline void (*child_started)(Application &) = nullptr;
@@ -1429,6 +1431,7 @@ private:
     // WinHelpA starts WINHLP32 with the command on its line, src/x86_winhelp.cpp.
     unsigned WinHelpApi(const unsigned *);
     // A file opened from outside the machine, src/x86_host_open.cpp.
+    // Without a path, `program` is a whole command line and goes as it is.
     static void RequestOpen(const char *guest_path, const char *program = "");
     static unsigned OpenRequests();
     void RequestDosSettings(const char *guest_path, unsigned owner = 0);

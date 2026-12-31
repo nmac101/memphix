@@ -56,9 +56,11 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 
 ## What works how
 
-- **Start menu.** Linux programs are in **Programs > Linux**, by category, and
+- **Start menu.** Linux programs are in **Programs**, among those of Windows, and
   `linux firefox` in the Run box starts one by the name of its entry. The
-  list follows what is installed while the session runs.
+  list follows what is installed while the session runs. Shortcuts can be dragged,
+  renamed, copied and deleted like any other: they stay where they were put, and a
+  deleted one comes back only when its program is installed anew.
 - **Windows.** A Linux window sits in a real window of Windows, with its title
   bar, system menu, borders and taskbar button. A click on the taskbar button of
   the active window minimizes it, the next one restores it. Cascade, Tile and Minimize All

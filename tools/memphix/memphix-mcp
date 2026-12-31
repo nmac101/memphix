@@ -122,10 +122,10 @@ def linux_windows():
         return ['(Linux programs: install gir1.2-atspi-2.0 and at-spi2-core to see into them)']
     lines = []
     for program in children(Atspi.get_desktop(0)):
-        if program.get_name() == 'neo98':
-            continue  # the host, whose own window is out of sight
+        own = program.get_name() == 'neo98'  # the host: its dialogs, but not the window behind the screen
         try:
-            lines += [f'{line_of(window)} of {program.get_name()}' for window in children(program)]
+            lines += [f'{line_of(window)} of {"Memphix" if own else program.get_name()}' for window in children(program)
+                      if not own or window.get_role() in (Atspi.Role.DIALOG, Atspi.Role.ALERT, Atspi.Role.FILE_CHOOSER)]
         except GLib.Error:
             pass  # it ended meanwhile
     return lines
@@ -304,8 +304,12 @@ def labelled(tree, texts):
     return '\n'.join(lines)
 
 
-def look(everything=False, listen=False):
+def look(everything=False, listen=False, only=None):
     listed, active = front()
+    if only:
+        listed, active = [line for line in listed if line.startswith(f'[{only}]')], only
+        if not listed:
+            raise Failed(f'no window "{only}": take one from windows')
     out = []
     for line in listed:
         element = line[1:line.index(']')] if line.startswith('[') else None
@@ -321,8 +325,8 @@ def look(everything=False, listen=False):
     return '\n'.join(out)
 
 
-def snapshot(all=False):
-    return look(all, True)
+def snapshot(all=False, window=None):
+    return look(all, True, window and window.strip('[] '))
 
 
 def names():
@@ -420,8 +424,14 @@ def close(window):
     windows98('close', number)
 
 
-def run(program, argument='', linux=False):
-    windows98('linux' if linux else 'run', 0, 0, 0, program + ((' ' if linux else '\n') + argument if argument else ''))
+def programs():
+    return windows98('programs')
+
+
+def run(program, argument='', linux=False, command=False):
+    if command and argument:
+        raise Failed('put the argument into the command line')
+    windows98('linux' if linux else 'command' if command else 'run', 0, 0, 0, program + ((' ' if linux else '\n') + argument if argument else ''))
 
 
 def shot(x=0, y=0, width=0, height=0):
@@ -432,9 +442,10 @@ S, I, B = {'type': 'string'}, {'type': 'integer'}, {'type': 'boolean'}
 E = {'type': 'string', 'description': 'an id from windows or inspect, such as 1a4 (Windows) or L12 (Linux)'}
 TOOLS = {
     'snapshot': (snapshot, 'Everything on the screen as text: all windows, front to back, and inside the one in use its menu, controls, list rows and '
-                 'the texts it draws itself. With all, inside every window (the desktop icons and the taskbar too). Use it instead of a screenshot.', {'all': B}, []),
+                 'the texts it draws itself. With all, inside every window (the desktop icons and the taskbar too); with window, only that one. Use it instead of a screenshot.', {'all': B, 'window': E}, []),
     'windows': (windows, 'Lists the windows of Windows and Linux programs, front to back, with their ids. A Linux program is there twice: as a '
                 'MemphixProxy, to focus and close it, and as L ids, to see into it.', {}, []),
+    'programs': (programs, 'Lists the programs of Windows that run, also those without a window: their id, their file and their windows.', {}, []),
     'inspect': (inspect, 'The menu, controls, texts and list rows inside a window or control, with their ids. Ids of Windows end with the window.', {'element': E}, ['element']),
     'read_text': (read_text, 'The whole text of a control.', {'element': E}, ['element']),
     'click': (click, 'Presses a button or uses a Linux element. In other controls of Windows, such as toolbars, give a row, or x and y inside the control. The mouse does not move.',
@@ -446,8 +457,9 @@ TOOLS = {
     'select': (select, 'Selects a row (from 0) of a list, tree, combo box or tab control; key enter then opens it.', {'element': E, 'index': I}, ['element', 'index']),
     'focus': (focus, 'Brings a window to the front.', {'window': E}, ['window']),
     'close': (close, 'Asks a window to close; it may ask about unsaved work.', {'window': E}, ['window']),
-    'run': (run, 'Starts a program: of Windows by name or path (notepad with the argument C:\\A.TXT, or a file or address alone), or with linux a .desktop id or command.',
-            {'program': S, 'argument': S, 'linux': B}, ['program']),
+    'run': (run, 'Starts a program: of Windows by name or path (notepad with the argument C:\\A.TXT, or a file or address alone), or with linux a .desktop id or command. '
+            'With command, program is a whole command line and goes as it is, as in Start > Run: "C:\\My Folder\\SETUP.EXE" /s -x.',
+            {'program': S, 'argument': S, 'linux': B, 'command': B}, ['program']),
     'screenshot': (shot, 'A picture of the screen, or of a part of it.', {'x': I, 'y': I, 'width': I, 'height': I}, []),
 }
 

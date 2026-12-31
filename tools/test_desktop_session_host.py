@@ -25,6 +25,7 @@ import pwd
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -174,10 +175,14 @@ def run(home, machines):
         (home / name).mkdir(exist_ok=True)
     (home / 'config/mimeapps.list').write_text('[Default Applications]\napplication/pdf=viewer.desktop\nx-scheme-handler/http=viewer.desktop\n')
     (home / 'config/user-dirs.dirs').write_text('XDG_DOCUMENTS_DIR="$HOME/Papers"\n')
-    # A shortcut from before, whose icon is drawn again under a new name.
+    # Shortcuts from before, whose icon is drawn again under a new name: one in
+    # the folder they had then, one that the user has moved and renamed.
     windows = home / 'm/Windows98/WINDOWS'
+    def old(program):
+        return struct.pack('<I16xI52xH', 0x4c, 0x20, len(program)) + program.encode() + b'C:\\WINDOWS\\LINUX.EXE C:\\WINDOWS\\MEMPHIX\\00000000.ICO'
     for file, data in ((windows / 'MEMPHIX/00000000.ICO', b'old'),
-                       (windows / 'Start Menu/Programs/Linux/Multimedia/Memphix Test.lnk', b'C:\\WINDOWS\\LINUX.EXE C:\\WINDOWS\\MEMPHIX\\00000000.ICO')):
+                       (windows / 'Start Menu/Programs/Linux/Multimedia/Memphix Test.lnk', old('memphix-test.desktop')),
+                       (windows / 'Start Menu/Programs/Mine/My Prompt.lnk', old('memphix-terminal.desktop'))):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
     session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'],
@@ -513,7 +518,10 @@ def run(home, machines):
         output('xdotool', 'type', 'exit')
         key('Return')
         until('the terminal closed', lambda: 'Linux Prompt' not in output('wmctrl', '-l'))
-        assert next((home / 'm/Windows98/WINDOWS').glob('Start Menu/Programs/Linux Prompt.lnk'), None), 'no terminal in the Start menu'
+        # Linux programs are among those of Windows, and what the user moved stays there.
+        menu = windows / 'Start Menu/Programs'
+        assert (menu / 'Memphix Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
+        assert b'00000000.ICO' not in read(menu / 'Mine/My Prompt.lnk') and not (menu / 'Linux Prompt.lnk').exists(), sorted(menu.rglob('*'))
         key('alt+F4')
         time.sleep(1)
         # "Shut Down Windows" dims it like the windows of Windows: every other dot.
@@ -577,8 +585,15 @@ def run(home, machines):
         until('the dragged file is on the desktop', lambda: any((home / 'm/Windows98/WINDOWS').glob('[Dd][Ee][Ss][Kk][Tt][Oo][Pp]/dragged.txt')))
         source.terminate()
         source.wait()
+        # One that the user deletes does not come back with the next change.
+        run_box()
+        output('xdotool', 'type', r'command /c del "C:\WINDOWS\Start Menu\Programs\Test Viewer.lnk"')
+        key('Return')
+        until('the deleted shortcut is gone', lambda: not (menu / 'Test Viewer.lnk').exists())
         entry.unlink()
         until('the entry goes', lambda: not link())
+        time.sleep(1)
+        assert not (menu / 'Test Viewer.lnk').exists(), 'a deleted shortcut came back'
         # A highlight unlike the caption, for the check of the icon below.
         (home / 'm/Windows98/HILITE.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Control Panel\\Colors]\r\n"Hilight"="224 128 24"\r\n')
         run_box()

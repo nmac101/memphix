@@ -183,6 +183,26 @@ inline std::string Shortcut(const std::string &target, const std::string &argume
     return out;
 }
 
+// The arguments of a shell link, which for one of ours is the id of the program.
+inline std::string LinkArguments(const std::string &link)
+{
+    const auto word = [&](size_t at) { return at + 2 <= link.size() ? unsigned((unsigned char)link[at] | (unsigned char)link[at + 1] << 8) : 0u; };
+    if (link.size() < 0x4c || word(0) != 0x4c) return {};
+    const unsigned flags = word(20), wide = flags & 0x80 ? 2 : 1;
+    size_t at = 0x4c;
+    if (flags & 1) at += 2 + word(at); // item list
+    if (flags & 2) at += word(at) | size_t(word(at + 2)) << 16; // link info
+    for (const unsigned part : {4u, 8u, 0x10u, 0x20u}) // comment, relative path, folder, arguments
+        if (flags & part)
+        {
+            const size_t length = word(at) * wide;
+            if (at + 2 + length > link.size()) return {};
+            if (part == 0x20) { std::string out; for (size_t i = 0; i < length; i += wide) out += link[at + 2 + i]; return out; }
+            at += 2 + length;
+        }
+    return {};
+}
+
 class Desktop final : public HostDevices::Desktop
 {
     std::deque<AH_Desktop> queue;
@@ -1460,6 +1480,11 @@ private:
     std::string programs; // C:\WINDOWS\Start Menu\Programs in the language of this Windows
     std::deque<GAppInfo *> pending;
     std::set<std::string> links; // written or kept in this pass, in capitals
+    // Where the user has the shortcuts now, by program. A program that had one
+    // and has none was taken out of the menu by the user, and stays out.
+    std::multimap<std::string, std::string> placed;
+    std::set<std::string> in_menu;
+    static constexpr const char *Listed = "Software\\Memphix\\Start Menu";
     GAppInfoMonitor *monitor = nullptr;
     unsigned types_due = 0;
     std::string opening;
@@ -1467,16 +1492,6 @@ private:
     LinuxTypes::Types types;
     bool typing = false;
     static std::string Upper(std::string text) { for (char &c : text) if (c >= 'a' && c <= 'z') c -= 32; return text; }
-    static const char *Folder(const char *categories)
-    {
-        static const std::pair<const char *, const char *> known[] = {
-            {"Game", "Games"}, {"Development", "Programming"}, {"Education", "Education"}, {"Science", "Education"},
-            {"Graphics", "Graphics"}, {"Network", "Internet"}, {"AudioVideo", "Multimedia"}, {"Audio", "Multimedia"},
-            {"Video", "Multimedia"}, {"Office", "Office"}, {"Settings", "Settings"}, {"System", "System Tools"}, {"Utility", "Accessories"}};
-        const std::string all = ";" + std::string(categories ? categories : "") + ";";
-        for (const auto &[category, folder] : known) if (all.find(";" + std::string(category) + ";") != std::string::npos) return folder;
-        return "Other";
-    }
     // The user's folders in the Favorites menu of Explorer and of Start.
     void Places()
     {
@@ -1557,7 +1572,8 @@ private:
         while (!pending.empty()) { g_object_unref(pending.front()); pending.pop_front(); }
         links.clear();
         Files::System().MakeDirectory(Icons);
-        Files::System().MakeDirectory((programs + "\\Linux").c_str());
+        placed.clear(); in_menu.clear();
+        Find(programs.substr(0, programs.rfind('\\')));
         GList *all = g_app_info_get_all();
         for (GList *at = all; at; at = at->next)
         {
@@ -1566,7 +1582,7 @@ private:
             else g_object_unref(at->data);
         }
         g_list_free(all);
-        if (pending.empty()) Sweep(programs + "\\Linux");
+        if (pending.empty()) Swept();
     }
     // Add/Remove Programs lists the Linux programs too.
     static constexpr const char *Removable = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
@@ -1605,27 +1621,34 @@ private:
         const std::string id = g_app_info_get_id(app);
         const std::string title = Title(app);
         if (title.empty() || Ansi(id).size() > 200) return;
-        // The terminal is beside the MS-DOS Prompt.
-        const std::string folder = id == "memphix-terminal.desktop" ? programs : programs + "\\Linux\\" + Folder(g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(app)));
-        std::string link = folder + "\\" + title + ".lnk";
-        for (int n = 2; links.count(Upper(link)); ++n) link = folder + "\\" + title + " (" + std::to_string(n) + ").lnk";
-        if (link.size() >= 259) return;
-        links.insert(Upper(link));
+        // Among those of Windows in Programs, until the user moves it.
+        unsigned node = 0;
+        const bool known = !LinuxControl::Text(LinuxControl::Machine, Listed, id.c_str()).empty();
+        const std::string before = Upper(programs + "\\Linux\\"); // where they were once
+        std::vector<std::string> wanted;
+        for (auto [at, end] = placed.equal_range(Ansi(id)); at != end; ++at) if (known || Upper(at->second).compare(0, before.size(), before)) wanted.push_back(at->second);
+        if (!known && wanted.empty())
+        {
+            std::string link = programs + "\\" + title + ".lnk";
+            for (int n = 2; links.count(Upper(link)) || !files.Lookup(link.c_str(), node); ++n) link = programs + "\\" + title + " (" + std::to_string(n) + ").lnk";
+            if (link.size() >= 259) return;
+            wanted.push_back(link);
+        }
+        in_menu.insert(id);
+        for (const auto &link : wanted) links.insert(Upper(link));
         if (const std::string opener = Icons + ("\\" + title) + ".exe";
             (g_app_info_supports_files(app) || g_app_info_supports_uris(app)) && !links.count(Upper(opener)))
         { AddOpener(opener); types.Program(opener, id.c_str()); }
         AddRemovable(id, title);
-        unsigned node = 0;
         const std::string icon = Icons + LinuxTypes::Types::Icon(app);
         const std::string comment = Ansi(g_app_info_get_description(app) ? g_app_info_get_description(app) : "").substr(0, 200);
         const std::string data = Shortcut(Agent, Ansi(id), icon, comment) + LinuxTypes::Types::Stamp(app);
         // shortcut: a new icon theme alone changes no icon, delete C:\WINDOWS\MEMPHIX for that.
-        if (!files.Lookup(link.c_str(), node) && !files.Materialize(node) && files.Get(node)->size == data.size() &&
-            !memcmp(files.Bytes(node), data.data(), data.size()) && !files.Lookup(icon.c_str(), node))
-            return;
-        if (!files.Lookup(link.c_str(), node) && !files.Materialize(node))
+        wanted.erase(std::remove_if(wanted.begin(), wanted.end(), [&](const std::string &link) { return Content(link) == data; }), wanted.end());
+        if (wanted.empty() && !files.Lookup(icon.c_str(), node)) return;
+        for (auto [at, end] = placed.equal_range(Ansi(id)); at != end; ++at)
         {
-            const std::string before(reinterpret_cast<const char *>(files.Bytes(node)), files.Get(node)->size);
+            const std::string before = Content(at->second);
             if (const size_t at = before.find(Icons + std::string("\\")); at != std::string::npos)
                 if (const std::string old = before.substr(at, icon.size()); old != icon && g_str_has_suffix(old.c_str(), ".ICO")) files.Remove(old.c_str(), false);
         }
@@ -1648,13 +1671,44 @@ private:
             if (image) images.push_back(Scaled(image, size));
         }
         if (!images.empty()) { const auto bytes = IconFile(images); files.Seed(icon.c_str(), bytes.data(), bytes.size()); }
-        files.MakeDirectory(folder.c_str());
-        if (const unsigned error = files.Seed(link.c_str(), data.data(), data.size()))
-            fprintf(stderr, "NEO98 desktop: %s not written, error %u\n", link.c_str(), error);
+        for (const auto &link : wanted)
+            if (const unsigned error = files.Seed(link.c_str(), data.data(), data.size()))
+                fprintf(stderr, "NEO98 desktop: %s not written, error %u\n", link.c_str(), error);
+    }
+    static std::string Content(const std::string &path)
+    {
+        auto &files = Files::System(); unsigned node = 0;
+        if (files.Lookup(path.c_str(), node) || files.Get(node)->attributes & 16 || files.Materialize(node)) return {};
+        return {reinterpret_cast<const char *>(files.Bytes(node)), files.Get(node)->size};
+    }
+    void Find(const std::string &folder)
+    {
+        auto &files = Files::System();
+        unsigned directory = 0, node = 0, cursor = 0;
+        if (files.Lookup(folder.c_str(), directory)) return;
+        std::vector<std::string> inside;
+        char path[260];
+        while (!files.EnumerateNext(directory, cursor, node)) if (files.Path(node, path)) inside.push_back(path);
+        for (const auto &name : inside)
+            if (!files.Lookup(name.c_str(), node) && files.Get(node)->attributes & 16) Find(name);
+            else if (name.size() > 4 && Upper(name.substr(name.size() - 4)) == ".LNK")
+                if (const std::string link = Content(name); link.find(Agent) != std::string::npos) placed.emplace(LinkArguments(link), name);
+    }
+    // After every program had its turn.
+    void Swept()
+    {
+        const std::string menu = programs.substr(0, programs.rfind('\\')), before = programs + "\\Linux";
+        auto &store = Registry::System();
+        unsigned key = 0; bool created = false;
+        // The folder they were in once goes, unless the user has something in it.
+        if (store.Open(store.roots[2], Listed, false, key, created)) { Sweep(before, true); Files::System().Remove(before.c_str(), true); }
+        Sweep(menu, false);
+        if (!store.Open(store.roots[2], "Software\\Memphix", true, key, created)) store.DeleteKey(key, "Start Menu");
+        if (!store.Open(store.roots[2], Listed, true, key, created)) for (const auto &id : in_menu) store.Set(key, id.c_str(), 1, "1", 2);
     }
     // Shortcuts of programs that are gone. Only links to the agent go: what
-    // the user put into the folder stays.
-    void Sweep(const std::string &folder)
+    // the user put into the folder stays. `empty`: folders without anything go too.
+    void Sweep(const std::string &folder, bool empty)
     {
         auto &files = Files::System();
         unsigned directory = 0, node = 0, cursor = 0;
@@ -1671,7 +1725,7 @@ private:
             if (data.find(Agent) != std::string::npos || data.find("C:\\WINDOWS\\MEMPHIX.EXE") != std::string::npos /* its name before */ || data.find("MemphixDesktop") != std::string::npos) gone.push_back(name);
         }
         for (const auto &name : gone) files.Remove(name.c_str(), false);
-        for (const auto &name : folders) { Sweep(name); files.Remove(name.c_str(), true); } // stays unless empty
+        for (const auto &name : folders) { Sweep(name, empty); if (empty) files.Remove(name.c_str(), true); } // stays unless empty
     }
     void Programs()
     {
@@ -1683,10 +1737,10 @@ private:
             AddProgram(app); g_object_unref(app);
             if (pending.empty())
             {
-                Sweep(programs + "\\Linux");
+                Swept();
                 AddOpener(Opener);
                 SweepRemovable();
-                Sweep(Icons);
+                Sweep(Icons, true);
                 printf("NEO98 HOST desktop programs=%zu\n", links.size()); fflush(stdout);
             }
         }
@@ -1818,8 +1872,7 @@ private:
         LinuxAutomation::ask = [this](const AH_Desktop &record) { Send(record); return agent != 0; };
         LinuxAutomation::idle = [this] {
             static XScreenSaverInfo *info = XScreenSaverAllocInfo();
-            // Whoever watches a film is there too.
-            return !panel.Inhibited() && info && XScreenSaverQueryInfo(display, DefaultRootWindow(display), info) ? unsigned(info->idle) : 0u;
+            return info && XScreenSaverQueryInfo(display, DefaultRootWindow(display), info) ? unsigned(info->idle) : 0u;
         };
         LinuxAutomation::Serve();
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,

@@ -73,13 +73,13 @@ inline void Used()
     notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); LinuxTray::Busy(false); return G_SOURCE_REMOVE; }, nullptr);
 }
 // Whoever uses the computer is asked first. A yes lasts until ten minutes after
-// the last call, a no for ten minutes; after a no, nothing goes unasked.
+// the last call, a no for ten minutes.
 inline std::function<unsigned()> idle; // milliseconds without input; the host sets it
-constexpr gint64 Lasts = 600 * G_USEC_PER_SEC, Away = 300 * G_USEC_PER_SEC, Unanswered = 60;
+constexpr gint64 Lasts = 600 * G_USEC_PER_SEC, Away = 120 * G_USEC_PER_SEC, Unanswered = 60;
 constexpr char Refused[] = "error: the user of this computer did not allow it. Do not try again now; tell whoever gave you the task.";
 inline std::vector<GDBusMethodInvocation *> asking;
 inline gint64 allowed_until = 0, refused_until = 0, typed = 0;
-inline bool said_yes = false, said_no = false;
+inline bool said_yes = false;
 inline guint unanswered = 0;
 inline bool Question(bool on) { AH_Desktop record{}; record.op = AH_DESK_PERMIT; record.id = on; return ask && ask(record); }
 inline void Allow() { allowed_until = g_get_monotonic_time() + Lasts; Used(); }
@@ -91,11 +91,11 @@ inline void Permitted(const char *answer)
 inline void Decided(bool yes)
 {
     if (asking.empty()) return;
-    said_yes = yes; said_no = !yes;
+    said_yes = yes;
     if (yes) Allow(); else allowed_until = 0, refused_until = g_get_monotonic_time() + Lasts;
     Permitted(yes ? "ok" : Refused);
 }
-// Somebody is there: input in the last five minutes that is not a key of the caller.
+// Somebody uses it: input in the last two minutes that is not a key of the caller.
 inline bool InUse(gint64 now)
 {
     const gint64 last = now - gint64(idle ? idle() : 0) * 1000;
@@ -107,7 +107,7 @@ inline void Permit(GDBusMethodInvocation *invocation, bool types)
     const gint64 now = g_get_monotonic_time();
     if (now < refused_until) return Answer(invocation, Refused);
     if (now >= allowed_until) said_yes = false;
-    if (said_yes || (!said_no && !InUse(now))) { if (types) typed = now; Allow(); return Answer(invocation, "ok"); }
+    if (said_yes || !InUse(now)) { if (types) typed = now; Allow(); return Answer(invocation, "ok"); }
     if (asking.empty())
     {
         if (!Question(true)) return Answer(invocation, "error: Windows is still starting");
@@ -204,7 +204,19 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
         // START.EXE: `program "argument"`, or the file alone.
         if (cut == std::string::npos) X86::Application::RequestOpen(text.c_str()); else X86::Application::RequestOpen(text.substr(cut + 1).c_str(), text.substr(0, cut).c_str());
         return "ok"; }
+    if (what == "command") { if (text.empty()) return "error: no program"; X86::Application::RequestOpen("", text.c_str()); return "ok"; }
     if (what == "linux") return run && run(Coded(text, "UTF-8", "WINDOWS-1252")) ? "ok" : "error: the program could not be started";
+    if (what == "programs")
+    {
+        std::string out;
+        X86::Application::EachProcess([](void *to, unsigned id, unsigned parent, const char *path) {
+            std::string line = Hex(id) + " " + path + (parent ? " started by " + Hex(parent) : ""); unsigned seen = 0;
+            for (unsigned top = User::GetTopWindow(0); top; top = User::GetWindow(top, 2))
+                if (User::WindowProcess(top) == id && User::IsVisible(top) && Text(top) != Notice) line += (seen++ ? ", " : " windows ") + Hex(top) + " \"" + Text(top) + "\"";
+            *static_cast<std::string *>(to) += line + (seen ? "\n" : " no window\n");
+        }, &out);
+        return out;
+    }
     if (what == "windows")
     {
         std::string out;

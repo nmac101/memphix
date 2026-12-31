@@ -597,7 +597,6 @@ class Panel
     }
 
 public:
-    bool Inhibited() const { return !inhibited.empty(); }
     // For the settings of GTK, and as lines of kdeglobals.
     std::map<std::string, int> numbers;
     std::map<std::string, std::string> strings;

@@ -27,7 +27,7 @@ void (*dos_failure_hook)(void *, const char *, const char *) = nullptr;
 
 void Application::RequestOpen(const char *guest_path, const char *program)
 {
-    if (!guest_path || !*guest_path)
+    if (!guest_path || (!*guest_path && !*program))
         return;
     open_requests.push_back({guest_path, program});
     // The thread that will start it may rest in GetMessage: WM_NULL wakes it
@@ -131,13 +131,14 @@ void Application::ServeOpenRequests(bool recorded)
             break;
         const unsigned directory_call[] = {windows, 260};
         Api("GetWindowsDirectoryA", directory_call);
-        std::string folder = path;
+        // Of a command line, the program's own.
+        std::string folder = !path.empty() ? path : program[0] == '"' ? program.substr(1, program.find('"', 1) - 1) : program.substr(0, program.find(' '));
         const auto slash = folder.rfind('\\');
         if (slash != std::string::npos)
             folder.resize(slash < 3 ? 3 : slash);
         else
             folder = "C:\\"; // an address
-        const std::string line = std::string(ReadString(windows)) + "\\COMMAND\\START.EXE " + (program.empty() ? "" : program + " ") + "\"" + path + "\"";
+        const std::string line = std::string(ReadString(windows)) + "\\COMMAND\\START.EXE " + (program.empty() ? "" : program + " ") + (path.empty() ? "" : "\"" + path + "\"");
         Free(windows);
         const unsigned command = String(line.c_str()), directory = String(folder.c_str()), startup = Allocate(0x44),
                        process = Allocate(16);
@@ -159,7 +160,7 @@ void Application::ServeOpenRequests(bool recorded)
         if (log)
         {
             char text[420];
-            snprintf(text, sizeof text, "HOST OPEN %.300s %s error=%u", path.c_str(), started ? "started" : "failed",
+            snprintf(text, sizeof text, "HOST OPEN %.300s %s error=%u", path.empty() ? program.c_str() : path.c_str(), started ? "started" : "failed",
                      started ? 0u : last_error);
             log(text);
         }

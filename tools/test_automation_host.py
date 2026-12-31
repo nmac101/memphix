@@ -161,7 +161,31 @@ def main(refuse):
         square = until(r'\[(\w+)\] Button "" .* draws "sqrt" at', lambda: call('snapshot'))
         assert 'sqrt' not in call('inspect', element=square)
         assert '"Recycle Bin"' in call('snapshot', all=True), 'the desktop too'
-        call('close', window=until(r'\[(\w+)\] SciCalc', lambda: call('windows')))
+        calc = until(r'\[(\w+)\] SciCalc', lambda: call('windows'))
+        assert re.search(r'^\w+ C:.WINDOWS.CALC.EXE .*windows \w+ "Calculator"$', call('programs'), re.M | re.I), call('programs')
+        assert re.search(r'^\w+ C:.WINDOWS.LINUX.EXE .*no window$', call('programs'), re.M), 'those in the background too'
+
+        # A whole command line, with a space in the path and two arguments.
+        (home / 'm/Windows98/My Tools').mkdir()
+        shutil.copy(next((home / 'm/Windows98').glob('WINDOWS/[Nn][Oo][Tt][Ee][Pp][Aa][Dd].[Ee][Xx][Ee]')), home / 'm/Windows98/My Tools/My Pad.exe')
+        (home / 'm/Windows98/My Tools/Two Words.txt').write_text('read')
+        assert 'into the command line' in call('run', fails=True, program='calc', argument='x', command=True)
+        call('run', program=r'"C:\My Tools\My Pad.exe" C:\My Tools\Two Words.txt', command=True)
+        pad = until(r'(?i)\[(\w+)\] Notepad "Two Words', lambda: call('windows'))
+        # One window alone, though another is in front.
+        call('focus', window=pad)
+        alone = call('snapshot', window=calc)
+        assert 'draws "sqrt"' in alone and 'Notepad' not in alone and 'Shell_TrayWnd' not in alone, alone
+        assert 'no window' in call('snapshot', fails=True, window='fffffff')
+        call('close', window=pad)
+        call('close', window=calc)
+
+        # Memphix's own dialog, from the menu of its icon.
+        x11('mousemove', 935, 756, 'click', 3, 'sleep', 1, 'key', 'v', 'sleep', 1, 'key', 'Return')
+        until(r'check box "Use monitor limit', lambda: call('snapshot'))
+        call('click', element=until(r'\[(L\d+)\] \S* ?button "Close"', lambda: call('snapshot')))
+        until(r'^(?![\s\S]*Frame Rate Limit)', lambda: call('windows'))
+        x11('mousemove', *(at.split(b':')[1].decode() for at in mouse))
 
         # Explorer: a folder is opened from its list.
         call('run', program='C:\\')

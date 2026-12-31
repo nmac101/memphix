@@ -17,15 +17,16 @@ last two packages it still drives the programs of Windows.
 
 | Tool | Does |
 |---|---|
-| `snapshot` | everything on the screen as text: the windows, and all that is in the one in use; `all`: in every window |
+| `snapshot` | everything on the screen as text: the windows, and all that is in the one in use; `all`: in every window; `window`: in that one alone |
 | `windows` | lists the windows, with their ids |
+| `programs` | lists the running programs of Windows, also those without a window |
 | `inspect` | the menu, controls, texts and list rows inside one |
 | `read_text`, `type_text` | the text of a control |
 | `click` | a button, a row, or a place inside a control |
 | `menu` | an item by its path, `File\|Save As` |
 | `select` | a row of a list, tree, drop-down list or tab control |
 | `key` | a key to a control, or a chord on the real keyboard |
-| `focus`, `close`, `run` | windows and programs |
+| `focus`, `close`, `run` | windows and programs; `run` with `command` takes a whole command line as it is |
 | `screenshot` | the screen, or a part of it |
 
 Every action answers with the screen after it, as `snapshot` would, so a picture
@@ -38,12 +39,11 @@ is requesting permission to use this computer*, with **Allow** and **Disallow**.
 (The balloons of Windows have no buttons.) It opens without the focus, so typing
 does not answer it. No tool works before the answer, not even a screenshot.
 
-- Somebody is there if there was a key or a mouse movement in the last five
-  minutes, other than the server's own, or if a film keeps the screen saver away.
-  Otherwise nothing is asked, until somebody comes back.
+- Somebody is using it if there was a key or a mouse movement in the last two
+  minutes, other than the server's own. Otherwise nothing is asked, until somebody
+  comes back.
 - Allow holds until ten minutes after the last call.
-- Disallow, Escape and the close button hold for ten minutes. After one, the next
-  call asks, whether somebody is there or not.
+- Disallow, Escape and the close button hold for ten minutes, whoever is there.
 - Without an answer in a minute the window goes, and the call fails.
 
 While it is used, and half a minute longer, a red dot flashes on the icon of

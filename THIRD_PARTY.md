@@ -54,8 +54,7 @@ Build and test scripts download these, but they never end up in the app:
 ## Microsoft software
 
 Neo98 contains no Microsoft software. Memphix includes one thing of Microsoft's, the
-web pages of Windows Update 3.1 (`tools/memphix/windows-update-pages`, except its
-folder `unbranded`), as [Windows Update Restored](http://v3.windowsupdaterestored.com)
+web pages of Windows Update 3.1 (`tools/memphix/windows-update/pages`), as [Windows Update Restored](http://v3.windowsupdaterestored.com)
 serves them. They are (c) Microsoft Corporation, included for preservation and not
 under the license of Memphix; no program is among them. The files it needs from Windows, such
 as system DLLs, fonts and icons, come from the user's own Windows 98 CD, and

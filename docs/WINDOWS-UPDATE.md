@@ -17,9 +17,10 @@ division:
 | --- | --- |
 | `tools/host_net.h` | answers the name for Windows programs with an address of its own; no port is open on the computer |
 | `tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
-| `tools/memphix/windows-update` | serves the pages, and answers the control from `apt` |
+| `tools/memphix/windows-update/server` | serves the pages, and answers the control from `apt` |
 | `tools/host_devices/update.c` | `MEMPHIXU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
-| `tools/memphix/windows-update-pages/` | the original pages of version 3.1, which are Microsoft's (`README.txt` there); `unbranded/` has pages of Memphix's own in their manner |
+| `tools/memphix/windows-update/pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
+| `tools/memphix/windows-update/unbranded/` | pages of Memphix's own in their manner |
 
 The addresses are those of Microsoft's site, as the Internet Archive has them. The
 home page `http://windowsupdate.microsoft.com/` has a frame with
@@ -50,6 +51,11 @@ is to be edited:
   Restored (`{93DBD055-B6A6-4E26-922C-B3B1D567ADA0}`).
 
 To have Memphix's own pages, copy the files of `unbranded` there.
+
+A change to a page shows with the next Refresh in Internet Explorer. With
+`MEMPHIX_UPDATE_LOG=1` in the environment of the session, the log has every request
+with the page it came from. `python3 tools/test_windows_update.py` tests the server
+without Windows.
 
 ## The control
 

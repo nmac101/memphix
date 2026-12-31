@@ -72,7 +72,7 @@ fi
 # Its settings are apart from those of Neo98 in a window; drive C: is the same.
 config=${XDG_CONFIG_HOME:-$HOME/.config}/memphix${window:+-window}
 mkdir -p "$config"
-export MEMPHIX_UPDATE="$here/windows-update"
+export MEMPHIX_UPDATE="$here/windows-update/server"
 export MEMPHIX_LOOK="$here/gtk.css" MEMPHIX_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
 # The one of Memphix over it (tools/memphix_qt_style.py). Each Qt skips the file of the other.
 if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=Memphix QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi

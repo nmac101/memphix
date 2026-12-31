@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Windows Update of the desktop session (docs/WINDOWS-UPDATE.md): the address
 // of the site stays in Internet Explorer, its connections go to the helper
-// tools/memphix/windows-update, and its control is MEMPHIXU.DLL
+// tools/memphix/windows-update/server, and its control is MEMPHIXU.DLL
 // (tools/host_devices/update.c).
 #pragma once
 #include "host_types_linux.h"

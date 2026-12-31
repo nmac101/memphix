@@ -53,7 +53,7 @@ or (at your option) any later version. See [COPYING](COPYING). The other project
 builds on are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 This license does not cover the original pages of Windows Update in
-`tools/memphix/windows-update-pages` (except `unbranded`): they are (c) Microsoft
+`tools/memphix/windows-update/pages`: they are (c) Microsoft
 Corporation, included for preservation.
 
 Memphix is an independent project and isn't affiliated with Microsoft, which owns the

@@ -28,7 +28,7 @@ import zlib
 SITE = 'windowsupdate.microsoft.com'
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'memphix'
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'memphix/windows-update'
-BUNDLED_PAGES = Path(__file__).resolve().with_name('windows-update-pages')
+BUNDLED_PAGES = Path(__file__).resolve().with_name('pages')
 USER_PAGES = CONFIG / 'windows-update'
 HIDDEN = CONFIG / 'windows-update-hidden'
 
@@ -401,8 +401,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     timeout = 60
 
-    def log_message(self, *_):
-        pass
+    def log_message(self, form, *what):
+        if os.environ.get('MEMPHIX_UPDATE_LOG'):
+            print('windows-update:', form % what, '<-', self.headers.get('Referer', '-'), file=sys.stderr, flush=True)
 
     def reply(self, code, body=b'', kind='text/html', **more):
         self.send_response(code)

@@ -7,5 +7,5 @@ written again, to go the way of the original home page.
 They are NOT covered by the license of Memphix (GPL-2.0-or-later). Memphix is
 not affiliated with Microsoft or endorsed by it.
 
-The folder "unbranded" is different: its pages were written for Memphix and
-are under the license of Memphix.
+The folder "unbranded" beside this one has pages that were written for Memphix
+and are under the license of Memphix.

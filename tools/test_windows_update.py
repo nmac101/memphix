@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Windows Update site (tools/memphix/windows-update) with stand-ins for apt: pages, control calls and an installation."""
+"""The Windows Update site (tools/memphix/windows-update/server) with stand-ins for apt: pages, control calls and an installation."""
 import os
 from pathlib import Path
 import socket
@@ -10,7 +10,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ROOT / 'tools/memphix/windows-update-pages'
+PAGES = ROOT / 'tools/memphix/windows-update/pages'
 STAND_INS = {
     'apt-get': '''case " $* " in
 *" -s "*) grep -q new "$STATE" || printf 'Inst browser [1.0] (1.1 Test:stable-security [all])\\nInst paint [1.0] (2.0 Test:stable [all])\\n' ;;
@@ -33,7 +33,7 @@ def main():
         state.write_text('old\n')
         path = f'{home}:{os.environ["PATH"]}'
         ours, theirs = socket.socketpair()
-        helper = subprocess.Popen([sys.executable, '-B', ROOT / 'tools/memphix/windows-update'], stdin=theirs, env={
+        helper = subprocess.Popen([sys.executable, '-B', ROOT / 'tools/memphix/windows-update/server'], stdin=theirs, env={
             'PATH': path, 'HOME': folder, 'STATE': str(state), 'CALLS': str(calls), 'MEMPHIX_TERMINAL': str(home / 'terminal')})
         theirs.close()
 
@@ -67,7 +67,7 @@ def main():
             assert ask('GET / HTTP/1.1')[2] == (PAGES / 'default.htm').read_bytes()
             assert 'Location: /R1150/V31site/default.htm' in ask('GET /scripts/redir.dll? HTTP/1.1')[1]
             assert ask('GET /R1150/v31SITE/DEFAULT.htm?x HTTP/1.1')[0] == 200
-            assert b'FRAMESET' in ask('GET /unbranded/ HTTP/1.1')[2]
+            assert ask('GET /R1150/V31site/x86/w98/en/Ie5/Images/PU.gif HTTP/1.1')[0] == 200
             user = home / '.config/memphix/windows-update/Deep'
             user.mkdir(parents=True)
             (home / '.config/secret').write_text('secret')
@@ -75,7 +75,7 @@ def main():
             (user / 'control.cab').write_text('program')
             assert 'Location: /Deep/Default.htm' in ask('GET / HTTP/1.1')[1]
             assert ask('GET /deep/default.HTM HTTP/1.1')[2] == b'http://windowsupdate.microsoft.com/x http://v4.windowsupdate.microsoft.com'
-            for lost in ('/deep/control.cab', '/unbranded/catalog.htm', '/../../secret', '/%2e%2e/%2e%2e/secret'):
+            for lost in ('/deep/control.cab', '/../../secret', '/%2e%2e/%2e%2e/secret'):
                 assert ask(f'GET {lost} HTTP/1.1')[0] == 404, lost
             # Another site's form cannot send the header.
             assert ask('POST /memphix-control HTTP/1.1', 'GetInstallMetrics\0'.encode('utf-16-le'))[0] == 403

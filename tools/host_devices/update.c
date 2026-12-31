@@ -2,7 +2,7 @@
 /* MEMPHIXU.DLL, the control behind the pages of Windows Update: the class, the
    interface and the calls of the Wuv3is control that version 3.1 of the site
    used, so that its pages and any others work with it. It only carries the
-   calls: the answers come from tools/memphix/windows-update, over the
+   calls: the answers come from tools/memphix/windows-update/server, over the
    connection the pages come by (docs/WINDOWS-UPDATE.md). */
 #include "guest_win32.h"
 #define HOST "windowsupdate.microsoft.com"

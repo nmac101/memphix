@@ -66,7 +66,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Icons of
   the older XEmbed kind are there too; their menu is the program's own.
-- **Memphix icon.** The computer in the tray has the menu of Memphix: open a program
+- **Memphix icon.** The window with a penguin in the tray has the menu of Memphix: open a program
   or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, serial
   ports, network. Seamless mode of the plain host has the same icon, in the tray of the
   desktop around it, if that shows StatusNotifierItem icons.

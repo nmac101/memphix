@@ -14,8 +14,9 @@ import subprocess
 import sys
 import tempfile
 import time
-import zlib
 from pathlib import Path
+
+from png_reader import read_png
 
 ROOT = Path(__file__).resolve().parents[1]
 GTK = '''
@@ -148,8 +149,14 @@ def main():
 
         assert place() == mouse, 'the mouse moved'
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
-        picture = base64.b64decode(call('screenshot', x=512, y=12, width=1, height=1))
-        assert zlib.decompress(picture[picture.index(b'IDAT') + 4:-16]) == b'\0\xff\xff\xe1', 'whoever sits there is told'
+        # The red dot on the icon of Memphix comes and goes.
+        dots = set()
+        for _ in range(12):
+            (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
+            pixels = read_png(home / 'tray.png')[2]
+            dots.add(any(tuple(pixels[i:i + 3]) == (255, 0, 0) for i in range(0, len(pixels), len(pixels) // (200 * 24))))
+            time.sleep(.3)
+        assert dots == {True, False}, f'whoever sits there is told: {dots}'
         assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
         print('automation: ok')
     finally:

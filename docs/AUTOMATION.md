@@ -32,8 +32,10 @@ last two packages it still drives the programs of Windows.
 Every action answers with the screen after it, as `snapshot` would, so a picture
 is only needed for pictures.
 
-While it is used, and half a minute longer, a yellow tip at the top of the screen
-asks whoever sits there to leave the mouse and the keyboard alone.
+While it is used, and half a minute longer, a red dot flashes on the icon of
+Memphix in the tray. When that begins, a balloon at the icon says for fifteen
+seconds that a language model uses the computer. Neither is in the lists of
+windows, and no click hits the balloon.
 
 ## Limits
 

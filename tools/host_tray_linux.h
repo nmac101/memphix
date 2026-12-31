@@ -11,6 +11,54 @@ namespace LinuxTray
 inline GDBusConnection *bus = nullptr;
 inline bool shown = false;
 inline constexpr const char *ItemPath = "/StatusNotifierItem", *ItemInterface = "org.kde.StatusNotifierItem", *MenuPath = "/MenuBar";
+// Windows 98 with a penguin in it, in its 16 colours.
+inline constexpr const char *Art[16] = {
+    "LLLLLLLLLLLLLLLK",
+    "LBBBBBBBBBBLLLDK",
+    "LBBBBBBBBBBLKLDK",
+    "LTTTTTKKKTTTTTDK",
+    "LTTTTKKKKKTTTTDK",
+    "LTTTTKWKWKTTTTDK",
+    "LTTTTKYYYKTTTTDK",
+    "LTTTKKWYWKKTTTDK",
+    "LTTTKWWWWWKTTTDK",
+    "LTTKKWWWWWKKTTDK",
+    "LTTKKWWWWWKKTTDK",
+    "LTTKKWWWWWKKTTDK",
+    "LTTTYYKWKYYTTTDK",
+    "LTTYYYYTYYYYTTDK",
+    "LDDDDDDDDDDDDDDK",
+    "KKKKKKKKKKKKKKKK"};
+// While a program drives the session (host_automation_linux.h), over its corner.
+inline constexpr const char *Dot[8] = {"  KKKK  ", " KRRRRK ", "KRWWRRRK", "KRWRRRRK", "KRRRRRRK", "KRRRRRRK", " KRRRRK ", "  KKKK  "};
+inline bool busy = false, dot = false;
+inline GVariant *Icon()
+{
+    GVariantBuilder sizes; g_variant_builder_init(&sizes, G_VARIANT_TYPE("a(iiay)"));
+    for (int scale : {1, 2, 3})
+    {
+        std::string bytes;
+        for (int i = 0; i < 256 * scale * scale; ++i)
+        {
+            const int x = i % (16 * scale) / scale, y = i / (16 * scale) / scale;
+            const char over = dot && x > 7 && y > 7 ? Dot[y - 8][x - 8] : ' ';
+            unsigned colour = 0;
+            switch (over == ' ' ? Art[y][x] : over)
+            {
+            case 'W': colour = 0xffffff; break;
+            case 'L': colour = 0xc0c0c0; break;
+            case 'D': colour = 0x808080; break;
+            case 'B': colour = 0x000080; break;
+            case 'T': colour = 0x008080; break;
+            case 'Y': colour = 0xffff00; break;
+            case 'R': colour = 0xff0000; break;
+            }
+            for (int shift : {16, 8, 0}) { if (shift == 16) bytes += '\xff'; bytes += char(colour >> shift); }
+        }
+        g_variant_builder_add(&sizes, "(ii@ay)", 16 * scale, 16 * scale, g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, bytes.data(), bytes.size(), 1));
+    }
+    return g_variant_builder_end(&sizes);
+}
 inline int Id(GtkWidget *item)
 {
     static int last = 0;
@@ -116,8 +164,9 @@ inline GVariant *Property(GDBusConnection *, const char *, const char *, const c
     if (strcmp(interface, ItemInterface)) return property == "Version" ? g_variant_new_uint32(3) : g_variant_new_string(property == "Status" ? "normal" : "ltr");
     if (property == "Menu") return g_variant_new_object_path(MenuPath);
     if (property == "ItemIsMenu") return g_variant_new_boolean(TRUE);
-    return g_variant_new_string(property == "Category" ? "SystemServices" : property == "Id" ? "memphix" : property == "Title" ? "Memphix"
-                                : property == "Status" ? (shown ? "Active" : "Passive") : "computer");
+    if (property == "IconPixmap") return Icon();
+    return g_variant_new_string(property == "Category" ? "SystemServices" : property == "Id" ? "memphix" : property == "Title" ? (busy ? "Memphix: a large language model is using this computer" : "Memphix")
+                                : property == "Status" ? (shown ? "Active" : "Passive") : "");
 }
 inline void Start()
 {
@@ -125,8 +174,8 @@ inline void Start()
     static const char xml[] = "<node><interface name='org.kde.StatusNotifierItem'>"
         "<property name='Category' type='s' access='read'/><property name='Id' type='s' access='read'/>"
         "<property name='Title' type='s' access='read'/><property name='Status' type='s' access='read'/>"
-        "<property name='IconName' type='s' access='read'/><property name='ItemIsMenu' type='b' access='read'/>"
-        "<property name='Menu' type='o' access='read'/><signal name='NewStatus'><arg type='s'/></signal></interface>"
+        "<property name='IconName' type='s' access='read'/><property name='IconPixmap' type='a(iiay)' access='read'/><property name='ItemIsMenu' type='b' access='read'/>"
+        "<property name='Menu' type='o' access='read'/><signal name='NewStatus'><arg type='s'/></signal><signal name='NewIcon'/></interface>"
         "<interface name='com.canonical.dbusmenu'>"
         "<property name='Version' type='u' access='read'/><property name='Status' type='s' access='read'/><property name='TextDirection' type='s' access='read'/>"
         "<method name='GetLayout'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='as' direction='in'/>"
@@ -148,6 +197,17 @@ inline void Start()
             g_dbus_connection_call(on, watcher, "/StatusNotifierWatcher", watcher, "RegisterStatusNotifierItem",
                                    g_variant_new("(s)", g_dbus_connection_get_unique_name(on)), nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
         }, nullptr, nullptr, nullptr);
+}
+// The dot, a second on and a second off.
+inline void Busy(bool now)
+{
+    static guint timer = 0;
+    static const auto draw = [] { if (bus) g_dbus_connection_emit_signal(bus, nullptr, ItemPath, ItemInterface, "NewIcon", nullptr, nullptr); };
+    if (now == busy) return;
+    busy = dot = now;
+    if (timer) g_source_remove(timer);
+    timer = now ? g_timeout_add_seconds(1, [](gpointer) -> gboolean { dot = !dot; draw(); return G_SOURCE_CONTINUE; }, nullptr) : 0;
+    draw();
 }
 inline void Show(bool now)
 {

@@ -7,6 +7,7 @@
 #include "../src/user.h"
 #include "../src/win98_menu.h"
 #include "../src/x86_app.h"
+#include "host_tray_linux.h"
 #include <algorithm>
 #include <cstring>
 #include <functional>
@@ -68,7 +69,8 @@ inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if 
 inline void Used()
 {
     if (notice) g_source_remove(notice); else if (!Tell(true)) return; // Windows is still starting
-    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); return G_SOURCE_REMOVE; }, nullptr);
+    LinuxTray::Busy(true);
+    notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); LinuxTray::Busy(false); return G_SOURCE_REMOVE; }, nullptr);
 }
 inline void Row(const AH_Desktop &row)
 {

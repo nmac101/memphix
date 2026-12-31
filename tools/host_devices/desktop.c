@@ -153,6 +153,7 @@ static void show_window(void)
     }
 }
 static void drop_window(U id){PROXY *p=proxy_for(id);if(p)DestroyWindow(p->hwnd);}
+static U own_icon[128]; /* the upper rows of the icon of Memphix, to find it by */
 static ICON *icon_for(U id){for(U i=0;i<64;++i)if(icons[i].used&&icons[i].data.id==id)return &icons[i];return 0;}
 static void show_icon(void)
 {
@@ -166,6 +167,7 @@ static void show_icon(void)
     }
     H old=t->data.icon;t->data.icon=CreateIcon(instance,16,16,1,32,in.mask,(const unsigned char*)in.pixels);
     copy(t->data.tip,in.text,sizeof t->data.tip);
+    if(t->data.tip[0]=='M'&&t->data.tip[1]=='e'&&t->data.tip[2]=='m'&&t->data.tip[3]=='p')for(U i=0;i<128;++i)own_icon[i]=in.pixels[i];
     Shell_NotifyIconA(fresh?0:1,&t->data);if(old)DestroyIcon(old);
 }
 static void drop_icon(U id)
@@ -228,29 +230,48 @@ static I __stdcall switch_proc(H hwnd,U msg,U wp,I lp)
     DrawTextA(dc,title,-1,&line,0x8824);SelectObject(dc,old);EndPaint(hwnd,&paint); /* one line, middle, no prefix, ellipsis */
     return 0;
 }
-/* That somebody else uses the computer: a tooltip of Windows, which no click hits. */
+/* Where the icon of Memphix is in the tray. Explorer has no call for it: its
+   upper rows are looked for, the lower ones have the dot. */
+static I close_to(U a,U b){for(U i=0;i<24;i+=8){const I d=(I)(a>>i&255)-(I)(b>>i&255);if(d>8||d<-8)return 0;}return 1;}
+static I tray_place(void)
+{
+    H bar=FindWindowA("Shell_TrayWnd",0),tray=bar?FindWindowExA(bar,0,"TrayNotifyWnd",0):0;RECT r={0,0,0,0};
+    if(!tray||!GetWindowRect(tray,&r))return (GetSystemMetrics(0)-60)|(GetSystemMetrics(1)-28)<<16;
+    H dc=GetDC(tray);I x=(r.right-r.left)/2-8,y=(r.bottom-r.top)/2-8;
+    for(I b=0;b+16<=r.bottom-r.top;++b)for(I a=0;a+16<=r.right-r.left;++a)
+    {
+        U i=0;
+        for(;i<128;++i)
+        {
+            const U seen=GetPixel(dc,a+(I)(i%16),b+(I)(i/16));
+            if(!close_to((seen&255)<<16|(seen&0xff00)|(seen>>16&255),own_icon[i]))break;
+        }
+        if(i==128){x=a;y=b;a=b=0x7000;}
+    }
+    ReleaseDC(tray,dc);
+    return (r.left+x+8)|(r.top+y+2)<<16;
+}
+/* That somebody else uses the computer: a balloon of Windows at the icon of
+   Memphix, for a while. No click hits it. */
+enum { NOTICE_TIMER=7 };
 static void show_notice(void)
 {
-    static H tip,font;
+    static H tip;
     static char text[260];
     static struct { U bytes,flags;H owner;U id;RECT area;H module;char *text; } tool;
+    KillTimer(agent,NOTICE_TIMER);
     if(tip){DestroyWindow(tip);tip=0;}
     if(!in.text[0])return;
     LoadLibraryA("COMCTL32.DLL");
     copy(text,in.text,sizeof text);
-    tip=CreateWindowExA(0x88,"tooltips_class32",text,0x80000003u,0,0,0,0,agent,0,instance,0); /* always, no prefix */
-    tool.bytes=sizeof tool;tool.flags=0x1a0;tool.owner=agent;tool.module=instance;tool.text=text; /* TTF_TRACK, _ABSOLUTE, _TRANSPARENT */
-    if(!font)font=CreateFontA(-16,0,0,0,700,0,0,0,0,0,0,0,0,"MS Sans Serif");   /* bold, 12 points */
-    RECT all={16,10,16,10};
-    SendMessageA(tip,0x30,(U)font,0);SendMessageA(tip,0x41a,0,(I)&all);         /* WM_SETFONT, TTM_SETMARGIN */
-    SendMessageA(tip,0x418,0,GetSystemMetrics(0)-48);                         /* TTM_SETMAXTIPWIDTH: more lines on a small screen */
+    tip=CreateWindowExA(0x88,"tooltips_class32",text,0x80000043u,0,0,0,0,agent,0,instance,0); /* always, no prefix, balloon */
+    tool.bytes=sizeof tool;tool.flags=0x120;tool.owner=agent;tool.module=instance;tool.text=text; /* TTF_TRACK, _TRANSPARENT */
+    SendMessageA(tip,0x418,0,250);                                            /* TTM_SETMAXTIPWIDTH */
     SendMessageA(tip,0x404,0,(I)&tool);                                       /* TTM_ADDTOOL */
-    for(U pass=0;pass<2;++pass)                                               /* its width is known once it shows */
-    {
-        GetWindowRect(tip,&all);
-        SendMessageA(tip,0x412,0,(GetSystemMetrics(0)-(all.right-all.left))/2|8<<16); /* TTM_TRACKPOSITION */
-        if(!pass)SendMessageA(tip,0x411,1,(I)&tool);                          /* TTM_TRACKACTIVATE */
-    }
+    SendMessageA(tip,0x420,1,(I)"This computer is in use");                   /* TTM_SETTITLE, with the i */
+    SendMessageA(tip,0x412,0,tray_place());                                   /* TTM_TRACKPOSITION */
+    SendMessageA(tip,0x411,1,(I)&tool);                                       /* TTM_TRACKACTIVATE */
+    SetTimer(agent,NOTICE_TIMER,15000,0);
 }
 static void switch_step(I step)
 {
@@ -541,6 +562,7 @@ static void dot_screen(void)
 static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
 {
     if(msg==WAKE){receive();return 0;}
+    if(msg==0x113&&wp==NOTICE_TIMER){in.text[0]=0;show_notice();return 0;}
     if(msg==TRAY_EVENT)
     {
         const U button=lp==0x202?1:lp==0x205?2:lp==0x208?3:0; /* left, right, middle, released */

@@ -21,6 +21,11 @@ division:
 | `tools/host_devices/update.c` | `MEMPHIXU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
 | `tools/memphix/windows-update-pages/` | the original pages of version 3.1, which are Microsoft's (`README.txt` there); `unbranded/` has pages of Memphix's own in their manner |
 
+The addresses are those of Microsoft's site, as the Internet Archive has them. The
+home page `http://windowsupdate.microsoft.com/` has a frame with
+`scripts/redir.dll?`, which leads to the release of the site,
+`R1150/V31site/default.htm`, and that to `R1150/V31site/x86/w98/en/Ie5/`.
+
 Looking for updates needs no password: the lists are refreshed in
 `~/.cache/memphix/windows-update`. The installation runs in a terminal window,
 which asks for the password. Security updates are **Critical Updates**, the
@@ -39,7 +44,7 @@ is to be edited:
   below.
 - Large and small letters are the same.
 - `v3.windowsupdaterestored.com` in the text of a page is read as
-  `windowsupdate.microsoft.com`.
+  `windowsupdate.microsoft.com`, and its other versions as Microsoft's `v4.` and so on.
 - Programs (`.cab`, `.exe`, `.dll`...) are not given out. The control is the one
   of Memphix, under the class of Microsoft's and under that of Windows Update
   Restored (`{93DBD055-B6A6-4E26-922C-B3B1D567ADA0}`).

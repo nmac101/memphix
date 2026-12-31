@@ -1,11 +1,11 @@
-<script type=text/javascript>
-	// If IE4
-	if(!document.getElementById){
-		window.location.href = "http://v2.windowsupdaterestored.com";
-	}
-	
-	// If IE > 4 then declare site version for the redir script
-	var curSite = 3;
-</script>
-
-<script type="text/javascript" src="/redirect.js"></script>
+<HTML>
+<HEAD>
+<TITLE>Microsoft Windows Update</TITLE>
+<SCRIPT LANGUAGE="JavaScript">
+// As the home page of the site did: a frame has the current release.
+var site = navigator.userAgent.toLowerCase().indexOf("windows 95") != -1 ? "Static_w95/V31site/default.htm" + location.search
+         : location.search == "" ? "scripts/redir.dll?" : "R1150/V31site/default.htm" + location.search;
+document.write('<FRAMESET ROWS="100%"><FRAME SRC="' + site + '"></FRAMESET>');
+</SCRIPT>
+</HEAD>
+</HTML>

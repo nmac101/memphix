@@ -64,16 +64,17 @@ def main():
 
         try:
             # The bundled pages, then those put in the user's folder.
-            assert ask('GET / HTTP/1.1')[2] == (PAGES / 'default.htm').read_bytes().replace(b'v3.windowsupdaterestored', b'windowsupdate.microsoft')
+            assert ask('GET / HTTP/1.1')[2] == (PAGES / 'default.htm').read_bytes()
+            assert 'Location: /R1150/V31site/default.htm' in ask('GET /scripts/redir.dll? HTTP/1.1')[1]
             assert ask('GET /R1150/v31SITE/DEFAULT.htm?x HTTP/1.1')[0] == 200
             assert b'FRAMESET' in ask('GET /unbranded/ HTTP/1.1')[2]
             user = home / '.config/memphix/windows-update/Deep'
             user.mkdir(parents=True)
             (home / '.config/secret').write_text('secret')
-            (user / 'Default.htm').write_text('http://v3.windowsupdaterestored.com/x')
+            (user / 'Default.htm').write_text('http://v3.windowsupdaterestored.com/x http://v4.windowsupdaterestored.com')
             (user / 'control.cab').write_text('program')
             assert 'Location: /Deep/Default.htm' in ask('GET / HTTP/1.1')[1]
-            assert ask('GET /deep/default.HTM HTTP/1.1')[2] == b'http://windowsupdate.microsoft.com/x'
+            assert ask('GET /deep/default.HTM HTTP/1.1')[2] == b'http://windowsupdate.microsoft.com/x http://v4.windowsupdate.microsoft.com'
             for lost in ('/deep/control.cab', '/unbranded/catalog.htm', '/../../secret', '/%2e%2e/%2e%2e/secret'):
                 assert ask(f'GET {lost} HTTP/1.1')[0] == 404, lost
             # Another site's form cannot send the header.

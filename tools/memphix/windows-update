@@ -419,6 +419,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         root = pages()
         path = urllib.parse.unquote(self.path.split('?')[0].split('#')[0], 'latin-1')
         file = find(root, path)
+        if not file and path.lower() == '/scripts/redir.dll':   # the site's way to its current release
+            release = next((f for f in sorted(root.glob('[Rr][0-9]*'), reverse=True) if find(f, 'V31site/default.htm')), None)
+            if release:
+                return self.reply(302, Location=f'/{release.name}/V31site/default.htm')
         if file and file.is_dir():
             if not path.endswith('/'):
                 return self.reply(302, Location=path + '/')
@@ -433,7 +437,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = file.read_bytes()
         if file.suffix.lower() in TEXT:
             # Those of Windows Update Restored send every other address to their own.
-            body = body.replace(b'v3.windowsupdaterestored.com', SITE.encode())
+            body = re.sub(rb'(v\d\.)windowsupdaterestored\.com', lambda at: (b'' if at[1] == b'v3.' else at[1]) + SITE.encode(), body)
         kind = 'text/html' if file.suffix.lower() in ('.asp', '.htm') else mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
         self.reply(200, body, kind)
 

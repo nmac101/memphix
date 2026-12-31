@@ -77,7 +77,8 @@ combobox arrow, dropdown arrow { -gtk-icon-source: none; background: @face url("
   min-width: 14px; min-height: 15px; padding: 0; margin: 1px; border: 1px solid; border-color: @light @dkshadow @dkshadow @light; box-shadow: inset 1px 1px @hilight, inset -1px -1px @shadow; }
 combobox button.combo:active arrow, combobox button.combo:checked arrow, dropdown > button:active arrow, dropdown > button:checked arrow { border-color: @shadow; box-shadow: none; background-position: 4px 5px; }
 combobox > box.linked > button.combo:only-child { padding-left: 1px; } /* GTK 3 */
-combobox:disabled button.combo { background-color: @face; }
+combobox:disabled button.combo, dropdown:disabled > button { background-color: @face; }
+combobox:disabled arrow, dropdown:disabled arrow { background-image: url("downoff.png"); background-size: 10px 10px; }
 
 /* Check boxes and option buttons */
 check, radio { min-width: 13px; min-height: 13px; margin: 0 5px 0 1px; padding: 0; border: none; background-color: transparent; background-image: url("check0.png"); background-repeat: no-repeat; background-position: center; background-size: 13px 13px; -gtk-icon-source: none; color: transparent; box-shadow: none; }
@@ -164,6 +165,13 @@ menuitem check:checked, modelbutton check:checked { background-image: url("tick.
 menuitem radio:checked, modelbutton radio:checked { background-image: url("dot.png"); background-size: 4px 4px; }
 menuitem:hover > check:checked, modelbutton:hover > check:checked { background-image: url("ticklit.png"); }
 menuitem:hover > radio:checked, modelbutton:hover > radio:checked { background-image: url("dotlit.png"); }
+modelbutton:hover > box > check:checked, modelbutton:selected > box > check:checked { background-image: url("ticklit.png"); } /* GTK 4 */
+modelbutton:hover > box > radio:checked, modelbutton:selected > box > radio:checked { background-image: url("dotlit.png"); } /* GTK 4 */
+/* A greyed item is grey all over. Windows lights its bar under the mouse too, but GTK tells a theme nothing of that. */
+menuitem check:checked:disabled, modelbutton check:checked:disabled { background-image: url("tickoff.png"); }
+menuitem radio:checked:disabled, modelbutton radio:checked:disabled { background-image: url("dotoff.png"); }
+menuitem check:disabled:not(:checked), modelbutton check:disabled:not(:checked), menuitem radio:disabled:not(:checked), modelbutton radio:disabled:not(:checked) { background-image: none; }
+menuitem:disabled > arrow, modelbutton:disabled > arrow { -gtk-icon-source: url("rightoff.png"); }
 tooltip, tooltip.background { background-color: @infobk; color: @infotext; border: 1px solid @dkshadow; padding: 1px 3px; box-shadow: none; }
 tooltip * { background: none; color: @infotext; }
 

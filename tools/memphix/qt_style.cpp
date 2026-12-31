@@ -91,6 +91,19 @@ public:
             painter->restore();
             return;
         }
+        if (const auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(option); element == CE_MenuItem && item && !(item->state & State_Enabled) && item->menuItemType != QStyleOptionMenuItem::Separator)
+        {
+            // Under the mouse a greyed item has the bar of the others, and its text and marks stay grey, without an edge.
+            QStyleOptionMenuItem grey(*item);
+            const QColor text = item->palette.color(QPalette::Disabled, QPalette::Text), bar = item->palette.color(QPalette::Active, QPalette::Highlight);
+            const bool lit = item->state & State_Selected;
+            grey.palette.setColor(QPalette::Disabled, QPalette::Highlight, bar);
+            grey.palette.setColor(QPalette::Disabled, QPalette::HighlightedText, lit ? text : item->palette.color(QPalette::Disabled, QPalette::Button));
+            grey.palette.setColor(QPalette::Disabled, QPalette::Light, lit ? bar : item->palette.color(QPalette::Disabled, QPalette::Button));
+            for (const auto role : {QPalette::Mid, QPalette::Dark}) grey.palette.setColor(QPalette::Disabled, role, text);
+            QProxyStyle::drawControl(element, &grey, painter, widget);
+            return;
+        }
         if (element == CE_MenuBarEmptyArea) { painter->fillRect(option->rect, option->palette.window()); return; } // without a line below
         QProxyStyle::drawControl(element, option, painter, widget);
     }

@@ -68,12 +68,12 @@ inline bool Put(const fs::path &file, const std::string &text)
 {
     return g_file_set_contents(file.c_str(), text.data(), gssize(text.size()), nullptr);
 }
-// The small pictures of the controls. A letter is a colour: k text, w highlight,
+// The small pictures of the controls. A letter is a colour: k text, w highlight, g grey text,
 // l light, s shadow, d dark shadow, f face, b window, t window text, h selected text.
 inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
 {
     const std::map<char, unsigned> paint = {{'k', colors[18]}, {'w', colors[20]}, {'l', colors[22]}, {'s', colors[16]}, {'d', colors[21]},
-        {'f', colors[15]}, {'b', colors[5]}, {'t', colors[8]}, {'h', colors[14]}, {'m', colors[7]}};
+        {'f', colors[15]}, {'b', colors[5]}, {'t', colors[8]}, {'h', colors[14]}, {'m', colors[7]}, {'g', colors[17]}};
     const auto draw = [&](const char *name, const std::vector<std::string> &rows, const char *swap = "") {
         GdkPixbuf *picture = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, int(rows[0].size()), int(rows.size()));
         gdk_pixbuf_fill(picture, 0);
@@ -118,10 +118,11 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
         draw("down", {"........", "........", ".kkkkkkk", "..kkkkk.", "...kkk..", "....k...", "........", "........"}) &&
         draw("up", {"........", "........", "....k...", "...kkk..", "..kkkkk.", ".kkkkkkk", "........", "........"}) &&
         draw("left", {"....k...", "...kk...", "..kkk...", ".kkkk...", "..kkk...", "...kk...", "....k...", "........"}) &&
-        draw("right", right) && draw("rightlit", right, "kh") &&
+        draw("right", right) && draw("rightlit", right, "kh") && draw("rightoff", right, "kg") &&
+        draw("downoff", {"..........", "..........", "..........", "..sssssss.", "...sssssww", "....sssww.", ".....sww..", "......w...", "..........", ".........."}) &&
         draw("check0", box) && draw("check1", ticked) && draw("check2", ticked, "bfts") && draw("check3", box, "bf") && draw("check4", ticked, "bfts") &&
         draw("radio0", ring) && draw("radio1", dotted) && draw("radio3", ring, "bf") && draw("radio4", dotted, "bfts") &&
-        draw("tick", mark, "tm") && draw("ticklit", mark, "th") && draw("dot", dot, "tm") && draw("dotlit", dot, "th") &&
+        draw("tick", mark, "tm") && draw("ticklit", mark, "th") && draw("tickoff", mark, "tg") && draw("dotoff", dot, "tg") && draw("dot", dot, "tm") && draw("dotlit", dot, "th") &&
         draw("smallup", {"..k..", ".kkk.", "kkkkk"}) && draw("smalldown", {"kkkkk", ".kkk.", "..k.."}) && draw("thumb", thumb) &&
         draw("plus", plus) && draw("minus", minus) && draw("treeplus", centred(plus)) && draw("treeminus", centred(minus)) &&
         draw("treeplus4", centred(plus, 17)) && draw("treeminus4", centred(minus, 17)) &&

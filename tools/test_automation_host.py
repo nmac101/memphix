@@ -216,9 +216,17 @@ def main(refuse):
         assert place() == mouse, 'the mouse moved'
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
         # The icon of Memphix is a robot now, and the pointer with the robot is where the last click was.
-        (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
-        pixels = read_png(home / 'tray.png')[2]
-        assert any(tuple(pixels[i:i + 3]) == (0, 255, 255) for i in range(0, len(pixels), len(pixels) // (200 * 24))), 'the icon tells whoever sits there'
+        def tray():
+            (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
+            pixels = read_png(home / 'tray.png')[2]
+            return [tuple(pixels[i:i + 3]) for i in range(0, len(pixels), len(pixels) // (200 * 24))]
+        assert (0, 255, 255) in tray(), 'the icon tells whoever sits there'
+        # The dot on it flashes: about 30 red pixels, a second on and a second off.
+        red = []
+        for _ in range(12):
+            red.append(tray().count((255, 0, 0)))
+            time.sleep(.2)
+        assert max(red) - min(red) > 20, red
         robot = x11('search', '--onlyvisible', '--name', '^Memphix robot$').split()
         assert len(robot) == 1, robot
         call('click', element=until(r'\[(\w+)\] Shell_TrayWnd', lambda: call('windows')), x=500, y=14)

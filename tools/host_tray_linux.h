@@ -30,7 +30,9 @@ inline constexpr const char *Art[16] = {
     "LTTYYYYTYYYYTTDK",
     "LDDDDDDDDDDDDDDK",
     "KKKKKKKKKKKKKKKK"};
-inline bool busy = false; // a program drives the session (host_automation_linux.h): the icon is its robot
+// A program drives the session (host_automation_linux.h): the icon is its robot, and this flashes over the corner.
+inline constexpr const char *Dot[8] = {"  KKKK  ", " KRRRRK ", "KRWWRRRK", "KRWRRRRK", "KRRRRRRK", "KRRRRRRK", " KRRRRK ", "  KKKK  "};
+inline bool busy = false, dot = false;
 inline GVariant *Icon()
 {
     GVariantBuilder sizes; g_variant_builder_init(&sizes, G_VARIANT_TYPE("a(iiay)"));
@@ -40,7 +42,8 @@ inline GVariant *Icon()
         for (int i = 0; i < 256 * scale * scale; ++i)
         {
             const int x = i % (16 * scale) / scale, y = i / (16 * scale) / scale;
-            const char c = busy ? LinuxRobot::Face[y][x] : Art[y][x];
+            const char over = dot && x > 7 && y > 7 ? Dot[y - 8][x - 8] : ' ';
+            const char c = over != ' ' ? over : busy ? LinuxRobot::Face[y][x] : Art[y][x];
             const unsigned colour = c == 'T' ? 0x008080 : c == 'Y' ? 0xffff00 : LinuxRobot::Colour(c);
             for (int shift : {16, 8, 0}) { if (shift == 16) bytes += c == '.' ? '\0' : '\xff'; bytes += char(colour >> shift); }
         }
@@ -190,8 +193,13 @@ inline void Start()
 inline void Busy(bool now)
 {
     if (now == busy) return;
-    busy = now;
-    if (bus) g_dbus_connection_emit_signal(bus, nullptr, ItemPath, ItemInterface, "NewIcon", nullptr, nullptr);
+    // The dot, a second on and a second off.
+    static guint timer = 0;
+    static const auto draw = [] { if (bus) g_dbus_connection_emit_signal(bus, nullptr, ItemPath, ItemInterface, "NewIcon", nullptr, nullptr); };
+    busy = dot = now;
+    if (timer) g_source_remove(timer);
+    timer = now ? g_timeout_add_seconds(1, [](gpointer) -> gboolean { dot = !dot; draw(); return G_SOURCE_CONTINUE; }, nullptr) : 0;
+    draw();
 }
 inline void Show(bool now)
 {

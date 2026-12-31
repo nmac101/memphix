@@ -71,6 +71,8 @@ enum AH_DesktopOp {
     AH_DESK_ROWS,
     /* A tip at the top of the screen says text, until one comes without text. */
     AH_DESK_NOTICE,
+    /* Asks whether somebody else may use the computer, answered by ANSWER; id 0 takes the question away. */
+    AH_DESK_PERMIT,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.
@@ -91,7 +93,9 @@ enum AH_DesktopOp {
     /* One of those rows: id its number, parent its depth, flags of AH_RowFlags,
        x,y,w,h inside the control, w 0 without a place. END: flags 0 when the
        program did not answer. */
-    AH_DESK_ROW, AH_DESK_ROWS_END };
+    AH_DESK_ROW, AH_DESK_ROWS_END,
+    /* The answer of the user to PERMIT: flags 1 is yes. */
+    AH_DESK_ANSWER };
 enum AH_RowKind { AH_ROWS_LISTVIEW=1, AH_ROWS_TREE, AH_ROWS_TABS, AH_ROWS_TOOLBAR, AH_ROWS_LISTBOX, AH_ROWS_COMBO, AH_ROWS_STATUS };
 enum AH_RowFlags { AH_ROW_SELECTED=1, AH_ROW_DISABLED=2, AH_ROW_CLOSED=4 };
 enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8 };

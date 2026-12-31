@@ -265,6 +265,39 @@ static void show_notice(void)
     SendMessageA(tip,0x411,1,(I)&tool);                                       /* TTM_TRACKACTIVATE */
     SetTimer(agent,NOTICE_TIMER,15000,0);
 }
+/* Whether somebody else may use the computer. Balloons have no buttons, so it is
+   a dialog. It opens without the focus: what is being typed must not answer it. */
+static H permit;
+static I __stdcall permit_proc(H hwnd,U msg,U wp,I lp)
+{
+    if(msg==0xf)
+    {
+        PAINT paint;H dc=BeginPaint(hwnd,&paint);
+        DrawIconEx(dc,12,12,LoadIconA(0,(S)32514),32,32,0,0,3); /* the question mark */
+        EndPaint(hwnd,&paint);return 0;
+    }
+    if(msg==0x7){SetFocus(GetDlgItem(hwnd,2));return 0;}
+    if(msg==0x400)return 0x534b0000|(GetFocus()==GetDlgItem(hwnd,1)?1:2); /* DM_GETDEFID, what Enter presses */
+    if(msg==0x10||(msg==0x111&&!(wp>>16)&&((wp&0xffff)==1||(wp&0xffff)==2))) /* WM_CLOSE and Escape are no */
+    {const U yes=msg==0x111&&(wp&0xffff)==1;DestroyWindow(hwnd);permit=0;tell(AH_DESK_ANSWER,0,yes);return 0;}
+    return DefWindowProcA(hwnd,msg,wp,lp);
+}
+static void ask_permit(U on)
+{
+    if(permit){DestroyWindow(permit);permit=0;}
+    if(!on)return;
+    RECT r={0,0,360,146};AdjustWindowRectEx(&r,0x80c80000u,0,0x10009);
+    const I wide=r.right-r.left,high=r.bottom-r.top;
+    permit=CreateWindowExA(0x10009,"MemphixPermit","Permission Request",0x80c80000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,0,0,instance,0); /* topmost, a dialog */
+    if(!permit)return;
+    const H parts[3]={
+        CreateWindowExA(0,"STATIC","A large language model is requesting permission to use this computer. It can see the screen and work with your programs.\n\nWhile it does, please do not use your mouse or keyboard.\n\nDo you want to allow this?",0x50000080u,56,12,292,92,permit,0,instance,0),
+        CreateWindowExA(0,"BUTTON","&Allow",0x50010000u,100,112,75,23,permit,(H)1,instance,0),
+        CreateWindowExA(0,"BUTTON","&Disallow",0x50010001u,185,112,75,23,permit,(H)2,instance,0)}; /* the default button */
+    for(U i=0;i<3;++i)SendMessageA(parts[i],0x30,(U)GetStockObject(17),0);
+    SetWindowPos(permit,(H)~0u,0,0,0,0,0x53); /* shown, topmost, not activated */
+    MessageBeep(0x20);
+}
 static void switch_step(I step)
 {
     if(!switcher)
@@ -525,6 +558,7 @@ static void receive(void)
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
         else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent);
         else if(in.op==AH_DESK_NOTICE)show_notice();
+        else if(in.op==AH_DESK_PERMIT)ask_permit(in.id);
         else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
@@ -647,6 +681,7 @@ void mainCRTStartup(void)
     CLASS c={0,agent_proc,0,0,instance,0,LoadCursorA(0,(S)32512),(H)16,0,"MemphixDesktop"};RegisterClassA(&c);
     c.proc=proxy_proc;c.name="MemphixProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
     c.proc=switch_proc;c.name="MemphixSwitch";RegisterClassA(&c);
+    c.proc=permit_proc;c.name="MemphixPermit";RegisterClassA(&c);
     c.proc=dots_proc;c.name="FakeDesktopWClass";c.brush=0;RegisterClassA(&c);
     agent=CreateWindowExA(0x80,"MemphixDesktop","Memphix",0x80000000u,0,0,0,0,0,0,instance,0);
     U dde=0;if(!DdeInitializeA(&dde,linked,0,0))DdeNameService(dde,DdeCreateStringHandleA(dde,"Memphix",1004),0,1);
@@ -654,7 +689,7 @@ void mainCRTStartup(void)
     if(!SHGetSpecialFolderLocation(0,2,&folder))SHGetPathFromIDListA(folder,out.text); /* CSIDL_PROGRAMS */
     if(!exchange(&out))ExitProcess(0);
     receive();
-    MSG m;while(GetMessageA(&m,0,0,0)>0){TranslateMessage(&m);DispatchMessageA(&m);}
+    MSG m;while(GetMessageA(&m,0,0,0)>0)if(!permit||!IsDialogMessageA(permit,&m)){TranslateMessage(&m);DispatchMessageA(&m);}
     for(U i=0;i<64;++i)if(icons[i].used)Shell_NotifyIconA(2,&icons[i].data);
     ExitProcess(0);
 }

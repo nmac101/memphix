@@ -3,8 +3,7 @@
 `memphix-mcp` is an [MCP](https://modelcontextprotocol.io) server: with it an AI
 model, or any MCP client, reads and uses the programs of a running Memphix
 session. Programs of Windows and Linux work alike. It posts messages to the
-controls instead of moving the mouse, so it also works while somebody else uses
-the computer.
+controls instead of moving the mouse. Whoever uses the computer is asked first.
 
 ```sh
 sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core
@@ -32,6 +31,21 @@ last two packages it still drives the programs of Windows.
 Every action answers with the screen after it, as `snapshot` would, so a picture
 is only needed for pictures.
 
+## Permission
+
+When somebody is using the computer, a window asks first: *A large language model
+is requesting permission to use this computer*, with **Allow** and **Disallow**.
+(The balloons of Windows have no buttons.) It opens without the focus, so typing
+does not answer it. No tool works before the answer, not even a screenshot.
+
+- Somebody is there if there was a key or a mouse movement in the last five
+  minutes, other than the server's own, or if a film keeps the screen saver away.
+  Otherwise nothing is asked, until somebody comes back.
+- Allow holds until ten minutes after the last call.
+- Disallow, Escape and the close button hold for ten minutes. After one, the next
+  call asks, whether somebody is there or not.
+- Without an answer in a minute the window goes, and the call fails.
+
 While it is used, and half a minute longer, a red dot flashes on the icon of
 Memphix in the tray. When that begins, a balloon at the icon says for fifteen
 seconds that a language model uses the computer. Neither is in the lists of
@@ -51,7 +65,8 @@ windows, and no click hits the balloon.
 ## Inside
 
 `tools/host_automation_linux.h` answers on the session bus, as
-`io.github.nmac101.Memphix`, from what USER knows. Rows of lists are asked for by
+`io.github.nmac101.Memphix`, from what USER knows. Its method `Permit` asks the user
+and `Do` refuses until that said yes. Rows of lists are asked for by
 `LINUX.EXE`, as only the program that has the control knows them. The bus
 belongs to the user: whoever can use it can already type into the session through
 X11. Nothing listens on a network.

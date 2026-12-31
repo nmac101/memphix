@@ -72,6 +72,51 @@ inline void Used()
     LinuxTray::Busy(true);
     notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { notice = 0; Tell(false); LinuxTray::Busy(false); return G_SOURCE_REMOVE; }, nullptr);
 }
+// Whoever uses the computer is asked first. A yes lasts until ten minutes after
+// the last call, a no for ten minutes; after a no, nothing goes unasked.
+inline std::function<unsigned()> idle; // milliseconds without input; the host sets it
+constexpr gint64 Lasts = 600 * G_USEC_PER_SEC, Away = 300 * G_USEC_PER_SEC, Unanswered = 60;
+constexpr char Refused[] = "error: the user of this computer did not allow it. Do not try again now; tell whoever gave you the task.";
+inline std::vector<GDBusMethodInvocation *> asking;
+inline gint64 allowed_until = 0, refused_until = 0, typed = 0;
+inline bool said_yes = false, said_no = false;
+inline guint unanswered = 0;
+inline bool Question(bool on) { AH_Desktop record{}; record.op = AH_DESK_PERMIT; record.id = on; return ask && ask(record); }
+inline void Allow() { allowed_until = g_get_monotonic_time() + Lasts; Used(); }
+inline void Permitted(const char *answer)
+{
+    if (unanswered) g_source_remove(std::exchange(unanswered, 0));
+    for (GDBusMethodInvocation *each : std::exchange(asking, {})) Answer(each, answer);
+}
+inline void Decided(bool yes)
+{
+    if (asking.empty()) return;
+    said_yes = yes; said_no = !yes;
+    if (yes) Allow(); else allowed_until = 0, refused_until = g_get_monotonic_time() + Lasts;
+    Permitted(yes ? "ok" : Refused);
+}
+// Somebody is there: input in the last five minutes that is not a key of the caller.
+inline bool InUse(gint64 now)
+{
+    const gint64 last = now - gint64(idle ? idle() : 0) * 1000;
+    return now - last < Away && (last < typed || last > typed + 3 * G_USEC_PER_SEC);
+}
+// `types`: the call presses keys of the real keyboard.
+inline void Permit(GDBusMethodInvocation *invocation, bool types)
+{
+    const gint64 now = g_get_monotonic_time();
+    if (now < refused_until) return Answer(invocation, Refused);
+    if (now >= allowed_until) said_yes = false;
+    if (said_yes || (!said_no && !InUse(now))) { if (types) typed = now; Allow(); return Answer(invocation, "ok"); }
+    if (asking.empty())
+    {
+        if (!Question(true)) return Answer(invocation, "error: Windows is still starting");
+        unanswered = g_timeout_add_seconds(Unanswered, [](gpointer) -> gboolean {
+            unanswered = 0; Question(false); Permitted("error: the user of this computer was asked to allow it, and did not answer. Try again later.");
+            return G_SOURCE_REMOVE; }, nullptr);
+    }
+    asking.push_back(invocation);
+}
 inline void Row(const AH_Desktop &row)
 {
     std::string text(row.text, strnlen(row.text, sizeof row.text));
@@ -236,12 +281,14 @@ inline void Serve()
     if (!bus) return;
     static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Memphix'><method name='Do'>"
         "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
-        "<arg type='s' direction='out'/></method></interface></node>", nullptr);
+        "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method></interface></node>", nullptr);
     static const GDBusInterfaceVTable table = {
-        [](GDBusConnection *, const char *, const char *, const char *, const char *, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
+        [](GDBusConnection *, const char *, const char *, const char *, const char *method, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
+            if (!strcmp(method, "Permit")) { gboolean types = FALSE; g_variant_get(arguments, "(b)", &types); return Permit(invocation, types); }
+            if (g_get_monotonic_time() >= allowed_until) return Answer(invocation, "error: ask for permission first");
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
-            Used();
+            Allow();
             const bool select = !strcmp(what, "select");
             if (!strcmp(what, "drawn"))
                 return !User::IsWindow(h) ? Answer(invocation, "error: there is no such window now") : heard.asked ? Answer(invocation, "error: busy, try again") : Listen(invocation, h);

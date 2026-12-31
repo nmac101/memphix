@@ -51,6 +51,7 @@ API(USER32,I,ShowWindow,(H,I));
 API(USER32,I,SetForegroundWindow,(H));
 API(USER32,I,SystemParametersInfoA,(U,U,void*,U));
 API(USER32,H,SetFocus,(H));
+API(USER32,H,GetFocus,(void));
 API(USER32,void,SwitchToThisWindow,(H,I));
 API(USER32,H,FindWindowA,(S,S));
 API(USER32,H,FindWindowExA,(H,H,S,S));

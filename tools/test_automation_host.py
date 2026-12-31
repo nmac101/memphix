@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -28,7 +29,20 @@ w.show_all(); w.connect("destroy", Gtk.main_quit); Gtk.main()
 '''
 
 
-def main():
+def session_env(session, env):
+    # The bus is that of the session, which starts its own.
+    for each in Path('/proc').glob('[0-9]*'):
+        try:
+            if (each / 'comm').read_text() == 'neo98-host\n':
+                own = dict(line.split('=', 1) for line in (each / 'environ').read_text(errors='replace').split('\0') if '=' in line)
+                if own.get('DISPLAY') == env['DISPLAY']:
+                    return dict(env, DBUS_SESSION_BUS_ADDRESS=own['DBUS_SESSION_BUS_ADDRESS'])
+        except (OSError, KeyError):
+            pass
+    return env
+
+
+def main(refuse):
     if len(sys.argv) != 2 or not all(map(shutil.which, ('Xvfb', 'dbus-run-session', 'xdotool'))):
         print('SKIP: needs a folder with Windows98, Xvfb, dbus-run-session and xdotool')
         return
@@ -75,10 +89,38 @@ def main():
 
         assert ask('initialize', protocolVersion='2025-06-18')['result']['serverInfo']['name'] == 'memphix'
         assert ask('nothing')['error']['code'] == -32601
-        for _ in range(100):  # until the host has its name on the bus
-            if not ask('tools/call', name='windows', arguments={})['result'].get('isError'):
+        # A new screen counts as used just now, so the user is asked. Typing does not answer.
+        got = []
+        def first():
+            for _ in range(200):  # until the host has its name on the bus, and Windows its agent
+                got.append(ask('tools/call', name='windows', arguments={})['result'])
+                if not re.search('does not answer|still starting', got[-1]['content'][0]['text']):
+                    break
+                time.sleep(.3)
+        asked = threading.Thread(target=first)
+        asked.start()
+        x11 = lambda *what: subprocess.run(['xdotool', *map(str, what)], env=env, stdout=subprocess.PIPE, text=True).stdout
+        for _ in range(200):
+            if prompt := x11('search', '--onlyvisible', '--name', '^Permission Request$').split():
                 break
             time.sleep(.3)
+        assert prompt, f'nobody was asked: {got}'
+        time.sleep(1)
+        x11('key', 'Return', 'space', 'Escape')
+        direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.Memphix', '--object-path', '/io/github/nmac101/Memphix',
+                                 '--method', 'io.github.nmac101.Memphix.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
+        assert 'ask for permission first' in direct, f'nothing goes past the question: {direct!r}'
+        assert asked.is_alive(), f'typing answered: {got}'
+        x11('mousemove', '--window', prompt[0], 225 if refuse else 140, 145, 'click', 1)
+        asked.join(20)
+        assert not asked.is_alive(), 'the answer reached nobody'
+        if refuse:
+            assert 'did not allow' in got[-1]['content'][0]['text'], got
+            assert 'did not allow' in call('screenshot', fails=True), 'nor is it asked again at once'
+            assert not x11('search', '--onlyvisible', '--name', '^Permission Request$')
+            print('automation: refused, ok')
+            return
+        assert not got[-1].get('isError'), got
         until('Shell_TrayWnd', lambda: call('windows'), 40)
         place = lambda: subprocess.check_output(['xdotool', 'getmouselocation'], env=env).split()[:2]
         mouse = place()
@@ -173,4 +215,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main(True)
+    main(False)

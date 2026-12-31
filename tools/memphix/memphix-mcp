@@ -52,10 +52,14 @@ class Failed(Exception):
 
 
 def windows98(what, window=0, a=-1, b=-1, text=''):
+    return session('Do', GLib.Variant('(suiis)', (what, window, a, b, text)))
+
+
+def session(method, arguments):
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-        answer = bus.call_sync('io.github.nmac101.Memphix', '/io/github/nmac101/Memphix', 'io.github.nmac101.Memphix', 'Do',
-                               GLib.Variant('(suiis)', (what, window, a, b, text)), None, Gio.DBusCallFlags.NO_AUTO_START, 60000).unpack()[0]
+        answer = bus.call_sync('io.github.nmac101.Memphix', '/io/github/nmac101/Memphix', 'io.github.nmac101.Memphix', method,
+                               arguments, None, Gio.DBusCallFlags.NO_AUTO_START, 90000).unpack()[0]
     except GLib.Error as error:
         raise Failed(f'Windows does not answer. Is a Memphix session running, and started since the last update? ({error.message})')
     if answer.startswith('error: '):
@@ -465,6 +469,8 @@ def answer(method, params):
         if name not in TOOLS:
             raise LookupError(f'no tool {name}')
         try:
+            # Whoever uses the computer is asked first; the answer may take a minute.
+            session('Permit', GLib.Variant('(b)', (name == 'key',)))
             opened = names() if name == 'run' else None
             result = TOOLS[name][0](**params.get('arguments') or {})
         except (Failed, TypeError, ValueError, GLib.Error) as error:

@@ -488,7 +488,7 @@ def guest_computer(account):
     if (RUN / 'windows/.icons').is_dir():  # the pointers of the login screen, until this Windows has written its own
         shutil.copytree(RUN / 'windows/.icons', home / '.icons', symlinks=True)
     box = home / '.config/autostart/zenity'
-    box.symlink_to(APP / 'share/yesterdesk/message-box')
+    box.symlink_to(APP / 'share/yesterdesk/portal/message-box')
     (home / '.config/autostart/guest.desktop').write_text(
         f'[Desktop Entry]\nType=Application\nName=Guest\nExec={box} --info "--title=Guest" "--text=You are using this computer as a guest. '
         'Any files you save and any settings you change will be deleted when you log off."\n')

@@ -8,6 +8,7 @@
 //                    terminal, which asks for the password; refused, Windows
 //                    gets the one of Linux back
 #pragma once
+#include "../../yesterdesk-shared/session/sounds.h"
 #include "host_clock_linux.h"
 #include "host_keymap_machine.h"
 #include "host_layout_linux.h"
@@ -534,41 +535,21 @@ class Panel
         g_object_unref(settings);
         g_settings_sync();
     }
-    // The sounds of Windows as a sound theme. An event without one is silent, as
-    // in Windows, not the one of another theme.
+    // The sounds of Windows for Linux programs.
     bool noise = false;
     bool Sounds()
     {
-        static const struct { const char *app, *event, *names; } events[] = {
-            {".Default", ".Default", "bell"}, {".Default", "SystemAsterisk", "dialog-information complete message"},
-            {".Default", "SystemExclamation", "dialog-warning window-attention"}, {".Default", "SystemHand", "dialog-error suspend-error"},
-            {".Default", "SystemQuestion", "dialog-question window-question"}, {".Default", "MailBeep", "message-new-email message-new-instant"},
-            {"Explorer", "EmptyRecycleBin", "trash-empty"}, {".Default", "MenuPopup", "menu-popup"}, {".Default", "MenuCommand", "menu-click"},
-            // Windows itself plays these for the frames of Linux windows.
-            {nullptr, nullptr, "window-new window-close window-minimized window-maximized window-unminimized window-unmaximized"}};
         std::string all;
         std::vector<std::string> files;
-        for (const auto &event : events)
+        for (const auto &event : SoundTheme::Events)
         {
-            std::string file = event.app ? Text(User, std::string("AppEvents\\Schemes\\Apps\\") + event.app + "\\" + event.event + "\\.Current", "") : "";
+            std::string file = Text(User, SoundTheme::Key(event), "");
             if (!file.empty() && file.find('\\') == std::string::npos) file = "C:\\WINDOWS\\MEDIA\\" + file;
             files.push_back(file); all += file + "|";
         }
         if (!New("sounds", all)) return false;
-        namespace fs = std::filesystem;
-        std::error_code error;
-        const fs::path theme = fs::path(g_get_user_data_dir()) / "sounds/YesterDesk";
-        fs::remove_all(theme, error); fs::create_directories(theme / "stereo", error);
-        noise = false;
-        for (size_t i = 0; i < files.size(); ++i)
-        {
-            const std::string path = files[i].empty() ? "" : LinuxTypes::HostPath(files[i]);
-            std::istringstream names(events[i].names);
-            for (std::string name; names >> name;)
-                if (path.empty()) g_file_set_contents((theme / "stereo" / (name + ".disabled")).c_str(), "", 0, nullptr);
-                else { fs::create_symlink(fs::absolute(path, error), theme / "stereo" / (name + ".wav"), error); noise = true; }
-        }
-        g_file_set_contents((theme / "index.theme").c_str(), "[Sound Theme]\nName=YesterDesk\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n", -1, nullptr);
+        for (auto &file : files) if (!file.empty()) file = LinuxTypes::HostPath(file);
+        noise = SoundTheme::Write("YesterDesk", files);
         return true;
     }
     // GTK 3 plays them with a module, and complains in every program when told

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Screen sharing for Linux programs: the half behind org.freedesktop.portal.ScreenCast.
 // A dialog of Windows asks what to share, and a yesterdesk-cast of its own
-// (tools/yesterdesk/cast.c) makes that the source of PipeWire the program takes.
+// (cast.c) makes that the source of PipeWire the program takes.
 #pragma once
 #include <csignal>
 #include <cstdio>
@@ -88,7 +88,7 @@ class Casts
                                                              nullptr, nullptr, &s.helper, &s.input, &s.output_fd, nullptr, &error); }).join();
         if (!started)
         {
-            fprintf(stderr, "NEO98 desktop: no screen sharing: %s\n", error->message);
+            fprintf(stderr, "yesterdesk: no screen sharing: %s\n", error->message);
             g_error_free(error);
             End(path, true);
             return;

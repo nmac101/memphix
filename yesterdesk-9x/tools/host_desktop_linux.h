@@ -26,7 +26,8 @@
 #include "host_update_linux.h"
 #include "host_control_linux.h"
 #include "host_dialog_linux.h"
-#include "host_cast_linux.h"
+#include "../../yesterdesk-shared/portal/casts.h"
+#include "../../yesterdesk-shared/session/autostart.h"
 #include "../src/files.h"
 #include "../src/host_devices.h"
 #include "../src/user.h"
@@ -1898,43 +1899,18 @@ private:
         return okay ? 0 : 31;
     }
     // The programs that start with a login, the user's entries before the system's.
-    // shortcut: an adapter plugged in later needs a new login; when that is
-    // missed, watch org.bluez.
-    static bool Bluetooth()
-    {
-        std::error_code error;
-        const std::filesystem::directory_iterator adapters("/sys/class/bluetooth", error);
-        return !error && adapters != std::filesystem::directory_iterator();
-    }
     static void Autostart()
     {
-        std::vector<std::string> folders{g_get_user_config_dir()};
-        for (const char *const *at = g_get_system_config_dirs(); *at; ++at) folders.push_back(*at);
-        std::set<std::string> seen;
-        for (const auto &folder : folders)
-        {
-            GDir *directory = g_dir_open((folder + "/autostart").c_str(), 0, nullptr);
-            if (!directory) continue;
-            while (const char *file = g_dir_read_name(directory))
+        LinuxSession::Autostart([](const std::string &file, GDesktopAppInfo *app) {
+            // Wi-Fi: with a menu the tray of Windows can show, which it does
+            // not have by itself.
+            if (file == "nm-applet.desktop")
             {
-                if (!g_str_has_suffix(file, ".desktop") || !seen.insert(file).second) continue;
-                GDesktopAppInfo *app = g_desktop_app_info_new_from_filename((folder + "/autostart/" + file).c_str());
-                if (!app) continue;
-                if (g_desktop_app_info_get_is_hidden(app) || !g_desktop_app_info_get_show_in(app, nullptr) ||
-                    (g_desktop_app_info_has_key(app, "X-GNOME-Autostart-enabled") && !g_desktop_app_info_get_boolean(app, "X-GNOME-Autostart-enabled")))
-                    g_object_unref(app);
-                // Wi-Fi: with a menu the tray of Windows can show, which it does
-                // not have by itself.
-                else if (!strcmp(file, "nm-applet.desktop"))
-                {
-                    g_object_unref(app);
-                    Run(G_DESKTOP_APP_INFO(g_app_info_create_from_commandline("nm-applet --indicator", "Network", G_APP_INFO_CREATE_NONE, nullptr)));
-                }
-                else if (!strcmp(file, "blueman.desktop") && !Bluetooth()) g_object_unref(app);
-                else Run(app);
+                g_object_unref(app);
+                app = G_DESKTOP_APP_INFO(g_app_info_create_from_commandline("nm-applet --indicator", "Network", G_APP_INFO_CREATE_NONE, nullptr));
             }
-            g_dir_close(directory);
-        }
+            Run(app);
+        });
     }
 
   public:
@@ -2043,7 +2019,7 @@ private:
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;
     }
-    LinuxDialog::Dialogs &dialogs = LinuxDialog::dialogs;
+    LinuxDialog::Exchanged &dialogs = LinuxDialog::dialogs;
     LinuxCast::Casts casts;
     std::function<void(const std::vector<std::string> &)> dropped; // files onto a window of Windows
     // The picture of Windows, in its windows; false when the canvas has to show it.

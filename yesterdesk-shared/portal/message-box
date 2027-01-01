@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""zenity, kdialog and xmessage of the session (yesterdesk-session links the names
-of those that are installed): a plain message or question is a message box of
-Windows (tools/host_dialog_linux.h), all else goes to the real program."""
+"""zenity, kdialog and xmessage of the session (environment.sh links the names of
+those that are installed): a plain message or question is a message box of
+Windows (dialogs.h), all else goes to the real program."""
 import html
 import json
 import os

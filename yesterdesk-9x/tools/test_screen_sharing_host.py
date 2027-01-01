@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Screen sharing (tools/host_cast_linux.h, tools/yesterdesk/cast.c) as a Linux program asks for it:
+"""Screen sharing (yesterdesk-shared/portal) as a Linux program asks for it:
     python3 tools/test_screen_sharing_host.py FOLDER_WITH_WINDOWS98 [FOLDER_WITH_YESTERDESK_CAST_AND_TAKER]
 A session on an X server of its own, with the real xdg-desktop-portal and a PipeWire
 without a session manager, as beside PulseAudio. The screen is shared, then a window that
@@ -58,7 +58,7 @@ def run(home, machines, cast, taker):
     (home / 'run').mkdir(mode=0o700)
     subprocess.run(['cp', '-r', '--reflink=auto', machines, home / 'm'], check=True)
     data = home / 'portals'
-    shutil.copytree(ROOT / 'tools/yesterdesk/portal', data)
+    shutil.copytree(ROOT.parent / 'yesterdesk-shared/portal', data)
     reader, writer = os.pipe()
     started = [subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'], pass_fds=[writer], stderr=subprocess.DEVNULL)]
     env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), XDG_CURRENT_DESKTOP='YesterDesk',

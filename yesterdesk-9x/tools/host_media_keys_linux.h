@@ -5,6 +5,7 @@
 // stay with the program (Shortcut).
 #include "host_volume.h"
 #include "../src/user.h"
+#include "../../yesterdesk-shared/session/players.h"
 #include <SDL2/SDL.h>
 #include <X11/XF86keysym.h>
 #include <algorithm>
@@ -38,33 +39,6 @@ inline const Action *Find(KeySym symbol)
 // A key that repeats while it is held only makes sense for these.
 inline bool Repeats(Kind kind) { return kind == Louder || kind == Quieter || kind == Brighter || kind == Darker; }
 
-// The Linux player (MPRIS) that plays, or without one any that is open.
-inline std::string LinuxPlayer(GDBusConnection *bus, bool playing)
-{
-    std::string found;
-    if (!bus) return found;
-    // shortcut: waits up to 0.2 s for each player, ask without waiting when one hangs the desktop.
-    const auto call = [&](const char *name, const char *path, const char *interface, const char *method, GVariant *arguments) {
-        return g_dbus_connection_call_sync(bus, name, path, interface, method, arguments, nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, 200, nullptr, nullptr); };
-    GVariant *names = call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", nullptr);
-    if (!names) return found;
-    GVariantIter *each = nullptr; const char *name = nullptr;
-    g_variant_get(names, "(as)", &each);
-    while (found.empty() && g_variant_iter_next(each, "&s", &name))
-    {
-        if (!g_str_has_prefix(name, "org.mpris.MediaPlayer2.")) continue;
-        if (!playing) { found = name; break; }
-        if (GVariant *answer = call(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
-                                    g_variant_new("(ss)", "org.mpris.MediaPlayer2.Player", "PlaybackStatus")))
-        {
-            GVariant *status = nullptr; g_variant_get(answer, "(v)", &status);
-            if (g_variant_is_of_type(status, G_VARIANT_TYPE_STRING) && !strcmp(g_variant_get_string(status, nullptr), "Playing")) found = name;
-            g_variant_unref(status); g_variant_unref(answer);
-        }
-    }
-    g_variant_iter_free(each); g_variant_unref(names);
-    return found;
-}
 // The players of Windows 98 by the numbers of their own menus and buttons.
 inline bool WindowsPlayer(Kind kind)
 {
@@ -78,13 +52,11 @@ inline bool WindowsPlayer(Kind kind)
 // What plays gets the key; then an open player of Windows, then one of Linux.
 inline void Player(GDBusConnection *bus, Kind kind)
 {
-    std::string player = LinuxPlayer(bus, true);
+    std::string player = Players::Find(bus, true);
     if (player.empty() && WindowsPlayer(kind)) return;
-    if (player.empty()) player = LinuxPlayer(bus, false);
+    if (player.empty()) player = Players::Find(bus, false);
     if (player.empty()) return;
-    g_dbus_connection_call(bus, player.c_str(), "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player",
-                           kind == Play ? "PlayPause" : kind == Stop ? "Stop" : kind == Previous ? "Previous" : "Next", nullptr, nullptr,
-                           G_DBUS_CALL_FLAGS_NONE, 5000, nullptr, nullptr, nullptr);
+    Players::Tell(bus, player, kind == Play ? "PlayPause" : kind == Stop ? "Stop" : kind == Previous ? "Previous" : "Next");
 }
 // logind sets the brightness for whoever sits at the computer, without root.
 inline void Brightness(int percent)

@@ -40,20 +40,12 @@ export MOZ_GTK_TITLEBAR_DECORATION="${MOZ_GTK_TITLEBAR_DECORATION:-client}"
 unset WAYLAND_DISPLAY GTK_THEME
 # Linux programs get this PATH back; the launcher of the Windows host changes its own.
 # The terminal of the session is the first that Linux programs find.
-# Their plain questions are message boxes of Windows (message-box), where the
-# program they ask with is installed: without it they know another way.
-asks=${XDG_RUNTIME_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk}/yesterdesk-ask
-mkdir -p "$asks"
-for name in zenity kdialog xmessage; do
-    rm -f "$asks/$name"
-    ! command -v "$name" >/dev/null || ln -s "$here/message-box" "$asks/$name"
-done
+# Their questions and file dialogs are those of Windows.
+portal=$here/portal
+[ -d "$portal" ] || portal=$here/../../../yesterdesk-shared/portal
+. "$portal/environment.sh"
+yesterdesk_portal yesterdesk
 export YESTERDESK_PATH="$asks:$here/bin:$PATH" YESTERDESK_TERMINAL="$here/bin/x-terminal-emulator"
-# Programs that can let the desktop show their file dialogs do so: those of
-# Windows (tools/host_dialog_linux.h).
-if [ -e /usr/share/xdg-desktop-portal/portals/yesterdesk.portal ] && [ -e /usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service ]; then
-    export GTK_USE_PORTAL=1 GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"
-fi
 # Its settings are apart from those of Neo98 in a window; drive C: is the same.
 config=${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk${window:+-window}
 mkdir -p "$config"

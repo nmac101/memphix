@@ -81,7 +81,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   desktop around it, if that shows StatusNotifierItem icons.
 - **File dialogs.** A Linux program that asks its desktop for one (the portal
   FileChooser: GTK 3 and 4, Firefox, Flatpak) gets Open, Save As or Browse for
-  Folder of Windows (`tools/host_dialog_linux.h`; `LINUX.EXE` shows it). This needs
+  Folder of Windows (`yesterdesk-shared/portal/dialogs.h`; `LINUX.EXE` shows it). This needs
   `xdg-desktop-portal`. Z: is read-only there, so saving works in H:. Qt programs
   keep the dialog of Qt in the Windows style: its portal theme has no colours of
   its own.
@@ -96,7 +96,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   of other programs is not shared. `tools/test_screen_sharing_host.py` is the test.
 - **Message boxes.** A plain message or question that a program or script asks
   with `zenity`, `kdialog` or `xmessage` is a message box of Windows, with the
-  answer going back as usual (`tools/yesterdesk/message-box`). Lists, forms, own
+  answer going back as usual (`yesterdesk-shared/portal/message-box`). Lists, forms, own
   buttons, texts over 1000 letters and letters that Windows lacks stay with the real program, and so do
   the message boxes that a program draws itself.
 - **Extra keys.** `tools/host_media_keys_linux.h`. The My Documents, My Pictures,

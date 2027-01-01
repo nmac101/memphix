@@ -1,0 +1,28 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] secur32: a client that knows only old protocols gets TLS 1.0 to 1.2
+
+Purpose: Internet Explorer 6 opens https pages.
+Windows behavior: XP offers the protocols that the program names. IE6 names
+SSL 2 and SSL 3, and TLS 1.0 when its option is on.
+Wine before: only SSL 3 was offered, which no present site and not every
+GnuTLS takes: the connection ended at once.
+Change: an outbound credential that names nothing newer than TLS 1.0 gets
+all of TLS 1.0 to 1.2 that are enabled. This differs from Windows on purpose.
+Evidence: tests/old-https.c; IE6 in an XP session with a local server.
+Scope: all programs.
+---
+diff --git a/dlls/secur32/schannel.c b/dlls/secur32/schannel.c
+--- a/dlls/secur32/schannel.c
++++ b/dlls/secur32/schannel.c
+@@ -600,6 +600,11 @@
+         enabled_protocols = cred_enabled_protocols & config_enabled_protocols;
+     else
+         enabled_protocols = config_enabled_protocols & ~config_default_disabled_protocols;
++    /* A program from before TLS 1.1 names all that it knows: Internet Explorer 6 asks for SSL 2 and 3.
++     * No present site takes these, so it gets the present ones. */
++    if ((fCredentialUse & SECPKG_CRED_OUTBOUND) && (cred_enabled_protocols & SP_PROT_X_CLIENTS) &&
++        !(cred_enabled_protocols & SP_PROT_X_CLIENTS & ~(SP_PROT_SSL2_CLIENT | SP_PROT_SSL3_CLIENT | SP_PROT_TLS1_0_CLIENT)))
++        enabled_protocols = config_enabled_protocols & ~config_default_disabled_protocols & SP_PROT_TLS1_X_CLIENT;
+     if (!(fCredentialUse & SECPKG_CRED_OUTBOUND))
+         enabled_protocols &= ~SP_PROT_X_CLIENTS;
+     if (!(fCredentialUse & SECPKG_CRED_INBOUND))

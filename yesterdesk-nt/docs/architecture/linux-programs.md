@@ -5,11 +5,18 @@
 "Windows Update" in the XP Start menu opens the original address `http://windowsupdate.microsoft.com` in Internet Explorer 6. This computer answers the request, and the updates are those of the Linux packages (apt and Flatpak). The server and the page are the same as in yesterdesk-9x ([`yesterdesk-shared/windows-update/WINDOWS-UPDATE.md`](../../../yesterdesk-shared/windows-update/WINDOWS-UPDATE.md)).
 
 - `wupdmgr.exe` (`session/wupdmgr.c`) writes the registration at every logon and places the Start menu item only the first time. The Start menu is shared between the shells, so the supervisor puts the item away while another shell is in use.
-- `update.dll` (`session/update-site.c`) answers this address itself, only inside IE (Internet Explorer), through a urlmon namespace.
+- `update.dll` (`session/update-site.c`) answers this address itself, only inside IE (Internet Explorer), through a urlmon namespace. urlmon makes the handler a part of its own object (aggregation). Without support for that, Internet Explorer 6 crashed on every other `http` page.
   - The first page starts the server, and the server exits together with IE.
   - The server listens only on 127.0.0.1 and requires a secret token that is in a file readable only by the user.
 - The session's usual screen asks for the password through `pkexec`.
 - Windows Update on Windows 7 is a Control Panel page, so it is not changed. The Windows 2000 item is Windows 2000's own; because `wupdmgr.exe` does not exist there, it does not open anything yet.
+
+## Internet Explorer in XP
+
+- The Internet Explorer icon on the desktop opens XP's own Internet Explorer 6 (`w4w/internal/pins/pins.go`).
+- Web links and "Internet" in the Start menu open the default browser of Linux, through the stand-in `C:\xp\bin\iexplore.exe` (`xp-explorer/helpers/iexplore.c`).
+- Internet Explorer 6 opens `https` pages with TLS 1.2, and it warns about a bad certificate (patches `secur32-old-client-protocols` and `wintrust-https-policy`).
+- Internet Explorer 6 cannot show most of today's sites correctly. Its page engine is from 2001.
 
 ## Operation by an LLM (`session/automation.cpp`)
 

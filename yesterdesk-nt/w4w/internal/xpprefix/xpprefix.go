@@ -187,7 +187,7 @@ func IERegistry(r *Reg) *Reg {
 		r.Add(`HKCU\Software\Wine\AppDefaults\regsvr32.exe\DllOverrides`, dll, "native,builtin")
 	}
 	main := `HKCU\Software\Microsoft\Internet Explorer\Main`
-	// IE6 cannot open today's HTTPS sites: start on a blank page, and do not
+	// IE6 cannot show most of today's sites: start on a blank page, and do not
 	// ask to become the default browser (the Linux browser opens web links).
 	r.Add(main, "Start Page", "about:blank")
 	r.Add(main, "Check_Associations", "no")

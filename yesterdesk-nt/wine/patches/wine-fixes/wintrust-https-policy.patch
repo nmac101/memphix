@@ -1,0 +1,54 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] wintrust: HTTPSPROV_ACTION checks the certificate
+
+Purpose: Internet Explorer 6 warns about a bad certificate.
+Windows behavior: HTTPSPROV_ACTION verifies an SSL/TLS connection of WinINet
+(WinVerifyTrust, Microsoft Learn), with the checks that
+HTTPSPolicyCallbackData leaves on.
+Wine before: stubs, which accepted every certificate without a word.
+Change: the chain is built, and CERT_CHAIN_POLICY_SSL judges it.
+Evidence: tests/old-https.c; in an XP session IE6 opens a page with a
+trusted certificate, and shows its security alert for an unknown authority
+and for a wrong name.
+Scope: all programs.
+---
+diff --git a/dlls/wintrust/softpub.c b/dlls/wintrust/softpub.c
+--- a/dlls/wintrust/softpub.c
++++ b/dlls/wintrust/softpub.c
+@@ -1473,12 +1473,33 @@
+ 
+ HRESULT WINAPI HTTPSCertificateTrust(CRYPT_PROVIDER_DATA *data)
+ {
+-    FIXME("(%p)\n", data);
++    TRACE("(%p)\n", data);
++
++    WintrustCertificateTrust(data);
++    if (!data->csSigners || !data->pasSigners[0].pChainContext) return S_FALSE;
++    /* What is wrong with the chain is for the final policy: the program may allow it. */
++    data->padwTrustStepErrors[TRUSTERROR_STEP_FINAL_CERTPROV] = ERROR_SUCCESS;
+     return S_OK;
+ }
+ 
+ HRESULT WINAPI HTTPSFinalProv(CRYPT_PROVIDER_DATA *data)
+ {
+-    FIXME("(%p)\n", data);
+-    return S_OK;
++    HTTPSPolicyCallbackData *https = data->pWintrustData->pPolicyCallbackData;
++    CERT_CHAIN_POLICY_PARA para = { sizeof(para) };
++    CERT_CHAIN_POLICY_STATUS status = { sizeof(status) };
++    DWORD err;
++
++    TRACE("(%p)\n", data);
++
++    para.pvExtraPolicyPara = https;
++    if (!data->csSigners || !data->pasSigners[0].pChainContext)
++        err = TRUST_E_NOSIGNATURE;
++    else if (!CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, data->pasSigners[0].pChainContext, &para, &status))
++        err = GetLastError();
++    else
++        err = status.dwError;
++    if (err)
++        data->padwTrustStepErrors[TRUSTERROR_STEP_FINAL_POLICYPROV] = err;
++    TRACE("returning %08lx\n", err);
++    return err ? S_FALSE : S_OK;
+ }

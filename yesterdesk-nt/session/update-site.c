@@ -142,26 +142,31 @@ static BOOL field(const char *head, const char *name, WCHAR *value, int room)
 typedef struct
 {
     IInternetProtocol IInternetProtocol_iface;
+    IUnknown inner;  /* what urlmon holds when it makes this a part of an object of its own */
+    IUnknown *outer; /* whose references count: that object, or inner */
     LONG references;
     char *page;
     DWORD size, at;
 } Page;
 
-static HRESULT WINAPI page_query(IInternetProtocol *iface, REFIID id, void **out)
+static HRESULT WINAPI page_query(IInternetProtocol *iface, REFIID id, void **out) { return IUnknown_QueryInterface(((Page *)iface)->outer, id, out); }
+static ULONG WINAPI page_add(IInternetProtocol *iface) { return IUnknown_AddRef(((Page *)iface)->outer); }
+static ULONG WINAPI page_release(IInternetProtocol *iface) { return IUnknown_Release(((Page *)iface)->outer); }
+
+static HRESULT WINAPI inner_query(IUnknown *iface, REFIID id, void **out)
 {
-    if (!IsEqualIID(id, &IID_IUnknown) && !IsEqualIID(id, &IID_IInternetProtocolRoot) && !IsEqualIID(id, &IID_IInternetProtocol))
-    {
-        *out = NULL;
-        return E_NOINTERFACE;
-    }
-    *out = iface;
-    IInternetProtocol_AddRef(iface);
+    Page *page = CONTAINING_RECORD(iface, Page, inner);
+    *out = NULL;
+    if (IsEqualIID(id, &IID_IUnknown)) *out = iface;
+    else if (IsEqualIID(id, &IID_IInternetProtocolRoot) || IsEqualIID(id, &IID_IInternetProtocol)) *out = &page->IInternetProtocol_iface;
+    else return E_NOINTERFACE;
+    IUnknown_AddRef((IUnknown *)*out);
     return S_OK;
 }
-static ULONG WINAPI page_add(IInternetProtocol *iface) { return InterlockedIncrement(&((Page *)iface)->references); }
-static ULONG WINAPI page_release(IInternetProtocol *iface)
+static ULONG WINAPI inner_add(IUnknown *iface) { return InterlockedIncrement(&CONTAINING_RECORD(iface, Page, inner)->references); }
+static ULONG WINAPI inner_release(IUnknown *iface)
 {
-    Page *page = (Page *)iface;
+    Page *page = CONTAINING_RECORD(iface, Page, inner);
     ULONG left = InterlockedDecrement(&page->references);
     if (!left)
     {
@@ -170,6 +175,7 @@ static ULONG WINAPI page_release(IInternetProtocol *iface)
     }
     return left;
 }
+static IUnknownVtbl inner_calls = {inner_query, inner_add, inner_release};
 static HRESULT WINAPI page_start(IInternetProtocol *iface, LPCWSTR address, IInternetProtocolSink *sink, IInternetBindInfo *info, DWORD flags,
                                  HANDLE_PTR reserved)
 {
@@ -303,13 +309,16 @@ static HRESULT WINAPI maker_make(IClassFactory *iface, IUnknown *outer, REFIID i
     if (outer && !IsEqualIID(id, &IID_IUnknown)) return CLASS_E_NOAGGREGATION;
     if (iface == &pages)
     {
-        /* urlmon aggregates a handler of its own only if the handler wants it. */
+        /* The urlmon of Internet Explorer 6 wants a part of an object of its own. Refused, it takes one
+         * alone, but then crashes when page_start leaves it the address. */
         Page *page = calloc(1, sizeof(*page));
-        if (outer || !page) { free(page); return outer ? CLASS_E_NOAGGREGATION : E_OUTOFMEMORY; }
+        if (!page) return E_OUTOFMEMORY;
+        page->inner.lpVtbl = &inner_calls;
+        page->outer = outer ? outer : &page->inner;
         page->IInternetProtocol_iface.lpVtbl = &page_calls;
         page->references = 1;
-        hr = IInternetProtocol_QueryInterface(&page->IInternetProtocol_iface, id, out);
-        IInternetProtocol_Release(&page->IInternetProtocol_iface);
+        hr = IUnknown_QueryInterface(&page->inner, id, out);
+        IUnknown_Release(&page->inner);
     }
     else
     {

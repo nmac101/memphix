@@ -91,6 +91,7 @@ def main():
             assert ask('GET /R1150/v31SITE/DEFAULT.htm?x HTTP/1.1')[0] == 200
             assert ask('GET /R1150/V31site/x86/w98/en/Ie5/Images/PU.gif HTTP/1.1')[0] == 200
             assert ask('GET /R1150/V31site/x86/whi/en/Ie5/Home.htm HTTP/1.1')[0] == 200
+            assert ask('GET /R1150/V31site/x86/whi/pt/Ie5/Toolbar.htm HTTP/1.1')[0] == 200
             user = home / '.config/yesterdesk/windows-update/Deep'
             user.mkdir(parents=True)
             (home / '.config/secret').write_text('secret')

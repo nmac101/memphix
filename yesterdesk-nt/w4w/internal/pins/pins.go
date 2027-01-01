@@ -49,9 +49,11 @@ const (
 	// w4w extras.
 	recent = `HKEY_CURRENT_USER\Software\XP Explorer\Recent`
 	icons  = `C:\xp\linux-apps\icons`
-	// Our stand-in (helpers/iexplore.c), which opens the Linux browser; the real
-	// Internet Explorer 6 stays in Program Files.
+	// Our stand-in (helpers/iexplore.c), which opens the Linux browser, for web
+	// links and the Start menu's Internet item.
 	iexplore = `C:\xp\bin\iexplore.exe`
+	// The real Internet Explorer 6, for the icon of that name on the desktop.
+	realIE = `C:\Program Files\Internet Explorer\iexplore.exe`
 )
 
 var (
@@ -194,9 +196,18 @@ func registerClients(base []string, prefix, wine string, links *pyjson.Object) (
 			lines = append(lines, `[HKEY_CLASSES_ROOT\`+protocol+`\shell\open\command]`,
 				`@="\"`+strings.ReplaceAll(iexplore, `\`, `\\`)+`\" \"%1\""`, "")
 		}
-		// The Internet icon on the desktop.
+	}
+	// The Internet Explorer icon on the desktop: the real one where XP's is installed.
+	icon := ""
+	if browser != "" {
+		icon = iexplore
+	}
+	if _, err := os.Stat(filepath.Join(prefix, "drive_c/xp/ie/iexplore.exe")); err == nil {
+		icon = realIE
+	}
+	if icon != "" {
 		lines = append(lines, `[HKEY_CLASSES_ROOT\CLSID\{871C5380-42A0-1069-A2EA-08002B30309D}\shell\OpenHomePage\command]`,
-			`@="\"`+strings.ReplaceAll(iexplore, `\`, `\\`)+`\""`, "")
+			`@="\"`+strings.ReplaceAll(icon, `\`, `\\`)+`\""`, "")
 	}
 	if mailer != "" {
 		key := strings.TrimSuffix(mailer, ".desktop")

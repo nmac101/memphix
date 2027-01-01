@@ -1,9 +1,9 @@
 /* Internet Explorer for the XP shell: opens the Linux desktop's web browser.
  *
- * XP's own Internet Explorer 6 cannot open today's web (no current TLS), so
- * this stands in for iexplore.exe (Wine DllOverrides iexplore.exe=native):
- * the desktop's Internet icon, links and "Internet" in the Start menu all
- * reach it. With an address it runs xdg-open on it; without one it starts
+ * XP's own Internet Explorer 6 cannot show most of today's sites, so this
+ * stands in for iexplore.exe (Wine DllOverrides iexplore.exe=native): links
+ * and "Internet" in the Start menu reach it, and the desktop's Internet
+ * Explorer icon where XP's own is not installed. With an address it runs xdg-open on it; without one it starts
  * the default browser (xdg-settings) through gtk-launch.
  * Usage: iexplore.exe [-new] [-nohome] [-k] [URL] */
 #ifndef UNICODE

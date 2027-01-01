@@ -650,8 +650,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         root = pages()
         path = urllib.parse.unquote(self.path.split('?')[0].split('#')[0], 'latin-1')
-        # The pages of Windows 98 are there for 2000 (nt5) and XP (whi) too.
-        file = find(root, path) or find(root, re.sub('/x86/(nt5|whi)/', '/x86/w98/', path, flags=re.I))
+        # The pages of Windows 98 are there for 2000 (nt5) and XP (whi) too, and the English ones for every language.
+        file = find(root, path)
+        for pattern, there in ('/x86/(nt5|whi)/', '/x86/w98/'), ('/x86/w98/[a-z_-]+/', '/x86/w98/en/'):
+            path = path if file else re.sub(pattern, there, path, flags=re.I)
+            file = file or find(root, path)
         if not file and path.lower() == '/scripts/redir.dll':   # the site's way to its current release
             release = next((f for f in sorted(root.glob('[Rr][0-9]*'), reverse=True) if find(f, 'V31site/default.htm')), None)
             if release:

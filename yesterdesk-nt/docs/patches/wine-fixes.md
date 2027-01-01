@@ -1273,3 +1273,25 @@ shell32: a value of `App Paths` may have quotes and variables (`REG_EXPAND_SZ`).
 Before: a Wine program could not start `wordpad`, because XP's `WORDPAD.INF` writes `"%ProgramFiles%\Windows NT\...\WORDPAD.EXE"`.
 
 Evidence: `tests/app-path.c`, and `wordpad` in an XP session.
+
+## `secur32-old-client-protocols`
+
+Scope: every program (no opt-in)
+
+secur32: a client that names no protocol newer than TLS 1.0 gets TLS 1.0 to 1.2, as far as they are enabled.
+
+Before: Internet Explorer 6 asked for SSL 2 and SSL 3, and no `https` page opened.
+
+Windows: XP offers only what the program names. The difference is on purpose, because no present site takes SSL 3.
+
+Evidence: `tests/old-https.c`, and Internet Explorer 6 in an XP session with a local server.
+
+## `wintrust-https-policy`
+
+Scope: every program (no opt-in)
+
+wintrust: `WinVerifyTrust` with `HTTPSPROV_ACTION` builds the certificate chain and checks it with `CERT_CHAIN_POLICY_SSL`. The checks that the program turns off in `HTTPSPolicyCallbackData` stay off.
+
+Before: the two functions were stubs, and every certificate was accepted without a warning.
+
+Evidence: `tests/old-https.c`. In an XP session, Internet Explorer 6 opens a page with a trusted certificate, and shows its security alert for an unknown authority and for a wrong name.

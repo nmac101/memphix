@@ -9,9 +9,9 @@ work is in [docs/](docs/README.md), in Japanese. [AGENTS.md](AGENTS.md) has the 
 
 ## The package
 
-`python3 tools/package.py nt`, in the folder above, makes the .deb. For it `package/build.sh DOWNLOADS OUT` puts the programs in `OUT`, with
-`bin/yesterdesk-nt-{setup,session,wine}`. It builds the bridge and `w4w` from this source. Wine
-takes long, so it is a build of ours, downloaded and checked against `package/SHA256SUMS`.
+`python3 tools/package.py nt`, in the folder above, makes the .deb. For it `package/build.sh BUILDS OUT` puts the programs in `OUT`, with
+`bin/yesterdesk-nt-{setup,session,wine}`. It builds the bridge, `w4w` and Wine from this source. Wine
+takes long, so its build stays in `build/wine` until its patches change.
 
 Not in it: the logon screens (YesterDesk has one), and what needs changes to the system
 (User Accounts, folder sharing).
@@ -19,12 +19,7 @@ Not in it: the logon screens (YesterDesk has one), and what needs changes to the
 ## A new patch for Wine
 
 1. Add it as [docs/patches.md](docs/patches.md) says.
-2. Build Wine on Debian 13: `YESTERDESK_NT_RELEASE=1 wine/build.sh`.
-3. Package it: `scripts/wine-package.sh 11.0-2`, the version of Wine and the next number.
-4. Attach the files of `.local/wine-dist` to a release of `nmac101/yesterdesk` named like
-   `wine-11.0-1`. The source goes with it, as the LGPL asks.
-5. Put the sum of the `linux-amd64` file in `package/SHA256SUMS`, and the name of the release
-   in `package/build.sh`.
+2. Build the package, on Debian 13 if it is for others.
 
 ## License
 

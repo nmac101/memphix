@@ -5,14 +5,14 @@
 #   scripts/bridge-package.sh LABEL [OUT]
 #
 #   LABEL  the name's version part, e.g. the tag (v0.21.0) or a commit
-#   OUT    the directory for the file (default: .local/wine-dist)
+#   OUT    the directory for the file (default: .local/bridge-dist)
 #
 # It writes yesterdesk-nt-bridge-LABEL-linux-amd64.tar.xz (or -arm64) and adds it to OUT's
 # SHA256SUMS. Its source is the checkout's own (LICENSE).
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 label=${1:?usage: scripts/bridge-package.sh LABEL [OUT]}
-out=$(realpath -m -- "${2:-$root/.local/wine-dist}")
+out=$(realpath -m -- "${2:-$root/.local/bridge-dist}")
 case $(uname -m) in
     x86_64) arch=amd64 ;;
     aarch64|arm64) arch=arm64 ;;

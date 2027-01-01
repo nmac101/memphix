@@ -94,7 +94,7 @@ def files_9x(root):
 
 def files_nt(root):
     top = root / 'opt/yesterdesk-nt'
-    subprocess.run([PART_NT / 'package/build.sh', ROOT / 'build/downloads/yesterdesk-nt', top], check=True)
+    subprocess.run([PART_NT / 'package/build.sh', ROOT / 'build/wine', top], check=True)
     shutil.copy2(PART_9X / 'tools/yesterdesk/in-window', top / 'bin')
     for source, target in ((PART_NT / 'greeter/yesterdesk-nt-lock.pam', 'etc/pam.d/yesterdesk-nt-lock'),
                            (ROOT / 'THIRD_PARTY.md', 'usr/share/doc/yesterdesk-nt/copyright')):

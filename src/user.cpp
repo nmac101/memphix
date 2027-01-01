@@ -1859,7 +1859,13 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
                     Gdi::SetBkMode(dc,Gdi::TRANSPARENT);
                     Gdi::IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
                     const unsigned length=Length(w.title);
-                    if(length&&length<8192)Win98DrawText::Layout(layout,w.title,length,false,area,flags,nullptr);
+                    const auto lay_out=[&](int by,unsigned colour){
+                        Win98DrawText::Rect moved={Win98DrawText::W(area.left+by),Win98DrawText::W(area.top+by),Win98DrawText::W(area.right+by),Win98DrawText::W(area.bottom+by)};
+                        if(!w.enabled)Gdi::SetTextColor(dc,Gdi::RGB(colour>>16,colour>>8,colour));
+                        if(length&&length<8192)Win98DrawText::Layout(layout,w.title,length,false,moved,flags,nullptr);
+                    };
+                    if(!w.enabled)lay_out(1,Win98Frame::SystemColors()[20]);
+                    lay_out(0,Win98Frame::SystemColors()[16]);
                     image_drawn=true; // nothing more to draw for this control
                 }
                 else if((w.style&3)==2)x+=client.right-text.cx-3;else if((w.style&3)==1)x+=(client.right-text.cx)/2;
@@ -1871,7 +1877,8 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
             // DSS_DISABLED, which ignores the colour of WM_CTLCOLORBTN: the
             // text once in COLOR_BTNHIGHLIGHT one point lower right, then in
             // COLOR_BTNSHADOW (the wizard's Back and Next).
-            if(!image_drawn&&w.button&&!IsEnabled(h)){
+            // A STATIC the same, for its own WS_DISABLED.
+            if(!image_drawn&&(w.button?!IsEnabled(h):!w.enabled)){
                 const unsigned *colours=Win98Frame::SystemColors();
                 Gdi::SetBkMode(dc,Gdi::TRANSPARENT);
                 const unsigned light=colours[20],shade=colours[16];

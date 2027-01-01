@@ -29,7 +29,7 @@
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
 #include <xcb/randr.h>
-#include "../../yesterdesk-wm/engine.h"
+#include "../../yesterdesk-shared/wm/engine.h"
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 

@@ -11,7 +11,7 @@
 # .local/bridge/yesterdesk-nt-sources has the digest that it was built from.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-sources=(bridge-wm ../yesterdesk-wm session greeter prefix xp-explorer/helpers resources/iso-disc.ico
+sources=(bridge-wm ../yesterdesk-shared/wm session greeter prefix xp-explorer/helpers resources/iso-disc.ico
          tests/welcome-render.c tests/ros-render.c tests/w2k-render.c tests/w7-render.c)
 state() {
     [[ -z $(git -C "$root" status --porcelain -- "${sources[@]}" 2>&1) ]] || return 1
@@ -71,7 +71,7 @@ if ! command -v gcc >/dev/null || ! pkg-config --exists xcb xcb-randr; then
     printf 'The WM (bridge-wm/wm.c) needs gcc and libxcb'"'"'s headers (libxcb1-dev and libxcb-randr0-dev, or libxcb)\n' >&2
     exit 1
 fi
-job native wm bridge-wm/wm.c "$root/bridge-wm/wm.c" "$root/../yesterdesk-wm/engine.c" -lxcb -lxcb-randr -lm
+job native wm bridge-wm/wm.c "$root/bridge-wm/wm.c" "$root/../yesterdesk-shared/wm/engine.c" -lxcb -lxcb-randr -lm
 # The tray bridge (tray.c): Linux tray icons in the notification area. Also
 # needed by the session; not -Werror, as the WM.
 tray_libs="gio-2.0 gio-unix-2.0 gdk-pixbuf-2.0 xcb xcb-composite xcb-damage xcb-shape xcb-xtest"

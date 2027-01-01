@@ -6,7 +6,7 @@
 #endif
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
-#include "../../yesterdesk-wm/place.h"
+#include "../../yesterdesk-shared/wm/place.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <uxtheme.h>

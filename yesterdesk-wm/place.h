@@ -22,4 +22,14 @@ static inline void wm_fit(int place[4], const int extents[4], const int area[4],
         if (place[i] < first) place[i] = first;
     }
 }
+
+/* The width or height nearest to SIZE that the window allows (a wm_wish): a
+ * terminal grows by whole letters. 0: no limit. */
+static inline int wm_allowed(int size, int least, int most, int base, int step)
+{
+    if (step > 1 && size > base) size -= (size - base) % step;
+    if (most && size > most) size = most;
+    if (size < least) size = least;
+    return size < 1 ? 1 : size;
+}
 #endif

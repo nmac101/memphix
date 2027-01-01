@@ -76,6 +76,7 @@ struct wm_wish
     unsigned flags;
     xcb_window_t owner;             /* 0: none */
     int least[2], most[2];          /* 0: no limit */
+    int base[2], step[2];           /* for wm_allowed */
 };
 void wm_ask_wish(xcb_window_t w);
 /* X and Y are where the window is: many programs "place" theirs at 0,0. */

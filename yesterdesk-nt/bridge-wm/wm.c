@@ -58,20 +58,10 @@
 #define XK_0 0x30
 #define XK_9 0x39
 
-/* ICCCM size and WM hints flags */
-#define US_POSITION 1
-#define P_POSITION 4
-#define P_MIN_SIZE 16
-#define P_MAX_SIZE 32
-
-/* _MOTIF_WM_HINTS: flags and the decorations it can ask for */
+/* _MOTIF_WM_HINTS: what a Wine window lets the user do */
 #define MWM_HINTS_FUNCTIONS (1L << 0)
-#define MWM_HINTS_DECORATIONS (1L << 1)
 #define MWM_FUNC_ALL (1L << 0)
 #define MWM_FUNC_CLOSE (1L << 5)
-#define MWM_DECOR_ALL (1L << 0)
-#define MWM_DECOR_BORDER (1L << 1)
-#define MWM_DECOR_TITLE (1L << 3)
 
 #define REVERT_TO_POINTER_ROOT 1
 #define NOTIFY_NORMAL 0
@@ -153,7 +143,7 @@ struct client
     xcb_window_t ghost;
     int ghost_active; /* the ghost took the place of the active window */
     uint64_t focus_order; /* when it last became the active task (focus_visible) */
-    int decorated; /* the application wants a title bar and border (_MOTIF_WM_HINTS) */
+    struct wm_wish wish; /* what it asks for (engine.h) */
     int pid_asked;
     uint32_t pid; /* its process (wm_pid()), 0: not known */
 };
@@ -210,7 +200,6 @@ static struct
     xcb_window_t window;
     int button, edges;        /* enum wm_edges, 0 to move the window */
     int px, py, rect[4];      /* the pointer and the window when it began */
-    int least[2], most[2];    /* the sizes the window allows */
     int x, y, pending;        /* the pointer now, and whether the window has yet to follow */
 } program_drag;
 
@@ -660,20 +649,6 @@ static void update_redirect(struct client *c)
     }
 }
 
-/* Whether the application asks for a title bar and border. GTK's client-side
- * decorated windows (a header bar) say no through _MOTIF_WM_HINTS, as do
- * games and other windows that draw or need no frame. */
-static int wants_decorations(xcb_window_t w)
-{
-    uint32_t *values;
-    int count, decorated = 1;
-    xcb_get_property_reply_t *r = wm_values(w, A._MOTIF_WM_HINTS, &values, &count);
-    if (r && count >= 3 && values[0] & MWM_HINTS_DECORATIONS)
-        decorated = (values[2] & (MWM_DECOR_ALL | MWM_DECOR_BORDER | MWM_DECOR_TITLE)) != 0;
-    free(r);
-    return decorated;
-}
-
 /* Cache the client properties that every bridge pass reads.
  *
  * Right after a native window moves, the X server is busy repainting
@@ -682,10 +657,9 @@ static int wants_decorations(xcb_window_t w)
  * refreshes them all. */
 static void refresh(struct client *c, xcb_atom_t atom)
 {
-    xcb_get_property_reply_t *r;
     if (!atom || atom == A._YESTERDESK_NT_HWND)
     {
-        r = wm_property(c->id, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        xcb_get_property_reply_t *r = wm_property(c->id, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
         c->hwnd = 0;
         if (r && r->type != XCB_ATOM_NONE && xcb_get_property_value_length(r) > 0)
         {
@@ -708,14 +682,12 @@ static void refresh(struct client *c, xcb_atom_t atom)
         free(c->wm_class);
         c->wm_class = wm_class(c->id);
     }
-    if (!atom || atom == XCB_ATOM_WM_TRANSIENT_FOR)
+    /* Of a Wine window only the owner counts: Win32 knows the rest. */
+    if (!atom || atom == XCB_ATOM_WM_TRANSIENT_FOR || (!c->hwnd && wm_in_wish(atom)))
     {
-        r = wm_property(c->id, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
-        c->owner = r && r->format == 32 && xcb_get_property_value_length(r) >= 4 ?
-                   *(uint32_t *)xcb_get_property_value(r) : XCB_NONE;
-        free(r);
+        wm_read(c->id, c->geometry[0], c->geometry[1], &c->wish);
+        c->owner = c->wish.owner;
     }
-    if (!atom || atom == A._MOTIF_WM_HINTS) c->decorated = wants_decorations(c->id);
 }
 
 /* Configure values in X's order: x, y, width, height, border width, sibling, stack mode */
@@ -1005,10 +977,16 @@ static void redraw_native(xcb_window_t w)
     free(pending);
 }
 
+static void edit_net_wm_state(xcb_window_t w, const xcb_atom_t *remove, int remove_count, const xcb_atom_t *add,
+                              int add_count);
+
 static void set_active(xcb_window_t w)
 {
-    struct client *c = find_client(w);
+    struct client *c = find_client(w), *before = active != w ? find_client(active) : NULL;
     active = w;
+    /* GTK draws a window without it as one in the background. */
+    if (before && !before->hwnd) edit_net_wm_state(before->id, &A._NET_WM_STATE_FOCUSED, 1, NULL, 0);
+    if (c && !c->hwnd) edit_net_wm_state(w, NULL, 0, &A._NET_WM_STATE_FOCUSED, 1);
     /* For focus_visible: the window used before the active one, not the
      * newest one, gets the keyboard when the active one goes. */
     if (c) c->focus_order = ++focus_serial;
@@ -1616,9 +1594,15 @@ static void focus(xcb_window_t w)
     edit_net_wm_state(w, &A._NET_WM_STATE_HIDDEN, 1, NULL, 0);
     configure_stack(w, XCB_STACK_MODE_ABOVE);
     raise_owned(w, NULL, 0);
-    if (wm_has(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(w, A.WM_TAKE_FOCUS, XCB_CURRENT_TIME);
-    xcb_set_input_focus(conn, REVERT_TO_POINTER_ROOT, w, XCB_CURRENT_TIME);
-    set_active(w);
+    if (c->hwnd)
+    {
+        /* Wine's windows say that they want no focus: the WM knows better. */
+        if (wm_has(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(w, A.WM_TAKE_FOCUS, XCB_CURRENT_TIME);
+        xcb_set_input_focus(conn, REVERT_TO_POINTER_ROOT, w, XCB_CURRENT_TIME);
+    }
+    else wm_focus(w, c->wish.flags, XCB_CURRENT_TIME);
+    /* An on-screen keyboard leaves the window active that it types in. */
+    if (c->hwnd || WM_WANTS_KEYS(c->wish.flags)) set_active(w);
     ping(c);
     restack();
     redraw_native(w);
@@ -1787,6 +1771,7 @@ static void focus_visible(void)
     {
         struct client *c = clients[i];
         if (c->kind != KIND_NORMAL || c->hidden) continue;
+        if (!c->hwnd && (c->wish.flags & WM_BARE || !WM_WANTS_KEYS(c->wish.flags))) continue;
         /* Clients that never had the focus keep the old newest-first
          * choice (0): the last of them in the client list. */
         if (!recent || c->focus_order >= recent->focus_order) recent = c;
@@ -2317,29 +2302,9 @@ static void workarea(void)
     monitor_workareas(gw, gh);
 }
 
-/* WM_NORMAL_HINTS as python-xlib reads them (exactly 18 values), or NULL */
-static xcb_get_property_reply_t *normal_hints(xcb_window_t w, const uint32_t **hints)
+static int positioned(const struct client *c)
 {
-    xcb_get_property_reply_t *r = wm_property(w, XCB_ATOM_WM_NORMAL_HINTS, XCB_ATOM_WM_SIZE_HINTS, 100);
-    if (r && r->format == 32 && xcb_get_property_value_length(r) == 18 * 4)
-    {
-        *hints = xcb_get_property_value(r);
-        return r;
-    }
-    free(r);
-    *hints = NULL;
-    return NULL;
-}
-
-static int positioned(struct client *c)
-{
-    const uint32_t *hints;
-    xcb_get_property_reply_t *r = normal_hints(c->id, &hints);
-    int result;
-    if (!hints || !(hints[0] & (US_POSITION | P_POSITION))) result = 0;
-    else result = (hints[0] & US_POSITION) || c->geometry[0] || c->geometry[1];
-    free(r);
-    return result;
+    return !!(c->wish.flags & WM_PLACED);
 }
 
 static int max3(int a, int b, int c)
@@ -2351,14 +2316,10 @@ static int max3(int a, int b, int c)
 /* The client's size, shrunk to fit the work area with its frame (not below its minimum size). */
 static void fit(struct client *c, int frame_width, int frame_height, int *width, int *height)
 {
-    const uint32_t *hints;
-    xcb_get_property_reply_t *r = normal_hints(c->id, &hints);
-    int min_width = 1, min_height = 1, w, h, area[4];
-    if (hints && hints[0] & P_MIN_SIZE) min_width = (int32_t)hints[5], min_height = (int32_t)hints[6];
-    free(r);
+    int w, h, area[4];
     area_at(positioned(c) ? c->geometry : NULL, area);
-    w = max3(area[2] - frame_width, min_width, 1);
-    h = max3(area[3] - frame_height, min_height, 1);
+    w = max3(area[2] - frame_width, c->wish.least[0], 1);
+    h = max3(area[3] - frame_height, c->wish.least[1], 1);
     *width = c->geometry[2] < w ? c->geometry[2] : w;
     *height = c->geometry[3] < h ? c->geometry[3] : h;
 }
@@ -2422,18 +2383,20 @@ static void manage_window(xcb_window_t w, int iconic)
     {
         uint32_t mask = XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_FOCUS_CHANGE;
         if (!g) return;
+        /* Looking for the tray, which shows it (tray.c). */
+        if (wm_is_tray_icon(w, g->width, g->height))
+        {
+            free(g);
+            return;
+        }
         /* First: what changes after the questions below is notified. */
         xcb_change_window_attributes(conn, w, XCB_CW_EVENT_MASK, &mask);
         wm_ask(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
         wm_ask(w, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
         wm_ask(w, A._NET_WM_NAME, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
         wm_ask(w, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 1 << 16);
-        wm_ask(w, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
-        wm_ask32(w, A._NET_WM_WINDOW_TYPE);
-        wm_ask32(w, A._MOTIF_WM_HINTS);
-        wm_ask32(w, A._NET_WM_STATE);
+        wm_ask_wish(w);
         wm_ask32(w, A._NET_WM_USER_TIME);
-        wm_ask32(w, A.WM_PROTOCOLS);
         client = xmalloc(sizeof(*client));
         memset(client, 0, sizeof(*client));
         client->id = w;
@@ -2447,12 +2410,13 @@ static void manage_window(xcb_window_t w, int iconic)
         free(g);
         GROW(clients, client_count, client_capacity);
         clients[client_count++] = client;
+        refresh(client, 0);
         /* Left and right clicks activate a window, as on XP (a right click
          * on the desktop opens its menu, which then needs the keyboard). */
-        for (uint8_t button = 1; button <= 3; button += 2)
+        if (!client->hwnd) wm_grab_clicks(w);
+        else for (uint8_t button = 1; button <= 3; button += 2)
             xcb_grab_button(conn, 1, w, XCB_EVENT_MASK_BUTTON_PRESS, XCB_GRAB_MODE_SYNC, XCB_GRAB_MODE_ASYNC,
                             XCB_NONE, XCB_NONE, button, 0);
-        refresh(client, 0);
     }
     else client->kind = window_kind(w, &client->show_desktop);
     update_redirect(client);
@@ -2495,33 +2459,28 @@ static void manage_window(xcb_window_t w, int iconic)
         return;
     }
     client->hidden = 0;
-    if (client->kind == KIND_NORMAL && client->owner && !client->hwnd && !client->placed)
+    const int bare = !client->hwnd && client->wish.flags & WM_BARE;
+    if (client->kind == KIND_NORMAL && (client->owner || bare) && !client->hwnd && !client->placed)
     {
-        /* An owned Linux window has no frame; keep it inside the work area
+        /* An owned Linux window has no frame yet; keep it inside the work area
          * (GTK's file chooser asks for a fixed size, larger than small screens),
-         * centred on its owner unless it placed itself (GTK 4 does not). */
-        int x = client->geometry[0], y = client->geometry[1], width, height;
+         * centred on its owner unless it placed itself (GTK 4 does not). A
+         * splash screen has neither: in the middle of the screen. */
+        static const int none[4];
+        int place[4], area[4];
         struct client *owner = find_client(client->owner);
         client->placed = 1;
-        fit(client, 0, 0, &width, &height);
-        if (owner && !positioned(client))
+        memcpy(place, client->geometry, sizeof(place));
+        area_at(positioned(client) || !owner ? place : owner->geometry, area);
+        /* Its size first, which the middle depends on. */
+        wm_fit(place, none, area, client->wish.least, 1);
+        if (!positioned(client))
         {
-            x = owner->geometry[0] + (owner->geometry[2] - width) / 2;
-            y = owner->geometry[1] + (owner->geometry[3] - height) / 2;
-            /* Python's // floors */
-            if ((owner->geometry[2] - width) % 2 && owner->geometry[2] - width < 0) x--;
-            if ((owner->geometry[3] - height) % 2 && owner->geometry[3] - height < 0) y--;
+            const int *around = owner ? owner->geometry : area;
+            for (int i = 0; i < 2; i++) place[i] = around[i] + ((around[2 + i] - place[2 + i]) >> 1); /* rounds down */
+            wm_fit(place, none, area, client->wish.least, 1);
         }
-        int place[4] = {x, y, width, height}, area[4];
-        area_at(place, area);
-        int high_x = area[0] + area[2] - width, high_y = area[1] + area[3] - height;
-        x = x < high_x ? x : high_x;
-        y = y < high_y ? y : high_y;
-        x = x > area[0] ? x : area[0];
-        y = y > area[1] ? y : area[1];
-        if (x != client->geometry[0] || y != client->geometry[1] || width != client->geometry[2] ||
-            height != client->geometry[3])
-            configure_rect(client, x, y, width, height);
+        if (memcmp(place, client->geometry, sizeof(place))) configure_rect(client, place[0], place[1], place[2], place[3]);
     }
     if (client->hwnd)
     {
@@ -2540,7 +2499,7 @@ static void manage_window(xcb_window_t w, int iconic)
     set_wm_state(w, 1);
     xcb_map_window(conn, w);
     unsigned int before = restacks;
-    if (client->kind == KIND_POPUP || (client->kind == KIND_NORMAL && !shown_without_focus(client))) focus(w);
+    if (client->kind == KIND_POPUP || (client->kind == KIND_NORMAL && !bare && !shown_without_focus(client))) focus(w);
     if (restacks == before) restack();
     workarea();
 }
@@ -3078,7 +3037,8 @@ static void snapshot(void)
     for (int i = 0; i < client_count; i++)
     {
         struct client *c = clients[i];
-        if (c->kind != KIND_NORMAL || c->hwnd) continue;
+        /* A splash screen or a notification has no frame. */
+        if (c->kind != KIND_NORMAL || c->hwnd || c->wish.flags & WM_BARE) continue;
         /* Owned windows (dialogs) get a frame too, owned by their owner's
          * frame as in XP, so without a taskbar button. */
         if (c->owner) text_printf(&owners, "%x\t%x\n", c->id, c->owner);
@@ -3087,8 +3047,12 @@ static void snapshot(void)
             update_icons(c);
             c->icon_dirty = 0;
         }
-        text_printf(&lines, "%x\t%d\t%d\t%d\t%s\n", c->id, c->hidden, c->id == active && c->id == focused_id,
-                    c->decorated, c->title);
+        text_printf(&lines, "%x\t%d\t%d\t%d:%d:%d:%d:%d:%d:%d:%d:%d\t%s\n", c->id, c->hidden, c->id == active && c->id == focused_id,
+                    (c->wish.flags & WM_PLAIN ? 0 : 1) | (c->wish.flags & WM_FIXED ? 2 : 0) |
+                        (c->wish.flags & WM_UNLISTED ? 4 : 0),
+                    c->wish.least[0], c->wish.least[1], c->wish.most[0], c->wish.most[1],
+                    c->wish.base[0], c->wish.base[1], c->wish.step[0], c->wish.step[1],
+                    c->title);
         text_printf(&classes, "%x\t%s\n", c->id, c->wm_class);
         if (!c->pid_asked)
         {
@@ -3701,20 +3665,6 @@ static void start_program_drag(struct client *c, const uint32_t *values)
     program_drag.py = asked.from[1];
     program_drag.pending = 1;
     memcpy(program_drag.rect, c->geometry, sizeof(program_drag.rect));
-    program_drag.least[0] = program_drag.least[1] = 1;
-    program_drag.most[0] = program_drag.most[1] = 32767;
-    const uint32_t *hints;
-    xcb_get_property_reply_t *r = normal_hints(c->id, &hints);
-    for (int i = 0; hints && i < 2; i++)
-    {
-        if (hints[0] & P_MIN_SIZE && (int32_t)hints[5 + i] > 0) program_drag.least[i] = hints[5 + i];
-        if (hints[0] & P_MAX_SIZE && (int32_t)hints[7 + i] > 0) program_drag.most[i] = hints[7 + i];
-        /* GNOME's Calculator is lower than the least height it gives, and
-         * goes back to that size each time. */
-        if (program_drag.least[i] > c->geometry[2 + i]) program_drag.least[i] = c->geometry[2 + i];
-        if (program_drag.most[i] < c->geometry[2 + i]) program_drag.most[i] = c->geometry[2 + i];
-    }
-    free(r);
 }
 
 /* Bring the window of a program's drag to the pointer, once for all the
@@ -3748,8 +3698,11 @@ static int step_program_drag(void)
         else if (program_drag.edges & (before[i] | after[i]))
         {
             int size = rect[2 + i] + (program_drag.edges & after[i] ? moved[i] : -moved[i]);
-            if (size > program_drag.most[i]) size = program_drag.most[i];
-            if (size < program_drag.least[i]) size = program_drag.least[i];
+            const int now = program_drag.rect[2 + i], *most = c->wish.most;
+            /* GNOME's Calculator is lower than the least height it gives, and
+             * goes back to that size each time. */
+            size = wm_allowed(size, c->wish.least[i] < now ? c->wish.least[i] : now,
+                              most[i] && most[i] < now ? now : most[i], c->wish.base[i], c->wish.step[i]);
             /* The other edge stays where it is. */
             if (program_drag.edges & before[i]) rect[i] += rect[2 + i] - size;
             rect[2 + i] = size;
@@ -3975,7 +3928,7 @@ static void handle_event(xcb_generic_event_t *ev)
             if (c && (c->kind == KIND_DESKTOP || c->kind == KIND_DOCK)) focus_shell(e->event, e->time);
             else if (focused_in_front(e->event)) ping(c);
             else focus_chosen(e->event);
-            xcb_allow_events(conn, XCB_ALLOW_REPLAY_POINTER, XCB_CURRENT_TIME);
+            wm_pass_click(e->detail, XCB_CURRENT_TIME);
         }
         break;
     }

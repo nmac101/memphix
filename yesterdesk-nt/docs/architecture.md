@@ -120,7 +120,7 @@ Wine の上で動く Win32 のプロセスです。Linux の窓 1 つごとに�
 
 | ファイル | 書く側 → 読む側 | 中身 |
 |---|---|---|
-| `windows.tsv` | WM → proxy | Linux の窓の一覧。1 行に `XID(16進) TAB 最小化(0/1) TAB 有効(0/1) TAB 枠(0/1) TAB 題名`。枠が 0 の窓には XP の枠を付けません（下の「Linux の窓の XP の枠」）。proxy は枠の欄の無い 4 つの欄も受け付けます |
+| `windows.tsv` | WM → proxy | Linux の窓の一覧。1 行に `XID(16進) TAB 最小化(0/1) TAB 有効(0/1) TAB 望み TAB 題名`。望みは `種類:最小の幅:高さ:最大の幅:高さ:基準の幅:高さ:増分の幅:高さ`（0 は制限なし、端末は 1 文字ずつ大きくなる）で、種類は 1 枠あり、2 大きさが固定、4 タスクバーにボタンなし の和。枠のない窓には XP の枠を付けません（下の「Linux の窓の XP の枠」） |
 | `hung.tsv` | WM → proxy | ping に 1 秒答えていない Wine の窓。`XID TAB HWND TAB 閉じる途中か TAB 有効か`（下の「応答しないプログラム」）。閉じるよう頼まれた Linux の窓も、ping に対応していて答えなければ HWND を 0 として載せます |
 | `ghosts.tsv` | proxy → WM | ゴーストの窓と、それが代わりをする窓。`ゴーストの HWND と窓の HWND`（16 進）。ゴーストを出す前に書きます |
 | `owners.tsv` | WM → proxy | `windows.tsv` の持ち主のある（transient の）Linux の窓の持ち主。`XID TAB 持ち主の XID`。`windows.tsv` より先に書きます |

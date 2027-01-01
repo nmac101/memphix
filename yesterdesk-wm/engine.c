@@ -326,7 +326,8 @@ static unsigned keys(xcb_window_t w)
 
 void wm_read(xcb_window_t w, int x, int y, struct wm_wish *wish)
 {
-    enum { US_POSITION = 1, P_POSITION = 4, P_MIN_SIZE = 16, P_MAX_SIZE = 32 };
+    enum { US_POSITION = 1, P_POSITION = 4, P_MIN_SIZE = 16, P_MAX_SIZE = 32, P_STEPS = 64, P_BASE_SIZE = 256 };
+    enum { LENGTH = 18, OLD_LENGTH = 15 }; /* of the property; the old one has no base size */
     uint32_t *values;
     int count;
     xcb_get_property_reply_t *r;
@@ -337,10 +338,16 @@ void wm_read(xcb_window_t w, int x, int y, struct wm_wish *wish)
     if (r && r->format == 32 && xcb_get_property_value_length(r) >= 9 * 4)
     {
         const int32_t *hints = xcb_get_property_value(r);
+        const int length = xcb_get_property_value_length(r) / 4;
         for (int i = 0; i < 2; i++)
         {
+            if (hints[0] & P_STEPS && length >= OLD_LENGTH && hints[9 + i] > 1) wish->step[i] = hints[9 + i];
+            if (hints[0] & P_BASE_SIZE && length >= LENGTH && hints[15 + i] > 0) wish->base[i] = hints[15 + i];
             if (hints[0] & P_MIN_SIZE && hints[5 + i] > 0) wish->least[i] = hints[5 + i];
             if (hints[0] & P_MAX_SIZE && hints[7 + i] > 0) wish->most[i] = hints[7 + i];
+            /* Each stands for the other where that is not given (ICCCM). */
+            if (!(hints[0] & P_BASE_SIZE)) wish->base[i] = wish->least[i];
+            if (!(hints[0] & P_MIN_SIZE)) wish->least[i] = wish->base[i];
         }
         if (wish->least[0] && wish->least[1] && !memcmp(wish->least, wish->most, sizeof(wish->least))) wish->flags |= WM_FIXED;
         if (hints[0] & US_POSITION || (hints[0] & P_POSITION && (x || y))) wish->flags |= WM_PLACED;

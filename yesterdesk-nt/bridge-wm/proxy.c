@@ -6,6 +6,7 @@
 #endif
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
+#include "../../yesterdesk-wm/place.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <uxtheme.h>
@@ -21,7 +22,7 @@
 #define MAX_SNAPPED 256
 static struct { HWND kept; HWND hwnd[MAX_SNAPPED]; unsigned count; } shaken; /* Win+Home/Aero Shake */
 static DWORD shake_suppress_until; /* suppress caption animation during bulk shake */
-struct client { unsigned long xid; HWND hwnd; int seen; int hidden; int active; int moving; int decorated; int x, y, width, height;
+struct client { unsigned long xid; int limits[8]; /* least, most, base, step: struct wm_wish */ HWND hwnd; int seen; int hidden; int active; int moving; int decorated; int x, y, width, height;
     DWORD asked_activate; /* GetTickCount when "activate" was last sent for it (0: never) */
     DWORD frame_activated; /* GetTickCount when Win32 last activated the frame (0: never) */
     BOOL activated_iconic; /* Win32 activated the frame while it was minimized */
@@ -378,6 +379,31 @@ static LRESULT CALLBACK proxy_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 limits->ptMaxTrackSize.y = max(limits->ptMaxTrackSize.y, limits->ptMaxSize.y);
                 return result;
             }
+    }
+    if (msg == WM_SIZING && xid)
+    {
+        struct client *c = find_client(xid);
+        RECT *rect = (RECT *)lp, outer, inner;
+        if (!c || !GetWindowRect(hwnd, &outer) || !GetClientRect(hwnd, &inner)) return FALSE;
+        /* A border that takes every size is drawn by our Wine alone, without
+         * the WM (win32u-winex11-external-live-border-drag): the program's
+         * window stayed behind until the button was released. So the first
+         * step of a drag is refused. */
+        if (c->moving == 1)
+        {
+            c->moving = 2;
+            *rect = outer;
+            return TRUE;
+        }
+        LONG frame[2] = {outer.right - outer.left - inner.right, outer.bottom - outer.top - inner.bottom};
+        int width = wm_allowed(rect->right - rect->left - frame[0], c->limits[0], c->limits[2], c->limits[4], c->limits[6]);
+        int height = wm_allowed(rect->bottom - rect->top - frame[1], c->limits[1], c->limits[3], c->limits[5], c->limits[7]);
+        /* The other edge stays where it is. */
+        if (wp == WMSZ_LEFT || wp == WMSZ_TOPLEFT || wp == WMSZ_BOTTOMLEFT) rect->left = rect->right - width - frame[0];
+        else rect->right = rect->left + width + frame[0];
+        if (wp == WMSZ_TOP || wp == WMSZ_TOPLEFT || wp == WMSZ_TOPRIGHT) rect->top = rect->bottom - height - frame[1];
+        else rect->bottom = rect->top + height + frame[1];
+        return TRUE;
     }
     /* While its client has the X focus the frame stays active: a Win32
      * activation of another process that arrives after the WM's report (a
@@ -1445,13 +1471,26 @@ static void pass_foreground(HWND minimized_now)
  * non-client area (WM_NCCALCSIZE): nothing of XP's title bar or borders
  * shows, and it stays a task as before, which the taskbar can minimize and
  * Win+D, window snapping and Alt+Tab treat as any other window. */
-static void set_frame_decorations(struct client *c, int decorated)
+static void set_frame_decorations(struct client *c, int decorated, int fixed)
 {
-    if (c->decorated == decorated) return;
+    LONG style = GetWindowLongW(c->hwnd, GWL_STYLE);
+    LONG wanted = fixed ? style & ~(WS_THICKFRAME | WS_MAXIMIZEBOX)
+                        : style | WS_THICKFRAME | (style & WS_MINIMIZEBOX ? WS_MAXIMIZEBOX : 0);
+    if (c->decorated == decorated && style == wanted) return;
     c->decorated = decorated;
+    if (style != wanted) SetWindowLongW(c->hwnd, GWL_STYLE, wanted);
     SetWindowPos(c->hwnd, NULL, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     RedrawWindow(c->hwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME);
+}
+
+/* The owner of frames that want no taskbar button and have no owner. */
+static HWND unlisted_owner(void)
+{
+    static HWND window;
+    if (!window) window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Static", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL,
+                                          GetModuleHandleW(NULL), NULL);
+    return window;
 }
 
 static void snapshot(void)
@@ -1477,19 +1516,16 @@ static void snapshot(void)
         while (fgets(line, sizeof(line), file))
         {
             unsigned long xid, owner;
-            int hidden, active, decorated = 1, offset = 0, tabs = 0;
+            int hidden, active, wish, decorated, fixed, offset = 0, limits[8];
             WCHAR title[1024];
             struct client *c = NULL, *owner_frame;
-            /* windows.tsv has gained the decoration flag before the title;
-             * a WM that predates it writes the old four fields. */
-            for (const char *p = line; *p && *p != '\r' && *p != '\n'; ++p) tabs += *p == '\t';
-            if (tabs >= 4)
-            {
-                if (sscanf(line, "%lx\t%d\t%d\t%d\t%n", &xid, &hidden, &active, &decorated, &offset) != 4 ||
-                    !offset) continue;
-                decorated = decorated != 0;
-            }
-            else if (sscanf(line, "%lx\t%d\t%d\t%n", &xid, &hidden, &active, &offset) != 3 || !offset) continue;
+            /* What the window wants: 1 a title bar, 2 one size, 4 no taskbar
+             * button, and the sizes it allows. */
+            if (sscanf(line, "%lx\t%d\t%d\t%d:%d:%d:%d:%d:%d:%d:%d:%d\t%n", &xid, &hidden, &active, &wish,
+                       limits, limits + 1, limits + 2, limits + 3, limits + 4, limits + 5, limits + 6, limits + 7,
+                       &offset) != 12 || !offset) continue;
+            decorated = wish & 1;
+            fixed = wish & 2;
             owner = owner_of(xid);
             if (!pass != !owner) continue;
             owner_frame = owner ? find_client(owner) : NULL;
@@ -1502,6 +1538,7 @@ static void snapshot(void)
             for (i = 0; i < MAX_CLIENTS; ++i) if (clients[i].xid == xid) { c = &clients[i]; break; }
             if (!c) for (i = 0; i < MAX_CLIENTS; ++i) if (!clients[i].xid) { c = &clients[i]; break; }
             if (!c) continue;
+            memcpy(c->limits, limits, sizeof(limits));
             if (!c->xid)
             {
                 c->xid = xid;
@@ -1512,11 +1549,13 @@ static void snapshot(void)
                 c->decorated = decorated;
                 /* As an XP dialog: owned by its owner's frame, so without a
                  * taskbar button, and with only a close button. */
-                if (owner_frame)
-                    c->hwnd = CreateWindowExW(0, L"YesterDeskNtProxy", title, WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
-                        -32000, -32000, 1, 1, owner_frame->hwnd, NULL, GetModuleHandleW(NULL), (void *)(uintptr_t)xid);
+                if (owner_frame || wish & 4)
+                    c->hwnd = CreateWindowExW(0, L"YesterDeskNtProxy", title,
+                        WS_CAPTION | WS_SYSMENU | (fixed ? 0 : WS_THICKFRAME),
+                        -32000, -32000, 1, 1, owner_frame ? owner_frame->hwnd : unlisted_owner(), NULL, GetModuleHandleW(NULL), (void *)(uintptr_t)xid);
                 else
-                    c->hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"YesterDeskNtProxy", title, WS_OVERLAPPEDWINDOW,
+                    c->hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"YesterDeskNtProxy", title,
+                        WS_OVERLAPPEDWINDOW & ~(fixed ? WS_THICKFRAME | WS_MAXIMIZEBOX : 0),
                         -32000, -32000, 1, 1, NULL, NULL, GetModuleHandleW(NULL), (void *)(uintptr_t)xid);
                 if (!c->hwnd) { c->xid = 0; continue; }
                 client_app_id(c);
@@ -1527,7 +1566,7 @@ static void snapshot(void)
                 place_new_frame(c);
                 ShowWindow(c->hwnd, SW_SHOWNOACTIVATE);
             }
-            else if (c->decorated != decorated) set_frame_decorations(c, decorated);
+            else set_frame_decorations(c, decorated, fixed);
             c->seen = 1;
             client_icon(c);
             WCHAR old[1024];

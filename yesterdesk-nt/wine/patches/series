@@ -566,3 +566,4 @@ display/win32u-frame-limit.patch
 storage/mountmgr-disc-image-audio.patch
 wine-fixes/comctl32-themed-button-ideal-size.patch
 window/winex11-restack-is-no-answer.patch
+win7-shell/winex11-win7-start-button-grows-with-image.patch

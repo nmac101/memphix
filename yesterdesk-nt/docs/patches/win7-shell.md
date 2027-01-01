@@ -267,6 +267,19 @@ Resizing:
 
 The Start button class of `comctl32-external-start-button` does not draw into a layered window.
 
+## `winex11-win7-start-button-grows-with-image`
+
+Scope: external-shell sessions (`YESTERDESK_NT_SHELL=win7`)
+
+winex11: the Windows 7 Start button changes its size together with its image.
+
+- explorer makes the button's window taller (54x40 to 54x54) one frame before it draws the image with the glow.
+- The new size waits for the next image. Then the place, size, shape and image change at once. This uses the code of `win32u-winex11-external-live-border-drag`.
+
+Before: when the pointer came onto the button, the button jumped up 7 pixels for one frame and showed black under it.
+
+Evidence: measured with Windows 7 explorer. The button was filmed at each change: 8 of 8 hovers showed black for 17 ms before, and none of 450 pictures did after.
+
 ## `shell32-external-win7-notify-icon`
 
 Scope: external-shell sessions (`YESTERDESK_NT_SHELL=win7`)

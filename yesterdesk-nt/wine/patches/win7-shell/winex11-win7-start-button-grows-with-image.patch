@@ -1,0 +1,53 @@
+Subject: [PATCH] winex11: Windows 7's Start button changes its size together with its image
+
+Purpose: the Start button does not jump when the pointer comes onto it.
+Wine before: explorer makes the button's window taller (54x40 to 54x54) a frame
+before it draws the image with the glow. For that frame the old image was at
+the new top edge, 7 pixels too high, with black under it.
+Change: the new size waits for the next image of the window, and place, size,
+shape and image change at once, as for a window whose border is dragged
+(win32u-winex11-external-live-border-drag).
+Evidence: Windows 7 SP1 x64 explorer.exe, the button filmed at each change: 8 of
+8 hovers showed black for 17 ms before, none of 450 pictures does now.
+Scope: only with YESTERDESK_NT_SHELL=win7, for the layered window that the
+taskbar owns.
+---
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -3742,12 +3742,25 @@
+ /* yesterdesk-nt: the border of a window that the user drags follows the pointer, more often than
+  * its program gets a new size. Until that ends the window manager is not asked, as the
+  * answers come too late to change the size, the shape and the picture at once. */
+-static BOOL follow_window( struct x11drv_win_data *data, UINT swp_flags )
++static BOOL follow_window( struct x11drv_win_data *data, UINT swp_flags, const RECT *old )
+ {
+     XSetWindowAttributes attr = {0};
+     RECT rect = data->rects.visible;
+     POINT pt;
+ 
++    /* Windows 7's explorer makes the Start button taller a frame before it draws the glow:
++     * the old image stays until the new one comes, and the size changes with that one */
++    if (data->whole_window && data->pending_state.wm_state == NormalState &&
++        !(swp_flags & (SWP_SHOWWINDOW | SWP_HIDEWINDOW | SWP_STATECHANGED)) &&
++        (rect.right - rect.left != old->right - old->left || rect.bottom - rect.top != old->bottom - old->top) &&
++        is_windows7_tray_layered( data->hwnd ))
++    {
++        pt = virtual_screen_to_root( rect.left, rect.top );
++        OffsetRect( &rect, pt.x - rect.left, pt.y - rect.top );
++        followed_rect = rect;
++        followed_window = data->whole_window;
++        return TRUE;
++    }
+     if (window_is_sizing( data->hwnd ) == 3 && data->whole_window &&
+         !(swp_flags & (SWP_HIDEWINDOW | SWP_STATECHANGED)))
+     {
+@@ -3822,7 +3835,7 @@
+         new_style &= ~WS_VISIBLE;
+     }
+ 
+-    if (yesterdesk_nt_external_shell() && follow_window( data, swp_flags ))
++    if (yesterdesk_nt_external_shell() && follow_window( data, swp_flags, &old_rects.visible ))
+     {
+         release_win_data( data );
+         return;

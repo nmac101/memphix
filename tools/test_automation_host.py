@@ -118,7 +118,7 @@ def main(refuse):
                                  '--method', 'io.github.nmac101.Memphix.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
         assert 'no session is open' in direct, f'nothing goes past the question: {direct!r}'
         assert asked.is_alive(), f'typing answered: {got}'
-        x11('mousemove', '--window', prompt[0], 221 if refuse else 139, 117, 'click', 1)
+        x11('mousemove', '--window', prompt[0], 221 if refuse else 139, 137, 'click', 1)
         asked.join(20)
         assert not asked.is_alive(), 'the answer reached nobody'
         if refuse:
@@ -386,6 +386,23 @@ def main(refuse):
         before = place()
         x11('mousemove_relative', '--', 60, -90, 'sleep', .3)
         assert place() != before, 'the pointer is free again'
+        # The user is there again. Who was allowed once is not asked about, but another computer is.
+        time.sleep(3.5)  # a movement just after the server's own would count as its
+        x11('mousemove_relative', '--', 9, 9)
+        time.sleep(1.5)
+        line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_session', 'arguments': {}}}) + '\n'
+        stranger = subprocess.Popen([ROOT / 'tools/memphix/memphix-mcp'], env=dict(env, SSH_CONNECTION='192.0.2.77 50000 192.0.2.1 22'), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+        stranger.stdin.write(line)
+        stranger.stdin.flush()
+        asked_about = lambda: x11('search', '--onlyvisible', '--name', '^Permission Request$')
+        prompt = until(r'(\d+)', asked_about, 5)
+        look = lambda: subprocess.check_output(['import', '-window', prompt, 'rgb:-'], env=env)
+        time.sleep(.5)
+        first = look()
+        until('counts', lambda: 'counts' if look() != first else '', 3)
+        stranger.kill()
+        stranger.wait(10)
+        until('nobody', lambda: asked_about() or 'nobody', 5)
         # ...when the user presses Esc, and then the user decides about another one...
         call('open_session')
         until(r'\d', robot, 3)
@@ -400,7 +417,7 @@ def main(refuse):
         again.start()
         prompt = until(r'(\d+)', lambda: x11('search', '--onlyvisible', '--name', '^Permission Request$'), 5)
         time.sleep(.5)
-        x11('mousemove', '--window', prompt, 139, 117, 'click', 1)
+        x11('mousemove', '--window', prompt, 139, 137, 'click', 1)
         again.join(10)
         assert got[-1].startswith('ok'), got
         # ...and when the one who opened it goes without a word.

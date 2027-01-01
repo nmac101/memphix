@@ -90,11 +90,17 @@ constexpr char Starting[] = "error: Windows is still starting";
 inline GDBusMethodInvocation *asking = nullptr; // waits for the user's answer
 inline gint64 refused_until = 0, stopped_until = 0, typed = 0, keys = 0;
 inline std::string stopped; // whose session the user ended
+inline std::string from; // the address that `owner` came from
+// The addresses the user said yes to, each between spaces, until the log off: a restart of Windows hands them on.
+constexpr char Kept[] = "MEMPHIX_ALLOWED";
+inline std::string allowed = getenv(Kept) ? getenv(Kept) : " ";
 inline std::string owner; // who has the session or asks for it, by its name on the bus
 inline bool opened = false;
 inline guint watch = 0, unanswered = 0, forgotten = 0;
 inline std::string Sender(GDBusMethodInvocation *invocation) { return g_dbus_method_invocation_get_sender(invocation); }
 inline unsigned question = 0; // its window
+inline unsigned left = 0; // seconds until it counts as a no
+inline std::string Countdown() { return "'This request will be denied in " + std::to_string(left) + (left == 1 ? " second.'" : " seconds.'"); }
 inline void Decided(bool yes);
 // Balloons of this Windows have no buttons, so it is a window, in front of all
 // but without the keys: what the user types does not answer it.
@@ -102,9 +108,10 @@ inline bool Question(bool on)
 {
     auto &windows = LinuxWindow::windows; std::string error;
     windows.Close(std::exchange(question, 0));
+    left = Unanswered;
     if (on) question = windows.Open("window 'Permission Request' quiet\nrow\nicon question\ncolumn\n"
         "text 'A large language model is requesting permission to use this computer. It can see the screen and work with your programs.' width=292\n"
-        "text 'Your mouse and keyboard will be locked. To stop it, press ESC.'\ntext 'Do you want to allow this?'\nend\nend\nrow center\n"
+        "text 'Your mouse and keyboard will be locked. To stop it, press ESC.'\ntext 'Do you want to allow this?'\ntext " + Countdown() + " name=left width=292\nend\nend\nrow center\n"
         "button '&Allow' name=allow\nbutton '&Disallow' name=no default cancel\nend\n",
         [](const std::string &name, const std::string &, bool closed) { if (closed) { question = 0; Decided(name == "allow"); } }, error);
     return question;
@@ -131,7 +138,7 @@ inline void Escape(bool program)
 {
     // Its own Esc, from the server's `key` or for a menu it opened.
     if (!opened || (program && g_get_monotonic_time() - keys < 2 * G_USEC_PER_SEC)) return;
-    stopped = owner; stopped_until = g_get_monotonic_time() + Refusal;
+    stopped = owner; stopped_until = g_get_monotonic_time() + Refusal; allowed = " ";
     Close(Taken);
 }
 inline const char *Begin()
@@ -150,7 +157,7 @@ inline void Decided(bool yes)
 {
     if (!asking) return;
     if (unanswered) g_source_remove(std::exchange(unanswered, 0));
-    if (yes) stopped_until = 0; else refused_until = g_get_monotonic_time() + Refusal;
+    if (yes) { stopped_until = 0; allowed += from + " "; } else refused_until = g_get_monotonic_time() + Refusal;
     Permitted(yes ? Begin() : Refused);
 }
 // Somebody uses it: input in the last two minutes that is not of the caller.
@@ -160,20 +167,22 @@ inline bool InUse(gint64 now)
     // `last` is a little early: the X server was asked after `now`.
     return now - last < Away && (last + G_USEC_PER_SEC < typed || last > typed + 3 * G_USEC_PER_SEC);
 }
-// The caller runs on this computer: it did not come over SSH from another one.
+// The address the caller came from over SSH, or none if it runs on this computer.
 // This is manners, not a lock: programs of the user could change their environment.
-inline bool Local(GDBusMethodInvocation *invocation)
+inline std::string From(GDBusMethodInvocation *invocation)
 {
     GVariant *answer = g_dbus_connection_call_sync(g_dbus_method_invocation_get_connection(invocation), "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
         "GetConnectionUnixProcessID", g_variant_new("(s)", g_dbus_method_invocation_get_sender(invocation)), G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
-    if (!answer) return false;
+    if (!answer) return "unknown";
     guint32 pid = 0; g_variant_get(answer, "(u)", &pid); g_variant_unref(answer);
     gchar *data = nullptr; gsize size = 0;
-    if (!g_file_get_contents(("/proc/" + std::to_string(pid) + "/environ").c_str(), &data, &size, nullptr)) return false;
+    if (!g_file_get_contents(("/proc/" + std::to_string(pid) + "/environ").c_str(), &data, &size, nullptr)) return "unknown";
     const std::string all = std::string(1, '\0') + std::string(data, size), name = std::string(1, '\0') + "SSH_CONNECTION=";
     g_free(data);
     const size_t at = all.find(name);
-    return at == std::string::npos || !all.compare(at + name.size(), 4, "127.") || !all.compare(at + name.size(), 4, "::1 ");
+    if (at == std::string::npos) return "";
+    const std::string address = all.substr(at + name.size(), all.find_first_of(std::string(" \0", 2), at + name.size()) - at - name.size());
+    return address == "::1" || !address.compare(0, 4, "127.") ? "" : address;
 }
 inline void Open(GDBusMethodInvocation *invocation)
 {
@@ -182,15 +191,18 @@ inline void Open(GDBusMethodInvocation *invocation)
     if (opened) { Call(); return Answer(invocation, "ok"); }
     if (asking) return Answer(invocation, "error: the user is being asked already");
     const gint64 now = g_get_monotonic_time();
-    const bool local = Local(invocation);
-    if (!local && now < refused_until) return Answer(invocation, Refused);
+    from = From(invocation);
+    const bool trusted = from.empty() || (from != "unknown" && allowed.find(" " + from + " ") != std::string::npos);
+    if (!trusted && now < refused_until) return Answer(invocation, Refused);
     owner = Sender(invocation);
     watch = g_bus_watch_name_on_connection(g_dbus_method_invocation_get_connection(invocation), owner.c_str(), G_BUS_NAME_WATCHER_FLAGS_NONE, nullptr,
         [](GDBusConnection *, const char *, gpointer) { if (asking) { Question(false); Permitted("error: gone"); } else Close(); }, nullptr, nullptr);
-    if (now >= stopped_until && (local || !InUse(now))) return Answer(invocation, Begin());
+    if (now >= stopped_until && (trusted || !InUse(now))) return Answer(invocation, Begin());
     if (!Question(true)) { Close(); return Answer(invocation, Starting); }
     asking = invocation;
-    unanswered = g_timeout_add_seconds(Unanswered, [](gpointer) -> gboolean {
+    unanswered = g_timeout_add_seconds(1, [](gpointer) -> gboolean {
+        std::string error;
+        if (--left) { LinuxWindow::windows.Set(question, "set left 'text=" + Countdown().substr(1), error); return G_SOURCE_CONTINUE; }
         unanswered = 0; Question(false); Permitted("error: the user of this computer was asked to allow it, and did not answer. Try again later.");
         return G_SOURCE_REMOVE; }, nullptr);
 }

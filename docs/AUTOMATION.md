@@ -41,8 +41,7 @@ one line, and of another list 40 rows; `inspect` of the list itself gives all.
 | `focus`, `close`, `run` | windows and programs; `run` with `command` takes a whole command line as it is |
 | `screenshot` | the screen, or a part of it |
 
-Every action answers with the screen after it, as `snapshot` would, so a picture
-is only needed for pictures.
+A picture is only needed for pictures.
 
 ## Sessions
 
@@ -66,9 +65,10 @@ focus, so typing does not answer it.
   Disallow. One started over SSH from another computer is (`SSH_CONNECTION`).
 - Somebody is using it if there was a key or a mouse movement in the last two
   minutes, other than the server's own. Otherwise nothing is asked.
-- Allow holds for that session.
+- Allow holds for every later session from the same address, until the user logs
+  off or presses Esc in one.
 - Disallow, Escape and the close button hold for ten minutes, whoever is there.
-- Without an answer in a minute the window goes, and the call fails.
+- The window counts down from 60 seconds. At zero it goes, and the call fails.
 
 While the robot is at the pointer, the mouse and the keyboard are locked: only the
 model moves the pointer, and a key or a click of the user does nothing but ding. (A

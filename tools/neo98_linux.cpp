@@ -2625,6 +2625,7 @@ int main(int argc, char **argv)
         session.PrepareRestart();
         session.Stop();
         cd.reset();
+        setenv(LinuxAutomation::Kept, LinuxAutomation::allowed.c_str(), 1);
         execvp(again[0], again.data());
         fprintf(stderr, "Restart failed: %s\n", strerror(errno));
         return 1;

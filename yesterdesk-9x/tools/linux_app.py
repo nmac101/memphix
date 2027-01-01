@@ -131,7 +131,7 @@ def package(no_build=False):
     shutil.copy2(ROOT.parent / 'yesterdesk-shared/automation/yesterdesk-mcp', staging / 'usr/share/yesterdesk')
     shutil.copy2(ROOT.parent / 'yesterdesk-shared/look/gtk.css', staging / 'usr/share/yesterdesk')
     shutil.copytree(ROOT.parent / 'yesterdesk-shared/windows-update', staging / 'usr/share/yesterdesk/windows-update', ignore=shutil.ignore_patterns('*.cab', '*.c', '*.md'))
-    shutil.copytree(ROOT.parent / 'yesterdesk-shared/portal', staging / 'usr/share/yesterdesk/portal', ignore=shutil.ignore_patterns('*.[ch]', '*.py'))
+    shutil.copytree(ROOT.parent / 'yesterdesk-shared/portal', staging / 'usr/share/yesterdesk/portal', ignore=shutil.ignore_patterns('*.[ch]', '*.py', 'gtk_module.sh'))
     install_soundfont(staging / 'usr/share/neo98')
     launcher = staging / 'AppRun'; launcher.write_text(LAUNCHER); launcher.chmod(0o755)
     shutil.copy2(ROOT.parent / 'COPYING', staging / 'COPYING')

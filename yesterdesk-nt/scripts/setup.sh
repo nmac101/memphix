@@ -449,7 +449,7 @@ build_packages() {
     printf 'Installing what building needs\n'
     if [[ $distro == arch ]]; then
         # (i686 and x86_64 MinGW: Wine's PE modules, the Win32 helpers)
-        arch_install base-devel flex bison pkgconf gettext mingw-w64-gcc
+        arch_install base-devel flex bison pkgconf gettext mingw-w64-gcc gtk3
     elif [[ $distro == fedora ]]; then
         # (glibc-static: libc.a, which Debian and Arch have with their C library's
         # headers. Wine's configure links wine-preloader with -static-pie only
@@ -459,7 +459,8 @@ build_packages() {
             libXinerama-devel libXcomposite-devel libXScrnSaver-devel \
             freetype-devel fontconfig-devel gnutls-devel libglvnd-devel alsa-lib-devel pulseaudio-libs-devel \
             dbus-devel systemd-devel cups-devel gstreamer1-devel gstreamer1-plugins-base-devel \
-            libxcb-devel glib2-devel gdk-pixbuf2-devel pango-devel cairo-devel pipewire-devel libXdamage-devel gcc-c++
+            libxcb-devel glib2-devel gdk-pixbuf2-devel pango-devel cairo-devel pipewire-devel libXdamage-devel gcc-c++ \
+            gtk3-devel gtk2-devel
     else
         # (gettext: msgfmt, for Wine's own programs and dialogs in the session's
         # language; libxcomposite-dev: Direct3D and OpenGL drawn into child windows,
@@ -471,7 +472,8 @@ build_packages() {
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libxcb1-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-shape0-dev libxcb-xtest0-dev \
             libxcb-randr0-dev libxcb-present-dev libxcb-render0-dev libxcb-xfixes0-dev \
-            libglib2.0-dev libgdk-pixbuf-2.0-dev libcairo2-dev libpango1.0-dev libpipewire-0.3-dev libxdamage-dev g++
+            libglib2.0-dev libgdk-pixbuf-2.0-dev libcairo2-dev libpango1.0-dev libpipewire-0.3-dev libxdamage-dev g++ \
+            libgtk-3-dev libgtk2.0-dev
     fi
 }
 

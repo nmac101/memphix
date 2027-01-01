@@ -169,6 +169,7 @@ else
 fi
 install -m755 "$root/session/linux-environment" "$root/../yesterdesk-shared/portal/message-box" "$root/.local/bridge/"
 install -m644 "$root/../yesterdesk-shared/portal/environment.sh" "$root/.local/bridge/"
+"$root/../yesterdesk-shared/portal/gtk_module.sh" "$root/.local/bridge/gtk"
 # The ReactOS, Windows 7 and Windows 2000 shells' "Mount" and "Open".
 helper shell-verbs session/shell-verbs.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 # The polkit agent, which runs the permission prompt (greeter/permission.c).

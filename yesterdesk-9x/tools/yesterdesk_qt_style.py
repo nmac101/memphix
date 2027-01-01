@@ -13,9 +13,8 @@ from qt_style import build
 
 
 def gtk(out):
-    """Build yesterdesk-shared/portal/gtk_module.c, for GTK 3."""
-    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gtk+-3.0'], text=True).split()
-    subprocess.run(['cc', '-O2', '-fPIC', '-shared', '-s', '-Wall', '-Wextra', str(ROOT.parent / 'yesterdesk-shared/portal/gtk_module.c'), '-o', str(out), *flags], check=True)
+    """Build yesterdesk-shared/portal/gtk_module.c, for GTK 3 and 2."""
+    subprocess.run([ROOT.parent / 'yesterdesk-shared/portal/gtk_module.sh', out, '-DDRAGGED_PICTURES'], check=True)
 
 
 def cast(out):

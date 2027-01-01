@@ -15,4 +15,8 @@ yesterdesk_portal() {
     if [ -e "/usr/share/xdg-desktop-portal/portals/$1.portal" ] && [ -e /usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service ]; then
         export GTK_USE_PORTAL=1 GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"
     fi
+    # Programs of GTK that make their file dialogs themselves get them too (gtk_module.c).
+    if [ -d "$portal/gtk" ]; then
+        export GTK_PATH="$portal/gtk${GTK_PATH:+:$GTK_PATH}" GTK_MODULES="${GTK_MODULES:+$GTK_MODULES:}yesterdesk"
+    fi
 }

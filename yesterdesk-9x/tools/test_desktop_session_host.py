@@ -275,8 +275,8 @@ def run(home, machines):
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
                XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(),
                YESTERDESK_HOST=str(HOST), SDL_AUDIODRIVER='dummy', PATH=f"{home / 'bin'}:{os.environ['PATH']}", LIBGL_ALWAYS_SOFTWARE='1')
-    env['YESTERDESK_GTK_MODULE'] = str(home / 'module.so')
-    yesterdesk_qt_style.gtk(env['YESTERDESK_GTK_MODULE'])
+    env |= {'GTK_PATH': str(home / 'gtk'), 'GTK_MODULES': 'yesterdesk'}
+    yesterdesk_qt_style.gtk(env['GTK_PATH'])
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
     log = open(home / 'log', 'wb')
     for name in ('Papers', 'Downloads', 'config'):

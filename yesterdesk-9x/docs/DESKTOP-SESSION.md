@@ -82,7 +82,12 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **File dialogs.** A Linux program that asks its desktop for one (the portal
   FileChooser: GTK 3 and 4, Firefox, Flatpak) gets Open, Save As or Browse for
   Folder of Windows (`yesterdesk-shared/portal/dialogs.h`; `LINUX.EXE` shows it). This needs
-  `xdg-desktop-portal`. Z: is read-only there, so saving works in H:. Qt programs
+  `xdg-desktop-portal`. Programs of GTK 3 and 2 that make their dialog themselves
+  (Mousepad, L3afpad, Xarchiver) get it too, through a module of GTK
+  (`yesterdesk-shared/portal/gtk_module.c`): the lists and check boxes they add
+  are below "Files of type". What else they add, a preview or a button, has
+  no place there, so those dialogs stay GTK's (Geany), and so do those that a
+  program of GTK 4 makes itself. Z: is read-only there, so saving works in H:. Qt programs
   keep the dialog of Qt in the Windows style: its portal theme has no colours of
   its own.
 - **Screen sharing.** A Linux program that asks its desktop to share the screen

@@ -69,7 +69,7 @@ def files_9x(root):
     share = root / 'opt/yesterdesk/usr/share/yesterdesk'
     if len(yesterdesk_qt_style.build(share / 'qt')) < 2:
         print('Without the style for each Qt: qtbase5-dev and qt6-base-dev are not both here')
-    yesterdesk_qt_style.gtk(share / 'libyesterdesk-gtk.so')
+    yesterdesk_qt_style.gtk(share / 'portal/gtk')
     yesterdesk_qt_style.cast(share / 'yesterdesk-cast')
     yesterdesk_qt_style.stop_screen(share / 'stop-screen')
     for source, target in (('usr/share/yesterdesk/yesterdesk.desktop', 'usr/share/xsessions/yesterdesk.desktop'),

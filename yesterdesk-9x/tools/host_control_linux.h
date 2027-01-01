@@ -615,8 +615,7 @@ public:
                    {"Net/DndDragThreshold", 4}, {"Net/EnableEventSounds", noise}};
         strings = {{"Net/SoundThemeName", "YesterDesk"}};
         static const bool module = Module();
-        static const std::string own = [] { const char *path = getenv("YESTERDESK_GTK_MODULE"); return std::string(path && !::access(path, R_OK) ? path : ""); }();
-        if (module || !own.empty()) strings["Gtk/Modules"] = (module ? "canberra-gtk-module" : "") + std::string(module && !own.empty() ? ":" : "") + own;
+        if (module) strings["Gtk/Modules"] = "canberra-gtk-module";
         kde = "DoubleClickInterval=" + std::to_string(User::GetDoubleClickTime()) + "\nCursorBlinkRate=" + std::to_string(blink > 0 ? 2 * blink : 0) +
               "\nWheelScrollLines=" + std::to_string(std::max(1, std::min(20, int(User::SystemSettings().wheel_lines)))) + "\n";
         return New("toolkits", kde) || changed;

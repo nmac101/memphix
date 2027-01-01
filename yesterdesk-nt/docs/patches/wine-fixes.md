@@ -1253,3 +1253,13 @@ powrprof: `PowerDeterminePlatformRole` is the ACPI profile of `/sys/firmware/acp
 Before: always desktop.
 
 Evidence: `tests/power-notify.c` (`role`).
+
+## `win32u-defer-not-topmost`
+
+Scope: every program (no opt-in)
+
+win32u: in a `DeferWindowPos` batch, a window that is not topmost and goes after a topmost window goes under all the topmost windows. It does not become topmost. `SetWindowPos` alone is as before.
+
+Before: with Task Manager open, every window was topmost after Show Desktop was pressed twice, because Explorer restores the windows in such a batch. New windows then opened behind them.
+
+Evidence: the calls of Explorer in a `+win` trace, and `tests/defer-topmost.c`. Not compared with a real Windows.

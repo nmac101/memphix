@@ -1,0 +1,48 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: A batch of window moves makes no window topmost
+
+Purpose: after Show Desktop, pressed twice while Task Manager is open, the
+other windows are ordinary ones again, and a new window opens in front of them.
+Windows behavior: Explorer restores the windows with one DeferWindowPos batch:
+the first with HWND_TOP, each other one after the one before. Task Manager is
+topmost, and the others do not become so.
+Wine before: a window put between two topmost ones (Task Manager and the
+taskbar) became topmost, and then the one after it, and so on.
+Change: in EndDeferWindowPos, a window that is not topmost and goes after a
+topmost one goes under all the topmost ones. SetWindowPos is as before.
+Evidence: Explorer's calls in a +win trace; the windows' states before and
+after; tests/defer-topmost.c. Not compared with a real Windows.
+Scope: all programs.
+---
+diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -5136,6 +5136,20 @@
+     return retvalue;
+ }
+ 
++/* A window of a batch that goes after a topmost one stays an ordinary window: it goes under
++ * all the topmost ones. Explorer restores the windows after Show Desktop so, one after the other. */
++static void keep_not_topmost( WINDOWPOS *winpos )
++{
++    HWND after = winpos->hwndInsertAfter, next;
++
++    if ((winpos->flags & SWP_NOZORDER) || !is_window( after )) return;
++    if (get_window_long( winpos->hwnd, GWL_EXSTYLE ) & WS_EX_TOPMOST) return;
++    if (!(get_window_long( after, GWL_EXSTYLE ) & WS_EX_TOPMOST)) return;
++    while ((next = get_window_relative( after, GW_HWNDNEXT )) &&
++           (get_window_long( next, GWL_EXSTYLE ) & WS_EX_TOPMOST)) after = next;
++    winpos->hwndInsertAfter = after;
++}
++
+ /***********************************************************************
+  *           NtUserEndDeferWindowPosEx (win32u.@)
+  */
+@@ -5162,6 +5176,7 @@
+                winpos->hwnd, winpos->hwndInsertAfter, winpos->x, winpos->y,
+                winpos->cx, winpos->cy, winpos->flags );
+ 
++        keep_not_topmost( winpos );
+         if (is_current_thread_window( winpos->hwnd ))
+             set_window_pos( winpos, 0, 0 );
+         else

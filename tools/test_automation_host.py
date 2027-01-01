@@ -157,6 +157,14 @@ def main(refuse):
         page = until(r'\[(\w+)\] #32770 "Display Properties"', lambda: call('windows'))
         until(r'SysListView32.*\n +row 0 "\(None\)".* selected\n +row 1 "', lambda: call('inspect', element=page))
         tabs = until(r'\[(\w+)\] SysTabControl32', lambda: call('inspect', element=page))
+        # The box of "Wait:" still has its frame when its page comes back.
+        for index, name in ((1, 'Screen Saver'), (0, 'Background'), (1, 'Screen Saver')):
+            call('select', element=tabs, index=index)
+            until(f'row {index} "{name}".* selected', lambda: call('inspect', element=tabs))
+            time.sleep(1)
+        x, y = re.search(r'\] Edit "\d+" at (\d+),(\d+)', call('inspect', element=page)).groups()
+        corner = subprocess.run(['import', '-window', 'root', '-crop', f'12x12+{int(x) - 4}+{int(y) - 4}', '+repage', '-depth', '8', 'rgb:-'], env=env, stdout=subprocess.PIPE).stdout
+        assert b'\0\0\0' in [corner[i:i + 3] for i in range(0, len(corner), 3)], 'the frame of the box is gone'
         call('select', element=tabs, index=2)
         until('row 2 "Appearance".* selected', lambda: call('inspect', element=tabs))
         scheme = until(r'\[(\w+)\] ComboBox "[^"]+"', lambda: call('inspect', element=page))

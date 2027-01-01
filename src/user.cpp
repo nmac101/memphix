@@ -8195,6 +8195,8 @@ unsigned ServeControlPaints()
             (!active_thread || w->thread == active_thread) && (!active_process || w->process == active_process) &&
             ThreadFrame(h, *w) && IsVisible(h) && !Locked(h) && RedrawChain(h))
         {
+            // Not before a parent that would erase over it, as for the content below.
+            if (AncestorPaintPending(h)) continue;
             guest_frame(CallbackContext(guest_frame_context, h), h);
             ++painted;
             continue;

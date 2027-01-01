@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """session/linux-desktop.cpp (.local/bridge/linux-desktop) as Linux programs see it: file
 dialogs and what a program adds to them, a message box, screen sharing that is cancelled, the
-sound theme, a key and the programs of a login. A program in Wine's place notes what it is asked
-and answers. Needs Xvfb, dbus-daemon, xdotool and PyGObject:
+sound theme, a key, a film that keeps the screen saver away and the programs of a login. A program in Wine's place notes what it is asked
+and answers. Needs Xvfb, dbus-daemon, xdotool, libXss and PyGObject:
     python3 tests/linux_desktop.py"""
 import json
 import os
@@ -22,6 +22,19 @@ with open({log!r}, 'a') as log:
 answers = {{'several': ['1', '/tmp/a b.txt', '/tmp/c.txt'], 'save': [], 'open': ['1', '1', '0', '/tmp/c.txt'], 'message': ['6'], 'pick': [], 'PlayPause': ['1'],
            'sounds': [{wave!r}] + [''] * (len(asked) - 5)}}
 sys.stdout.write(''.join(text + '\\0' for text in answers.get(asked[0], [])))
+'''
+# XScreenSaverQueryInfo: how long there was no input.
+IDLE = '''
+from ctypes import *
+class Info(Structure):
+    _fields_ = [('window', c_ulong), ('state', c_int), ('kind', c_int), ('since', c_ulong), ('idle', c_ulong), ('mask', c_ulong)]
+x, saver, info = CDLL('libX11.so.6'), CDLL('libXss.so.1'), Info()
+x.XOpenDisplay.restype = c_void_p
+x.XDefaultRootWindow.argtypes, x.XDefaultRootWindow.restype = [c_void_p], c_ulong
+saver.XScreenSaverQueryInfo.argtypes = [c_void_p, c_ulong, POINTER(Info)]
+display = x.XOpenDisplay(None)
+saver.XScreenSaverQueryInfo(display, x.XDefaultRootWindow(display), byref(info))
+print(info.idle)
 '''
 NAME, PATH = 'org.freedesktop.impl.portal.desktop.yesterdesk', '/org/freedesktop/portal/desktop'
 
@@ -84,6 +97,15 @@ def main():
             assert asked['open'][5:] == ['', '2', '0', 'Encoding', 'list', 'UTF-8', 'Latin', '', '1', 'Read only', 'check'], asked
             assert asked['message'] == ['message', '42', '36', 'Título', '日本'], asked
             assert asked['pick'][4:] == ['Entire screen'], asked
+            # A film is input to the screen saver, and ends with its program.
+            def idle():
+                return int(subprocess.run([sys.executable, '-c', IDLE], env=env, capture_output=True, text=True, check=True).stdout)
+            film = Gio.DBusConnection.new_for_address_sync(env['DBUS_SESSION_BUS_ADDRESS'], Gio.DBusConnectionFlags(9), None, None)
+            time.sleep(2)
+            assert idle() > 1500
+            cookie, = film.call_sync('org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver', 'Inhibit',
+                                     GLib.Variant('(ss)', ('test', 'film')), None, 0, 5000).unpack()
+            assert cookie and idle() < 1000
             sounds = home / 'data/sounds/YesterDesk-NT/stereo'
             until((sounds / 'bell.wav').exists)
             assert (sounds / 'dialog-error.disabled').exists()

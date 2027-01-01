@@ -3,7 +3,7 @@
 //     python3 tools/test_linux_folder.py
 #include "host_clock_linux.h"
 #include "host_counters_linux.h"
-#include "linux_proxy.h"
+#include "../../yesterdesk-shared/session/proxy.h"
 #include "printer_port_host.h"
 #undef NDEBUG
 #include <cassert>

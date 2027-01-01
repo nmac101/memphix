@@ -17,6 +17,8 @@
 #include <stdio.h>
 #include <wchar.h>
 
+#define INTERNET_SETTINGS L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
+
 /* The states 1 to STATES of a part, and its size: 0 for that of its picture,
  * negative for a system metric. Parts with a glyph in the middle are drawn in
  * the size they have on the screen. */
@@ -160,6 +162,8 @@ static BOOL write_look(void)
                                        : !gradient && i == COLOR_GRADIENTINACTIVECAPTION ? COLOR_INACTIVECAPTION : i);
         fprintf(text, "color %d %02x%02x%02x\n", i, GetRValue(c), GetGValue(c), GetBValue(c));
     }
+    const UINT caret = GetCaretBlinkTime();
+    fprintf(text, "clicks %u %u\n", GetDoubleClickTime(), caret == INFINITE ? 0 : caret);
     fprintf(text, "dropshadow %d\nflat %d\ndpi %u\nbar %d\n", shadows, flat, GetDpiForSystem(), GetSystemMetrics(SM_CYCAPTION) - 1);
     if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0))
     {
@@ -243,6 +247,29 @@ static void sounds_changed(void)
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
 }
 
+/* Internet Options' proxy server, for session/linux-desktop.cpp: on or off, and its texts. */
+static void write_proxy(void)
+{
+    static const WCHAR *names[] = {L"ProxyServer", L"ProxyOverride", L"AutoConfigURL"};
+    WCHAR path[MAX_PATH + 8], value[2048];
+    DWORD on = 0, size = sizeof(on);
+    FILE *file;
+
+    swprintf(path, ARRAYSIZE(path), L"%ls\\proxy", folder);
+    if (!(file = _wfopen(path, L"wb"))) return;
+    RegGetValueW(HKEY_CURRENT_USER, INTERNET_SETTINGS, L"ProxyEnable", RRF_RT_REG_DWORD, NULL, &on, &size);
+    fprintf(file, "%d\n", on != 0);
+    for (size_t i = 0; i < ARRAYSIZE(names); i++)
+    {
+        char text[3 * ARRAYSIZE(value)] = "";
+        size = sizeof(value);
+        if (!RegGetValueW(HKEY_CURRENT_USER, INTERNET_SETTINGS, names[i], RRF_RT_REG_SZ, NULL, value, &size))
+            WideCharToMultiByte(CP_UTF8, 0, value, -1, text, sizeof(text), NULL, NULL);
+        fprintf(file, "%s\n", text);
+    }
+    fclose(file);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message)
@@ -254,6 +281,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_TIMER:
         KillTimer(window, wparam);
         if (wparam == 2) sounds_changed();
+        else if (wparam == 3) write_proxy();
         else look();
         return 0;
     }
@@ -264,8 +292,10 @@ int wmain(int argc, WCHAR **argv)
 {
     WNDCLASSW class = { .lpfnWndProc = window_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"YesterDeskLook" };
     MSG message;
-    HKEY schemes = NULL;
-    HANDLE change = NULL;
+    static const WCHAR *keys[] = {L"AppEvents\\Schemes\\Apps", INTERNET_SETTINGS};
+    HKEY watched[ARRAYSIZE(keys)];
+    HANDLE changes[ARRAYSIZE(keys)];
+    BOOL first[ARRAYSIZE(keys)] = {TRUE, TRUE};
 
     if (argc < 3 || argc > 4 || wcslen(argv[1]) >= MAX_PATH || wcslen(argv[2]) >= MAX_PATH) return 2;
     wcscpy(folder, argv[1]);
@@ -276,16 +306,21 @@ int wmain(int argc, WCHAR **argv)
     HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, class.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, class.hInstance, NULL);
     if (!window) return 1;
     look();
-    if (!RegCreateKeyExW(HKEY_CURRENT_USER, L"AppEvents\\Schemes\\Apps", 0, NULL, 0, KEY_NOTIFY, NULL, &schemes, NULL))
-        change = CreateEventW(NULL, FALSE, TRUE, NULL);
-    for (BOOL first = TRUE;;)
+    write_proxy();
+    for (size_t i = 0; i < ARRAYSIZE(keys); i++)
     {
-        if (MsgWaitForMultipleObjects(change != NULL, &change, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 && change)
+        /* Signalled once, to begin with. */
+        changes[i] = CreateEventW(NULL, FALSE, TRUE, NULL);
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, keys[i], 0, NULL, 0, KEY_NOTIFY, NULL, &watched[i], NULL)) watched[i] = NULL;
+    }
+    for (;;)
+    {
+        const DWORD i = MsgWaitForMultipleObjects(ARRAYSIZE(changes), changes, FALSE, INFINITE, QS_ALLINPUT) - WAIT_OBJECT_0;
+        if (i < ARRAYSIZE(changes))
         {
-            if (RegNotifyChangeKeyValue(schemes, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, change, TRUE))
-                change = NULL;
-            if (!first) SetTimer(window, 2, 700, NULL);
-            first = FALSE;
+            if (watched[i]) RegNotifyChangeKeyValue(watched[i], TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, changes[i], TRUE);
+            if (!first[i]) SetTimer(window, 2 + i, 700, NULL);
+            first[i] = FALSE;
         }
         while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE))
         {

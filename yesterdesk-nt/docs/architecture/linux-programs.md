@@ -38,8 +38,14 @@ This is a resident program that the supervisor starts after the desktop appears.
 - **Screen sharing**: this is the portal's ScreenCast. The user chooses the whole screen or a window in a Windows dialog, and `yesterdesk-cast` outputs the video to PipeWire.
 - **Keys**:
   - Play/pause, previous and next (in this order: a running Linux player, Windows Media Player, a stopped Linux player).
-  - Mail, browser, calculator, My Computer, My Documents, media.
-  - The WM handles volume and brightness.
+  - Mail, browser, calculator, My Computer, My Documents, My Pictures, My Music, media.
+  - The WM handles volume, the microphone's mute and brightness.
+  - `package.py` installs the key codes of the Microsoft MultiMedia Keyboard (`../yesterdesk-9x/tools/yesterdesk/59-yesterdesk-keyboard.hwdb`).
+- **Films and calls** (`../yesterdesk-shared/session/inhibit.h`): the program owns `org.freedesktop.ScreenSaver`. While a program inhibits it, the program resets X's idle time every 30 seconds, so the screen saver, the monitor and standby all wait. The hold ends with the program that asked.
+- **Sleep and battery**: Windows programs get `WM_POWERBROADCAST` (`linux-desktop.exe --power`).
+  - Suspend and resume come from logind's `PrepareForSleep`.
+  - Mains, battery state and charge come from the kernel's uevents and `/sys/class/power_supply`. Nothing polls.
+- **Proxy server** (`../yesterdesk-shared/session/proxy.h`): `look.exe` watches the proxy server of Internet Options, and the program writes it to GNOME's `org.gnome.system.proxy`, which browsers follow. If Internet Options has no proxy server at login, the setting of Linux stays.
 - **Sounds**: the program makes the sounds of the selected sound settings into a sound theme for Linux programs (`~/.local/share/sounds/YesterDesk-NT`). It creates the theme at every login from links to the .wav files of that prefix. A change of the sound settings takes effect from the next login.
 - **Programs started at login**: XDG (X Desktop Group) autostart. nm-applet is not started on XP and Windows 7, which show their own network icon. blueman is started only when a Bluetooth adapter exists.
 
@@ -60,6 +66,7 @@ The controls of GTK 2, 3, 4 and Qt 5, 6 programs look the same as those of the s
   - Without a visual style (Windows 2000, Classic), the controls are the same classic controls as in 98, in the selected color scheme.
   - With a style, `themed.css` and `themed.gtkrc` are applied on top.
 - The theme name is passed through XSETTINGS `Net/ThemeName` (`session/xsettings.c`). When the color scheme or theme changes, `look.exe` notices and rewrites the files, and running GTK programs change at once. Running Qt programs change from their next start.
+- The double-click time and the blinking of the caret go the same way (`Net/DoubleClickTime`, `Net/CursorBlink`, `Net/CursorBlinkTime`, and `kdeglobals`).
 - Qt uses the style in `.local/bridge/qt` (`qt_style.cpp`, `qt_parts.h`) through `XDG_CONFIG_DIRS`, `QT_STYLE_OVERRIDE` and `QT_PLUGIN_PATH`. If qtbase5-dev or qt6-base-dev is missing at build time, that Qt version uses Qt's own "Windows" style.
 - Using the visual style pictures in GTK 2 requires the pixmap engine (Debian's gtk2-engines-pixbuf). Without it, the look is Classic.
 

@@ -47,7 +47,8 @@ static struct {
     xcb_window_t window;
     uint32_t serial;
     char *theme, *font, *cursor;
-    int cursor_size;
+    char *said; /* by look-theme */
+    int cursor_size, twice, caret; /* ms; 0: not known, and no blinking */
 } S;
 
 static void head(GByteArray *out, guint8 kind, const char *name)
@@ -72,6 +73,9 @@ static void publish(xcb_connection_t *c)
         { "Gtk/CursorThemeSize", NULL, S.cursor_size },
         /* The sounds of Windows (session/linux-desktop.cpp). */
         { "Net/SoundThemeName", "YesterDesk-NT", -1 },
+        { "Net/DoubleClickTime", NULL, S.twice ? S.twice : -1 },
+        { "Net/CursorBlink", NULL, S.twice ? S.caret > 0 : -1 },
+        { "Net/CursorBlinkTime", NULL, S.twice && S.caret ? 2 * S.caret : -1 },
         /* With a theme of Windows' controls (session/look-theme.cpp), what it does not say. */
         { "Net/ThemeName", S.theme, -1 },
         { "Gtk/DecorationLayout", S.theme ? "icon:minimize,maximize,close" : NULL, -1 },
@@ -105,7 +109,7 @@ static void publish(xcb_connection_t *c)
 
 void xsettings_look(xcb_connection_t *c, const char *theme, const char *font)
 {
-    if (!S.window || (!g_strcmp0(S.theme, theme) && (!font || !g_strcmp0(S.font, font))))
+    if (!S.window)
         return;
     g_free(S.theme);
     S.theme = g_strdup(theme);
@@ -128,9 +132,16 @@ void xsettings_event(xcb_connection_t *c, const xcb_generic_event_t *e)
         c, xcb_get_property(c, 0, S.window, change->atom, XCB_GET_PROPERTY_TYPE_ANY, 0, 256), NULL);
     if (r && r->format == 8) {
         char *text = g_strndup(xcb_get_property_value(r), xcb_get_property_value_length(r));
-        char **words = g_strsplit(text, "\n", 2);
-        if (words[0] && *words[0] && g_utf8_validate(text, -1, NULL))
-            xsettings_look(c, words[0], words[1]);
+        char **words = g_strsplit(text, "\n", 4);
+        /* The same again must not make every program draw itself anew. */
+        if (words[0] && *words[0] && g_strcmp0(S.said, text) && g_utf8_validate(text, -1, NULL)) {
+            g_free(S.said);
+            S.said = g_strdup(text);
+            const guint count = g_strv_length(words);
+            S.twice = count > 2 ? atoi(words[2]) : 0;
+            S.caret = count > 3 ? atoi(words[3]) : 0;
+            xsettings_look(c, words[0], count > 1 && *words[1] ? words[1] : NULL);
+        }
         g_strfreev(words);
         g_free(text);
     }

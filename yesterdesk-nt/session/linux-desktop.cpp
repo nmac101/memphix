@@ -6,22 +6,33 @@
  *   portal/casts.h       screen sharing, with a dialog that asks what to share
  *   session/players.h    the keys for players, and those for mail, the browser,
  *                        the calculator and My Computer (wm.c has volume and brightness)
+ *   session/inhibit.h    films and calls keep the screen saver and standby away
  *   session/sounds.h     their sounds are those of the chosen sound scheme
+ *   session/proxy.h      the proxy server of Internet Options
  *   session/autostart.h  the programs that start with a login
+ *
+ * It also tells Windows programs of sleep and of the battery, as the kernel has it.
  *
  * linux-desktop.exe beside it (session/linux-desktop.c) is the Windows half. The
  * supervisor starts it once the desktop is there. */
 #include "../../yesterdesk-shared/portal/casts.h"
 #include "../../yesterdesk-shared/portal/dialogs.h"
 #include "../../yesterdesk-shared/session/autostart.h"
+#include "../../yesterdesk-shared/session/inhibit.h"
 #include "../../yesterdesk-shared/session/players.h"
+#include "../../yesterdesk-shared/session/proxy.h"
 #include "../../yesterdesk-shared/session/sounds.h"
 #include <X11/XF86keysym.h>
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <algorithm>
+#include <fstream>
 #include <gio/gdesktopappinfo.h>
+#include <linux/netlink.h>
+#include <set>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static const char *wine;
 static std::string windows_half;
@@ -174,7 +185,7 @@ static const Key KEYS[] = {
     {XF86XK_AudioPrev, "Previous", nullptr}, {XF86XK_AudioNext, "Next", nullptr},
     {XF86XK_WWW, "web", "x-scheme-handler/http"}, {XF86XK_HomePage, "web", "x-scheme-handler/http"}, {XF86XK_Mail, "mail", "x-scheme-handler/mailto"},
     {XF86XK_Calculator, "calculator", nullptr}, {XF86XK_Explorer, "computer", nullptr}, {XF86XK_MyComputer, "computer", nullptr},
-    {XF86XK_Documents, "documents", nullptr}, {XF86XK_AudioMedia, "media", nullptr}, {XF86XK_Tools, "media", nullptr}};
+    {XF86XK_Documents, "documents", nullptr}, {XF86XK_Launch7, "pictures", nullptr}, {XF86XK_Launch8, "music", nullptr}, {XF86XK_AudioMedia, "media", nullptr}, {XF86XK_Tools, "media", nullptr}};
 
 static void pressed(const Key &key)
 {
@@ -222,11 +233,73 @@ static gboolean x_events(gint, GIOCondition condition, gpointer)
     return G_SOURCE_CONTINUE;
 }
 
+// Windows programs hear of these as WM_POWERBROADCAST.
+static void power(const char *event) { windows({"--power", event}, {}, [](std::vector<std::string>) {}); }
+// On mains or not, and how full, of all supplies. Empty without a battery.
+static std::string supplies()
+{
+    std::string state;
+    bool battery = false;
+    std::error_code error;
+    std::set<std::filesystem::path> all;
+    for (const auto &entry : std::filesystem::directory_iterator("/sys/class/power_supply", error)) all.insert(entry.path());
+    for (const auto &path : all)
+        for (const char *name : {"online", "status", "capacity"})
+        {
+            std::string word;
+            if (!(std::ifstream(path / name) >> word)) continue;
+            battery = battery || !strcmp(name, "capacity");
+            state += word + ' ';
+        }
+    return battery ? state : "";
+}
+static void watch_power()
+{
+    if (GDBusConnection *system = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr))
+        g_dbus_connection_signal_subscribe(system, "org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1", nullptr,
+            G_DBUS_SIGNAL_FLAGS_NONE, [](GDBusConnection *, const char *, const char *, const char *, const char *, GVariant *parameters, gpointer) {
+                gboolean going = FALSE;
+                if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(b)"))) return;
+                g_variant_get(parameters, "(b)", &going);
+                power(going ? "suspend" : "resume");
+            }, nullptr, nullptr);
+    static std::string before = supplies();
+    if (before.empty()) return;
+    // The kernel says when a supply changes, so nothing has to look.
+    sockaddr_nl from{};
+    from.nl_family = AF_NETLINK;
+    from.nl_groups = 1;
+    const int events = socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT);
+    if (events < 0) return;
+    if (bind(events, reinterpret_cast<sockaddr *>(&from), sizeof from)) { close(events); return; }
+    g_unix_fd_add(events, G_IO_IN, [](gint fd, GIOCondition, gpointer) -> gboolean {
+        char text[8192];
+        bool ours = false;
+        for (ssize_t size; (size = recv(fd, text, sizeof text, 0)) > 0;) ours = ours || memmem(text, size_t(size), "SUBSYSTEM=power_supply", 22);
+        if (ours) if (std::string now = supplies(); now != before) { before = now; power("status"); }
+        return G_SOURCE_CONTINUE;
+    }, nullptr);
+}
+
 static void sounds()
 {
     std::vector<std::string> keys{"sounds", "0", "0", ""};
     for (const auto &event : SoundTheme::Events) keys.push_back(SoundTheme::Key(event));
     windows({"--dialog"}, keys, [](std::vector<std::string> files) { SoundTheme::Write("YesterDesk-NT", files); });
+}
+
+// look.exe wrote these: on or off, the servers, where to go without one, the script.
+static void proxy(const std::string &file)
+{
+    static std::string before;
+    std::string on, server, without, script;
+    std::ifstream in(file);
+    if (!std::getline(in, on) || !std::getline(in, server) || !std::getline(in, without) || !std::getline(in, script)) return;
+    const auto now = LinuxControl::Proxy::Parse(on == "1", server, without, script);
+    const std::string all = on + server + "\n" + without + "\n" + script;
+    // None at the start: what Linux has stays.
+    if (all != before && !(before.empty() && now.Empty())) now.Tell();
+    before = all;
 }
 
 int main(int count, char **arguments)
@@ -259,13 +332,34 @@ int main(int count, char **arguments)
     dialogs.named = LinuxCast::Casts::Renew;
     dialogs.Serve();
     sounds();
-    if (const char *look = g_getenv("YESTERDESK_NT_LOOK")) // session/look.c writes there when the scheme changes
+    watch_power();
+    // Input is what the screen saver, standby and the monitor wait for (session/idle-watch.c).
+    static LinuxSession::Inhibitors inhibitors;
+    inhibitors.asked = [] {
+        static guint timer;
+        XResetScreenSaver(display); XFlush(display);
+        if (!timer) timer = g_timeout_add_seconds(30, [](gpointer) -> gboolean {
+            if (!inhibitors.Any()) { timer = 0; return G_SOURCE_REMOVE; }
+            XResetScreenSaver(display); XFlush(display);
+            return G_SOURCE_CONTINUE;
+        }, nullptr);
+    };
+    inhibitors.Own();
+    if (const char *look = g_getenv("YESTERDESK_NT_LOOK")) // session/look.c writes there when they change
     {
-        GFile *file = g_file_new_build_filename(look, "sounds", nullptr);
-        if (GFileMonitor *changes = g_file_monitor_file(file, G_FILE_MONITOR_NONE, nullptr, nullptr))
-            g_signal_connect(changes, "changed", G_CALLBACK(+[](GFileMonitor *, GFile *, GFile *, GFileMonitorEvent event) {
-                if (event == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT) sounds(); }), nullptr);
-        g_object_unref(file);
+        static const std::string folder = look;
+        proxy(folder + "/proxy");
+        for (const char *name : {"sounds", "proxy"})
+        {
+            GFile *file = g_file_new_build_filename(look, name, nullptr);
+            if (GFileMonitor *changes = g_file_monitor_file(file, G_FILE_MONITOR_NONE, nullptr, nullptr))
+                g_signal_connect(changes, "changed", G_CALLBACK(+[](GFileMonitor *, GFile *, GFile *, GFileMonitorEvent event, gpointer which) {
+                    if (event != G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT) return;
+                    if (!strcmp(static_cast<const char *>(which), "proxy")) proxy(folder + "/proxy");
+                    else sounds();
+                }), const_cast<char *>(name));
+            g_object_unref(file);
+        }
     }
     LinuxSession::Autostart([&shell](const std::string &file, GDesktopAppInfo *app) {
         // XP and Windows 7 have a network icon of their own, and the supervisor starts fcitx5.

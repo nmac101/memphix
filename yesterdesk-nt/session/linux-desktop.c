@@ -6,6 +6,7 @@
  *                                   or the list of what to share of the screen;
  *                                   also the files of sounds
  *   linux-desktop.exe --key NAME    what a key of the keyboard is for
+ *   linux-desktop.exe --power NAME  suspend, resume or status: WM_POWERBROADCAST
  *
  * The dialogs are those of comdlg32, shell32 and user32, so each version of Windows
  * shows its own. What to show comes on the standard input until its end, as UTF-8
@@ -403,11 +404,39 @@ static int key(const WCHAR *name)
     }
     else
     {
+        static const struct { const WCHAR *name, *folder; int id; } folders[] = {
+            {L"documents", L"/n,::{450D8FBA-AD25-11D0-98A8-0800361B1103}", 0}, {L"computer", L"/n,::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", 0},
+            {L"pictures", NULL, CSIDL_MYPICTURES}, {L"music", NULL, CSIDL_MYMUSIC}};
+        WCHAR folder[MAX_PATH], argument[MAX_PATH + 8];
+
         /* A folder of the shell's own explorer (session/shells.c). */
         size = GetEnvironmentVariableW(L"YESTERDESK_NT_FOLDER_SHELL", shell, MAX_PATH);
         if (!size || size >= MAX_PATH) wcscpy(shell, L"explorer.exe");
-        open(shell, wcscmp(name, L"documents") ? L"/n,::{20D04FE0-3AEA-1069-A2D8-08002B30309D}" : L"/n,::{450D8FBA-AD25-11D0-98A8-0800361B1103}");
+        for (i = 0; i < ARRAYSIZE(folders); i++)
+        {
+            if (wcscmp(name, folders[i].name)) continue;
+            if (folders[i].folder) open(shell, folders[i].folder);
+            else if (!SHGetFolderPathW(NULL, folders[i].id, NULL, SHGFP_TYPE_CURRENT, folder))
+            {
+                wsprintfW(argument, L"/n,\"%s\"", folder);
+                open(shell, argument);
+            }
+        }
     }
+    return 0;
+}
+
+static int power(const WCHAR *name)
+{
+    static const struct { const WCHAR *name; WPARAM event; } events[] = {
+        {L"suspend", PBT_APMSUSPEND}, {L"resume", PBT_APMRESUMEAUTOMATIC}, {L"resume", PBT_APMRESUMESUSPEND}, {L"status", PBT_APMPOWERSTATUSCHANGE}};
+    DWORD_PTR result;
+    size_t i;
+
+    /* A hung program must not hold the others up: logind waits five seconds at most. */
+    for (i = 0; i < ARRAYSIZE(events); i++)
+        if (!wcscmp(name, events[i].name))
+            SendMessageTimeoutW(HWND_BROADCAST, WM_POWERBROADCAST, events[i].event, 0, SMTO_ABORTIFHUNG, 1000, &result);
     return 0;
 }
 
@@ -416,5 +445,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int sho
     (void)previous; (void)show;
     if (!wcscmp(line, L"--dialog")) return dialog(instance);
     if (!wcsncmp(line, L"--key ", 6)) return key(line + 6);
+    if (!wcsncmp(line, L"--power ", 8)) return power(line + 8);
     return 2;
 }

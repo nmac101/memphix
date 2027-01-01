@@ -80,6 +80,7 @@ int main()
     Scheme scheme;
     size_t at = 0;
     int dpi = 96, flat = 0, bar = 0, shadows = 0;
+    unsigned twice = 500, caret = 530; // ms: a double-click, and half the blinking of the caret
     const char *chosen = g_getenv("YESTERDESK_NT_LINUX_FONT"); // in place of that of the scheme
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);)
@@ -98,7 +99,7 @@ int main()
             if (also) style.colors += define;
         }
         else if (sscanf(line.c_str(), "dpi %d", &dpi) == 1) dpi = std::clamp(dpi, 48, 960);
-        else if (sscanf(line.c_str(), "flat %d", &flat) == 1 || sscanf(line.c_str(), "bar %d", &bar) == 1 || sscanf(line.c_str(), "dropshadow %d", &shadows) == 1) continue;
+        else if (sscanf(line.c_str(), "flat %d", &flat) == 1 || sscanf(line.c_str(), "bar %d", &bar) == 1 || sscanf(line.c_str(), "dropshadow %d", &shadows) == 1 || sscanf(line.c_str(), "clicks %u %u", &twice, &caret) == 2) continue;
         else if (sscanf(line.c_str(), "shadow %x", &color) == 1)
         {
             char css[100];
@@ -141,9 +142,10 @@ int main()
     if (read(look / "name") != name || !fs::exists(themes / name, error))
     {
         fs::remove(look / "name", error);
-        if (!Write(scheme, themes, sheet, look, "", style.parts.empty() ? nullptr : &style) || !Put(look / "name", name)) { fprintf(stderr, "look-theme: the theme was not written\n"); return 1; }
+        if (!Write(scheme, themes, sheet, look, "DoubleClickInterval=" + std::to_string(twice) + "\nCursorBlinkRate=" + std::to_string(2 * caret) + "\n", style.parts.empty() ? nullptr : &style) || !Put(look / "name", name)) { fprintf(stderr, "look-theme: the theme was not written\n"); return 1; }
     }
     const std::vector<uint32_t> tip = Tip(style.parts, shadows);
-    if (chosen && !*chosen) return tell(name, tip) ? 0 : 1;
-    return tell(name + "\n" + scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points(), tip) ? 0 : 1;
+    const std::string clicks = "\n" + std::to_string(twice) + "\n" + std::to_string(caret);
+    if (chosen && !*chosen) return tell(name + "\n" + clicks, tip) ? 0 : 1;
+    return tell(name + "\n" + scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points() + clicks, tip) ? 0 : 1;
 }

@@ -1,2 +1,3 @@
-# The user at this computer may use its serial ports, which Windows shows as COM1 and COM2.
+# The user at this computer may use its serial ports, which Windows shows as COM1 and COM2, and its printer port.
 SUBSYSTEM=="tty", KERNEL=="ttyS[0-9]*|ttyUSB[0-9]*|ttyACM[0-9]*", TAG+="uaccess"
+SUBSYSTEM=="printer|usbmisc", KERNEL=="lp[0-9]*", TAG+="uaccess"

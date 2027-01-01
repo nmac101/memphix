@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,9 @@ xcb = ctypes.CDLL('libxcb.so.1')
 xcb.xcb_connect.restype = ctypes.c_void_p
 xcb.xcb_connect.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
 xcb.xcb_disconnect.argtypes = [ctypes.c_void_p]
+xcb.xcb_poll_for_event.restype = ctypes.c_void_p
+xcb.xcb_poll_for_event.argtypes = [ctypes.c_void_p]
+lib.xsettings_event.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 lib.xsettings_serve.restype = ctypes.c_uint32
 lib.xsettings_look.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
 lib.xsettings_serve.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p]
@@ -47,6 +51,11 @@ class xsettings:
         return lib.xsettings_serve(connection, screen.value, settings['Gtk/CursorThemeName'].encode(),
                                    settings.get('Gtk/CursorThemeSize', -1),
                                    settings['Gtk/FontName'].encode() if 'Gtk/FontName' in settings else None) or None
+
+    @classmethod
+    def pump(cls):
+        while event := xcb.xcb_poll_for_event(cls.connections[0]):
+            lib.xsettings_event(cls.connections[0], event)
 
     @classmethod
     def close(cls):
@@ -95,6 +104,19 @@ class XSettings(unittest.TestCase):
         prop = owner.get_full_property(other.intern_atom('_XSETTINGS_SETTINGS'), X.AnyPropertyType)
         now = decode(bytes(prop.value))
         self.assertEqual((now['Net/ThemeName'], now['Gtk/FontName'], now['Gtk/EnableAnimations']), ('YesterDesk-01234567', 'Tahoma, 9', 0))
+        self.assertNotIn('Net/DoubleClickTime', now)
+        # As session/look-theme.cpp tells: theme, font, double-click and caret.
+        text = other.intern_atom('_YESTERDESK_NT_LOOK')
+        for caret, blinks in ((530, {'Net/CursorBlink': 1, 'Net/CursorBlinkTime': 1060}), (0, {'Net/CursorBlink': 0})):
+            owner.change_property(text, other.intern_atom('UTF8_STRING'), 8, f'YesterDesk-01234567\nTahoma, 9\n400\n{caret}'.encode())
+            other.sync()
+            for _ in range(50):
+                xsettings.pump()
+                prop = owner.get_full_property(other.intern_atom('_XSETTINGS_SETTINGS'), X.AnyPropertyType)
+                now = decode(bytes(prop.value))
+                if now.get('Net/CursorBlink') == blinks['Net/CursorBlink']: break
+                time.sleep(0.02)
+            self.assertEqual({k: v for k, v in now.items() if k.startswith(('Net/Double', 'Net/Cursor'))}, {'Net/DoubleClickTime': 400, **blinks})
         # Another manager (the user's own) keeps the selection.
         self.assertIsNone(xsettings.serve({'Gtk/CursorThemeName': 'other'}))
 

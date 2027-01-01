@@ -234,7 +234,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - The test uses, instead of libpulse-simple, a library that writes out the sound it receives.
   - The test needs gcc and the libpulse development files.
 - `tests/linux_desktop.py`: runs `session/linux-desktop.cpp` with Xvfb, a private D-Bus and a program that stands in for Wine.
-  - The test covers file dialogs (including added items), message boxes, screen sharing, the sound theme, media playback keys, and programs started at login.
+  - The test covers file dialogs (including added items), message boxes, screen sharing, the sound theme, media playback keys, a program that keeps the screen saver away, and programs started at login.
 - `../yesterdesk-shared/portal/test_gtk_module.py`: runs GTK 3 programs (and GTK 2 programs if the headers are present) that create their own file dialogs, against a stand-in portal on Xvfb and a private D-Bus.
   - The test covers cancel, multiple files, file types, folder and name, overwrite, reuse, a dialog that disappears partway, and added items.
 - `tests/file_acl.py`, `tests/netbrowse.c`, `tests/netdrive.c`, `tests/netshare.c`, `tests/print-*.c`, `tests/cups-calls.c`: probes for access rights, networking and printers.

@@ -14,7 +14,8 @@
 #include "host_layout_linux.h"
 #include "host_registry.h"
 #include "host_types_linux.h"
-#include "linux_proxy.h"
+#include "../../yesterdesk-shared/session/inhibit.h"
+#include "../../yesterdesk-shared/session/proxy.h"
 #include "../src/user.h"
 #include "../src/user_settings.h"
 #include "../src/x86_app.h"
@@ -455,43 +456,19 @@ class Panel
             X86::Application::SetHostDisplay(width, height, true);
         }
     }
-    std::map<unsigned, std::string> inhibited; // by a film or a call: who asked
-    unsigned cookies = 0, dark = 0;
+    LinuxSession::Inhibitors inhibitors;
+    unsigned dark = 0;
     void Idle(X86::Application &app)
     {
         static XScreenSaverInfo *info = XScreenSaverAllocInfo();
         // Keys and movements in Linux windows are news to Windows.
-        if (!inhibited.empty() || (info && XScreenSaverQueryInfo(display, DefaultRootWindow(display), info) && info->idle < 1000)) app.NoteHardwareInput();
+        if (inhibitors.Any() || (info && XScreenSaverQueryInfo(display, DefaultRootWindow(display), info) && info->idle < 1000)) app.NoteHardwareInput();
         const unsigned level = User::DisplayPower();
         int events = 0, errors = 0;
         if (level == dark || !DPMSQueryExtension(display, &events, &errors) || !DPMSCapable(display)) return;
         dark = level;
         DPMSEnable(display);
         DPMSForceLevel(display, level > 1 ? DPMSModeOff : level ? DPMSModeStandby : DPMSModeOn);
-    }
-    // Films keep the screen saver away through this.
-    static void Serve(GDBusConnection *bus, const char *, gpointer data)
-    {
-        static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='org.freedesktop.ScreenSaver'>"
-            "<method name='Inhibit'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='u' direction='out'/></method>"
-            "<method name='UnInhibit'><arg type='u' direction='in'/></method></interface></node>", nullptr);
-        static const GDBusInterfaceVTable table = {[](GDBusConnection *connection, const char *sender, const char *, const char *, const char *method, GVariant *arguments,
-                                                      GDBusMethodInvocation *invocation, gpointer to) {
-            auto *panel = static_cast<Panel *>(to);
-            if (!strcmp(method, "UnInhibit"))
-            {
-                unsigned cookie = 0; g_variant_get(arguments, "(u)", &cookie); panel->inhibited.erase(cookie);
-                g_dbus_method_invocation_return_value(invocation, nullptr);
-                return;
-            }
-            panel->inhibited[++panel->cookies] = sender;
-            g_bus_watch_name_on_connection(connection, sender, G_BUS_NAME_WATCHER_FLAGS_NONE, nullptr, [](GDBusConnection *, const char *gone, gpointer from) {
-                auto &all = static_cast<Panel *>(from)->inhibited;
-                for (auto at = all.begin(); at != all.end();) at = at->second == gone ? all.erase(at) : std::next(at);
-            }, panel, nullptr);
-            g_dbus_method_invocation_return_value(invocation, g_variant_new("(u)", panel->cookies));
-        }, nullptr, nullptr, {}};
-        for (const char *path : {"/org/freedesktop/ScreenSaver", "/ScreenSaver"}) g_dbus_connection_register_object(bus, path, node->interfaces[0], &table, data, nullptr, nullptr);
     }
 
     // --- Internet Options, Sounds --------------------------------------------
@@ -509,31 +486,9 @@ class Panel
         const Proxy proxy = Server();
         std::string all = proxy.script + "|" + proxy.without;
         for (const auto &[protocol, server] : proxy.servers) all += "|" + protocol + "=" + server;
-        const bool none = proxy.servers.empty() && proxy.script.empty();
         // None at the start: what Linux has stays.
-        if (!New("proxy", all, !none)) return;
-        GSettingsSchemaSource *source = g_settings_schema_source_get_default();
-        GSettingsSchema *schema = source ? g_settings_schema_source_lookup(source, "org.gnome.system.proxy", TRUE) : nullptr;
-        if (!schema) return;
-        g_settings_schema_unref(schema);
-        GSettings *settings = g_settings_new("org.gnome.system.proxy");
-        g_settings_set_string(settings, "mode", none ? "none" : proxy.servers.empty() ? "auto" : "manual");
-        g_settings_set_string(settings, "autoconfig-url", proxy.script.c_str());
-        gchar **hosts = g_strsplit(proxy.without.c_str(), ",", -1);
-        g_settings_set_strv(settings, "ignore-hosts", hosts);
-        g_strfreev(hosts);
-        for (const char *protocol : {"http", "https", "socks"})
-        {
-            const auto at = proxy.servers.find(protocol);
-            const std::string server = at == proxy.servers.end() ? "" : at->second;
-            const size_t colon = server.rfind(':');
-            GSettings *child = g_settings_get_child(settings, protocol);
-            g_settings_set_string(child, "host", server.substr(0, colon).c_str());
-            g_settings_set_int(child, "port", colon == std::string::npos ? server.empty() ? 0 : 80 : std::max(0, std::min(65535, atoi(server.c_str() + colon + 1))));
-            g_object_unref(child);
-        }
-        g_object_unref(settings);
-        g_settings_sync();
+        if (!New("proxy", all, !proxy.Empty())) return;
+        proxy.Tell();
     }
     // The sounds of Windows for Linux programs.
     bool noise = false;
@@ -585,7 +540,7 @@ public:
         if (XRRQueryExtension(display, &screens, &errors)) XRRSelectInput(display, DefaultRootWindow(display), RRScreenChangeNotifyMask | RRCrtcChangeNotifyMask);
         else screens = 0;
         if (DPMSQueryExtension(display, &events, &errors)) DPMSSetTimeouts(display, 0, 0, 0);
-        g_bus_own_name(G_BUS_TYPE_SESSION, "org.freedesktop.ScreenSaver", G_BUS_NAME_OWNER_FLAGS_NONE, Serve, nullptr, nullptr, this, nullptr);
+        inhibitors.Own();
     }
     void Keyboard()
     {

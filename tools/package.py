@@ -54,7 +54,7 @@ SCRIPTS_9X = {
 ''',
 }
 # The shells of English discs need this locale.
-SCRIPTS_NT = {'postinst': '''locale -a | grep -qix en_US.utf8 || localedef --no-archive -i en_US -f UTF-8 en_US.UTF-8 || true
+SCRIPTS_NT = {'postrm': UDEV, 'postinst': UDEV + '''locale -a | grep -qix en_US.utf8 || localedef --no-archive -i en_US -f UTF-8 en_US.UTF-8 || true
 '''}
 
 
@@ -98,6 +98,9 @@ def files_nt(root):
     subprocess.run([PART_NT / 'package/build.sh', ROOT / 'build/wine', top], check=True)
     shutil.copy2(PART_9X / 'tools/yesterdesk/in-window', top / 'bin')
     for source, target in ((PART_NT / 'greeter/yesterdesk-nt-lock.pam', 'etc/pam.d/yesterdesk-nt-lock'),
+                           # Under names of their own, as both packages can be there.
+                           (PART_9X / 'tools/yesterdesk/70-yesterdesk-serial.rules', 'usr/lib/udev/rules.d/70-yesterdesk-nt-serial.rules'),
+                           (PART_9X / 'tools/yesterdesk/59-yesterdesk-keyboard.hwdb', 'usr/lib/udev/hwdb.d/59-yesterdesk-nt-keyboard.hwdb'),
                            (ROOT / 'THIRD_PARTY.md', 'usr/share/doc/yesterdesk-nt/copyright')):
         (root / target).parent.mkdir(parents=True)
         shutil.copyfile(source, root / target)

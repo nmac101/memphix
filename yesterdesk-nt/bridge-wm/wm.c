@@ -77,8 +77,8 @@ static const struct { uint32_t keysym; int vk; } virtual_keys[] = {
 };
 
 /* The keyboard's volume keys (XF86AudioRaiseVolume, XF86AudioLowerVolume,
- * XF86AudioMute) change the default sink, as XP's set its master volume,
- * through PipeWire (wpctl) or PulseAudio (pactl) like xptray's volume flyout. */
+ * XF86AudioMute) change the default sink, as XP's set its master volume, and
+ * XF86AudioMicMute the default source, through PipeWire (wpctl) or PulseAudio (pactl) like xptray's volume flyout. */
 #define VOLUME_STEP "3"
 #define VOLUME_TOP "97" /* 100 - VOLUME_STEP */
 static const struct { uint32_t keysym; const char *script; } volume_keys[] = {
@@ -90,6 +90,8 @@ static const struct { uint32_t keysym; const char *script; } volume_keys[] = {
                  "else pactl set-sink-volume @DEFAULT_SINK@ -" VOLUME_STEP "%; fi"},
     {0x1008ff12, "if command -v wpctl >/dev/null; then wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; "
                  "else pactl set-sink-mute @DEFAULT_SINK@ toggle; fi"},
+    {0x1008ffb2, "if command -v wpctl >/dev/null; then wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle; "
+                 "else pactl set-source-mute @DEFAULT_SOURCE@ toggle; fi"},
 };
 /* The brightness keys (XF86MonBrightnessUp, XF86MonBrightnessDown,
  * XF86MonBrightnessCycle), which most laptops leave to the system: the program

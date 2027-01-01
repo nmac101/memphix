@@ -358,7 +358,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
 | `../yesterdesk-shared/look`, `tools/host_look_linux.h`, `tools/host_sans_font_linux.h` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
-| `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
+| `tools/host_control_linux.h`, `host_clock_linux.h`, `../yesterdesk-shared/session/proxy.h` | the Control Panel as the settings of Linux |
 | `tools/host_counters_linux.h`, `host_sleep_linux.h`, `host_comm.h` | the counters of the kernel, Stand By, the serial ports |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `LINUX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |

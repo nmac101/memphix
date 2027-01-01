@@ -7,5 +7,7 @@
 void tip_shown(xcb_window_t w);
 void tip_moved(xcb_window_t w, int x, int y, int width, int height);
 void tip_gone(xcb_window_t w);
+/* Before the main loop waits WAIT ms (-1: for ever): how long it may. */
+int tips_wait(int wait);
 
 #endif

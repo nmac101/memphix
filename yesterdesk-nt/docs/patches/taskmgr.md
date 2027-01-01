@@ -101,11 +101,11 @@ win32u, ntdll, taskmgr: when the Windows Task Manager asks for the process of a 
 
 Scope: external shell (`taskmgr.exe` that is not Wine's only)
 
-ntdll: "Set Priority" and "Set Affinity" of the Windows Task Manager work on the Linux processes of `ntdll-external-windows-task-manager`.
+ntdll: the Windows Task Manager shows the priority of the Linux processes of `ntdll-external-windows-task-manager`, and "Set Affinity" works on them. "Set Priority" answers "Access is denied".
 
 - The priority class is the nice value: low 19, below normal 10, normal 0, above normal -5, high -15, realtime -20.
-- Both settings are applied to every thread of the process.
-- What Linux refuses is "Access is denied": processes of other users, and, unless `RLIMIT_NICE` allows it, every raise of a priority, also back to normal.
+- The priority cannot be changed, because Linux lets a user lower it but not set it back to normal (`RLIMIT_NICE`).
+- The affinity is applied to every thread of the process. For processes of other users, Linux refuses it: "Access is denied".
 
 Before: every Linux process showed as normal, and a change failed.
 

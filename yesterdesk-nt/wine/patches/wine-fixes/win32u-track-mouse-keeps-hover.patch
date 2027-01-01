@@ -1,0 +1,32 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: TrackMouseEvent for leaving keeps a request to hover
+
+Purpose: the clock of Windows 7 shows its tip, the date.
+Windows behavior: TME_CANCEL with TME_HOVER ends hover tracking (Microsoft
+Learn, TRACKMOUSEEVENT). A new request to hover resets its timer.
+Wine before: each call replaced the one before it. Windows 7's taskbar asks
+for WM_NCMOUSEHOVER over the clock, and passes WM_NCMOUSEMOVE on. Then
+DefWindowProc asked for WM_NCMOUSELEAVE alone, and the hover never came.
+Change: a request only to leave, for the same window and area, adds to the
+one to hover.
+Evidence: tests/track-hover.c; a +relay trace of the taskbar.
+Scope: all programs.
+---
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -2010,6 +2010,14 @@
+         if ((tracking->info.dwFlags & TME_LEAVE) && tracking->info.hwndTrack != NULL)
+             check_mouse_leave( hwnd, hittest, tracking );
+ 
++        /* Only TME_CANCEL ends a request to hover: one to leave adds to it. */
++        if (info->hwndTrack == hwnd && tracking->info.hwndTrack == hwnd && (tracking->info.dwFlags & TME_HOVER) &&
++            !(info->dwFlags & TME_HOVER) && !((tracking->info.dwFlags ^ info->dwFlags) & TME_NONCLIENT))
++        {
++            tracking->info.dwFlags |= info->dwFlags;
++            return TRUE;
++        }
++
+         NtUserKillSystemTimer( tracking->info.hwndTrack, SYSTEM_TIMER_TRACK_MOUSE );
+         tracking->info.hwndTrack = 0;
+         tracking->info.dwFlags = 0;

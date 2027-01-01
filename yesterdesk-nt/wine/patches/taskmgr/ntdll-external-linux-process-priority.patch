@@ -1,21 +1,21 @@
 From: YesterDesk <yesterdesk@localhost>
-Subject: [PATCH] ntdll: Task Manager sets the priority and affinity of Linux processes
+Subject: [PATCH] ntdll: Task Manager shows the priority and sets the affinity of Linux processes
 
-Purpose: "Set Priority" and "Set Affinity" of Windows' own Task Manager work
-on Linux processes too.
+Purpose: "Set Affinity" of Windows' own Task Manager works on Linux processes
+too, and "Set Priority" shows their priority.
 Windows behavior: as for Windows processes: Task Manager shows the present
 class and processors, and a message when a change is refused.
 Wine before: a Linux process's handle (ntdll-external-windows-task-manager)
 always had the normal class and no affinity. Setting either failed with
 "invalid handle", as wineserver does not know the handle.
 Change: the class is the nice value: low 19, below normal 10, normal 0,
-above normal -5, high -15, realtime -20, and the reverse as the base
-priority in the list has it. The affinity is that of sched_getaffinity. Both
-are set for each thread in /proc/PID/task, as Linux has them per thread. The
-process is checked by its start time first. What the kernel refuses is access
-denied: processes of others, and with the usual RLIMIT_NICE of 0 every
-raise, also back to normal after a lower class.
-Evidence: setpriority(2), sched_setaffinity(2). tests/task-manager-priority.c
+above normal -5, high -15, realtime -20. It cannot be changed: access denied,
+as for a protected Windows process. Linux would let the user lower it, but
+with the usual RLIMIT_NICE of 0 not set it back to normal. The affinity is
+that of sched_getaffinity, and is set for each thread in /proc/PID/task, as
+Linux has it per thread. The process is checked by its start time first. What
+the kernel refuses is access denied too: processes of others.
+Evidence: getrlimit(2), sched_setaffinity(2). tests/task-manager-priority.c
 (32 and 64 bit) with a process of 4 threads and one of root: 9 of 13 checks
 failed before.
 Scope: the external shells, Windows' own taskmgr.exe only.
@@ -60,7 +60,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
      process->PageFaultCount = minflt + majflt;
      return TRUE;
  }
-@@ -3882,25 +3885,118 @@ BOOL terminate_unix_process( HANDLE handle, NTSTATUS *status )
+@@ -3882,25 +3885,106 @@ BOOL terminate_unix_process( HANDLE handle, NTSTATUS *status )
      return TRUE;
  }
  
@@ -73,9 +73,8 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    return STATUS_PROCESS_IS_TERMINATING;
 +}
 +
-+/* Linux has a nice value and an affinity for each thread: give all those of a process
-+ * the same, CPUS or else NICE. */
-+static NTSTATUS set_unix_threads( int pid, int nice, const cpu_set_t *cpus )
++/* Linux has an affinity for each thread: give all those of a process the same. */
++static NTSTATUS set_unix_affinity( int pid, const cpu_set_t *cpus )
 +{
 +    NTSTATUS status = STATUS_SUCCESS;
 +    struct dirent *entry;
@@ -88,33 +87,22 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    while (!status && (entry = readdir( dir )))
 +    {
 +        if ((tid = atoi( entry->d_name )) <= 0) continue;
-+        if (cpus ? sched_setaffinity( tid, sizeof(*cpus), cpus ) : setpriority( PRIO_PROCESS, tid, nice ))
-+            if (errno != ESRCH) status = errno_to_status( errno );
++        if (sched_setaffinity( tid, sizeof(*cpus), cpus ) && errno != ESRCH) status = errno_to_status( errno );
 +    }
 +    closedir( dir );
 +    return status;
 +}
 +
-+/* NtSetInformationProcess: FALSE if HANDLE is not a Linux process's. */
++/* NtSetInformationProcess: FALSE if HANDLE is not a Linux process's. Its priority stays as
++ * it is: Linux would let the user lower it, but not set it back to normal. */
 +BOOL set_unix_process( HANDLE handle, PROCESSINFOCLASS class, const void *info, ULONG size, NTSTATUS *status )
 +{
-+    /* by PROCESS_PRIOCLASS_*; read_unix_process has the way back */
-+    static const int nices[] = { 0, 19, 0, -15, -20, 10, -5 };
 +    struct unix_process_id id;
 +    SYSTEM_WINE_UNIX_PROCESS process;
 +
 +    if (!get_opened_process( handle, &id, FALSE )) return FALSE;
 +    if ((*status = read_opened_process( &id, &process ))) return TRUE;
-+    if (class == ProcessPriorityClass)
-+    {
-+        const PROCESS_PRIORITY_CLASS *priority = info;
-+
-+        if (size != sizeof(*priority) || !priority->PriorityClass || priority->PriorityClass >= ARRAY_SIZE(nices))
-+            *status = STATUS_INVALID_PARAMETER;
-+        else
-+            *status = set_unix_threads( id.pid, nices[priority->PriorityClass], NULL );
-+    }
-+    else if (class == ProcessAffinityMask)
++    if (class == ProcessAffinityMask)
 +    {
 +        ULONG_PTR mask = size == sizeof(mask) ? *(const ULONG_PTR *)info : 0;
 +        unsigned int i;
@@ -123,7 +111,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +        CPU_ZERO( &cpus );
 +        for (i = 0; i < 8 * sizeof(mask); i++) if (mask & ((ULONG_PTR)1 << i)) CPU_SET( i, &cpus );
 +        if (!mask || (mask & ~get_system_affinity_mask())) *status = STATUS_INVALID_PARAMETER;
-+        else *status = set_unix_threads( id.pid, 0, &cpus );
++        else *status = set_unix_affinity( id.pid, &cpus );
 +    }
 +    else *status = STATUS_ACCESS_DENIED;
 +    return TRUE;

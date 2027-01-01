@@ -594,3 +594,4 @@ wine-fixes/win32u-defer-not-topmost.patch
 wine-fixes/shell32-app-paths-quoted.patch
 wine-fixes/secur32-old-client-protocols.patch
 wine-fixes/wintrust-https-policy.patch
+wine-fixes/win32u-track-mouse-keeps-hover.patch

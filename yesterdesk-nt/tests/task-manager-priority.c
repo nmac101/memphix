@@ -1,13 +1,11 @@
 /*
- * Windows' own Task Manager changes the priority class (Linux's nice value) and
- * the affinity of Linux processes, in all their threads, and learns when Linux
- * refuses; it reads their I/O counters. Like tests/task-manager-windows.c it
+ * Windows' own Task Manager reads the priority class (Linux's nice value) of
+ * Linux processes and may not change it. It changes their affinity, in all
+ * their threads, and learns when Linux refuses; it reads their I/O counters. Like tests/task-manager-windows.c it
  * runs itself again as taskmgr.exe.
  *
  * Give it the name of a Linux process of this user with several threads, which
  * is at nice 0 (tests/linux-threads.c): task-manager-priority.exe NAME.
- * Linux lets an ordinary user lower a priority but not raise it again, unless
- * RLIMIT_NICE says otherwise: either answer is right.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -45,9 +43,8 @@ static DWORD find(const char *name)
 
 static int task_manager(const char *name)
 {
-    static const DWORD classes[] = { BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS };
-    static const DWORD raised[] = { NORMAL_PRIORITY_CLASS, ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS,
-                                    REALTIME_PRIORITY_CLASS };
+    static const DWORD classes[] = { IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+                                     ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS, REALTIME_PRIORITY_CLASS };
     DWORD id = find(name), other;
     DWORD_PTR mask, system, half;
     IO_COUNTERS io = {0};
@@ -59,16 +56,10 @@ static int task_manager(const char *name)
     check(process != NULL, "it can be opened");
     check(GetPriorityClass(process) == NORMAL_PRIORITY_CLASS, "its priority is normal");
     for (i = 0; i < ARRAYSIZE(classes); i++)
-        check(SetPriorityClass(process, classes[i]) && GetPriorityClass(process) == classes[i], "a lower priority");
-    for (i = 0; i < ARRAYSIZE(raised); i++)
     {
         SetLastError(0);
-        if (SetPriorityClass(process, raised[i]))
-            check(GetPriorityClass(process) == raised[i], "a higher one");
-        else
-            check(GetLastError() == ERROR_ACCESS_DENIED && GetPriorityClass(process) == (i ? raised[i - 1] : classes[1]),
-                  "a higher one is refused");
-        if (GetLastError()) break;
+        check(!SetPriorityClass(process, classes[i]) && GetLastError() == ERROR_ACCESS_DENIED &&
+              GetPriorityClass(process) == NORMAL_PRIORITY_CLASS, "it stays normal");
     }
     check(GetProcessAffinityMask(process, &mask, &system) && mask == system, "it runs on all processors");
     half = system & 0x5555;

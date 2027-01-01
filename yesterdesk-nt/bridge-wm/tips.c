@@ -12,12 +12,21 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <xcb/shape.h>
 #include "../../yesterdesk-shared/wm/engine.h"
 #include "tips.h"
 
 #define DEEP 5          /* of the shadow, in pixels */
 #define MAX_ROWS 16
+
+#define FIRST_FRAME 100 /* ms */
+
+/* GTK 4 calls each of its popups a menu. In our theme only its tips leave pixels
+ * to what is under them, and so name no opaque region. The others name theirs
+ * with their first frame, after they are shown.
+ * shortcut: a fixed wait, the frame's sync counter if a slow computer needs more */
+static struct { xcb_window_t window; int64_t until; } popup;
 
 /* shortcut: one tip at a time, as programs show them; a list if two ever need shadows */
 static struct { xcb_window_t window, shadow[2]; int place[4], cut; } tip;
@@ -140,16 +149,23 @@ static void dress(void)
     free(r);
 }
 
-void tip_shown(xcb_window_t w)
+static int present(xcb_window_t w, xcb_atom_t property)
 {
-    static xcb_atom_t type;
-    if (!type) type = atom("_NET_WM_WINDOW_TYPE_TOOLTIP");
-    /* Wine cuts and shades those of Windows programs. */
-    if (!wm_has(w, wm_atom._NET_WM_WINDOW_TYPE, type)) return;
-    xcb_get_property_reply_t *own = wm_property(w, wm_atom._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1);
-    int windows = own && own->type != XCB_ATOM_NONE;
-    free(own);
-    if (windows) return;
+    xcb_get_property_reply_t *r = wm_property(w, property, XCB_GET_PROPERTY_TYPE_ANY, 1);
+    int found = r && r->type != XCB_ATOM_NONE;
+    free(r);
+    return found;
+}
+
+static int64_t now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static void take(xcb_window_t w)
+{
     xcb_get_geometry_reply_t *g = xcb_get_geometry_reply(wm_conn, xcb_get_geometry(wm_conn, w), NULL);
     if (!g) return;
     if (tip.window != w) tip.cut = 0;
@@ -157,6 +173,37 @@ void tip_shown(xcb_window_t w)
     memcpy(tip.place, (int[]){g->x, g->y, g->width, g->height}, sizeof(tip.place));
     free(g);
     dress();
+}
+
+void tip_shown(xcb_window_t w)
+{
+    static xcb_atom_t type, menu, gtk4;
+    if (!type)
+    {
+        type = atom("_NET_WM_WINDOW_TYPE_TOOLTIP");
+        menu = atom("_NET_WM_WINDOW_TYPE_MENU");
+        gtk4 = atom("_NET_WM_USER_TIME_WINDOW"); /* not in the menus of other toolkits */
+    }
+    /* Wine cuts and shades those of Windows programs. */
+    if (present(w, wm_atom._YESTERDESK_NT_CLASS)) return;
+    if (wm_has(w, wm_atom._NET_WM_WINDOW_TYPE, type)) take(w);
+    else if (wm_has(w, wm_atom._NET_WM_WINDOW_TYPE, menu) && present(w, gtk4))
+    {
+        popup.window = w;
+        popup.until = now_ms() + FIRST_FRAME;
+    }
+}
+
+int tips_wait(int wait)
+{
+    static xcb_atom_t opaque;
+    if (!popup.window) return wait;
+    int64_t left = popup.until - now_ms();
+    if (left > 0) return wait < 0 || left < wait ? (int)left : wait;
+    if (!opaque) opaque = atom("_NET_WM_OPAQUE_REGION");
+    if (!present(popup.window, opaque)) take(popup.window);
+    popup.window = 0;
+    return wait;
 }
 
 void tip_moved(xcb_window_t w, int x, int y, int width, int height)
@@ -169,6 +216,7 @@ void tip_moved(xcb_window_t w, int x, int y, int width, int height)
 
 void tip_gone(xcb_window_t w)
 {
+    if (w == popup.window) popup.window = 0;
     if (!tip.window || w != tip.window) return;
     drop_shadows();
     tip.window = 0;

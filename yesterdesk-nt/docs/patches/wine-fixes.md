@@ -1295,3 +1295,13 @@ wintrust: `WinVerifyTrust` with `HTTPSPROV_ACTION` builds the certificate chain 
 Before: the two functions were stubs, and every certificate was accepted without a warning.
 
 Evidence: `tests/old-https.c`. In an XP session, Internet Explorer 6 opens a page with a trusted certificate, and shows its security alert for an unknown authority and for a wrong name.
+
+## `win32u-track-mouse-keeps-hover`
+
+Scope: every program (no opt-in)
+
+win32u: a `TrackMouseEvent` call only for `TME_LEAVE` adds to an active `TME_HOVER` request for the same window and area. Only `TME_CANCEL` ends the request.
+
+Before: each call replaced the one before it. The clock of Windows 7 showed no tip with the date, because `DefWindowProc` asked for `WM_NCMOUSELEAVE` after the taskbar had asked for `WM_NCMOUSEHOVER`.
+
+Evidence: `tests/track-hover.c`, a `+relay` trace of the taskbar, and Microsoft's page on `TRACKMOUSEEVENT`.

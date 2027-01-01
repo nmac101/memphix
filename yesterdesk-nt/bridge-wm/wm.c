@@ -4487,7 +4487,7 @@ static void run(void)
             }
             dirty = 0;
         }
-        int wait = wake_input_method(check_pings());
+        int wait = tips_wait(wake_input_method(check_pings()));
         xcb_flush(conn);
         if ((next = xcb_poll_for_event(conn))) continue; /* Replies to this pass queued more events. */
         if (xcb_connection_has_error(conn)) fail("X connection lost");

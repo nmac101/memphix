@@ -231,6 +231,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - `tests/buffered-animation.c`, `button-fade.c`, `transition-durations.c`, `composited-text.c`, `parent-background-ex.c`, `dwm-basic.c`: fades, text and backgrounds of themes.
   - `tests/app-path.c`: a program of `App Paths` starts when its value has quotes and a variable.
   - `tests/old-https.c`: a program that knows only SSL 3 offers TLS 1.2, and WinVerifyTrust refuses a bad https certificate.
+  - `tests/track-hover.c`: a request for `WM_MOUSELEAVE` keeps an earlier one for `WM_MOUSEHOVER`.
   - `tests/defer-topmost.c`: a batch of window moves makes no window topmost.
   - `tests/popup-exclude.c`: menus keep off the rectangle that the program names.
   - `tests/duration-format.c`, `saferi-file-type.c`: the documented examples of GetDurationFormat and SaferiIsExecutableFileType.

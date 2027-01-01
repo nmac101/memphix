@@ -493,6 +493,11 @@ def run(home, machines):
         until('the theme follows the scheme', lambda: theme() not in ([before], []) and len(theme()) == 1)
         assert b'BackgroundNormal=192,192,192' not in read(home / 'config/yesterdesk/kdeglobals')
         assert b'<dir>' in read(home / 'config/yesterdesk/fonts.conf')
+        # Every font is unsmoothed, and a plain one is the font of message boxes, which the scheme chooses too.
+        chosen = re.search(rb'^font=([^,]+)', read(home / 'config/yesterdesk/kdeglobals'), re.M)[1].decode()
+        for asked, face in (('Sans', chosen), ('Cantarell', chosen), ('Arial', '')):
+            found = output('env', f'FONTCONFIG_FILE={home}/config/yesterdesk/fonts.conf', 'fc-match', '-f', '%{family}|%{antialias}', asked)
+            assert face in found and found.endswith('|False'), (asked, found)
         # The user's folders: links to them, a drive for each, and no index files.
         for name in ('Papers', 'Downloads'):
             assert name.encode() in read(home / 'm/Windows98/WINDOWS/Favorites' / f'{name}.lnk'), name

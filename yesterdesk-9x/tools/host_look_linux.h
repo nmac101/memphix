@@ -73,10 +73,10 @@ inline bool Fonts(const fs::path &config, const fs::path &drive)
                 if (const std::string made = bold && !font.bold ? "" : LinuxSansFont::Make(strikes, bold, font.name, font.main); !made.empty()) Put(file(bold), made);
         }
         rules += std::string("<alias binding=\"same\"><family>") + font.name + "</family><accept><family>" + font.other + "</family></accept></alias>\n"
-            "<match target=\"font\"><test name=\"family\"><string>" + font.name + "</string></test><edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
-            "<edit name=\"embeddedbitmap\" mode=\"assign\"><bool>true</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit></match>\n";
+            "<match target=\"font\"><test name=\"family\"><string>" + font.name + "</string></test><edit name=\"embeddedbitmap\" mode=\"assign\"><bool>true</bool></edit></match>\n";
     }
     gchar *own = g_markup_escape_text((config / "fonts").c_str(), -1);
+    gchar *plain = g_markup_escape_text((config / "system-font.conf").c_str(), -1);
     const fs::path file = config / "fonts.conf";
     gchar *name = g_markup_escape_text(folder.c_str(), -1);
     const std::string text = std::string("<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n<fontconfig>\n"
@@ -84,14 +84,23 @@ inline bool Fonts(const fs::path &config, const fs::path &drive)
         "<!-- Pango shows no bitmap fonts. -->\n<selectfont><acceptfont><pattern><patelt name=\"family\"><string>" + LinuxDosFont::Family + "</string></patelt></pattern></acceptfont><rejectfont><glob>*.FON</glob></rejectfont><rejectfont><glob>*.fon</glob></rejectfont></selectfont>\n"
         // For letters that the bitmaps lack, or when there are none.
         + rules +
-        "<match target=\"font\"><test name=\"family\"><string>Tahoma</string></test>"
-        "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
+        "<include ignore_missing=\"yes\">" + plain + "</include>\n"
+        // Windows 98 has no ClearType, so no font is smoothed.
+        "<match target=\"font\"><edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit><edit name=\"rgba\" mode=\"assign\"><const>none</const></edit><edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
         "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit><edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit></match>\n</fontconfig>\n";
-    g_free(name); g_free(own);
+    g_free(name); g_free(own); g_free(plain);
     gchar *now = nullptr;
     const bool same = g_file_get_contents(file.c_str(), &now, nullptr, nullptr) && text == now;
     g_free(now);
     return same || Put(file, text);
+}
+// The font of the scheme for programs that ask for a plain one, or for that of another desktop.
+inline void SystemFont(const fs::path &config, const Scheme &scheme)
+{
+    std::string text = "<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n<fontconfig>\n";
+    for (const char *name : {"sans-serif", "Sans", "system-ui", "Cantarell", "Adwaita Sans", "Ubuntu", "Ubuntu Sans"})
+        text += std::string("<match target=\"pattern\"><test name=\"family\"><string>") + name + "</string></test><edit name=\"family\" mode=\"prepend\" binding=\"strong\"><string>" + scheme.message.face + "</string></edit></match>\n";
+    Put(config / "system-font.conf", text + "</fontconfig>\n");
 }
 // The XSETTINGS manager: how GTK programs hear of the theme, also those open.
 class Settings

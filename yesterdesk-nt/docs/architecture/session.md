@@ -62,6 +62,8 @@
 
 - XP's "Smooth edges of screen fonts" choices, "標準" (Standard) and "ClearType", are set by `FontSmoothing` and `FontSmoothingType` (1 or 2) in `HKCU\Control Panel\Desktop` of the prefix (`w4w display --font-smoothing`). The default is "標準" (Standard), as in XP.
 - With ClearType, the patch `win32u-external-cleartype` draws the text of the XP shell and Wine apps with the same method as XP. Sizes that have embedded bitmaps, such as those of MS UI Gothic (up to 22 pixels), do not become ClearType, as in XP.
-- The supervisor also tells Linux apps to render with RGB subpixels (`session/dpi.c`; `Xft.rgba`, fontconfig `rgba`).
+- With ClearType, the supervisor also tells Linux apps to render with RGB subpixels (`session/dpi.c`; `Xft.rgba`, fontconfig `rgba`).
+- Without ClearType ("標準" (Standard), or smoothing off), no font is smoothed in Linux apps, whoever made the font. The lock screen and the permission prompt do the same: the supervisor sets `YESTERDESK_NT_SMOOTHING=0` for them. Windows programs follow Windows' own setting, so "標準" still smooths their large text, as in XP.
+- Linux apps get the shell's message font for `sans-serif`, `Sans`, `system-ui` and the fonts of other desktops (Cantarell, Adwaita Sans, Ubuntu).
 - A changed setting takes effect for programs started after the change. Also when "標準" (Standard) is selected, the prefix setting takes priority over the fontconfig (subpixel order) of a session that logged on with ClearType (patch `win32u-shell-standard-smoothing`). The running shell and Linux apps change from the next logon.
 - The Welcome screen does not change.

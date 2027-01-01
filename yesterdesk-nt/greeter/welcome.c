@@ -301,6 +301,8 @@ PangoContext *text_context(void)
         context = pango_font_map_create_context(pango_cairo_font_map_get_default());
         pango_cairo_context_set_resolution(context, 96);
         cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_ON);
+        if (!g_strcmp0(g_getenv("YESTERDESK_NT_SMOOTHING"), "0"))
+            cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_NONE);
         pango_cairo_context_set_font_options(context, options);
         cairo_font_options_destroy(options);
     }

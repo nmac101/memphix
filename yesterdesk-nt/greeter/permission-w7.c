@@ -386,10 +386,11 @@ Dialog *w7_dialog(const char *assets, int dpi, char **problem)
     }
     g_free(authui);
     w->pictures = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-    /* ClearType, as Windows 7 draws it */
+    /* ClearType, as Windows 7 draws it; without it no smoothing */
+    const gboolean cleartype = g_strcmp0(g_getenv("YESTERDESK_NT_SMOOTHING"), "0");
     w->options = cairo_font_options_create();
-    cairo_font_options_set_antialias(w->options, CAIRO_ANTIALIAS_SUBPIXEL);
+    cairo_font_options_set_antialias(w->options, cleartype ? CAIRO_ANTIALIAS_SUBPIXEL : CAIRO_ANTIALIAS_NONE);
     cairo_font_options_set_subpixel_order(w->options, CAIRO_SUBPIXEL_ORDER_RGB);
-    cairo_font_options_set_hint_style(w->options, CAIRO_HINT_STYLE_SLIGHT);
+    cairo_font_options_set_hint_style(w->options, cleartype ? CAIRO_HINT_STYLE_SLIGHT : CAIRO_HINT_STYLE_FULL);
     return &w->base;
 }

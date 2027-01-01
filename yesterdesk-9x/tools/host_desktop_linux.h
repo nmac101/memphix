@@ -252,6 +252,7 @@ class Desktop final : public HostDevices::Desktop
         if (sheet && config && (first || name == look) && name != looked_like)
         {
             looked_like = name;
+            LinuxLook::SystemFont(config, scheme);
             gchar *text = nullptr;
             if (g_file_get_contents(sheet, &text, nullptr, nullptr) &&
                 LinuxLook::Write(scheme, std::filesystem::path(g_get_home_dir()) / ".themes", text, config, panel.kde)) LinuxLook::Tell(settings, display, scheme, panel.strings, panel.numbers);

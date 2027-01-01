@@ -394,7 +394,8 @@ static PangoLayout *layout_of(W7Screen *s, cairo_t *cr, const char *text, guint3
     PangoLayout *layout = pango_cairo_create_layout(cr);
     cairo_font_options_t *options = cairo_font_options_create();
     /* ClearType, as LogonUI draws (on the opaque screen surface) */
-    cairo_font_options_set_antialias(options, subpixel ? CAIRO_ANTIALIAS_SUBPIXEL : CAIRO_ANTIALIAS_GRAY);
+    cairo_font_options_set_antialias(options, !g_strcmp0(g_getenv("YESTERDESK_NT_SMOOTHING"), "0") ? CAIRO_ANTIALIAS_NONE :
+                                     subpixel ? CAIRO_ANTIALIAS_SUBPIXEL : CAIRO_ANTIALIAS_GRAY);
     cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_RGB);
     cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_SLIGHT);
     pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);

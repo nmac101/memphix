@@ -657,23 +657,24 @@ static char *font_config(void)
     for (size_t i = 0; i < G_N_ELEMENTS(others); i++)
         g_string_append_printf(text, "  <alias binding=\"strong\"><family>%s</family>"
                                "<prefer><family>%s</family></prefer></alias>\n", others[i][0], others[i][1]);
-    /* Windows' fonts are drawn as Windows does: by their own hints, and with
-     * standard smoothing without it from 9 to 17 dots, as their gasp tables say. */
-    char *own = g_strdup_printf("  <match target=\"font\"><test name=\"file\" compare=\"contains\"><string>%s</string></test>",
-                                fonts_escaped);
-    g_string_append_printf(text, "%s<edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
-                           "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
-                           "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
-                           "<edit name=\"antialias\" mode=\"assign\"><bool>%s</bool></edit></match>\n",
-                           own, S.smoothing == SMOOTHING_NONE ? "false" : "true");
-    if (S.smoothing == SMOOTHING_STANDARD)
-        g_string_append_printf(text, "%s<test name=\"pixelsize\" compare=\"more_eq\"><double>8.5</double></test>"
-                               "<test name=\"pixelsize\" compare=\"less\"><double>17.5</double></test>"
-                               "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit></match>\n", own);
-    g_free(own);
+    /* Programs that name the font of another desktop get the system font too. */
+    const char *desktops[] = { "Cantarell", "Adwaita Sans", "Ubuntu", "Ubuntu Sans" };
+    for (size_t i = 0; i < G_N_ELEMENTS(desktops); i++)
+        g_string_append_printf(text, "  <alias binding=\"same\"><family>%s</family>"
+                               "<prefer><family>%s</family></prefer></alias>\n", desktops[i], family);
+    /* Windows' fonts are drawn by their own hints. Without ClearType no font is smoothed, whoever made it. */
+    const char *hints = "<edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
+                        "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
+                        "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>";
     if (S.smoothing == SMOOTHING_CLEARTYPE)
-        g_string_append(text, "  <match target=\"font\"><edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit>"
-                        "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit></match>\n");
+        g_string_append_printf(text, "  <match target=\"font\"><test name=\"file\" compare=\"contains\"><string>%s</string></test>"
+                               "%s</match>\n  <match target=\"font\"><edit name=\"antialias\" mode=\"assign\"><bool>true</bool></edit>"
+                               "<edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit>"
+                               "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit></match>\n",
+                               fonts_escaped, hints);
+    else
+        g_string_append_printf(text, "  <match target=\"font\">%s<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
+                               "<edit name=\"rgba\" mode=\"assign\"><const>none</const></edit></match>\n", hints);
     g_string_append(text, "</fontconfig>\n");
     char *target = path(directory, "fonts.conf", NULL), *tmp = path(directory, "fonts.tmp", NULL);
     write_atomic(target, text->str, tmp);
@@ -2481,6 +2482,9 @@ static void setup(const char *config_path)
     /* Linux applications take the XP shell's DPI (LogPixels) and ClearType too. */
     S.dpi = dpi_prefix(S.prefix, !strcmp(S.shell->key, "xp") || !strcmp(S.shell->key, "win2k"));
     S.smoothing = dpi_prefix_smoothing(S.prefix);
+    /* For the lock screen and the permission prompt (greeter/). */
+    if (S.smoothing != SMOOTHING_CLEARTYPE)
+        S.env = env_set(S.env, "YESTERDESK_NT_SMOOTHING", "0");
     S.env = dpi_environment(S.env, S.dpi);
     /* XP's cursors (greeter/install.sh installs them as an X cursor theme): winex11
      * shows Windows' standard cursors through the theme, Linux applications use it too. */

@@ -256,7 +256,9 @@ loses little.
   "Windows" style with its colours (`kdeglobals`) and, in the package, the style
   YesterDesk over it (`yesterdesk-shared/look/qt_style.cpp`), which has the measures of
   Windows. The check boxes, radio buttons and sliders of both are drawn from the
-  dots in `yesterdesk-shared/look/control_art.h`. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
+  dots in `yesterdesk-shared/look/control_art.h`. Both have the fonts of drive C: (`fonts.conf`),
+  never smoothed, because Windows 98 has no ClearType. The font of message boxes also serves programs that ask for
+  `Sans`, `sans-serif`, `system-ui` or the font of another desktop (`system-font.conf`). They show no bitmap
   fonts, so MS Sans Serif, MS Serif, Small Fonts, Fixedsys, Terminal and System
   are TrueType fonts made of the dots of their `.FON` files
   (`tools/host_sans_font_linux.h`, `tools/test_sans_font.cpp`), with letters of

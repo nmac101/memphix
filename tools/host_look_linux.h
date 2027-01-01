@@ -148,7 +148,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     std::error_code error;
     const fs::path theme = themes / Name(scheme);
     std::string css, rc;
-    char line[200];
+    char line[300];
     const struct { const char *name; int index; } names[] = {{"caption", 2}, {"nocaption", 3}, {"menu", 4}, {"window", 5}, {"menutext", 7},
         {"windowtext", 8}, {"captiontext", 9}, {"highlight", 13}, {"highlighttext", 14}, {"face", 15}, {"shadow", 16}, {"graytext", 17},
         {"btntext", 18}, {"nocaptiontext", 19}, {"hilight", 20}, {"dkshadow", 21}, {"light", 22}, {"infotext", 23}, {"infobk", 24}, {"hotlight", 26},
@@ -170,7 +170,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
         if (!Pictures(theme / version, c) || !Put(theme / version / "gtk.css", own)) return false;
     }
     // GTK 2 without an engine draws nearly what Windows does.
-    snprintf(line, sizeof line, "style \"windows\" {\n  xthickness = 2\n  ythickness = 2\n  GtkCheckButton::indicator-size = 13\n  GtkRange::slider-width = 16\n"); rc = line;
+    snprintf(line, sizeof line, "style \"windows\" {\n  xthickness = 2\n  ythickness = 2\n  GtkCheckButton::indicator-size = 13\n  GtkRange::slider-width = 16\n  GtkButton::child-displacement-x = 1\n  GtkButton::child-displacement-y = 1\n  GtkButton::displace-focus = 0\n"); rc = line;
     const struct { const char *part, *state; int index; } parts[] = {{"bg", "NORMAL", 15}, {"bg", "PRELIGHT", 15}, {"bg", "ACTIVE", 15}, {"bg", "INSENSITIVE", 15}, {"bg", "SELECTED", 13},
         {"fg", "NORMAL", 18}, {"fg", "PRELIGHT", 18}, {"fg", "ACTIVE", 18}, {"fg", "INSENSITIVE", 17}, {"fg", "SELECTED", 14},
         {"base", "NORMAL", 5}, {"base", "PRELIGHT", 5}, {"base", "ACTIVE", 13}, {"base", "INSENSITIVE", 15}, {"base", "SELECTED", 13},

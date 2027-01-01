@@ -123,6 +123,15 @@ def run(home):
         time.sleep(1.5)
         keys('F3', 'F3')
         assert other.wait(10) == 1
+        # An update asks nothing, and no key stops it.
+        (home / 'update').write_text('#!/bin/sh\necho "progress: 40"\nsleep 3\necho "$@" > "$HOME/updated"\n')
+        (home / 'update').chmod(0o755)
+        other = subprocess.Popen([screen, 'Windows 7', '--update', home / 'update', '--update', 'win7'], env=env, stdout=subprocess.DEVNULL)
+        time.sleep(1.2)
+        if os.environ.get('SETUP_PICTURE'):
+            subprocess.run(['import', '-window', 'root', os.environ['SETUP_PICTURE']], env=env)
+        keys('F3', 'F3')
+        assert other.wait(10) == 0 and (home / 'updated').read_text() == '--update win7\n'
     finally:
         if session.poll() is None:
             session.terminate()

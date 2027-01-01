@@ -34,6 +34,7 @@ class DosScreen final : public Progress
     const std::string product, disc; // disc: what another version than Windows 98 needs
 
 public:
+    bool updating = false; // what is installed: nothing to ask, and no way out half way
     std::string error; // the last one of the installer
 
     explicit DosScreen(const std::string &product = "Windows 98", const std::string &disc = "") : product(product), disc(disc)
@@ -435,8 +436,8 @@ public:
         {
             // As the text mode of Windows NT shows it: no keys in the bar, but what it copies.
             Page("");
-            int line = Paragraph(4, "Please wait while Setup copies files to your hard disk.");
-            line = Paragraph(line, "This takes a few minutes, on an old computer longer. " + product + " starts when Setup is complete. To exit Setup, press F3.");
+            int line = Paragraph(4, updating ? "Please wait while Setup updates " + product + "." : "Please wait while Setup copies files to your hard disk.");
+            line = Paragraph(line, "This takes a few minutes, on an old computer longer. " + product + " starts when Setup is complete." + (updating ? " Do not turn off your computer." : " To exit Setup, press F3."));
             Frame(12, 9, 19, 70);
             Put(13, 11, "Setup is copying files...");
             Put(15, percent < 10 ? 39 : 38, std::to_string(percent) + "%");
@@ -484,7 +485,8 @@ public:
         for (; !keys.empty(); keys.pop_front())
         {
             const guint key = keys.front().keyval;
-            if (key == GDK_KEY_F3) { if (asking) stop = true; asking = true; }
+            if (updating) Beep();
+            else if (key == GDK_KEY_F3) { if (asking) stop = true; asking = true; }
             else if (asking && (key == GDK_KEY_Return || key == GDK_KEY_KP_Enter || key == GDK_KEY_Escape)) asking = false;
             else { Beep(); continue; }
             Working();
@@ -542,8 +544,8 @@ inline bool DosForm(std::string &chosen)
         if (page == 2 && std::filesystem::is_directory(from) && answer == Answer::Back) page = 1;
     }
 }
-// Another version, whose installer is a command that takes the ISO file last.
-inline int OtherForm(const std::string &product, const std::string &disc, std::vector<std::string> installer)
+// Another version, whose installer is a command that takes the ISO file last. An update asks nothing.
+inline int OtherForm(const std::string &product, const std::string &disc, std::vector<std::string> installer, bool update = false)
 {
     setenv("GDK_BACKEND", "x11", 1); gdk_set_allowed_backends("x11");
     if (!LinuxGtk::Init()) { fprintf(stderr, "Setup requires a graphical desktop.\n"); return 1; }
@@ -552,6 +554,7 @@ inline int OtherForm(const std::string &product, const std::string &disc, std::v
     std::filesystem::path at = g_get_home_dir();
     if (const char *downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD); downloads && std::filesystem::is_directory(downloads)) at = downloads;
     std::string from, none;
+    if ((screen.updating = update)) { screen.Begin(); return Run(installer, none, screen); }
     while (true)
     {
         if (screen.Welcome() == Answer::Exit) return 1;

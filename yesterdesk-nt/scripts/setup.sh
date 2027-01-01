@@ -114,7 +114,8 @@ done
 lacks_media() {
     local files=$local/assets-$1 wanted have was=
     [[ -f $files/manifest.json ]] || return 1
-    wanted=$(sed -n 's/^const ExtractVersion = //p' "$root/w4w/internal/extract$1/extract$1.go")
+    # The package has the program, a checkout its source.
+    wanted=$([[ -d $root/w4w ]] && sed -n 's/^const ExtractVersion = //p' "$root/w4w/internal/extract$1/extract$1.go" || "$local/bin/w4w" extract-version "$1")
     have=$(grep -o '"extract_version": *[0-9]*' "$files/media.json" | grep -o '[0-9]*$') || have=1
     [[ $have != "$wanted" && $1/$have/$wanted != win2k/49/50 ]] || return 1
     [[ ! -f $local/media/$1 ]] || was=$(cat "$local/media/$1")

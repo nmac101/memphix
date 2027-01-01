@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert run('xp').stdout == 'desktop session.json\n'
     # Another package brings its additions, once; one that fails does not keep the desktop away.
     (top / 'sources').mkdir()
+    program(programs / 'setup-screen', 'shift 2; exec "$@" > /dev/null\n')
     data = home / '.local/share/yesterdesk-nt/checkout/.local'
     data.mkdir(parents=True)
     for status, runs in ((3, 1), (0, 2), (0, 2)):

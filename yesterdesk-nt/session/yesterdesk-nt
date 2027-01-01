@@ -7,7 +7,6 @@
     yesterdesk-nt --install VERSION [ISO]    the setup without its screen
 
 VERSION is win2k, xp, win7 or reactos."""
-import contextlib
 import json
 import os
 from pathlib import Path
@@ -197,26 +196,28 @@ def install(version, disc=None):
     return process.returncode
 
 
+def newest():
+    """Names the package that is there now."""
+    return str((PROGRAMS.parent / 'sources').stat().st_mtime_ns)
+
+
 def update(version):
-    """The first login with another package: its additions to an installed Windows, which need no disc."""
-    package, done = PROGRAMS.parent / 'sources', DATA / f'updated-{version}'
+    """The first login with another package: its additions to an installed Windows, which need no questions."""
+    done = DATA / f'updated-{version}'
     try:
-        build = str(package.stat().st_mtime_ns)
-        if done.is_file() and done.read_text() == build:
+        package = newest()
+        if done.is_file() and done.read_text() == package:
             return
-        with open(os.devnull, 'w') as quiet, contextlib.redirect_stdout(quiet):
-            failed = install(version)
-        if failed:
+        subprocess.run([PROGRAMS / 'setup-screen', VERSIONS[version][0], '--update', os.path.abspath(__file__), '--update', version])
+        if not done.is_file() or done.read_text() != package:
             print(f'The update of {VERSIONS[version][0]} failed; the session starts as it was. All messages: {LOG}', file=sys.stderr)
-        else:
-            done.write_text(build)
     except OSError as error:
         print(f'No update of {VERSIONS[version][0]}: {error}', file=sys.stderr)
 
 
 def main():
     words = sys.argv[1:]
-    action = words.pop(0) if words and words[0] == '--install' else None
+    action = words.pop(0) if words and words[0] in ('--install', '--update') else None
     window = re.fullmatch(r'--window(?:=([1-9]\d*x[1-9]\d*))?', words[0]) if words else None
     if window:
         words.pop(0)
@@ -226,7 +227,10 @@ def main():
     version = words[0]
     adopt()
     if action:
-        return install(*words)
+        failed = install(*words)
+        if not failed:  # a new one needs no update either
+            (DATA / f'updated-{version}').write_text(newest())
+        return failed
     if window and not os.environ.get('YESTERDESK_WINDOW'):
         inside = PROGRAMS / 'in-window'
         os.execv(inside, [str(inside), window[1] or '1024x768', VERSIONS[version][0], os.path.abspath(__file__), *sys.argv[1:]])

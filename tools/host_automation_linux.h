@@ -3,6 +3,7 @@
 // (tools/memphix/memphix-mcp): read from USER, and used with the messages a
 // program would post, so neither the mouse nor the keyboard moves.
 #pragma once
+#include "host_window_linux.h"
 #include "../src/host_devices_abi.h"
 #include "../src/user.h"
 #include "../src/win98_menu.h"
@@ -20,11 +21,7 @@ namespace LinuxAutomation
 constexpr char Name[] = "io.github.nmac101.Memphix", Path[] = "/io/github/nmac101/Memphix";
 inline std::function<bool(const std::string &)> run; // a Linux program; the host sets it
 
-inline std::string Coded(const std::string &text, const char *to, const char *from)
-{
-    gchar *made = g_convert_with_fallback(text.c_str(), gssize(text.size()), to, from, "?", nullptr, nullptr, nullptr);
-    const std::string out = made ? made : ""; g_free(made); return out;
-}
+using LinuxWindow::Coded;
 inline std::string Class(unsigned h) { char name[128] = {}; User::GetClassName(h, name, sizeof name); return name; }
 inline std::string Text(unsigned h)
 {
@@ -92,7 +89,21 @@ inline std::string owner; // who has the session or asks for it, by its name on 
 inline bool opened = false;
 inline guint watch = 0, unanswered = 0, forgotten = 0;
 inline std::string Sender(GDBusMethodInvocation *invocation) { return g_dbus_method_invocation_get_sender(invocation); }
-inline bool Question(bool on) { AH_Desktop record{}; record.op = AH_DESK_PERMIT; record.id = on; return ask && ask(record); }
+inline unsigned question = 0; // its window
+inline void Decided(bool yes);
+// Balloons of this Windows have no buttons, so it is a window, in front of all
+// but without the keys: what the user types does not answer it.
+inline bool Question(bool on)
+{
+    auto &windows = LinuxWindow::windows; std::string error;
+    windows.Close(std::exchange(question, 0));
+    if (on) question = windows.Open("window 'Permission Request' quiet\nrow\nicon question\ncolumn\n"
+        "text 'A large language model is requesting permission to use this computer. It can see the screen and work with your programs.' width=292\n"
+        "text 'While it does, please do not use your mouse or keyboard.'\ntext 'Do you want to allow this?'\nend\nend\nrow center\n"
+        "button '&Allow' name=allow\nbutton '&Disallow' name=no default cancel\nend\n",
+        [](const std::string &name, const std::string &, bool closed) { if (closed) { question = 0; Decided(name == "allow"); } }, error);
+    return question;
+}
 inline void Close()
 {
     for (guint *timer : {&unanswered, &forgotten}) if (*timer) g_source_remove(std::exchange(*timer, 0));
@@ -133,7 +144,8 @@ inline void Decided(bool yes)
 inline bool InUse(gint64 now)
 {
     const gint64 last = now - gint64(idle ? idle() : 0) * 1000;
-    return now - last < Away && (last < typed || last > typed + 3 * G_USEC_PER_SEC);
+    // `last` is a little early: the X server was asked after `now`.
+    return now - last < Away && (last + G_USEC_PER_SEC < typed || last > typed + 3 * G_USEC_PER_SEC);
 }
 // The caller runs on this computer: it did not come over SSH from another one.
 // This is manners, not a lock: programs of the user could change their environment.

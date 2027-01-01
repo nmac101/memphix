@@ -101,6 +101,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   get their codes from `tools/memphix/59-memphix-keyboard.hwdb`. Messenger opens
   that of Windows if it is installed, else a Linux program of the category
   InstantMessaging.
+- **Close Program.** Ctrl+Alt+Delete opens it over any window; each window of a
+  Linux program is a row there, and End Task closes that window.
 - **Terminal.** Ctrl+Alt+T and "Linux Prompt" beside the MS-DOS Prompt in the
   Start menu open `tools/memphix/bin/x-terminal-emulator`: xterm with the text
   font of MS-DOS (from `EGA.CPI` of drive C:, `tools/host_dos_font_linux.h`), 80 by

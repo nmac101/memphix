@@ -267,39 +267,6 @@ static void show_notice(void)
     SendMessageA(tip,0x411,1,(I)&tool);                                       /* TTM_TRACKACTIVATE */
     SetTimer(agent,NOTICE_TIMER,15000,0);
 }
-/* Whether somebody else may use the computer. Balloons have no buttons, so it is
-   a dialog. It opens without the focus: what is being typed must not answer it. */
-static H permit;
-static I __stdcall permit_proc(H hwnd,U msg,U wp,I lp)
-{
-    if(msg==0xf)
-    {
-        PAINT paint;H dc=BeginPaint(hwnd,&paint);
-        DrawIconEx(dc,12,12,LoadIconA(0,(S)32514),32,32,0,0,3); /* the question mark */
-        EndPaint(hwnd,&paint);return 0;
-    }
-    if(msg==0x7){SetFocus(GetDlgItem(hwnd,2));return 0;}
-    if(msg==0x400)return 0x534b0000|(GetFocus()==GetDlgItem(hwnd,1)?1:2); /* DM_GETDEFID, what Enter presses */
-    if(msg==0x10||(msg==0x111&&!(wp>>16)&&((wp&0xffff)==1||(wp&0xffff)==2))) /* WM_CLOSE and Escape are no */
-    {const U yes=msg==0x111&&(wp&0xffff)==1;DestroyWindow(hwnd);permit=0;tell(AH_DESK_ANSWER,0,yes);return 0;}
-    return DefWindowProcA(hwnd,msg,wp,lp);
-}
-static void ask_permit(U on)
-{
-    if(permit){DestroyWindow(permit);permit=0;}
-    if(!on)return;
-    RECT r={0,0,360,146};AdjustWindowRectEx(&r,0x80c80000u,0,0x10009);
-    const I wide=r.right-r.left,high=r.bottom-r.top;
-    permit=CreateWindowExA(0x10009,"MemphixPermit","Permission Request",0x80c80000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,0,0,instance,0); /* topmost, a dialog */
-    if(!permit)return;
-    const H parts[3]={
-        CreateWindowExA(0,"STATIC","A large language model is requesting permission to use this computer. It can see the screen and work with your programs.\n\nWhile it does, please do not use your mouse or keyboard.\n\nDo you want to allow this?",0x50000080u,56,12,292,92,permit,0,instance,0),
-        CreateWindowExA(0,"BUTTON","&Allow",0x50010000u,100,112,75,23,permit,(H)1,instance,0),
-        CreateWindowExA(0,"BUTTON","&Disallow",0x50010001u,185,112,75,23,permit,(H)2,instance,0)}; /* the default button */
-    for(U i=0;i<3;++i)SendMessageA(parts[i],0x30,(U)GetStockObject(17),0);
-    SetWindowPos(permit,(H)~0u,0,0,0,0,0x53); /* shown, topmost, not activated */
-    MessageBeep(0x20);
-}
 static void switch_step(I step)
 {
     if(!switcher)
@@ -395,51 +362,19 @@ static I __stdcall browse_start(H hwnd,U msg,I lp,I data)
 }
 /* 0, or why the host does not take the file. */
 static U chose(U id,S path){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_FILE;out.id=id;copy(out.text,path,sizeof out.text);return exchange(&out)?0:1;}
-/* What to share, in a list: its number, or ~0. */
-static U share_pick=~0u;
-static I __stdcall share_proc(H hwnd,U msg,U wp,I lp)
-{
-    if(msg==0x7){SetFocus(GetDlgItem(hwnd,100));return 0;}
-    if(msg==0x400)return 0x534b0001; /* DM_GETDEFID: Enter shares */
-    if(msg==0x111&&((wp&0xffff)==1||((wp&0xffff)==100&&wp>>16==2)))share_pick=(U)SendMessageA(GetDlgItem(hwnd,100),0x188,0,0); /* LBN_DBLCLK, LB_GETCURSEL */
-    else if(msg!=0x10&&!(msg==0x111&&(wp&0xffff)==2))return DefWindowProcA(hwnd,msg,wp,lp);
-    PostQuitMessage(0);return 0;
-}
-static U share_dialog(U id,S title,U count)
-{
-    CLASS c={0};c.proc=share_proc;c.instance=instance;c.cursor=LoadCursorA(0,(S)32512);c.brush=(H)16;c.name="MemphixShare";
-    RegisterClassA(&c);
-    RECT r={0,0,320,232};AdjustWindowRectEx(&r,0x80c80000u,0,0x10009);
-    const I wide=r.right-r.left,high=r.bottom-r.top;
-    const H box=CreateWindowExA(0x10009,c.name,title,0x80c80000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,0,0,instance,0);
-    if(!box)return ~0u;
-    const H parts[4]={
-        CreateWindowExA(0,"STATIC","&Select what the program may see:",0x50000000u,12,12,296,16,box,0,instance,0),
-        CreateWindowExA(0x200,"LISTBOX","",0x50210141u,12,30,296,156,box,(H)100,instance,0), /* tab stop, scroll bar, rows cut off, notifies */
-        CreateWindowExA(0,"BUTTON","Share",0x50010001u,152,197,75,23,box,(H)1,instance,0),
-        CreateWindowExA(0,"BUTTON","Cancel",0x50010000u,233,197,75,23,box,(H)2,instance,0)};
-    for(U i=0;i<4;++i)SendMessageA(parts[i],0x30,(U)GetStockObject(17),0);
-    for(U i=0;i<count&&ask(id,3+i);++i)SendMessageA(parts[1],0x180,0,(I)in.text); /* LB_ADDSTRING */
-    SendMessageA(parts[1],0x186,0,0); /* LB_SETCURSEL */
-    ShowWindow(box,5);SetForegroundWindow(box);SetFocus(parts[1]);
-    MSG m;while(GetMessageA(&m,0,0,0)>0)if(!IsDialogMessageA(box,&m)){TranslateMessage(&m);DispatchMessageA(&m);}
-    DestroyWindow(box);
-    return share_pick;
-}
 static void file_dialog(U id)
 {
     static char title[260],folder[260],files[32768],filter[32768],path[520],extension[16];
     U flags,count,index,at=0,okay=0;H owner;
     if(!ask(id,0))return;
     copy(title,in.text,sizeof title);flags=in.flags;owner=IsWindow((H)in.hwnd)?(H)in.hwnd:0;count=(U)in.w;index=(U)in.h;
-    if(flags&AH_DIALOG_SCREEN){index=share_dialog(id,title,count);okay=index<count;}
-    else if(flags&AH_DIALOG_MESSAGE)
+    if(flags&AH_DIALOG_MESSAGE)
     {
         /* In front, as the program that asks may have no window at all. */
         index=ask(id,1)?(U)MessageBoxA(owner,(char*)in.pixels,title,count|0x10000):0;okay=index!=0;
     }
     else if(ask(id,1))copy(folder,in.text,sizeof folder);
-    if(flags&(AH_DIALOG_MESSAGE|AH_DIALOG_SCREEN)){}
+    if(flags&AH_DIALOG_MESSAGE){}
     else if(flags&AH_DIALOG_FOLDER)
     {
         copy(own,title[0]?title:"Browse for Folder",sizeof own);
@@ -481,14 +416,16 @@ static void file_dialog(U id)
     }
     memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_END;out.id=id;out.flags=okay;out.parent=index;exchange(&out);
 }
-static void start_dialog(U id)
+static void start_own(S what,U id,U failed)
 {
     char line[300],digits[12];U n=12,at=0;
     for(digits[--n]=0;id||n==11;id/=10)digits[--n]=(char)('0'+id%10);
     copy(line,own,sizeof line);while(line[at])++at;
-    copy(line+at," /dialog ",20);copy(line+at+9,digits+n,12);
-    if(WinExec(line,5)<32){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_END;out.id=in.id;exchange(&out);}
+    copy(line+at,what,20);while(line[at])++at;
+    copy(line+at,digits+n,12);
+    if(WinExec(line,5)<32){memset(&out,0,sizeof out);out.op=failed;out.id=in.id;exchange(&out);}
 }
+#include "window.h"
 /* The rows of a control of any program, for the host's automation. Pointers reach the
    other program in a view of the paging file, which Windows 98 has in all of them. */
 static I answers;
@@ -599,8 +536,8 @@ static void receive(void)
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
         else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent,in.flags&1,in.flags&2);
         else if(in.op==AH_DESK_NOTICE)show_notice();
-        else if(in.op==AH_DESK_PERMIT)ask_permit(in.id);
-        else if(in.op==AH_DESK_FILE_DIALOG)start_dialog(in.id);
+        else if(in.op==AH_DESK_FILE_DIALOG)start_own(" /dialog ",in.id,AH_DESK_DIALOG_END);
+        else if(in.op==AH_DESK_GUI_START)start_own(" /window ",in.id,AH_DESK_GUI_END);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
     }
 }
@@ -696,12 +633,12 @@ void mainCRTStartup(void)
     GetModuleFileNameA(0,own,sizeof own);
     for(S at=own;*at;++at)if(*at==92)leaf=at+1; /* a backslash */
     const I copied=!same(leaf,"LINUX.EXE");
-    static const char dialog[]="/dialog ";
-    U n=0;while(dialog[n]&&name[n]==dialog[n])++n;
-    if(!dialog[n])
+    for(U window=0;window<2;++window)
     {
-        U id=0;for(S p=name+n;*p>='0'&&*p<='9';++p)id=id*10+(U)(*p-'0');
-        file_dialog(id);
+        S shown=window?"/window ":"/dialog ";
+        U n=0;while(shown[n]&&name[n]==shown[n])++n;
+        if(shown[n])continue;
+        (window?toolkit_window:file_dialog)((U)number_of(name+n));
         ExitProcess(0);
     }
     if(*name||copied)
@@ -719,7 +656,6 @@ void mainCRTStartup(void)
     CLASS c={0,agent_proc,0,0,instance,0,LoadCursorA(0,(S)32512),(H)16,0,"MemphixDesktop"};RegisterClassA(&c);
     c.proc=proxy_proc;c.name="MemphixProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
     c.proc=switch_proc;c.name="MemphixSwitch";RegisterClassA(&c);
-    c.proc=permit_proc;c.name="MemphixPermit";RegisterClassA(&c);
     c.proc=dots_proc;c.name="FakeDesktopWClass";c.brush=0;RegisterClassA(&c);
     agent=CreateWindowExA(0x80,"MemphixDesktop","Memphix",0x80000000u,0,0,0,0,0,0,instance,0);
     U dde=0;if(!DdeInitializeA(&dde,linked,0,0))DdeNameService(dde,DdeCreateStringHandleA(dde,"Memphix",1004),0,1);
@@ -727,7 +663,7 @@ void mainCRTStartup(void)
     if(!SHGetSpecialFolderLocation(0,2,&folder))SHGetPathFromIDListA(folder,out.text); /* CSIDL_PROGRAMS */
     if(!exchange(&out))ExitProcess(0);
     receive();
-    MSG m;while(GetMessageA(&m,0,0,0)>0)if(!permit||!IsDialogMessageA(permit,&m)){TranslateMessage(&m);DispatchMessageA(&m);}
+    MSG m;while(GetMessageA(&m,0,0,0)>0){TranslateMessage(&m);DispatchMessageA(&m);}
     for(U i=0;i<64;++i)if(icons[i].used)Shell_NotifyIconA(2,&icons[i].data);
     ExitProcess(0);
 }

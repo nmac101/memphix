@@ -19,8 +19,6 @@ inline bool Installed() { return linux_installed; }
 inline void Update(const State &state) { linux_state = state; LinuxGtk::Update(state); }
 inline void Pump() { LinuxGtk::Pump(); }
 inline void Notice(const char *title, const char *message) { LinuxGtk::Notice(title, message); }
-inline void Ask(const char *title, const char *message, const std::vector<std::string> &buttons, const std::function<void(int)> &answer)
-{ LinuxGtk::Ask(title, message, buttons, answer); }
 inline void OpenPage(const char *address) { LinuxGtk::OpenPage(address); }
 inline bool Next(Request &request)
 {

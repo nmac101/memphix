@@ -8,7 +8,8 @@ Windows 98 CD.
 
 How it works, how to try it in a window and what it cannot do is in
 [docs/DESKTOP-SESSION.md](docs/DESKTOP-SESSION.md). How an AI model or a script drives it is in
-[docs/AUTOMATION.md](docs/AUTOMATION.md).
+[docs/AUTOMATION.md](docs/AUTOMATION.md). Linux programs can show windows of Windows 98 too:
+[docs/TOOLKIT.md](docs/TOOLKIT.md).
 
 ## What you need
 

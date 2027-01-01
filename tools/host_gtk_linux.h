@@ -16,6 +16,8 @@
 #include <X11/extensions/shape.h>
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
+#include "host_dialog_linux.h"
+#include "host_window_linux.h"
 #include <map>
 #include <functional>
 #include <set>
@@ -77,40 +79,9 @@ inline void Notice(const char *title, const char *message)
 {
     printf("NEO98 HOST notice %s: %s\n", title, message);
     fflush(stdout);
-    if (!Init())
-    {
+    // A message box of Windows, or before there is any one of SDL.
+    if (!LinuxDialog::dialogs.Message(title, message, 0x40, [](unsigned, const std::string &) {}))
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title, message, desktop);
-        return;
-    }
-    GtkWidget *dialog =
-        gtk_message_dialog_new(shell ? GTK_WINDOW(shell) : nullptr, GTK_DIALOG_DESTROY_WITH_PARENT,
-                               GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "%s", message);
-    gtk_window_set_title(GTK_WINDOW(dialog), title);
-    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint, gpointer) {
-                         gtk_widget_destroy(GTK_WIDGET(dialog));
-                     }),
-                     nullptr);
-    gtk_widget_show(dialog);
-}
-// A question with up to three buttons; `answer` gets the number of the one
-// that was pressed, and closing the window is the second.
-inline void Ask(const char *title, const char *message, const std::vector<std::string> &buttons, const std::function<void(int)> &answer)
-{
-    if (!Init()) return;
-    GtkWidget *dialog = gtk_message_dialog_new(shell ? GTK_WINDOW(shell) : nullptr, GTK_DIALOG_DESTROY_WITH_PARENT,
-                                               GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", title);
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", message);
-    gtk_window_set_title(GTK_WINDOW(dialog), Name());
-    for (size_t i = buttons.size(); i-- > 0;)
-        gtk_dialog_add_button(GTK_DIALOG(dialog), buttons[i].c_str(), int(i));
-    gtk_dialog_set_default_response(GTK_DIALOG(dialog), 0);
-    g_signal_connect_data(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint response, gpointer data) {
-        // The callback may ask again; its own window goes first.
-        const auto answer = *static_cast<std::function<void(int)> *>(data);
-        gtk_widget_destroy(GTK_WIDGET(dialog));
-        answer(response >= 0 ? response : 1);
-    }), new std::function<void(int)>(answer), +[](gpointer data, GClosure *) { delete static_cast<std::function<void(int)> *>(data); }, GConnectFlags(0));
-    gtk_widget_show(dialog);
 }
 inline void OpenPage(const char *address)
 {
@@ -126,13 +97,23 @@ inline void Choose(const std::string &action)
                         : action == "soundfont"                         ? "Choose a SoundFont (SF2) for MIDI music"
                         : action == "extra-soundfont"                   ? "Choose a SoundFont (SF2) with extra sounds for a song"
                                                                         : "Open program";
+    const bool directory = action == "drive-d" || action == "cdrom-folder";
+    // The session mounts an image in a drive of its own (HostMenu::Action::Open).
+    const std::string request = action == "cdrom-folder" ? "cdrom" : bare && action == "cdrom" ? "open" : action;
+    if (bare)
+    {
+        std::vector<std::pair<std::string, std::string>> patterns;
+        if (action == "soundfont" || action == "extra-soundfont") patterns = {{"SoundFonts", "*.sf2"}, {"All files", "*.*"}};
+        LinuxDialog::dialogs.Choose(title, directory, patterns, [request](unsigned answer, const std::string &file) { if (answer) HostMenu::Perform(request.c_str(), file.c_str()); });
+        return;
+    }
+    // Windows does not see the folders of Linux in this window, so the dialog is that of Linux.
     GtkFileChooserNative *dialog = gtk_file_chooser_native_new(title, shell ? GTK_WINDOW(shell) : nullptr,
-                                                               action == "drive-d" || action == "cdrom-folder"
+                                                               directory
                                                                    ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
                                                                    : GTK_FILE_CHOOSER_ACTION_OPEN,
                                                                "Open", "Cancel");
-    // The session mounts an image in a drive of its own (HostMenu::Action::Open).
-    auto *name = new std::string(action == "cdrom-folder" ? "cdrom" : bare && action == "cdrom" ? "open" : action);
+    auto *name = new std::string(request);
     g_signal_connect_data(
         dialog, "response", G_CALLBACK(+[](GtkNativeDialog *dialog, gint response, gpointer data) {
             if (response == GTK_RESPONSE_ACCEPT)
@@ -150,122 +131,72 @@ inline void Choose(const std::string &action)
         name, +[](gpointer data, GClosure *) { delete static_cast<std::string *>(data); }, GConnectFlags(0));
     gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
 }
+// A window of the toolkit (docs/TOOLKIT.md).
+inline unsigned Window(const std::string &description, LinuxWindow::Heard heard)
+{
+    std::string error;
+    const unsigned id = LinuxWindow::windows.Open(description, std::move(heard), error);
+    if (!id) fprintf(stderr, "NEO98 HOST window: %s\n", error.c_str());
+    return id;
+}
 inline void ComDialog(unsigned port)
 {
-    GtkWidget *dialog =
-        gtk_dialog_new_with_buttons(("COM" + std::to_string(port)).c_str(),
-                                    shell ? GTK_WINDOW(shell) : nullptr, GTK_DIALOG_DESTROY_WITH_PARENT,
-                                    "Cancel", GTK_RESPONSE_CANCEL, "Apply", GTK_RESPONSE_OK, nullptr);
-    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-    gtk_container_set_border_width(GTK_CONTAINER(box), 16);
-    GtkWidget *label = gtk_label_new("Device or TCP endpoint, for example /dev/ttyUSB0 or "
-                                     "tcp:127.0.0.1:7898.\nLeave empty to disconnect.");
-    gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
-    GtkWidget *entry = gtk_entry_new();
-    gtk_entry_set_text(GTK_ENTRY(entry), current.com[port - 1].c_str());
-    gtk_entry_set_width_chars(GTK_ENTRY(entry), 45);
-    gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 6);
-    gtk_box_pack_start(GTK_BOX(box), entry, FALSE, FALSE, 6);
-    g_object_set_data(G_OBJECT(dialog), "entry", entry);
-    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint response, gpointer data) {
-                         if (response == GTK_RESPONSE_OK)
-                         {
-                             auto *entry = GTK_ENTRY(g_object_get_data(G_OBJECT(dialog), "entry"));
-                             HostMenu::Perform(("com" + std::to_string(GPOINTER_TO_UINT(data))).c_str(),
-                                               gtk_entry_get_text(entry));
-                         }
-                         gtk_widget_destroy(GTK_WIDGET(dialog));
-                     }),
-                     GUINT_TO_POINTER(port));
-    gtk_widget_show_all(dialog);
+    auto text = std::make_shared<std::string>(current.com[port - 1]);
+    Window("window COM" + std::to_string(port) + "\ntext 'Device or TCP &endpoint, for example /dev/ttyUSB0 or tcp:127.0.0.1:7898. Leave it empty to disconnect.'\n"
+           "edit name=text value=" + LinuxWindow::Quoted(*text) + "\nrow\nbutton OK name=ok default\nbutton Cancel name=no cancel\nend\n",
+           [port, text](const std::string &name, const std::string &value, bool closed) {
+               if (!closed) *text = value;
+               else if (name == "ok") HostMenu::Perform(("com" + std::to_string(port)).c_str(), text->c_str());
+           });
 }
 inline void Preferences()
 {
-    GtkWidget *dialog =
-        gtk_dialog_new_with_buttons((std::string(Name()) + " settings").c_str(), shell ? GTK_WINDOW(shell) : nullptr,
-                                    GTK_DIALOG_DESTROY_WITH_PARENT, "Close", GTK_RESPONSE_CLOSE, nullptr);
-    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-    gtk_container_set_border_width(GTK_CONTAINER(box), 20);
-    auto toggle = [&](const char *label, const char *action, bool value) {
-        GtkWidget *button = gtk_check_button_new_with_label(label);
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), value);
-        gtk_box_pack_start(GTK_BOX(box), button, FALSE, FALSE, 4);
-        g_signal_connect_data(
-            button, "toggled", G_CALLBACK(+[](GtkToggleButton *, gpointer name) {
-                HostMenu::Perform(static_cast<const char *>(name), nullptr);
-            }),
-            g_strdup(action), +[](gpointer name, GClosure *) { g_free(name); }, GConnectFlags(0));
-    };
+    std::string rows = "window '" + std::string(Name()) + " Settings'\n";
+    const auto toggle = [&](const char *label, const char *action, bool value) { rows += std::string("check '") + label + "' name=" + action + " value=" + (value ? "1\n" : "0\n"); };
     if (!bare)
     {
-    toggle("Show guest windows on the Linux desktop", "seamless", current.seamless);
-    toggle("Show Windows 98 taskbar", "seamless-taskbar", current.seamless_taskbar);
-    toggle("One host window per guest window", "seamless-windows", current.seamless_windows);
-    toggle("Show Windows 98 desktop icons", "seamless-icons", current.seamless_icons);
-    toggle("Show programs in Dock", "seamless-dock", current.seamless_dock);
-    toggle("Pause when focus is lost", "pause-unfocused", current.pause_unfocused);
+        toggle("&Show guest windows on the Linux desktop", "seamless", current.seamless);
+        toggle("Show Windows 98 &taskbar", "seamless-taskbar", current.seamless_taskbar);
+        toggle("&One host window per guest window", "seamless-windows", current.seamless_windows);
+        toggle("Show Windows 98 desktop &icons", "seamless-icons", current.seamless_icons);
+        toggle("Show programs in &Dock", "seamless-dock", current.seamless_dock);
+        toggle("&Pause when focus is lost", "pause-unfocused", current.pause_unfocused);
     }
-    toggle("Mouse wheel scrolls the focused guest window", "wheel-focus", current.wheel_focus);
-    toggle("Network connected", "network", current.online);
-    toggle("Allow LAN connections for new game ports", "network-listen", current.net_listen.compare(0, 4, "127.") != 0);
-    toggle("Wi-Fi in Windows", "network-wifi", current.wifi);
-    toggle("Microphone in Windows", "microphone", current.microphone);
-    GtkWidget *label = gtk_label_new(
-        persistent_settings ? "Changes apply immediately and are saved for this machine."
-                            : "Changes apply immediately. This RAM session does not save settings.");
-    gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
-    gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 12);
-    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint, gpointer) {
-                         gtk_widget_destroy(GTK_WIDGET(dialog));
-                     }),
-                     nullptr);
-    gtk_widget_show_all(dialog);
+    toggle("Mouse &wheel scrolls the focused guest window", "wheel-focus", current.wheel_focus);
+    toggle("&Network connected", "network", current.online);
+    toggle("&Allow LAN connections for new game ports", "network-listen", current.net_listen.compare(0, 4, "127.") != 0);
+    toggle("Wi-&Fi in Windows", "network-wifi", current.wifi);
+    toggle("&Microphone in Windows", "microphone", current.microphone);
+    Window(rows + "text '" + (persistent_settings ? "Changes apply immediately and are saved for this machine." : "Changes apply immediately. This RAM session does not save settings.") +
+               "'\nrow\nbutton &Close name=close default cancel\nend\n",
+           [](const std::string &name, const std::string &, bool closed) { if (!closed) HostMenu::Perform(name.c_str(), nullptr); });
 }
 // View > Frame rate limit: the most frames a second a game may draw. The slider
 // moves in steps of 5; one step above the highest rate is no limit.
 inline void FrameLimit()
 {
     constexpr unsigned Step = 5, None = HostRefresh::Highest / Step + 1;
-    static GtkWidget *dialog = nullptr;
-    if (dialog) { gtk_window_present(GTK_WINDOW(dialog)); return; }
-    dialog = gtk_dialog_new_with_buttons("Frame Rate Limit", shell ? GTK_WINDOW(shell) : nullptr,
-                                         GTK_DIALOG_DESTROY_WITH_PARENT, "Close", GTK_RESPONSE_CLOSE, nullptr);
-    g_signal_connect(dialog, "destroy", G_CALLBACK(gtk_widget_destroyed), &dialog);
-    gtk_window_set_resizable(GTK_WINDOW(dialog), FALSE);
-    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-    gtk_container_set_border_width(GTK_CONTAINER(box), 12);
-    static GtkWidget *monitor = nullptr, *slider = nullptr, *chosen = nullptr; // of the one dialog
-    monitor = gtk_check_button_new_with_mnemonic(("_Use monitor limit (" + std::to_string(HostRefresh::Guest(current.refresh, current.monitor_refresh)) + " Hz)").c_str());
-    GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6), *label = gtk_label_new_with_mnemonic("_Maximum frames per second in games:");
-    chosen = gtk_label_new(nullptr);
-    gtk_box_pack_start(GTK_BOX(line), label, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(line), chosen, FALSE, FALSE, 0);
-    slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, HostRefresh::LowestLimit / Step, None, 1);
-    gtk_scale_set_draw_value(GTK_SCALE(slider), FALSE);
-    gtk_scale_add_mark(GTK_SCALE(slider), HostRefresh::LowestLimit / Step, GTK_POS_BOTTOM, std::to_string(HostRefresh::LowestLimit).c_str());
-    gtk_scale_add_mark(GTK_SCALE(slider), None, GTK_POS_BOTTOM, "No limit");
-    gtk_label_set_mnemonic_widget(GTK_LABEL(label), slider);
-    gtk_widget_set_size_request(slider, 300, -1);
+    static unsigned window = 0;
+    if (LinuxWindow::windows.Showing(window)) { LinuxWindow::windows.Front(window); return; }
     const bool follows = current.frame_limit == HostRefresh::Monitor;
-    const unsigned frames = follows ? HostRefresh::Guest(current.refresh, current.monitor_refresh) : current.frame_limit;
-    gtk_range_set_value(GTK_RANGE(slider), frames == HostRefresh::NoLimit ? None : (frames + Step / 2) / Step);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(monitor), follows);
-    static constexpr auto show = +[] {
-        const bool follows = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(monitor));
-        const unsigned value = unsigned(gtk_range_get_value(GTK_RANGE(slider)));
-        for (GtkWidget *part : {slider, gtk_widget_get_parent(chosen)}) gtk_widget_set_sensitive(part, !follows);
-        gtk_label_set_text(GTK_LABEL(chosen), value >= None ? "No limit" : std::to_string(value * Step).c_str());
-        return follows ? HostRefresh::Monitor : value >= None ? HostRefresh::NoLimit : value * Step;
-    };
-    show();
-    static constexpr auto apply = +[] { HostMenu::Perform(("frame-limit-" + HostRefresh::LimitText(show())).c_str(), nullptr); };
-    g_signal_connect(monitor, "toggled", G_CALLBACK(+[](GtkToggleButton *, gpointer) { apply(); }), nullptr);
-    g_signal_connect(slider, "value-changed", G_CALLBACK(+[](GtkRange *, gpointer) { apply(); }), nullptr);
-    GtkWidget *note = gtk_label_new("Some older games run too fast above the monitor limit.");
-    gtk_label_set_xalign(GTK_LABEL(note), 0);
-    for (GtkWidget *part : {monitor, line, slider, note}) gtk_box_pack_start(GTK_BOX(box), part, FALSE, FALSE, 4);
-    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint, gpointer) { gtk_widget_destroy(GTK_WIDGET(dialog)); }), nullptr);
-    gtk_widget_show_all(dialog);
+    const unsigned monitor = HostRefresh::Guest(current.refresh, current.monitor_refresh), frames = follows ? monitor : current.frame_limit;
+    const unsigned value = frames == HostRefresh::NoLimit ? None : std::clamp((frames + Step / 2) / Step, HostRefresh::LowestLimit / Step, None);
+    static constexpr auto shown = +[](unsigned value) { return value >= None ? std::string("No limit") : std::to_string(value * Step); };
+    const std::string off = follows ? " disabled" : "";
+    window = Window("window 'Frame Rate Limit' width=300\ncheck '&Use monitor limit (" + std::to_string(monitor) + " Hz)' name=monitor value=" + (follows ? "1" : "0") +
+                        "\nrow\ntext '&Maximum frames per second in games:' name=label" + off + "\ntext '" + shown(value) + "' name=chosen wide" + off +
+                        "\nend\nslider name=slider min=" + std::to_string(HostRefresh::LowestLimit / Step) + " max=" + std::to_string(None) + " value=" + std::to_string(value) + off +
+                        "\nrow\ntext " + std::to_string(HostRefresh::LowestLimit) + "\ntext 'No limit' wide right\nend\n"
+                        "text 'Some older games run too fast above the monitor limit.'\nrow\nbutton &Close name=close default cancel\nend\n",
+        [](const std::string &, const std::string &, bool closed) {
+            if (closed) return;
+            auto &windows = LinuxWindow::windows; std::string error;
+            const bool follows = windows.Value(window, "monitor") == "1";
+            const unsigned value = unsigned(atoi(windows.Value(window, "slider").c_str()));
+            for (const char *part : {"label", "chosen", "slider"}) windows.Set(window, std::string("set ") + part + (follows ? " enabled=0" : " enabled=1"), error);
+            windows.Set(window, "set chosen 'text=" + shown(value) + "'", error);
+            HostMenu::Perform(("frame-limit-" + HostRefresh::LimitText(follows ? HostRefresh::Monitor : value >= None ? HostRefresh::NoLimit : value * Step)).c_str(), nullptr);
+        });
 }
 inline void Activate(const std::string &action)
 {

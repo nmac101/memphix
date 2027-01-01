@@ -2065,11 +2065,25 @@ private:
             AH_Desktop record{}; record.op = AH_DESK_FILE_DIALOG; record.id = id; Send(record);
             return true;
         };
-        dialogs.owner = [this](unsigned id) { const auto at = clients.find(id); return at == clients.end() ? 0 : at->second.proxy; };
+        LinuxWindow::windows.start = [this](unsigned id) {
+            if (!agent) return false;
+            AH_Desktop record{}; record.op = AH_DESK_GUI_START; record.id = id; Send(record);
+            return true;
+        };
+        LinuxWindow::windows.owner = dialogs.owner = [this](unsigned id) { const auto at = clients.find(id); return at == clients.end() ? 0 : at->second.proxy; };
         dialogs.ansi = Ansi;
         casts.windows = [this] { return windows.Open(); };
-        casts.pick = [this](const std::vector<std::string> &names, std::function<void(int)> picked) { dialogs.Pick(names, std::move(picked)); };
-        dialogs.served = [this](GDBusConnection *bus) { casts.Serve(bus); };
+        casts.pick = [](const std::vector<std::string> &names, std::function<void(int)> picked) {
+            std::string what = "window 'Share Screen' width=330\ntext '&Choose what to share:'\nlist name=what value=0 lines=10\n", error;
+            for (const auto &name : names) what += "item " + LinuxWindow::Quoted(LinuxWindow::FromWindows(name.c_str(), name.size())) + "\n";
+            auto chosen = std::make_shared<int>(0);
+            if (!LinuxWindow::windows.Open(what + "row\nbutton &Share name=share default\nbutton Cancel name=no cancel\nend\n",
+                [chosen, picked](const std::string &name, const std::string &value, bool closed) {
+                    if (closed) picked(name == "share" ? *chosen : -1);
+                    else if (name == "what") *chosen = atoi(value.c_str());
+                }, error)) picked(-1);
+        };
+        dialogs.served = [this](GDBusConnection *bus) { casts.Serve(bus); LinuxWindow::windows.Serve(bus); };
         dialogs.named = LinuxCast::Casts::Renew;
         dialogs.Serve();
         LinuxTypes::Types::Watch();
@@ -2078,7 +2092,7 @@ private:
         g_signal_connect_swapped(monitor, "changed", G_CALLBACK(+[](Desktop *self) { self->Rescan(); }), this);
         return true;
     }
-    LinuxDialog::Dialogs dialogs;
+    LinuxDialog::Dialogs &dialogs = LinuxDialog::dialogs;
     LinuxCast::Casts casts;
     std::function<void(const std::vector<std::string> &)> dropped; // files onto a window of Windows
     // The picture of Windows, in its windows; false when the canvas has to show it.
@@ -2162,7 +2176,7 @@ private:
     {
         if (agent && !User::IsWindow(agent))
         {
-            agent = 0; queue.clear(); volume.Forget(); dialogs.EndAll(); LinuxAutomation::RowsEnd(false); LinuxAutomation::Permitted("error: Windows is starting again");
+            agent = 0; queue.clear(); volume.Forget(); dialogs.EndAll(); LinuxWindow::windows.EndAll(); LinuxAutomation::RowsEnd(false); LinuxAutomation::Permitted("error: Windows is starting again");
             for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
         }
         Quiet quiet(display);
@@ -2261,11 +2275,11 @@ private:
             if (!queue.empty()) { record = queue.front(); queue.pop_front(); }
             return 0;
         }
+        if (asked.op >= AH_DESK_GUI_PART && asked.op <= AH_DESK_GUI_END) return LinuxWindow::windows.Exchange(asked, record);
         if (asked.op >= AH_DESK_DIALOG_ASK && asked.op <= AH_DESK_DIALOG_END) return dialogs.Exchange(asked, record);
         if (asked.op == AH_DESK_ROW) { LinuxAutomation::Row(asked); return 0; }
         if (asked.op == AH_DESK_ROWS_END) { LinuxAutomation::RowsEnd(asked.flags); return 0; }
         if (asked.op == AH_DESK_LOGON) return LinuxLogon::Ask(asked, record);
-        if (asked.op == AH_DESK_ANSWER) { LinuxAutomation::Decided(asked.flags); return 0; }
         if (asked.op == AH_DESK_LEAVING) return X86::Application::SessionRestartsWindows() ? 2 : 0;
         if (asked.op == AH_DESK_OPEN)
         {

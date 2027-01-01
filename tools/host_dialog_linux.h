@@ -90,8 +90,7 @@ class Dialogs
         unsigned type = 0, flags = 0, owner = 0, filter = 0;
         std::vector<GVariant *> filters;
         std::vector<std::string> chosen;
-        std::vector<std::string> names;       // what can be shared
-        std::function<void(int)> picked;
+        std::function<void(unsigned, const std::string &)> done; // Memphix itself asks
     };
     std::map<unsigned, Asked> open;
     unsigned last = 0;
@@ -103,6 +102,14 @@ class Dialogs
         const std::string text = value ? g_variant_get_bytestring(value) : "";
         if (value) g_variant_unref(value);
         return text;
+    }
+    bool Begin(Asked &&asked)
+    {
+        const unsigned id = ++last;
+        open.emplace(id, std::move(asked));
+        if (start && start(id)) return true;
+        End(id, 2);
+        return false;
     }
     void Ask(const char *method, GVariant *arguments, GDBusMethodInvocation *invocation)
     {
@@ -134,9 +141,7 @@ class Dialogs
         }
         if (current && asked.filters.empty()) asked.filters.push_back(current);
         else if (current) g_variant_unref(current);
-        const unsigned id = ++last;
-        open.emplace(id, std::move(asked));
-        if (!start(id)) End(id, 2);
+        Begin(std::move(asked));
     }
 
     void Show(GVariant *arguments, GDBusMethodInvocation *invocation)
@@ -146,21 +151,27 @@ class Dialogs
         g_variant_get(arguments, "(&s&suu)", &title, &text, &asked.type, &asked.owner);
         asked.title = title; asked.text = ansi(text);
         asked.flags = AH_DIALOG_MESSAGE;
-        const unsigned id = ++last;
-        open.emplace(id, std::move(asked));
-        if (!start(id)) End(id, 2);
+        Begin(std::move(asked));
     }
 
   public:
     std::function<void(GDBusConnection *)> served, named;               // on the bus; and with the name of the portal
-    // Which of these to share; -1 is none.
-    void Pick(const std::vector<std::string> &names, std::function<void(int)> picked)
+    using Done = std::function<void(unsigned answer, const std::string &file)>; // 0 when it was closed or could not be shown
+    // For Memphix itself: a message box, of a type of MessageBox; false when it could not be shown...
+    bool Message(const std::string &title, const std::string &text, unsigned type, Done done)
     {
-        Asked asked{nullptr, nullptr, "Share Screen"};
-        asked.flags = AH_DIALOG_SCREEN; asked.names = names; asked.picked = std::move(picked);
-        const unsigned id = ++last;
-        open.emplace(id, std::move(asked));
-        if (!start(id)) End(id, 2);
+        Asked asked{nullptr, nullptr, title};
+        asked.text = ansi(text); asked.type = type; asked.flags = AH_DIALOG_MESSAGE; asked.done = std::move(done);
+        return Begin(std::move(asked));
+    }
+    // ...and Open or Browse for Folder; `patterns` as in "*.sf2".
+    void Choose(const std::string &title, bool directory, const std::vector<std::pair<std::string, std::string>> &patterns, Done done)
+    {
+        Asked asked{nullptr, nullptr, title};
+        asked.flags = directory ? AH_DIALOG_FOLDER : 0; asked.done = std::move(done);
+        asked.folder = place.empty() ? g_get_home_dir() : place;
+        for (const auto &[name, pattern] : patterns) asked.filters.push_back(g_variant_ref_sink(g_variant_new_parsed("(%s, [(uint32 0, %s)])", name.c_str(), pattern.c_str())));
+        Begin(std::move(asked));
     }
     std::function<bool(unsigned)> start;                                // LINUX.EXE for this one
     std::function<unsigned(unsigned)> owner;                            // the window of Windows around one of X11
@@ -172,7 +183,14 @@ class Dialogs
         const auto at = open.find(id);
         if (at == open.end()) return;
         Asked asked = std::move(at->second); open.erase(at);
-        if (asked.picked) { asked.picked(code ? -1 : int(filter)); return; }
+        if (asked.done)
+        {
+            for (GVariant *one : asked.filters) g_variant_unref(one);
+            const std::string file = asked.chosen.empty() ? "" : asked.chosen[0];
+            if (!file.empty()) place = asked.flags & AH_DIALOG_FOLDER ? file : std::filesystem::path(file).parent_path().string();
+            asked.done(code ? 0 : asked.flags & AH_DIALOG_MESSAGE ? filter : !file.empty(), file);
+            return;
+        }
         if (asked.flags & AH_DIALOG_MESSAGE)
         {
             g_dbus_method_invocation_return_value(asked.invocation, g_variant_new("(u)", code ? 0 : filter));
@@ -245,13 +263,6 @@ class Dialogs
             else snprintf(reinterpret_cast<char *>(out.pixels), sizeof out.pixels, "%s", asked.text.c_str());
             return 0;
         }
-        if (asked.picked)
-        {
-            if (!in.parent) { text(asked.title); out.flags = asked.flags; out.w = int(asked.names.size()); }
-            else if (in.parent >= 3 && in.parent - 3 < asked.names.size()) snprintf(out.text, sizeof out.text, "%s", asked.names[in.parent - 3].c_str()); // in the letters of Windows already
-            else return 87;
-            return 0;
-        }
         std::string path;
         switch (in.parent)
         {
@@ -284,4 +295,5 @@ class Dialogs
         }, [](GDBusConnection *bus, const char *, gpointer data) { if (const auto &ready = static_cast<Dialogs *>(data)->named) ready(bus); }, nullptr, this, nullptr);
     }
 };
+inline Dialogs dialogs;
 }

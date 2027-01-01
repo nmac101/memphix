@@ -308,6 +308,30 @@ int main(int argc, char **argv)
     });
     struct DosFailures { ~DosFailures() { X86::Application::SetDosFailureHook(nullptr, nullptr); } } dos_failure_hook;
     HostDeviceService::Service hardware; hardware.Install(); if (options.desktop_session) hardware.OfLinux();
+    // Without the session there is no agent: LINUX.EXE runs for each window of ours alone.
+    struct : HostDevices::Desktop
+    {
+        unsigned Exchange(AH_Desktop &record) override
+        {
+            const AH_Desktop asked = record;
+            record = {}; record.version = AH_VERSION;
+            return asked.op >= AH_DESK_GUI_PART && asked.op <= AH_DESK_GUI_END ? LinuxWindow::windows.Exchange(asked, record) :
+                   asked.op >= AH_DESK_DIALOG_ASK && asked.op <= AH_DESK_DIALOG_END ? LinuxDialog::dialogs.Exchange(asked, record) : 50;
+        }
+    } alone;
+    if (!options.desktop_session)
+    {
+        HostDevices::desktop = &alone;
+        static constexpr auto start = +[](const char *what, unsigned id) {
+            if (!User::FindWindow("Shell_TrayWnd", nullptr) || !HostDeviceService::Service::SeedFiles()) return false;
+            X86::Application::RequestOpen("", ("C:\\WINDOWS\\LINUX.EXE " + std::string(what) + std::to_string(id)).c_str());
+            return true;
+        };
+        LinuxWindow::windows.start = [](unsigned id) { return start("/window ", id); };
+        LinuxDialog::dialogs.start = [](unsigned id) { return start("/dialog ", id); };
+        LinuxDialog::dialogs.owner = [](unsigned) { return 0u; };
+        LinuxDialog::dialogs.ansi = LinuxWindow::ToWindows;
+    }
     // The start in MS-DOS mode after Windows ended for it (the session end
     // with X86::Application::SessionExitToDos), as on macOS: the program
     // that chose it runs alone, in place of the shell, without the sound of
@@ -2099,19 +2123,9 @@ int main(int argc, char **argv)
                 }
                 continue;
             }
-            GtkWidget *dialog = gtk_message_dialog_new(LinuxGtk::shell ? GTK_WINDOW(LinuxGtk::shell) : nullptr,
-                GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_ERROR, GTK_BUTTONS_NONE, "%s", failure.second.c_str());
-            gtk_window_set_title(GTK_WINDOW(dialog), "DOS program");
-            gtk_dialog_add_buttons(GTK_DIALOG(dialog), "Close", GTK_RESPONSE_CLOSE,
-                "Settings…", 1, "Restart", 2, nullptr);
-            g_object_set_data_full(G_OBJECT(dialog), "dos-path", g_strdup(failure.first.c_str()), g_free);
-            g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkDialog *dialog, gint response, gpointer) {
-                const char *path = static_cast<const char *>(g_object_get_data(G_OBJECT(dialog), "dos-path"));
-                if (response == 1) HostMenu::Perform("dos-settings", path);
-                if (response == 2) HostMenu::Perform("open", path);
-                gtk_widget_destroy(GTK_WIDGET(dialog));
-            }), nullptr);
-            gtk_widget_show_all(dialog);
+            LinuxGtk::Window("window 'DOS program'\nrow\nicon error\ntext " + LinuxWindow::Quoted(LinuxWindow::Plain(failure.second.substr(0, 900))) +
+                                 "\nend\nrow center\nbutton Close name=close default cancel\nbutton '&Settings...' name=dos-settings\nbutton &Restart name=open\nend\n",
+                [path = failure.first](const std::string &name, const std::string &, bool closed) { if (closed && !name.empty() && name != "close") HostMenu::Perform(name.c_str(), path.c_str()); });
         }
         if (X86::Application::SessionCloses()) { desktop.CloseAll(); X86::Application::SessionClosed(); }
         // The machine goes when ExitWindowsEx has run to its end (the hook),

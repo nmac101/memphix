@@ -75,6 +75,8 @@ def main():
             (root / target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(bundle / source, root / target)
         (root / 'usr/sbin').mkdir()
+        (root / 'usr/bin').mkdir(parents=True, exist_ok=True)
+        (root / 'usr/bin/memphix-window').symlink_to('/opt/memphix/usr/share/memphix/memphix-window')
         (root / 'usr/sbin/memphix-dm').symlink_to('/opt/memphix/usr/share/memphix/login/memphix-dm')
         subprocess.run(['chmod', '-R', 'u=rwX,go=rX', str(root)], check=True)
         size = sum(file.lstat().st_size for file in root.rglob('*') if not file.is_dir()) // 1024

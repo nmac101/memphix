@@ -71,8 +71,8 @@ enum AH_DesktopOp {
     AH_DESK_ROWS,
     /* A tip at the top of the screen says text, until one comes without text. */
     AH_DESK_NOTICE,
-    /* Asks whether somebody else may use the computer, answered by ANSWER; id 0 takes the question away. */
-    AH_DESK_PERMIT,
+    /* "LINUX.EXE /window id" is to show a window of the toolkit (tools/host_window_linux.h). */
+    AH_DESK_GUI_START,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.
@@ -94,15 +94,27 @@ enum AH_DesktopOp {
        x,y,w,h inside the control, w 0 without a place. END: flags 0 when the
        program did not answer. */
     AH_DESK_ROW, AH_DESK_ROWS_END,
-    /* The answer of the user to PERMIT: flags 1 is yes. */
-    AH_DESK_ANSWER,
     /* Of the login screen (tools/host_devices/logon.c): text is the password that
        was typed, the bytes of pixels the user. It returns only when that was
        wrong, with a reason in text or none. */
-    AH_DESK_LOGON };
+    AH_DESK_LOGON,
+    /* Of the window id of the toolkit, by the LINUX.EXE that shows it
+       (tools/host_devices/window.h); parent is a part, 0 the window. All texts are in
+       the bytes of pixels. PART: id comes back as the kind, hwnd as the part
+       it is in, flags of AH_GuiFlags, x,y the least and the most, w the width, h the
+       lines, text the value; of the window id as the count of parts, hwnd as its owner.
+       ITEM: flags the number of a row. OPENED: hwnd. CHANGED: the new value.
+       NEXT: a change, flags what, or flags 0; it fails once the window is closed.
+       END: the user closed it, parent the button or 0. */
+    AH_DESK_GUI_PART, AH_DESK_GUI_ITEM, AH_DESK_GUI_OPENED, AH_DESK_GUI_CHANGED, AH_DESK_GUI_NEXT, AH_DESK_GUI_END };
+enum AH_GuiKind { AH_GUI_WINDOW=1, AH_GUI_ROW, AH_GUI_COLUMN, AH_GUI_GROUP, AH_GUI_TEXT, AH_GUI_ICON, AH_GUI_LINE, AH_GUI_BUTTON, AH_GUI_CHECK,
+    AH_GUI_RADIO, AH_GUI_EDIT, AH_GUI_LIST, AH_GUI_COMBO, AH_GUI_SLIDER, AH_GUI_PROGRESS, AH_GUI_KINDS };
+enum AH_GuiFlags { AH_GUI_DISABLED=1, AH_GUI_DEFAULT=2, AH_GUI_CANCEL=4, AH_GUI_STAYS=8, AH_GUI_PASSWORD=16, AH_GUI_READONLY=32,
+    AH_GUI_WIDE=64, AH_GUI_RIGHT=128, AH_GUI_CENTER=256, AH_GUI_QUIET=512 };
+enum AH_GuiChange { AH_GUI_SET_LABEL=1, AH_GUI_SET_VALUE, AH_GUI_SET_ENABLED, AH_GUI_SET_ITEMS };
 enum AH_RowKind { AH_ROWS_LISTVIEW=1, AH_ROWS_TREE, AH_ROWS_TABS, AH_ROWS_TOOLBAR, AH_ROWS_LISTBOX, AH_ROWS_COMBO, AH_ROWS_STATUS };
 enum AH_RowFlags { AH_ROW_SELECTED=1, AH_ROW_DISABLED=2, AH_ROW_CLOSED=4 };
-enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8, AH_DIALOG_SCREEN=16 };
+enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8 };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
 enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,

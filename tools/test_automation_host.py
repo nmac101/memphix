@@ -109,13 +109,13 @@ def main(refuse):
                 break
             time.sleep(.3)
         assert prompt, f'nobody was asked: {got}'
-        time.sleep(1)
+        time.sleep(6)  # Explorer, still starting, would leave the keys to the next program
         x11('key', 'Return', 'space', 'Escape')
         direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.Memphix', '--object-path', '/io/github/nmac101/Memphix',
                                  '--method', 'io.github.nmac101.Memphix.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
         assert 'no session is open' in direct, f'nothing goes past the question: {direct!r}'
         assert asked.is_alive(), f'typing answered: {got}'
-        x11('mousemove', '--window', prompt[0], 225 if refuse else 140, 145, 'click', 1)
+        x11('mousemove', '--window', prompt[0], 221 if refuse else 139, 117, 'click', 1)
         asked.join(20)
         assert not asked.is_alive(), 'the answer reached nobody'
         if refuse:
@@ -192,9 +192,40 @@ def main(refuse):
 
         # Memphix's own dialog, from the menu of its icon.
         x11('mousemove', 935, 756, 'click', 3, 'sleep', 1, 'key', 'v', 'sleep', 1, 'key', 'Return')
-        until(r'check box "Use monitor limit', lambda: call('snapshot'))
-        call('click', element=until(r'\[(L\d+)\] \S* ?button "Close"', lambda: call('snapshot')))
+        limit = until(r'\[(\w+)\] \S+ "Frame Rate Limit"', lambda: call('windows'))
+        tick = until(r'\[(\w+)\] Button "&Use monitor limit', lambda: call('inspect', element=limit))
+        slider = until(r'\[(\w+)\] msctls_trackbar32', lambda: call('inspect', element=limit))
+        assert re.search(rf'\[{slider}\].*disabled', call('inspect', element=limit)), call('inspect', element=limit)
+        call('click', element=tick)
+        until(rf'^(?![\s\S]*\[{slider}\].*disabled)', lambda: call('inspect', element=limit))
+        call('click', element=until(r'\[(\w+)\] Button "&Close"', lambda: call('inspect', element=limit)))
         until(r'^(?![\s\S]*Frame Rate Limit)', lambda: call('windows'))
+
+        # A window of the toolkit, for a script (docs/TOOLKIT.md).
+        (home / 'form').write_text('window "Caf\u00e9"  # a comment\ntext "&Name:"\nedit name=who value=old\ncheck "&Loud" name=loud\ngroup Size\nradio Small name=small value=1\nradio Big name=big\nend\n'
+                                   'list name=pick\nitem one\nitem "two && more"\nprogress name=bar\nrow\nbutton &More name=more stays\nbutton OK name=ok default\nbutton No name=no cancel\nend\n')
+        show = lambda *what: subprocess.Popen([ROOT / 'tools/memphix/memphix-window', *what], env=session_env(session, env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        form = show(home / 'form')
+        cafe = until('\\[(\\w+)\\] \\S+ "Caf\u00e9"', lambda: call('windows'))
+        part = lambda what: until(rf'\[(\w+)\] {what}', lambda: call('inspect', element=cafe))
+        call('type_text', element=part('Edit'), text='An\u00e9')
+        call('click', element=part('Button "&Loud"'))
+        call('click', element=part('Button "Big"'))
+        call('select', element=part('ListBox'), index=1)
+        call('click', element=part('Button "&More"'))
+        print('set more text=Less enabled=0\nset bar value=101\nitems pick three', file=form.stdin, flush=True)
+        until(r'Button "Less".*disabled', lambda: call('inspect', element=cafe))
+        until('row 0 "three"', lambda: call('inspect', element=part('ListBox')))
+        call('click', element=part('Button "OK"'))
+        said, wrong = form.communicate(timeout=20)
+        assert said.split('\n')[-6:] == ['loud=1', 'big=1', 'pick=1', 'more=', 'closed=ok', ''] and 'who=An\u00e9\n' in said, said
+        assert form.returncode == 0 and 'it cannot have value=101' in wrong, wrong
+        bad = show('-')
+        assert 'line 2: no such control: knob' in bad.communicate('window A\nknob\n', timeout=20)[1] and bad.returncode == 2
+        left = show(home / 'form')  # its window goes with it
+        again = until('\\[(\\w+)\\] \\S+ "Caf\u00e9"', lambda: call('windows'))
+        left.kill()
+        gone(again)
 
         # Explorer: a folder is opened from its list.
         call('run', program='C:\\')

@@ -312,7 +312,7 @@ def import_libraries(out, env, headers):
 
 def build():
     sources = [ROOT/'tools/host_devices/guest.c', ROOT/'tools/host_devices/guest_win32.h', ROOT/'src/host_devices_abi.h',
-               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/update.c', ROOT/'tools/host_devices/logon.c',
+               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/window.h', ROOT/'tools/host_devices/update.c', ROOT/'tools/host_devices/logon.c',
                *sorted(ICONS.glob('*.ico'))]
     env = neo98.tool_environment()
     compiler = subprocess.check_output(['clang', '--version'], env=env)

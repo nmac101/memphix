@@ -23,14 +23,15 @@ DEPENDS_NT = ('libsdl2-2.0-0', 'libfreetype6', 'libfontconfig1', 'libgnutls30t64
               'libxcb-composite0', 'libxcb-damage0', 'libxcb-shape0', 'libxcb-xtest0', 'libxcb-randr0', 'libxcb-present0', 'libxcb-render0', 'libxcb-xfixes0', 'librsvg2-common',
               'xvfb', 'x11-xkb-utils', 'xinput', 'xterm', 'cabextract', '7zip', 'curl', 'ca-certificates', 'locales')
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'xserver-xorg', 'xserver-xephyr', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'pipewire',
-              'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
+              'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri', 'libcanberra-gtk3-module', 'libcanberra-pulse')
 # What Setup needs to install Windows from an ISO.
-RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils', 'libcanberra-gtk3-module', 'libcanberra-pulse')
+RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils')
 # Sound and film formats, network drives and printers.
 RECOMMENDS_NT = ('gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-ugly', 'gstreamer1.0-libav', 'gvfs-backends', 'gvfs-fuse', 'cups-client')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
 # is a decision about its network), and what yesterdesk-mcp needs.
-SUGGESTS_9X = ('network-manager-gnome', 'blueman', 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
+SUGGESTS = ('network-manager-gnome', 'blueman')
+SUGGESTS_9X = (*SUGGESTS, 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
 UDEV = '''if command -v udevadm >/dev/null && [ -d /run/udev ]; then
     ! command -v systemd-hwdb >/dev/null || systemd-hwdb update || true
     udevadm control --reload || true
@@ -108,14 +109,19 @@ def files_nt(root):
     applications.mkdir()
     disc = (PART_NT / 'package/yesterdesk-nt-disc.desktop').read_text()
     (applications / 'yesterdesk-nt-disc.desktop').write_text(disc)
+    # The dialogs of Linux programs, apart from those of yesterdesk-9x (session/linux-environment).
+    portals = root / 'usr/share/xdg-desktop-portal'
+    (portals / 'portals').mkdir(parents=True)
+    shutil.copyfile(PART_NT / 'package/yesterdesk-nt.portal', portals / 'portals/yesterdesk-nt.portal')
+    shutil.copyfile(PART_NT / 'package/yesterdesk-nt-portals.conf', portals / 'yesterdesk-nt-portals.conf')
     types = disc.partition('MimeType=')[2].strip().strip(';').split(';')
+    (applications / 'yesterdesk-nt-mimeapps.list').write_text(
+        '[Default Applications]\n' + ''.join(f'{type}=yesterdesk-nt-disc.desktop\n' for type in types))
     for shell, title, desktop in (('win2k', 'Windows 2000', 'Windows2000-Shell'), ('xp', 'Windows XP', 'XP-Shell'),
                                   ('win7', 'Windows 7', 'Windows7-Shell'), ('reactos', 'ReactOS', 'ReactOS-Shell')):
         (root / f'usr/share/xsessions/yesterdesk-{shell}.desktop').write_text(
             f'[Desktop Entry]\nName={title}\nComment={title} as the desktop, for Windows and Linux programs\n'
             f'Exec=/usr/bin/yesterdesk-nt {shell}\nType=Application\nDesktopNames={desktop}\n')
-        (applications / f'{desktop.lower()}-mimeapps.list').write_text(
-            '[Default Applications]\n' + ''.join(f'{type}=yesterdesk-nt-disc.desktop\n' for type in types))
 
 
 PACKAGES = {
@@ -123,7 +129,7 @@ PACKAGES = {
            'Windows 98 as the X11 desktop, for Windows and Linux programs\n'
            ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
            ' the window manager. yesterdesk-nt has other versions of Windows.\n'),
-    'nt': (files_nt, DEPENDS + DEPENDS_NT, RECOMMENDS + RECOMMENDS_NT, ('yesterdesk-9x',), SCRIPTS_NT,
+    'nt': (files_nt, DEPENDS + DEPENDS_NT, RECOMMENDS + RECOMMENDS_NT, ('yesterdesk-9x', *SUGGESTS), SCRIPTS_NT,
            'Windows 2000, XP, 7 and ReactOS as the X11 desktop\n'
            ' Login sessions in which the real desktop of each is there for Windows and Linux\n'
            ' programs, on a patched Wine. Based on win4wine. yesterdesk-9x has Windows 98.\n'),

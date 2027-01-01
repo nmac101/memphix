@@ -9,4 +9,4 @@ Log in to another desktop or a console (Ctrl+Alt+F2) and run yesterdesk-nt-setup
     exit 1
 fi
 sync_tree
-exec "$tree/.local/bridge/supervisor" --config "$config"
+exec "$tree/.local/bridge/linux-environment" "$tree/.local/bridge/supervisor" --config "$config"

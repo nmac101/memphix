@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# linux-environment COMMAND...: the command of a session (package/session.sh,
+# session/install.sh) with what makes the file dialogs and questions of Linux programs
+# those of Windows (session/linux-desktop.cpp); as .local/bridge/linux-environment.
+portal=$(dirname -- "$(readlink -f -- "$0")")
+. "$portal/environment.sh"
+yesterdesk_portal yesterdesk-nt
+# The second name is the one of yesterdesk-nt-portals.conf, in each of the sessions.
+export PATH="$asks:$PATH" YESTERDESK_LETTERS=utf-8 XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:+$XDG_CURRENT_DESKTOP:}YesterDesk-NT"
+# For what D-Bus starts: the portal.
+! command -v dbus-update-activation-environment >/dev/null ||
+    dbus-update-activation-environment DISPLAY ${XAUTHORITY+XAUTHORITY} XDG_CURRENT_DESKTOP ${GTK_USE_PORTAL+GTK_USE_PORTAL GDK_DEBUG} || true
+exec "$@"

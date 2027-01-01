@@ -64,12 +64,12 @@ native() {
         return 1
     fi
 }
-# A program of ../yesterdesk-shared in C++, under the GPL: shared NAME SOURCE ARGUMENTS...
+# A program of its own in C++ with code of ../yesterdesk-shared, under the GPL: shared NAME SOURCE ARGUMENTS...
 shared() {
     local name=$1 source=$2
     shift 2
-    if ! g++ -std=c++17 -O2 -Wall -Wextra -o "$work/$name" "$root/../yesterdesk-shared/$source" "$@" || ! publish "$name"; then
-        printf '%s did not build\n' "yesterdesk-shared/$source" >&2
+    if ! g++ -std=c++17 -O2 -Wall -o "$work/$name" "$root/$source" "$@" || ! publish "$name"; then
+        printf '%s did not build\n' "$source" >&2
         return 1
     fi
 }
@@ -156,7 +156,17 @@ helper linux-apps-watch session/linux-apps-watch.c glib-2.0
 # "Mount" on images of CDs and floppies: linux-launch.exe runs it from the prefix,
 # with the one that reads them beside it.
 helper iso-mount session/iso-mount.c gio-2.0
-job shared disc-data disc/disc-data.cpp
+job shared disc-data ../yesterdesk-shared/disc/disc-data.cpp
+job shared linux-desktop session/linux-desktop.cpp $(pkg-config --cflags --libs gio-unix-2.0 x11)
+# Screen sharing, as far as the system has the headers of PipeWire.
+if pkg-config --exists libpipewire-0.3; then
+    job native yesterdesk-cast ../yesterdesk-shared/portal/cast.c "$root/../yesterdesk-shared/portal/cast.c" -Wno-deprecated-declarations \
+        $(pkg-config --cflags --libs libpipewire-0.3 x11 xext xcomposite xdamage xfixes)
+else
+    printf 'Without screen sharing: libpipewire-0.3-dev is not here\n'
+fi
+install -m755 "$root/session/linux-environment" "$root/../yesterdesk-shared/portal/message-box" "$root/.local/bridge/"
+install -m644 "$root/../yesterdesk-shared/portal/environment.sh" "$root/.local/bridge/"
 # The ReactOS and Windows 7 shells' "Open in Linux Terminal" and "Mount".
 helper shell-verbs session/shell-verbs.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 # The polkit agent, which runs the permission prompt (greeter/permission.c).
@@ -301,6 +311,10 @@ job compile theme-fonts.exe "$root/prefix/theme-fonts.c" -luxtheme
 job compile user-profile.exe -municode "$root/prefix/user-profile.c" -lole32 -lshell32 -luuid
 # Windows 2000's shell prefix (w4w win2k): the setup INFs' defaults.
 job compile win2k-defaults.exe "$root/prefix/win2k-defaults.c" -lsetupapi -lshell32
+# The dialogs that Linux programs get, with common controls 6 too.
+i686-w64-mingw32-windres -I "$root/session" "$root/session/linux-desktop.rc" -O coff -o "$work/linux-desktop.res"
+job compile linux-desktop.exe "$root/session/linux-desktop.c" "$work/linux-desktop.res" \
+    -mwindows -lcomdlg32 -lshell32 -lshlwapi -lole32 -luuid -ladvapi32
 # Linux applications in the XP Start menu (session/linux-apps.c).
 # Its manifest asks for common controls 6: themed buttons in its message boxes.
 i686-w64-mingw32-windres -I "$root/session" "$root/session/linux-launch.rc" -O coff -o "$work/linux-launch.res"

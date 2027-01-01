@@ -94,8 +94,8 @@ def xmessage(arguments):
 def ask(title, text, kind, owner, codes):
     """The exit status of the program for the button, or None."""
     for part in (title, text):
-        # The letters Windows has here, and what its box shows of a text.
-        if len(part.encode('cp1252')) > 1000:
+        # The letters Windows has here, and what the box of Windows 98 shows of a text.
+        if len(part.encode(os.environ.get('YESTERDESK_LETTERS', 'cp1252'))) > 1000:
             return None
     answer = subprocess.run(
         ['gdbus', 'call', '--session', '--timeout', '2147483', '--dest', 'org.freedesktop.impl.portal.desktop.yesterdesk',

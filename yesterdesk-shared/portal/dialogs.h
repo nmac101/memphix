@@ -3,7 +3,7 @@
 // its desktop for one (org.freedesktop.portal.FileChooser); this is the half
 // behind it. What shows Open, Save As or Browse for Folder is a program of Windows
 // that Start begins: LINUX.EXE (yesterdesk-9x/tools/host_dialog_linux.h) or
-// linux-dialog.exe (yesterdesk-nt/session/linux-desktop.cpp).
+// linux-desktop.exe (yesterdesk-nt/session/linux-desktop.cpp).
 // message-box beside this asks for the message boxes.
 // shortcut: a program that takes its question back leaves the dialog open; the
 // answer goes nowhere then. Request.Close when somebody meets that.

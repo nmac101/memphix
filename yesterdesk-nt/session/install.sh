@@ -32,10 +32,10 @@ trap 'rm -f "$wrapper"' EXIT
 x11_session() {
     local name=$1 config=${2:-}
     if [[ -n $config ]]; then
-        printf '#!/bin/bash\nexec %q --config "${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk-nt/%s" "$@"\n' \
-            "$root/.local/bridge/supervisor" "$config" > "$wrapper"
+        printf '#!/bin/bash\nexec %q %q --config "${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk-nt/%s" "$@"\n' \
+            "$root/.local/bridge/linux-environment" "$root/.local/bridge/supervisor" "$config" > "$wrapper"
     else
-        printf '#!/bin/bash\nexec %q "$@"\n' "$root/.local/bridge/supervisor" > "$wrapper"
+        printf '#!/bin/bash\nexec %q %q "$@"\n' "$root/.local/bridge/linux-environment" "$root/.local/bridge/supervisor" > "$wrapper"
     fi
     as_root install -Dm755 "$wrapper" "/usr/local/bin/$name-session"
 }
@@ -47,6 +47,9 @@ if [[ $other == no ]]; then
     as_root install -Dm644 "$root/session/xp-shell.desktop" /usr/share/xsessions/xp-shell.desktop
     printf 'Installed Xsession. Configuration: ~/.config/yesterdesk-nt/session.json\n'
 fi
+# The file dialogs and screen sharing of Linux programs (session/linux-desktop.cpp).
+as_root install -Dm644 "$root/package/yesterdesk-nt.portal" /usr/share/xdg-desktop-portal/portals/yesterdesk-nt.portal
+as_root install -Dm644 "$root/package/yesterdesk-nt-portals.conf" /usr/share/xdg-desktop-portal/yesterdesk-nt-portals.conf
 # yesterdesk-nt-wine: "wine" as the session runs it, for terminals outside the
 # session. Per user, as it runs this user's checkout and session.json.
 printf '#!/bin/bash\nexec %q "$@"\n' "$root/.local/bridge/yesterdesk-nt-wine" > "$wrapper"

@@ -345,6 +345,30 @@ LLM が操作している間は、点滅する点の付いたロボットにな�
   セッションのすべての Windows のプログラムが受け継ぎます）。調べるときは `session.json` の `"debug"` で Wine のチャンネルを
   選びます（例: `"+timestamp,+seh,+loaddll"`）。
 
+## Linux のプログラムのためのデスクトップの機能（`session/linux-desktop.cpp`）
+
+デスクトップが出たあとに supervisor が起動する、常駐のプログラムです。Windows 98 の yesterdesk-9x と同じコード（`../yesterdesk-shared/portal` と
+`../yesterdesk-shared/session`）を使います。そのコードは GPL なので、別のプログラムにしてあります。Windows の側は `linux-desktop.exe`
+（`session/linux-desktop.c`）で、ダイアログを出すたびに 1 つ起動します。
+
+- **ファイルのダイアログ**: xdg-desktop-portal のバックエンド（`org.freedesktop.impl.portal.desktop.yesterdesk`）です。ポータルを使う Linux の
+  プログラムの「開く」「名前を付けて保存」「フォルダの参照」が、そのシェルのもの（comdlg32、shell32）になります。持ち主は、Linux の窓の枠を持つ
+  proxy の窓です。Windows と同じく、ダイアログを閉じるまでその窓は操作できません（WM は、クリックを Linux の窓に渡さず、ダイアログを前に出します）。
+  自分のダイアログに項目を足しているプログラム（mousepad など）は、自分のダイアログのままです。
+- **メッセージ ボックス**: `zenity`、`kdialog`、`xmessage` の簡単な質問は、Windows の `MessageBox` になります
+  （`../yesterdesk-shared/portal/message-box`）。ほかの使い方は、本物のプログラムに渡します。
+- **画面の共有**: ポータルの ScreenCast です。画面全体か窓を Windows のダイアログで選び、`yesterdesk-cast` が PipeWire に映像を出します。
+- **キー**: 再生・停止・前・次（動いている Linux のプレーヤー、Windows Media Player、止まっている Linux のプレーヤーの順）、メール、ブラウザー、電卓、
+  マイ コンピュータ、マイ ドキュメント、メディア。音量と明るさは WM です。
+- **音**: 選ばれているサウンド設定の音を、Linux のプログラムのサウンド テーマ（`~/.local/share/sounds/YesterDesk-NT`）にします。
+  ログインのたびに、その prefix の .wav へのリンクで作ります。サウンド設定を変えると、次のログインから変わります。
+- **ログインのときに起動するプログラム**: XDG autostart です。nm-applet は、ネットワークのアイコンを自分で出す XP と Windows 7 では起動しません。
+  blueman は、Bluetooth のアダプターがあるときだけ起動します。
+
+`session/linux-environment` が supervisor の前に環境変数（`GTK_USE_PORTAL`、`XDG_CURRENT_DESKTOP` に足す `YesterDesk-NT`、PATH）を決めます。
+ポータルの設定は `package/yesterdesk-nt.portal` と `package/yesterdesk-nt-portals.conf` です。中ボタンの貼り付けを止めるのは WM です
+（`../yesterdesk-shared/wm`）。
+
 ## Linux のアプリのスタートメニュー（`session/linux-apps.c`）
 
 - XDG の `applications` の desktop entry を読み、表示するアプリごとに、prefix の共通の Programs にショートカットを置きます。
@@ -529,6 +553,12 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
 - .iso の「マウント」は `linux-launch.exe --mount-iso` が `iso-mount`（`session/iso-mount.c`）を起動し、UDisks2 でループデバイスに
   読み取り専用でつなぎます。mountmgr.sys が CD ドライブにし、`mountmgr-eject-disc-images` で「取り出し」がアンマウントになります（ReactOS のシェルの
   「取り出し」はドライブ `\\.\E:` を開くので、`ntdll-mountmgr-drive-device-eject` でその名前も mountmgr.sys のデバイスに届きます）。
+- マウントできるのは .iso、.cue、.nrg、.img、.ima、.flp、.vfd です（yesterdesk-9x と同じ。中身の読み方は `../yesterdesk-shared/disc/disc_image.h`）。CD か
+  フロッピーかは、名前ではなく中身で決めます。CD はループデバイスを読み取り専用で作り、データ トラックの 1 セクタが 2352 バイトのイメージは、
+  `disc-data` が 2048 バイトずつにした写しを使います（写しは、ループデバイスを作ったらすぐ消します）。フロッピーは A:（本物があれば B:）になり、
+  書き込めます。CD もフロッピーもドライブは 1 つずつで、新しいイメージは前のものと入れ替わります。プログラムが使っている間は入れ替えません。
+  `linux-launch.exe --eject-disc cd|floppy` で取り出します。音楽のトラックは出しません（CD のドライブを作るカーネルのドライバーが要ります）。
+- Linux のプログラムからは `package/yesterdesk-nt-disc.desktop` で開きます。
 
 ### ネットワーク
 
@@ -595,7 +625,7 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
 
 - Linux の列: `linuxcols.dll`（XP の列ハンドラー）が NtQueryInformationByName（`ntdll-query-information-by-name`）でパーミッション、所有者、グループ、
   Linux のパスを出します。同じ DLL の「Linux の端末で開く」は `linux-launch.exe --terminal` を起動します。
-- ReactOS と Windows 7 のシェルでは、`session/shell-verbs.c` が .iso の「マウント」、.desktop の「開く」、「Linux の端末で開く」を登録します
+- ReactOS と Windows 7 のシェルでは、`session/shell-verbs.c` がディスク イメージ（.iso、.cue、.nrg、.img、.ima、.flp、.vfd）の「マウント」、.desktop の「開く」、「Linux の端末で開く」を登録します
   （`C:\xp\linux-apps` の `linux-launch.exe` を使います）。Windows 7 の端末は静的な動詞で、フォルダの窓の背景だけです。
   フォルダそのものに付けると、既定の動詞の無いクラスでダブルクリックがそれになるためです。ReactOS（0.4.16）は背景の静的な
   動詞を実行しないので、XP と同じ `linuxcols.dll` のメニュー ハンドラーを `C:\xp\linux-apps` に置き、フォルダ、ドライブ、
@@ -640,7 +670,7 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
 |---|---|---|
 | USB メモリとディスク イメージのマウント、ドライブ文字、取り出し | ○ | ○（Wine の mountmgr.sys。暗号化した USB メモリ、接続の音とバルーン、自動再生は XP だけ） |
 | ログオン・ログオフ・終了とメッセージ ボックスのサウンド | ○ | Windows 7 は ○（Windows 7 の起動音とスキーム）、ReactOS は ×（X のベル） |
-| .iso の「マウント」、.desktop の「開く」、「Linux の端末で開く」 | ○ | ○（`session/shell-verbs.c`。Windows 7 の端末はフォルダの窓の背景だけ） |
+| ディスク イメージの「マウント」、.desktop の「開く」、「Linux の端末で開く」 | ○ | ○（`session/shell-verbs.c`。Windows 7 の端末はフォルダの窓の背景だけ） |
 | 「ファイル名を指定して実行」から Linux のコマンド | ○ | ○（`session/shell-verbs.c`） |
 | プリンタ（CUPS） | ○ | ○（Wine の winspool。画面は各シェルのもの） |
 | ネットワーク ドライブ、マイ ネットワーク、共有、アクセス権の連動 | ○ | ×（XP の DLL と、XP の prefix に入れるプロバイダーを使います。Windows 2000 はネットワーク ドライブ、マイ ネットワーク、共有が ○） |

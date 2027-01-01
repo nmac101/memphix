@@ -1695,13 +1695,18 @@ static struct client *modal_dialog(const struct client *c)
 {
     struct client *dialog = NULL;
     if (!c || c->kind != KIND_NORMAL || c->hidden || covered_by(c->id)) return NULL;
-    if (c->hwnd && !is_disabled(c->id)) return NULL;
+    /* A dialog of Windows for a Linux window (session/linux-desktop.c) belongs to
+     * the window of Windows around it, and disables that. */
+    xcb_window_t frame = c->hwnd ? XCB_NONE : native_frame(c->id);
+    int disabled = is_disabled(frame ? frame : c->id);
+    if (c->hwnd && !disabled) return NULL;
     for (int i = 0; i < client_count; i++)
     {
         struct client *other = clients[i];
-        if (other == c || other->kind != KIND_NORMAL || other->hidden || !owned_by(other, c->id)) continue;
+        if (other == c || other->kind != KIND_NORMAL || other->hidden) continue;
+        if (!owned_by(other, c->id) && !(frame && owned_by(other, frame))) continue;
         if (dialog && other->focus_order < dialog->focus_order) continue;
-        if (c->hwnd ? !is_disabled(other->id) : wm_has(other->id, A._NET_WM_STATE, A._NET_WM_STATE_MODAL))
+        if (c->hwnd || (frame && disabled && other->hwnd) ? !is_disabled(other->id) : wm_has(other->id, A._NET_WM_STATE, A._NET_WM_STATE_MODAL))
             dialog = other;
     }
     return dialog;
@@ -3929,7 +3934,9 @@ static void handle_event(xcb_generic_event_t *ev)
             if (c && (c->kind == KIND_DESKTOP || c->kind == KIND_DOCK)) focus_shell(e->event, e->time);
             else if (focused_in_front(e->event)) ping(c);
             else focus_chosen(e->event);
-            wm_pass_click(e->detail, XCB_CURRENT_TIME);
+            xcb_window_t frame = c && !c->hwnd ? native_frame(c->id) : XCB_NONE;
+            if (frame && is_disabled(frame)) xcb_allow_events(conn, XCB_ALLOW_ASYNC_POINTER, XCB_CURRENT_TIME);
+            else wm_pass_click(e->detail, XCB_CURRENT_TIME);
         }
         break;
     }

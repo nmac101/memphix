@@ -343,6 +343,7 @@ arch_packages() {
         # logon screens and the permission prompt, all in C (bridge-wm/*.c,
         # session/*.c, greeter/*.c; these packages have their headers)
         libxcb glib2 gdk-pixbuf2 librsvg pango cairo libxkbcommon
+        xdg-desktop-portal xdg-desktop-portal-gtk libpipewire libxdamage python
         # w4w (w4w/: prefix creation and media extraction): a release's binary,
         # or built with Go (installed only then)
         curl
@@ -410,6 +411,7 @@ fedora_packages() {
         # logon screens and the permission prompt, all in C (bridge-wm/*.c,
         # session/*.c, greeter/*.c)
         libxcb glib2 gdk-pixbuf2 librsvg2 pango cairo libxkbcommon
+        xdg-desktop-portal xdg-desktop-portal-gtk pipewire-libs libXdamage python3
         # w4w (w4w/: prefix creation and media extraction): a release's binary,
         # or built with Go (installed only then)
         curl xz
@@ -487,7 +489,7 @@ build_packages() {
             libXinerama-devel libXcomposite-devel \
             freetype-devel fontconfig-devel gnutls-devel libglvnd-devel alsa-lib-devel pulseaudio-libs-devel \
             dbus-devel systemd-devel cups-devel gstreamer1-devel gstreamer1-plugins-base-devel \
-            libxcb-devel glib2-devel gdk-pixbuf2-devel pango-devel cairo-devel
+            libxcb-devel glib2-devel gdk-pixbuf2-devel pango-devel cairo-devel pipewire-devel libXdamage-devel gcc-c++
     else
         # (gettext: msgfmt, for Wine's own programs and dialogs in the session's
         # language; libxcomposite-dev: Direct3D and OpenGL drawn into child windows,
@@ -499,7 +501,7 @@ build_packages() {
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libxcb1-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-shape0-dev libxcb-xtest0-dev \
             libxcb-randr0-dev libxcb-present-dev libxcb-render0-dev libxcb-xfixes0-dev \
-            libglib2.0-dev libgdk-pixbuf-2.0-dev libcairo2-dev libpango1.0-dev
+            libglib2.0-dev libgdk-pixbuf-2.0-dev libcairo2-dev libpango1.0-dev libpipewire-0.3-dev libxdamage-dev g++
     fi
 }
 
@@ -541,6 +543,8 @@ else
         # "Mount" on .iso files (session/iso-mount.c) and USB sticks (session/removable.c),
         # without a password in the session
         udisks2 polkitd pkexec libpam-systemd
+        # The file dialogs, message boxes and screen sharing of Linux programs (session/linux-desktop.cpp)
+        xdg-desktop-portal xdg-desktop-portal-gtk libglib2.0-bin libpipewire-0.3-0 libxdamage1 python3
         # System Properties' Computer Name renames the computer (session/settings.c):
         # the new name resolves without /etc/hosts. Arch Linux's systemd has it.
         libnss-myhostname

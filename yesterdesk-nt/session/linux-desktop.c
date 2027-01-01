@@ -1,0 +1,373 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* The Windows half of what this session does for Linux programs, one process for
+ * each thing that the Linux half (session/linux-desktop.cpp) asks:
+ *
+ *   linux-desktop.exe --dialog      Open, Save As, Browse For Folder, a message box,
+ *                                   or the list of what to share of the screen;
+ *                                   also the files of sounds
+ *   linux-desktop.exe --key NAME    what a key of the keyboard is for
+ *
+ * The dialogs are those of comdlg32, shell32 and user32, so each version of Windows
+ * shows its own. What to show comes on the standard input until its end, as UTF-8
+ * texts that each end with a zero byte:
+ *
+ *   KIND OWNER NUMBER TITLE ...     KIND: open, several, save, folder, message, pick;
+ *                                   OWNER: the X11 window that asks, in decimal
+ *   message: NUMBER is MessageBox's type; then the text
+ *   pick: the choices; NUMBER is not used
+ *   sounds: keys of HKEY_CURRENT_USER; the answer is their Linux files, "" for none
+ *   the others: NUMBER is the filter to start with; then the folder as a Linux path,
+ *   the name, and for each filter its name and its patterns ("*.txt;*.doc")
+ *
+ * The answer on the standard output, ended in the same way: a number (the button, the
+ * choice or the filter), then the Linux paths that were chosen. Nothing: cancelled.
+ *
+ * The owner is the window of proxy.exe that has the title bar of the Linux window:
+ * Windows keeps it from input as long as the dialog is there, as any owner.
+ *
+ * --key prints 1 when a player of Windows took the key. Public Win32 APIs only.
+ * Built by bridge-wm/build.sh as .local/bridge/linux-desktop.exe. */
+#define _WIN32_WINNT 0x0501
+#include <windows.h>
+#include <commdlg.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include "linux-desktop.h"
+
+/* Japanese, or the English that every other language gets (session/linux-launch.c). */
+#define T(english, japanese) (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE ? L##japanese : L##english)
+#define CP_UNIXCP 65010
+#define FILES 65536
+
+static char *input;
+static size_t left;
+
+static void read_input(void)
+{
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    size_t room = 65536;
+    DWORD got;
+
+    input = malloc(room);
+    while (input && ReadFile(in, input + left, (DWORD)(room - left), &got, NULL) && got)
+    {
+        left += got;
+        if (left == room && !(input = realloc(input, room *= 2))) break;
+    }
+    if (!input || (left && input[left - 1])) ExitProcess(2);
+}
+
+/* The next text, NULL after the last. */
+static const char *next(void)
+{
+    const char *text = input;
+
+    if (!left) return NULL;
+    input += strlen(text) + 1;
+    left -= strlen(text) + 1;
+    return text;
+}
+
+static WCHAR *next_wide(void)
+{
+    const char *text = next();
+    int length = text ? MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0) : 0;
+    WCHAR *wide = calloc(length + 1, sizeof(WCHAR));
+
+    if (length && wide) MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, length);
+    return wide ? wide : (WCHAR *)L"";
+}
+
+static void answer(const char *text)
+{
+    DWORD wrote;
+
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)strlen(text) + 1, &wrote, NULL);
+}
+
+static void answer_number(unsigned number)
+{
+    char text[16];
+
+    wsprintfA(text, "%u", number);
+    answer(text);
+}
+
+static BOOL answer_path(const WCHAR *path)
+{
+    typedef char *(CDECL *unix_file_name)(const WCHAR *);
+    unix_file_name get = (unix_file_name)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "wine_get_unix_file_name");
+    char *name = get ? get(path) : NULL;
+
+    if (!name) return FALSE;
+    answer(name);
+    HeapFree(GetProcessHeap(), 0, name);
+    return TRUE;
+}
+
+/* The Windows path of a Linux one. */
+static void dos_path(const char *unix_path, WCHAR *out, size_t size)
+{
+    typedef WCHAR *(CDECL *dos_file_name)(const char *);
+    dos_file_name get = (dos_file_name)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "wine_get_dos_file_name");
+    WCHAR *name = get && unix_path && *unix_path ? get(unix_path) : NULL;
+
+    *out = 0;
+    if (!name) return;
+    if (wcslen(name) < size) wcscpy(out, name);
+    HeapFree(GetProcessHeap(), 0, name);
+}
+
+struct owner
+{
+    ULONG_PTR window;
+    HWND found;
+};
+
+static BOOL CALLBACK find_owner(HWND hwnd, LPARAM param)
+{
+    struct owner *owner = (struct owner *)param;
+    WCHAR name[32];
+
+    if (!GetClassNameW(hwnd, name, 32) || wcscmp(name, L"YesterDeskNtProxy") ||
+        (ULONG_PTR)GetWindowLongPtrW(hwnd, GWLP_USERDATA) != owner->window) return TRUE;
+    owner->found = hwnd;
+    return FALSE;
+}
+
+static int CALLBACK folder_shown(HWND hwnd, UINT message, LPARAM lparam, LPARAM folder)
+{
+    (void)lparam;
+    if (message == BFFM_INITIALIZED && *(const WCHAR *)folder) SendMessageW(hwnd, BFFM_SETSELECTIONW, TRUE, folder);
+    return 0;
+}
+
+static void browse(HWND owner, const WCHAR *title)
+{
+    static WCHAR folder[MAX_PATH], path[MAX_PATH];
+    BROWSEINFOW info = {0};
+    ITEMIDLIST *item;
+
+    dos_path(next(), folder, MAX_PATH);
+    info.hwndOwner = owner;
+    info.lpszTitle = title;
+    info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    info.lpfn = folder_shown;
+    info.lParam = (LPARAM)folder;
+    OleInitialize(NULL);
+    if (!(item = SHBrowseForFolderW(&info))) return;
+    if (SHGetPathFromIDListW(item, path))
+    {
+        answer_number(0);
+        answer_path(path);
+    }
+    CoTaskMemFree(item);
+}
+
+/* 0, or why a file cannot be made or written as PATH. */
+static DWORD cannot_write(const WCHAR *path)
+{
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    DWORD error;
+
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(file);
+        return 0;
+    }
+    error = GetLastError();
+    if (error != ERROR_FILE_NOT_FOUND) return error;
+    file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (file == INVALID_HANDLE_VALUE) return GetLastError();
+    CloseHandle(file);
+    return 0;
+}
+
+static void files(HWND owner, const WCHAR *title, unsigned index, BOOL save, BOOL several)
+{
+    static WCHAR names[FILES], folder[MAX_PATH], path[MAX_PATH * 2], filter[FILES], extension[16];
+    WCHAR *at = filter, *end = filter + FILES - 2, *text, *dot, *name, *why = NULL;
+    OPENFILENAMEW info = {0};
+    DWORD error;
+
+    dos_path(next(), folder, MAX_PATH);
+    text = next_wide();
+    if (wcslen(text) < MAX_PATH) wcscpy(names, text);
+    dot = wcsrchr(names, '.');
+    if (dot && wcslen(dot) < ARRAYSIZE(extension)) wcscpy(extension, dot + 1);
+    while (left)
+    {
+        text = next_wide();
+        if (at + wcslen(text) + 1 >= end) break;
+        wcscpy(at, text);
+        at += wcslen(text) + 1;
+    }
+    info.lStructSize = sizeof(info);
+    info.hwndOwner = owner;
+    info.lpstrFilter = at == filter ? NULL : filter;
+    info.nFilterIndex = index + 1;
+    info.lpstrFile = names;
+    info.nMaxFile = FILES;
+    info.lpstrInitialDir = folder;
+    info.lpstrTitle = *title ? title : NULL;
+    info.lpstrDefExt = *extension ? extension : NULL;
+    info.Flags = OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST |
+                 (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST) | (several ? OFN_ALLOWMULTISELECT : 0);
+    for (;;)
+    {
+        if (!(save ? GetSaveFileNameW(&info) : GetOpenFileNameW(&info))) return;
+        if (!save || !(error = cannot_write(names))) break;
+        /* As Windows says it, in its language. */
+        FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error, 0,
+                       (WCHAR *)&why, 0, NULL);
+        _snwprintf(path, ARRAYSIZE(path) - 1, L"%ls\n%ls", names, why ? why : L"");
+        MessageBoxW(owner, path, info.lpstrTitle, MB_OK | MB_ICONWARNING);
+        LocalFree(why);
+        why = NULL;
+    }
+    answer_number(info.nFilterIndex ? info.nFilterIndex - 1 : 0);
+    /* Of several the first is their folder. */
+    name = names + wcslen(names) + 1;
+    if (!several || !*name)
+    {
+        answer_path(names);
+        return;
+    }
+    for (; *name; name += wcslen(name) + 1)
+    {
+        _snwprintf(path, ARRAYSIZE(path) - 1, L"%ls%ls%ls", names, names[wcslen(names) - 1] == '\\' ? L"" : L"\\", name);
+        answer_path(path);
+    }
+}
+
+/* The files that the keys name as their default values. */
+static void sounds(void)
+{
+    WCHAR value[MAX_PATH], path[MAX_PATH];
+
+    while (left)
+    {
+        DWORD size = sizeof(value);
+
+        if (SHGetValueW(HKEY_CURRENT_USER, next_wide(), NULL, NULL, value, &size) || !*value ||
+            !ExpandEnvironmentStringsW(value, path, MAX_PATH) ||
+            (!wcschr(path, '\\') && !SearchPathW(L"C:\\windows\\media", value, NULL, MAX_PATH, path, NULL)) ||
+            GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES || !answer_path(path)) answer("");
+    }
+}
+
+static INT_PTR CALLBACK pick_procedure(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    HWND list = GetDlgItem(hwnd, PICK_LIST);
+
+    switch (message)
+    {
+    case WM_INITDIALOG:
+        SetWindowTextW(hwnd, (const WCHAR *)lparam);
+        SetDlgItemTextW(hwnd, PICK_TEXT, T("&Choose what to share:", "共有するものを選んでください(&C):"));
+        SetDlgItemTextW(hwnd, IDCANCEL, T("Cancel", "キャンセル"));
+        while (left) SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)next_wide());
+        SendMessageW(list, LB_SETCURSEL, 0, 0);
+        SetForegroundWindow(hwnd);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wparam) == PICK_LIST && HIWORD(wparam) == LBN_DBLCLK) wparam = IDOK;
+        if (wparam == IDOK) EndDialog(hwnd, 1 + SendMessageW(list, LB_GETCURSEL, 0, 0));
+        else if (wparam == IDCANCEL) EndDialog(hwnd, 0);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static int dialog(HINSTANCE instance)
+{
+    const char *kind, *window, *number;
+    struct owner owner = {0};
+    WCHAR *title;
+    INT_PTR chosen;
+
+    read_input();
+    kind = next();
+    window = next();
+    number = next();
+    if (!kind || !window || !number) return 2;
+    title = next_wide();
+    owner.window = strtoul(window, NULL, 10);
+    if (owner.window) EnumWindows(find_owner, (LPARAM)&owner);
+    if (!strcmp(kind, "message"))
+        /* In front, as the program that asks may have no window at all. */
+        answer_number(MessageBoxW(owner.found, next_wide(), title, strtoul(number, NULL, 10) | MB_SETFOREGROUND));
+    else if (!strcmp(kind, "pick"))
+    {
+        chosen = DialogBoxParamW(instance, MAKEINTRESOURCEW(PICK), owner.found, pick_procedure, (LPARAM)title);
+        if (chosen > 0) answer_number((unsigned)chosen - 1);
+    }
+    else if (!strcmp(kind, "sounds")) sounds();
+    else if (!strcmp(kind, "folder")) browse(owner.found, title);
+    else files(owner.found, title, strtoul(number, NULL, 10), !strcmp(kind, "save"), !strcmp(kind, "several"));
+    return 0;
+}
+
+/* The players of Windows take the key as WM_APPCOMMAND; Media Player 6.4 knows only
+ * the commands of its own menu. */
+static BOOL player(unsigned command, unsigned old_command)
+{
+    HWND window = FindWindowW(L"WMPlayerApp", NULL);
+
+    if (window) return PostMessageW(window, WM_APPCOMMAND, (WPARAM)window, MAKELPARAM(0, command));
+    window = FindWindowW(L"Media Player 2", NULL);
+    return window && PostMessageW(window, WM_COMMAND, old_command, 0);
+}
+
+static void open(const WCHAR *what, const WCHAR *argument)
+{
+    ShellExecuteW(NULL, NULL, what, argument, NULL, SW_SHOWNORMAL);
+}
+
+static int key(const WCHAR *name)
+{
+    static const struct { const WCHAR *name; unsigned command, old_command; } players[] = {
+        {L"PlayPause", APPCOMMAND_MEDIA_PLAY_PAUSE, 3047}, {L"Stop", APPCOMMAND_MEDIA_STOP, 3048},
+        {L"Previous", APPCOMMAND_MEDIA_PREVIOUSTRACK, 3049}, {L"Next", APPCOMMAND_MEDIA_NEXTTRACK, 3050}};
+    WCHAR shell[MAX_PATH], program[MAX_PATH];
+    DWORD size;
+    size_t i;
+
+    for (i = 0; i < ARRAYSIZE(players); i++)
+        if (!wcscmp(name, players[i].name))
+        {
+            answer_number(player(players[i].command, players[i].old_command));
+            return 0;
+        }
+    if (!wcscmp(name, L"web")) open(L"iexplore.exe", NULL);
+    else if (!wcscmp(name, L"mail")) open(L"mailto:", NULL);
+    else if (!wcscmp(name, L"calculator")) open(L"calc.exe", NULL);
+    else if (!wcscmp(name, L"media"))
+    {
+        /* The path that Setup registers, of the newest player that is there. */
+        size = sizeof(program);
+        if (SHGetValueW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\wmplayer.exe", NULL,
+                        NULL, program, &size)) wcscpy(program, L"mplayer2.exe");
+        open(program, NULL);
+    }
+    else
+    {
+        /* A folder of the shell's own explorer (session/shells.c). */
+        size = GetEnvironmentVariableW(L"YESTERDESK_NT_FOLDER_SHELL", shell, MAX_PATH);
+        if (!size || size >= MAX_PATH) wcscpy(shell, L"explorer.exe");
+        open(shell, wcscmp(name, L"documents") ? L"/n,::{20D04FE0-3AEA-1069-A2D8-08002B30309D}" : L"/n,::{450D8FBA-AD25-11D0-98A8-0800361B1103}");
+    }
+    return 0;
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int show)
+{
+    (void)previous; (void)show;
+    if (!wcscmp(line, L"--dialog")) return dialog(instance);
+    if (!wcsncmp(line, L"--key ", 6)) return key(line + 6);
+    return 2;
+}

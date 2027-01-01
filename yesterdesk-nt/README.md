@@ -28,4 +28,5 @@ Not in it: the logon screens (YesterDesk has one), and what needs changes to the
 
 ## License
 
-[LGPL-2.1-or-later](LICENSE).
+[LGPL-2.1-or-later](LICENSE). The programs with an SPDX line of GPL-2.0-or-later (`session/linux-desktop.cpp`, `../yesterdesk-shared`)
+are programs of their own.

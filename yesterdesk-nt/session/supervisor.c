@@ -1000,6 +1000,20 @@ static void reconnect_drives(void)
     g_free(provider);
 }
 
+/* What Linux programs have of a desktop: dialogs, screen sharing, keys, sounds and
+ * the programs of a login (session/linux-desktop.cpp). */
+static void start_linux_desktop(void)
+{
+    static Proc *running;
+    char *program = bridge("linux-desktop");
+    if (is_executable(program) && (!running || proc_poll(running))) {
+        char **command = strv_new(program, S.wine, S.shell->key, NULL);
+        running = spawn(command, "linux-desktop");
+        g_strfreev(command);
+    }
+    g_free(program);
+}
+
 /* Once the shell is up: Windows 2000's AutoRun of the CDs that arrive, which
  * its own Explorer does not take from Wine's drives (autoplay.exe --watch). */
 static void start_autorun(void)
@@ -2160,7 +2174,7 @@ static void run(void)
                 start_guard();
                 start_removable();
                 /* One at a time, while the desktop is already usable */
-                Due tasks[] = { { 2, start_tray_icon }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
+                Due tasks[] = { { 2, start_tray_icon }, { 3, start_linux_desktop }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
                                 { 10, start_drive_watch }, { 11, start_autorun },
                                 { 12, start_shares }, { 15, start_network_places }, { 60, daily_check } };
                 later(tasks, G_N_ELEMENTS(tasks));

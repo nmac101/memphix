@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+#include <windows.h>
+#include "linux-desktop.h"
+1 RT_MANIFEST "linux-launch.manifest"
+
+PICK DIALOGEX 0, 0, 220, 164
+STYLE DS_MODALFRAME | DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT "", PICK_TEXT, 7, 7, 206, 9
+    LISTBOX PICK_LIST, 7, 19, 206, 118, LBS_NOINTEGRALHEIGHT | LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 109, 143, 50, 14
+    PUSHBUTTON "", IDCANCEL, 163, 143, 50, 14
+END

@@ -23,7 +23,7 @@ DEPENDS_NT = ('libsdl2-2.0-0', 'libfreetype6', 'libfontconfig1', 'libgnutls30t64
               'libxcb-composite0', 'libxcb-damage0', 'libxcb-shape0', 'libxcb-xtest0', 'libxcb-randr0', 'libxcb-present0', 'libxcb-render0', 'libxcb-xfixes0', 'librsvg2-common',
               'xvfb', 'x11-xkb-utils', 'xinput', 'xterm', 'cabextract', '7zip', 'curl', 'ca-certificates', 'locales')
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'xserver-xorg', 'xserver-xephyr', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'pipewire',
-              'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri', 'libcanberra-gtk3-module', 'libcanberra-pulse')
+              'lightdm | x-display-manager', 'polkitd', 'pkexec', 'libgl1-mesa-dri', 'libcanberra-gtk3-module', 'libcanberra-pulse')
 # What Setup needs to install Windows from an ISO.
 RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils')
 # Sound and film formats, network drives, printers, and the look of GTK 2 programs.

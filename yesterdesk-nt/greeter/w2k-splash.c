@@ -1,7 +1,7 @@
 /* Show Windows 2000's "Please wait..." status dialog while its shell starts,
  * or while the session ends: the Windows 2000 counterpart of xp-splash
  * (greeter/xp-splash.c), with its arguments and the words it reads from stdin
- * ('logoff', 'updating', 'saving', 'shutdown'). After yuyukkuri's greeter/w2k-splash.py in
+ * ('logoff', 'saving', 'shutdown'). After yuyukkuri's greeter/w2k-splash.py in
  * PR #14.
  *
  *   w2k-splash logon|logoff [--dpi N]
@@ -41,7 +41,7 @@ static char *line(SplashWord word)
 {
     static const guint32 numbers[] = {W2K_IDS_STATUS_PERSONAL, W2K_IDS_STATUS_LOGOFF, W2K_IDS_STATUS_SAVING,
                                       W2K_IDS_STATUS_SHUTDOWN};
-    return word == SPLASH_UPDATING ? NULL : w2k_winlogon_string(screen->assets, numbers[word]);
+    return w2k_winlogon_string(screen->assets, numbers[word]);
 }
 
 static cairo_surface_t *render(int width, int height, const char *text)

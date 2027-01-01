@@ -1,6 +1,5 @@
 /* Let XP's and Windows 7's User Accounts change this computer's accounts, XP's Network
- * Connections' Repair clear an interface's neighbour cache, and yesterdesk-nt's settings tool
- * update yesterdesk-nt and choose the login screen. Run as root.
+ * Connections' Repair clear an interface's neighbour cache. Run as root.
  *
  *   sudo account-setup --user USER           apply it (scripts/setup.sh runs it)
  *   sudo account-setup --user USER --check   exit 1 when it needs applying
@@ -23,13 +22,10 @@
  * neigh-flush): /usr/local/libexec/yesterdesk-nt-network and
  * /usr/share/polkit-1/actions/org.yesterdesk-nt.network.policy.
  *
- * And for the settings tool (session/setup-root.c): /usr/local/libexec/yesterdesk-nt-setup-root
- * and /usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy. Its update asks for the
- * password each time; choosing among the installed login screens asks for none.
- *
  * An earlier version also wrote
  * /etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules, which let USER change
- * accounts without a password: applying removes it, and so does --undo. USER
+ * accounts without a password, and had a settings tool with a root helper of its
+ * own: applying removes them, and so does --undo. USER
  * is still taken, as scripts/setup.sh gives it, and changes nothing.
  *
  * Nothing else changes. Accounts are then changed through session/account.c,
@@ -53,13 +49,14 @@
 
 #define HELPER "usr/local/libexec/yesterdesk-nt-account"
 #define ACTION "usr/share/polkit-1/actions/org.yesterdesk-nt.account.policy"
-/* An earlier version's rule, which let the changes through without a password. */
-#define OLD_RULE "etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules"
 #define NETWORK_HELPER "usr/local/libexec/yesterdesk-nt-network"
 #define NETWORK_ACTION "usr/share/polkit-1/actions/org.yesterdesk-nt.network.policy"
-#define SETUP_HELPER "usr/local/libexec/yesterdesk-nt-setup-root"
-#define SETUP_ACTION "usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy"
-#define PROGRAMS 3
+/* Earlier versions' files: the rule that let the changes through without a
+ * password, and what the settings tool did as root. */
+static const char *const OLD[] = { "etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules",
+                                   "usr/local/libexec/yesterdesk-nt-setup-root",
+                                   "usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy" };
+#define PROGRAMS 2
 #define FILES (PROGRAMS * 2)
 
 /* One action: ACTIVE is what the active local session needs, MORE further annotations. */
@@ -86,9 +83,6 @@
 #define POLICY(id, description, description_ja, message, message_ja, path) \
     POLICY_FILE(ONE_ACTION(id, description, description_ja, message, message_ja, "auth_admin_keep", path, ""))
 
-/* pkexec takes the action whose first argument is the one it is given. */
-#define ARGUMENT(text) "    <annotate key=\"org.freedesktop.policykit.exec.argv1\">" text "</annotate>\n"
-
 static const char ACTION_TEXT[] =
     POLICY("org.yesterdesk-nt.account", "Change user accounts from User Accounts",
            "[ユーザー アカウント] からユーザー アカウントを変更します",
@@ -99,15 +93,6 @@ static const char NETWORK_ACTION_TEXT[] =
            "[ネットワーク接続] からネットワーク接続を修復します",
            "Authentication is required to repair a network connection", "ネットワーク接続を修復するには認証が必要です",
            "/usr/local/libexec/yesterdesk-nt-network");
-static const char SETUP_ACTION_TEXT[] = POLICY_FILE(
-    ONE_ACTION("org.yesterdesk-nt.setup", "Update yesterdesk-nt or add a shell", "yesterdesk-nt の更新とシェルの追加をします",
-               "Authentication is required to update yesterdesk-nt or add a shell",
-               "yesterdesk-nt の更新とシェルの追加には認証が必要です",
-               "auth_admin", "/usr/local/libexec/yesterdesk-nt-setup-root", ARGUMENT("broker"))
-    ONE_ACTION("org.yesterdesk-nt.login-screen", "Choose the shell of the next login", "次のログインで使うシェルを選びます",
-               "Authentication is required to change the login screen", "ログイン画面を変更するには認証が必要です",
-               "yes", "/usr/local/libexec/yesterdesk-nt-setup-root", ARGUMENT("login-screen")));
-
 static const char *root_dir = "/";
 
 static char *path_of(const char *name)
@@ -148,7 +133,7 @@ typedef struct {
 static void wanted(const char *helpers, Wanted files[FILES])
 {
     static const char *const programs[PROGRAMS][2] = {
-        { HELPER, "yesterdesk-nt-account" }, { NETWORK_HELPER, "yesterdesk-nt-network" }, { SETUP_HELPER, "yesterdesk-nt-setup-root" },
+        { HELPER, "yesterdesk-nt-account" }, { NETWORK_HELPER, "yesterdesk-nt-network" },
     };
     for (int i = 0; i < PROGRAMS; i++) {
         char *source = g_build_filename(helpers, programs[i][1], NULL);
@@ -162,7 +147,6 @@ static void wanted(const char *helpers, Wanted files[FILES])
     }
     files[1] = (Wanted){ ACTION, g_strdup(ACTION_TEXT), strlen(ACTION_TEXT), 0644 };
     files[3] = (Wanted){ NETWORK_ACTION, g_strdup(NETWORK_ACTION_TEXT), strlen(NETWORK_ACTION_TEXT), 0644 };
-    files[5] = (Wanted){ SETUP_ACTION, g_strdup(SETUP_ACTION_TEXT), strlen(SETUP_ACTION_TEXT), 0644 };
 }
 
 static bool holds(const Wanted *file)
@@ -176,19 +160,32 @@ static bool holds(const Wanted *file)
     return same;
 }
 
-/* Whether the earlier version's rule is there, or may be: only root can look. */
-static bool old_rule(void)
+/* Whether an earlier version's file is there, or may be: only root can look at the rule. */
+static bool old_files(void)
 {
-    char *path = path_of(OLD_RULE);
-    struct stat st;
-    bool there = !lstat(path, &st) || errno != ENOENT;
-    g_free(path);
+    bool there = false;
+    for (size_t i = 0; i < G_N_ELEMENTS(OLD); i++) {
+        char *path = path_of(OLD[i]);
+        struct stat st;
+        there |= !lstat(path, &st) || errno != ENOENT;
+        g_free(path);
+    }
     return there;
+}
+
+static void remove_file(const char *name)
+{
+    char *path = path_of(name);
+    if (unlink(path) && errno != ENOENT) {
+        fprintf(stderr, "%s: %s\n", path, g_strerror(errno));
+        exit(1);
+    }
+    g_free(path);
 }
 
 static bool needed(const Wanted files[FILES])
 {
-    bool need = old_rule();
+    bool need = old_files();
     for (int i = 0; i < FILES; i++)
         need |= !holds(&files[i]);
     return need;
@@ -216,16 +213,12 @@ static void write_file(const Wanted *file)
     g_free(path);
 }
 
-/* Remove the old rule and write the files that differ; whether it changed anything. */
+/* Remove the old files and write the files that differ; whether it changed anything. */
 static bool apply(const Wanted files[FILES])
 {
-    bool changed = old_rule();
-    char *rule = path_of(OLD_RULE);
-    if (unlink(rule) && errno != ENOENT) {
-        fprintf(stderr, "%s: %s\n", rule, g_strerror(errno));
-        exit(1);
-    }
-    g_free(rule);
+    bool changed = old_files();
+    for (size_t i = 0; i < G_N_ELEMENTS(OLD); i++)
+        remove_file(OLD[i]);
     for (int i = 0; i < FILES; i++)
         if (!holds(&files[i])) {
             write_file(&files[i]);
@@ -236,16 +229,11 @@ static bool apply(const Wanted files[FILES])
 
 static void undo(void)
 {
-    static const char *const names[] = { HELPER, ACTION, NETWORK_HELPER, NETWORK_ACTION, SETUP_HELPER, SETUP_ACTION,
-                                         OLD_RULE };
-    for (size_t i = 0; i < G_N_ELEMENTS(names); i++) {
-        char *path = path_of(names[i]);
-        if (unlink(path) && errno != ENOENT) {
-            fprintf(stderr, "%s: %s\n", path, g_strerror(errno));
-            exit(1);
-        }
-        g_free(path);
-    }
+    static const char *const names[] = { HELPER, ACTION, NETWORK_HELPER, NETWORK_ACTION };
+    for (size_t i = 0; i < G_N_ELEMENTS(names); i++)
+        remove_file(names[i]);
+    for (size_t i = 0; i < G_N_ELEMENTS(OLD); i++)
+        remove_file(OLD[i]);
 }
 
 int main(int argc, char **argv)
@@ -273,7 +261,7 @@ int main(int argc, char **argv)
         root_dir = root;
     if (take_back) {
         undo();
-        puts("Accounts: yesterdesk-nt-account, yesterdesk-nt-network, yesterdesk-nt-setup-root and their polkit actions removed");
+        puts("Accounts: yesterdesk-nt-account, yesterdesk-nt-network and their polkit actions removed");
         return 0;
     }
     if (!user) {
@@ -299,7 +287,7 @@ int main(int argc, char **argv)
         return 0;
     }
     /* polkit reads its rules and actions again on its own: nothing to restart. */
-    puts("Accounts: User Accounts changes accounts, Network Connections repairs a connection, "
-         "and yesterdesk-nt's settings update it, after an administrator's password");
+    puts("Accounts: User Accounts changes accounts and Network Connections repairs a connection, "
+         "after an administrator's password");
     return 0;
 }

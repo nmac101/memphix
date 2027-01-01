@@ -372,32 +372,14 @@ LLM が操作している間は、点滅する点の付いたロボットにな�
 ## Linux のアプリのスタートメニュー（`session/linux-apps.c`）
 
 - XDG の `applications` の desktop entry を読み、表示するアプリごとに、prefix の共通の Programs にショートカットを置きます。
-  名前には ` (Linux)` を付け、分類（Categories）から XP のフォルダ（アクセサリ、インターネットなど）に入れます。
+  名前はアプリの名前のままです。同じフォルダに同じ名前のものがあれば（Windows 自身のショートカットも含む）` (2)` を付けます。
+- 分類（Categories）から、Windows が同じ種類のプログラムを置くフォルダに入れます。Windows に無いフォルダは作りません。
+  アクセサリ、ゲーム、通信、エンターテイメント、システム ツールの場所は、Windows 自身のショートカット（電卓、ソリティアなど）の場所で
+  知るので、メディアの言語によりません。ブラウザー、メール、オフィス、開発などのプログラムは「プログラム」に直接置きます。
 - ショートカットの先は `linux-launch.exe`（`session/linux-launch.c`）で、`/usr/bin/env` 経由で Linux のプログラムを起動します。
   アイコンはアイコンテーマから .ico を作ります。
-- 作ったものは `C:\xp\linux-apps\state.json` に記録し、消えたアプリの分だけを片付けます。セッション中は
+- 作ったものは `C:\xp\linux-apps\state.json` に記録し、消えたアプリの分だけを片付けます（`C:\xp\linux-apps` のプログラムを指すショートカットだけを消します）。セッション中は
   `session/linux-apps-watch.c` が inotify で見張り、パッケージの導入・削除のたびに `linux-apps.c` を起動し直します。
-
-## yesterdesk-nt の設定（`session/setup-window.c`、`w4w setup-tool`）
-
-- 窓（`yesterdesk-nt-settings.exe`）は `linux-apps.c` が `C:\xp\linux-apps` とスタートメニューに置きます。隣の `setup-tool`（シェルスクリプト）を通して
-  `w4w setup-tool`（`w4w/internal/setuptool`）に尋ねます。やり取りは `linuxhelper.h` の依頼ファイルです。
-- 更新とシェルの追加は、窓から切り離したジョブ（`setup-tool job`）が、導入済みのシェルごとに `scripts/setup.sh` を実行して行います。
-  状態は `.local/setup-tool/` の `job.json`、`job.log`、動いている間の印は `job.lock` のロックです。
-- root の操作は `yesterdesk-nt-setup-root broker`（`session/setup-root.c`）を pkexec で一度だけ起動し、`setup.sh` の `sudo` をその
-  クライアントに差し替えてソケットで渡します。パスワードは一度で済みます。
-- シェルの切り替えは、AccountsService（無ければ `~/.dmrc`）のセッションと、`yesterdesk-nt-setup-root login-screen` によるログイン画面の変更です。
-  LightDM は設定を起動時にしか読まないので、`greeter-session` は固定の `yesterdesk-nt-greeter` にし、その desktop ファイルの中身を替えます。
-  v0.20 までは `greeter-session` がシェルごとの名前（`xp-greeter` など）でした。その頃に起動したままの LightDM のために、
-  インストール済みのシェルごとの desktop ファイルにも同じ中身を書きます。
-  ログイン画面は、始めるセッションを `/etc/yesterdesk-nt/login-session` で知ります。
-  窓は、`status` の答えの `current` と `shell`（シェルごとに 1 行）で選べるものを決めます。
-  切り替え先のシェルのログイン画面が入っていない（シェルごとの desktop ファイルが無い）ときは、`login-session` だけを書いて終了コード 3 で終わり、
-  `setup-tool` は答えの `notice` で、窓はメッセージで知らせます。ファイルのコピーは、パスワードなしのこの操作ではしません。
-- 更新とシェルの追加は、yesterdesk-nt の LightDM の設定（`95-xp-greeter.conf`）があれば `setup.sh` に `--greeter-keep` を渡します。
-  導入済みのシェルすべてのログイン画面のファイルが入り、表示する画面と既定のセッションは変わりません（`greeter/install.sh --keep`）。
-- `supervisor.c` は、デスクトップが出て 60 秒後と、その後 1 時間ごとに `setup-tool daily` を起動します（問い合わせは 1 日 1 回）。
-  ログオフのときに `job.lock` が使われていれば、ログオフの画面に「更新しています」と出して待ちます。
 
 ## Windows の設定画面で Linux を設定する（`session/settings.c`）
 

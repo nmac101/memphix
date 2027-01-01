@@ -5,7 +5,7 @@
  *
  * The session supervisor runs this. 'logon' shows XP's big "welcome" until it
  * is terminated; 'logoff' shows "Logging off..." and changes its line for each
- * word read from stdin ('logoff', 'updating', 'saving', 'shutdown'). It exits with status 2
+ * word read from stdin ('logoff', 'saving', 'shutdown'). It exits with status 2
  * when the Welcome screen's files are not set up (greeter/install.sh), so the
  * session goes on without it. The window stays above the windows mapped after
  * it.
@@ -36,7 +36,7 @@ static int print_string;
 static char *line(SplashWord word)
 {
     static const int numbers[] = {1679, 1691, 1687, 1684};
-    return word == SPLASH_UPDATING ? NULL : assets_string(screen->assets, MODULE_WINLOGON, numbers[word]);
+    return assets_string(screen->assets, MODULE_WINLOGON, numbers[word]);
 }
 
 static cairo_surface_t *render(int width, int height, const char *text)

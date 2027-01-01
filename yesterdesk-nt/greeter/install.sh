@@ -15,12 +15,6 @@
 #                                Windows 2000's logon screen (greeter/win2k-greeter.c) from
 #                                w4w extract-win2k's output, in its media's language; SESSION
 #                                defaults to win2k-shell
-#   greeter/install.sh --keep ...
-#                                before any of the above: copy the files, and leave the
-#                                screen LightDM shows and its default session as they are
-#                                (the settings tool's updates and new shells; the screen is
-#                                chosen in its window). Without yesterdesk-nt's LightDM
-#                                configuration, only the files
 #   greeter/install.sh --remove  go back to the greeter LightDM used before
 #   greeter/install.sh --update  replace the Python greeter an earlier version (before 0.18)
 #                                installed with the C one, with the files it has already
@@ -30,7 +24,6 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 share=/usr/local/share/yesterdesk-nt/greeter
 seat=/etc/lightdm/lightdm.conf.d/95-xp-greeter.conf
-kept=
 sudo() { if [[ $EUID -eq 0 ]]; then "$@"; else command sudo "$@"; fi; }
 # The lock screens' PAM service: Debian's common-auth, or the system-auth of
 # Arch Linux and Fedora.
@@ -43,36 +36,11 @@ install_lock_pam() {
             sudo install -Dm644 /dev/stdin /etc/pam.d/yesterdesk-nt-lock
     fi
 }
-keep=no
-if [[ ${1:-} == --keep ]]; then
-    keep=yes
-    shift
-fi
 # use_greeter SHELL SESSION: LightDM shows SHELL's screen, whose users without a
 # last session of that shell get SESSION. LightDM reads its configuration only
 # when it starts, but the greeter's desktop file and login-session each time: so
-# the settings tool (session/setup-root.c login-screen) changes them for the next login.
-# With --keep the screen and the session stay the present ones; SHELL's own
-# desktop file, which says that its screen is installed, is there already.
+# they hold for the next login already.
 use_greeter() {
-    if [[ $keep == yes ]]; then
-        [[ -e $seat ]] || { kept='no LightDM configuration of yesterdesk-nt'; return 0; }
-        local shown=/usr/share/xgreeters/yesterdesk-nt-greeter.desktop
-        if [[ -e $shown ]] && grep -qx 'greeter-session=yesterdesk-nt-greeter' "$seat"; then
-            # A LightDM started before v0.21 may read SHELL's own file: the same as the others.
-            sudo install -Dm644 "$shown" "/usr/share/xgreeters/$1-greeter.desktop"
-            kept='LightDM shows the same screen as before'
-            return 0
-        fi
-        # From before v0.21: the same screen and session under the fixed name.
-        local old session
-        old=$(sed -n 's/^greeter-session=\(xp\|win7\|win2k\|reactos\)-greeter$/\1/p' "$seat" | head -n 1)
-        session=$(sed -n 's/^user-session=//p' "$seat" | head -n 1)
-        if [[ -n $old && -x /usr/local/libexec/yesterdesk-nt-$old-greeter ]]; then
-            set -- "$old" "${session:-$2}"
-            kept='LightDM shows the same screen as before'
-        fi
-    fi
     sudo install -Dm644 "$root/greeter/$1-greeter.desktop" /usr/share/xgreeters/yesterdesk-nt-greeter.desktop
     # A LightDM started before v0.21 reads the file of one of the shells' own
     # names until it is restarted: those present say the same meanwhile.
@@ -85,13 +53,7 @@ use_greeter() {
     printf '[Seat:*]\ngreeter-session=yesterdesk-nt-greeter\nuser-session=%s\n' "$2" | sudo install -Dm644 /dev/stdin "$seat"
 }
 # installed WHAT SETTINGS: the last line.
-installed() {
-    if [[ -n $kept ]]; then
-        printf 'Installed the files of %s (%s). Settings: %s\n' "$1" "$kept" "$2"
-    else
-        printf 'Installed %s as %s. Settings: %s\n' "$1" "$seat" "$2"
-    fi
-}
+installed() { printf 'Installed %s as %s. Settings: %s\n' "$1" "$seat" "$2"; }
 if [[ ${1:-} == --remove ]]; then
     sudo rm -f "$seat" /etc/pam.d/yesterdesk-nt-lock /etc/yesterdesk-nt/login-session /usr/share/xgreeters/yesterdesk-nt-greeter.desktop
     printf 'Removed %s; LightDM uses its previous greeter after a restart.\n' "$seat"

@@ -23,7 +23,7 @@ yesterdesk-nt-setup --shell xp --media /path/to/xp.iso
 
 - システムは変えません。パッケージの導入や `sudo` を使う設定を飛ばし、そのユーザーのシェルのファイルと prefix だけを作ります。下の「マシンに加える変更」は、`setup.sh` を直接実行したときのものです。
 - `package/sync.sh` が、プログラムと Wine をユーザーのコピーに写します（`yesterdesk-nt-setup` とログインのたびに、変わったときだけ）。`setup.sh` は、その印の `.yesterdesk-nt-packaged` でパッケージのコピーだと知ります。
-- 使えないもの: `--greeter`、「yesterdesk-nt の設定」からの更新とシェルの追加、「ユーザー アカウント」からの変更、フォルダーの共有（Samba）、ネットワーク接続の「修復」。
+- 使えないもの: `--greeter`、「ユーザー アカウント」からの変更、フォルダーの共有（Samba）、ネットワーク接続の「修復」。
 
 | 場所 | 内容 |
 |---|---|
@@ -41,7 +41,6 @@ yesterdesk-nt-setup --shell xp --media /path/to/xp.iso
 | セッション | `/usr/share/xsessions` などに各シェルのセッションを登録します |
 | Samba（XP） | 共有用に `/etc/samba/smb.conf` を変更します（下記） |
 | ユーザーアカウント（XP、7） | Windows の画面から Linux のアカウントを変更するための補助プログラムを追加します |
-| yesterdesk-nt の設定 | アップデートとシェルの追加を行う補助プログラムを追加します |
 | プリンタ | CUPS を有効にします。プリンタが無い場合は、PDF を作成するプリンタ「PDF」を追加します |
 | 仮想マシンの画面 | 一部の仮想グラフィックカードで、X の描画方法を変更します（下記） |
 | 言語 | シェルの言語のロケール（`ja_JP.UTF-8` または `en_US.UTF-8`）を生成します |
@@ -61,10 +60,9 @@ yesterdesk-nt-setup --shell xp --media /path/to/xp.iso
 | ファイル | 用途 |
 |---|---|
 | `/usr/local/libexec/yesterdesk-nt-account` | ユーザーアカウントの変更 |
-| `/usr/local/libexec/yesterdesk-nt-setup-root` | アップデート、シェルの追加、ログイン画面の切り替え |
-| `/usr/share/polkit-1/actions/org.yesterdesk-nt.*.policy` | 上の 2 つを実行するための認証の設定 |
+| `/usr/share/polkit-1/actions/org.yesterdesk-nt.*.policy` | 補助プログラムを実行するための認証の設定 |
 
-どちらも管理者のパスワードが必要です。ただし、インストール済みのシェルのログイン画面に切り替える操作だけは、パスワードなしで行えます。
+管理者のパスワードが必要です。
 
 「ユーザーアカウント」で作成したアカウントは共有フォルダ用です。ログイン画面には表示されません。
 
@@ -200,14 +198,6 @@ Windows 7 と同じ操作を、すべてのシェルで使えます。
 | Win+Shift+↑ | 縦方向だけ最大化 |
 | Win+Shift+← / Win+Shift+→ | 隣のモニターへ移動 |
 | Win+Home、ウィンドウを振る | ほかのウィンドウを最小化 |
-
-### 「yesterdesk-nt の設定」を直接起動する
-
-「yesterdesk-nt の設定」はスタートメニューの Linux アプリの一部です。`linux_menu` を `false` にした場合は、次のコマンドで起動できます。
-
-```sh
-~/.local/bin/yesterdesk-nt-wine 'C:\xp\linux-apps\yesterdesk-nt-settings.exe'
-```
 
 ## ファイルのアクセス権（XP）
 

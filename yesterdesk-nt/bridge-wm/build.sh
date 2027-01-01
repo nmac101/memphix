@@ -195,8 +195,6 @@ root_helper() {
 }
 root_helper yesterdesk-nt-account session/account-root.c
 root_helper yesterdesk-nt-network session/network-root.c
-# And the settings tool's (w4w setup-tool): the update, and the login screen.
-root_helper yesterdesk-nt-setup-root session/setup-root.c
 helper account-setup session/account-setup.c glib-2.0
 # Samba set up for XP's folder sharing (scripts/setup.sh runs it as root).
 helper samba-setup session/samba-setup.c glib-2.0
@@ -323,11 +321,6 @@ job compile linux-launch.exe "$root/session/linux-launch.c" "$work/linux-launch.
 # Its helper for "Mount" on disc images (--mount-iso) is iso-mount above.
 # The icon of .iso files (w4w extras).
 install -m 644 "$root/resources/iso-disc.ico" "$root/.local/bridge/iso-disc.ico"
-# yesterdesk-nt's settings window (the update and the shells); session/linux-apps.c
-# puts it into the Start menu.
-i686-w64-mingw32-windres -I "$root/session" "$root/session/setup-window.rc" -O coff -o "$work/setup-window.res"
-job compile yesterdesk-nt-settings.exe -std=gnu11 -I"$root/xp-explorer/helpers" "$root/session/setup-window.c" \
-    "$work/setup-window.res" -mwindows -lcomctl32 -lcomdlg32 -lgdi32 -lshell32 -luxtheme -ladvapi32
 job compile linux-links.exe "$root/session/linux-links.c" -lole32 -lshell32 -luuid
 # Windows 7's default taskbar pin (w4w win7, once from RunOnce).
 job compile taskbar-pin.exe "$root/session/taskbar-pin.c" -lole32 -lshell32

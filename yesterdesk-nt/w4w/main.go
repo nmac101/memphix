@@ -24,7 +24,6 @@ import (
 	"yesterdesk-nt/w4w/internal/progress"
 	"yesterdesk-nt/w4w/internal/reactos"
 	"yesterdesk-nt/w4w/internal/scripttools"
-	"yesterdesk-nt/w4w/internal/setuptool"
 	"yesterdesk-nt/w4w/internal/shared"
 	"yesterdesk-nt/w4w/internal/sharerights"
 	"yesterdesk-nt/w4w/internal/showrights"
@@ -74,7 +73,6 @@ var commands = []command{
 	{"show-rights", "what Linux and XP say about paths' rights", showrights.Main},
 	{"json-get", "a value of a JSON file, for the shell scripts", scripttools.JSONGet},
 	{"session-config", "scripts/setup.sh's session settings", scripttools.SessionConfig},
-	{"setup-tool", "the settings window's updates and shells", setuptool.Main},
 	{"greeter-dpi", "scripts/setup.sh's greeter DPI", scripttools.GreeterDPI},
 	{"xattr-probe", "scripts/setup.sh's ea_inode check", scripttools.XattrProbe},
 	{"shared", "one prefix for the programs of all shells", shared.Main},

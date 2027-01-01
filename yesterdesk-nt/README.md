@@ -14,7 +14,7 @@ work is in [docs/](docs/README.md), in Japanese. [AGENTS.md](AGENTS.md) has the 
 takes long, so it is a build of ours, downloaded and checked against `package/SHA256SUMS`.
 
 Not in it: the logon screens (YesterDesk has one), and what needs changes to the system
-(User Accounts, folder sharing, updates in yesterdesk-nt Settings).
+(User Accounts, folder sharing).
 
 ## A new patch for Wine
 

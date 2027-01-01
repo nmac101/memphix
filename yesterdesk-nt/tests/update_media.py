@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """scripts/setup.sh stops before it changes anything when a version wants more
-files from an ISO that is not there any more, and an update by the settings tool
-takes the checkout back. On a made-up checkout; sudo always fails.
+files from an ISO that is not there any more. On a made-up checkout; sudo always fails.
 
     tests/update_media.py"""
 import json
@@ -33,12 +32,10 @@ class UpdateMedia(unittest.TestCase):
                     'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_AUTHOR_NAME': 'a', 'GIT_AUTHOR_EMAIL': 'a@b',
                     'GIT_COMMITTER_NAME': 'a', 'GIT_COMMITTER_EMAIL': 'a@b'}
         self.put(self.checkout / '.gitignore', '.local/\n')
-        self.put(self.checkout / 'scripts/setup.sh', '#!/bin/sh\necho old\n')
         self.git('init', '-q', '-b', 'master')
-        self.old = self.commit('old')
+        (self.checkout / 'scripts').mkdir()
         shutil.copy2(ROOT / 'scripts/setup.sh', self.checkout / 'scripts/setup.sh')
         self.new = self.commit('new')
-        self.put(self.checkout / '.local/setup-tool/installed', self.old + '\n')
 
     def put(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,28 +57,10 @@ class UpdateMedia(unittest.TestCase):
         if iso:
             self.put(self.checkout / f'.local/media/{shell}', f'{iso}\n')
 
-    def run_setup(self, shell, tool=False, **env):
-        if tool:
-            env['YESTERDESK_NT_ROOT_FD'] = '9'
+    def run_setup(self, shell):
         done = subprocess.run(['bash', str(self.checkout / 'scripts/setup.sh'), '--shell', shell], timeout=60,
-                              env={**self.env, **env}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                              env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         return done.returncode, (done.stdout + done.stderr).strip()
-
-    def test_tool_goes_back(self):
-        self.extracted('win7', self.version - 1, self.top / 'gone.iso')
-        for detached in (False, True):
-            with self.subTest(detached=detached):
-                self.git('checkout', '-q', *(['--detach'] if detached else []), 'master')
-                self.git('reset', '-q', '--hard', self.new)
-                code, said = self.run_setup('xp', tool=True, LANG='ja_JP.UTF-8')  # the first shell's run
-                self.assertEqual((code, said), (2, '更新には Windows 7 の ISO が必要です。次の場所に置いて、'
-                                                f'もう一度更新してください: {self.top}/gone.iso'))
-                self.assertEqual(self.git('rev-parse', 'HEAD'), self.old)
-                self.assertEqual(self.git('status', '--porcelain'), '')
-        self.git('checkout', '-q', 'master')
-        self.git('reset', '-q', '--hard', self.new)
-        self.assertEqual(self.run_setup('xp', tool=True)[1].splitlines()[-1],
-                         f'The update needs the Windows 7 ISO. Put it here and update again: {self.top}/gone.iso')
 
     def test_terminal(self):
         self.extracted('win7', self.version - 1, self.top / 'gone.iso')
@@ -96,10 +75,9 @@ class UpdateMedia(unittest.TestCase):
             with self.subTest(shell=shell, version=version):
                 shutil.rmtree(self.checkout / '.local/assets-win7', ignore_errors=True)
                 self.extracted(shell, version, path)
-                for tool in (True, False):
-                    said = self.run_setup(shell, tool)[1]
-                    self.assertNotIn('ISO', said)
-                    self.assertIn('=== Packages', said)
+                said = self.run_setup(shell)[1]
+                self.assertNotIn('ISO', said)
+                self.assertIn('=== Packages', said)
                 self.assertEqual(self.git('rev-parse', 'HEAD'), self.new)
 
 

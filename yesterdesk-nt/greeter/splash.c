@@ -11,7 +11,7 @@
 
 #include "xwin.h"
 
-static const char *const WORDS[] = {"logon", "logoff", "saving", "shutdown", "updating", NULL};
+static const char *const WORDS[] = {"logon", "logoff", "saving", "shutdown", NULL};
 
 static const Splash *splash;
 static Display *d;
@@ -37,11 +37,8 @@ static gboolean set_word(const char *word)
     if (!WORDS[number])
         return FALSE;
     char *next = splash->line(number);
-    if (!next) {
-        char *logoff = splash->line(SPLASH_LOGOFF);
-        next = updating_line(has_kana(logoff));
-        g_free(logoff);
-    }
+    if (!next)
+        next = g_strdup("");
     if (!g_strcmp0(next, line)) {
         g_free(next);
         return FALSE;

@@ -348,8 +348,7 @@ char *ldm_login_session(const char *saved, char **installed, const char *default
     return keep ? g_strdup(saved) : default_session && *default_session ? g_strdup(default_session) : NULL;
 }
 
-/* The session that the settings tool chose for the next login
- * (session/setup-root.c login-screen), if it is an INSTALLED one: LightDM knows
+/* The session that greeter/install.sh chose for the next login, if it is an INSTALLED one: LightDM knows
  * its own user-session only from when it started. */
 static char *chosen_session(char **installed)
 {

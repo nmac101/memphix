@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 SETUP = os.environ.get('YESTERDESK_NT_ACCOUNT_SETUP', str(ROOT / '.local/bridge/account-setup'))
@@ -21,6 +20,7 @@ ACTION = 'usr/share/polkit-1/actions/org.yesterdesk-nt.account.policy'
 OLD_RULE = 'etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules'
 NETWORK_HELPER = 'usr/local/libexec/yesterdesk-nt-network'
 NETWORK_ACTION = 'usr/share/polkit-1/actions/org.yesterdesk-nt.network.policy'
+# Of an earlier version's settings tool.
 SETUP_HELPER = 'usr/local/libexec/yesterdesk-nt-setup-root'
 SETUP_ACTION = 'usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy'
 USER = pwd.getpwuid(os.getuid() or 65534).pw_name
@@ -37,7 +37,6 @@ class Accounts(unittest.TestCase):
         self.source.write_bytes(b'\x7fELF helper \x00\xff')
         self.network_source = self.helpers / 'yesterdesk-nt-network'
         self.network_source.write_bytes(b'\x7fELF network \x00\xff')
-        (self.helpers / 'yesterdesk-nt-setup-root').write_bytes(b'\x7fELF setup \x00\xff')
         self.system = self.root / 'system'
 
     def path(self, name):
@@ -80,15 +79,6 @@ class Accounts(unittest.TestCase):
         self.assertIn('org.yesterdesk-nt.network', network_action)
         self.assertIn('<allow_active>auth_admin_keep</allow_active>', network_action)
         self.assertIn('/usr/local/libexec/yesterdesk-nt-network', network_action)
-        # The settings tool's: the update after a password each time, the login screen without.
-        self.assertEqual(self.path(SETUP_HELPER).read_bytes(), b'\x7fELF setup \x00\xff')
-        self.assertEqual(self.path(SETUP_HELPER).stat().st_mode & 0o777, 0o755)
-        actions = {a.get('id'): a for a in ElementTree.parse(self.path(SETUP_ACTION)).getroot().iter('action')}
-        allowed = {name: (a.find('defaults/allow_active').text, a.find('defaults/allow_any').text,
-                          [n.text for n in a.iter('annotate')]) for name, a in actions.items()}
-        self.assertEqual(allowed, {
-            'org.yesterdesk-nt.setup': ('auth_admin', 'no', ['/' + SETUP_HELPER, 'broker']),
-            'org.yesterdesk-nt.login-screen': ('yes', 'no', ['/' + SETUP_HELPER, 'login-screen'])})
         # A new installation has no rule, and nothing it writes lets anyone through.
         self.assertFalse(self.path(OLD_RULE).exists())
         for path in self.system.rglob('*'):
@@ -103,14 +93,17 @@ class Accounts(unittest.TestCase):
         rule = self.path(OLD_RULE)
         rule.parent.mkdir(parents=True)
         rule.write_text('polkit.addRule(function() { return polkit.Result.YES; });\n')
+        for name in (SETUP_HELPER, SETUP_ACTION):
+            self.path(name).write_text('old')
         return rule
 
-    def test_the_old_rule_goes(self):
+    def test_the_old_files_go(self):
         rule = self.old_installation()
         self.assertTrue(self.needed())
         self.assertTrue(rule.exists(), '--check changes nothing')
         self.assertTrue(self.apply())
-        self.assertFalse(rule.exists())
+        for name in (OLD_RULE, SETUP_HELPER, SETUP_ACTION):
+            self.assertFalse(self.path(name).exists(), name)
         self.assertFalse(self.needed())
 
     def test_changed_helper_is_installed_again(self):

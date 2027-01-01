@@ -1,7 +1,7 @@
 /* Show Windows 7's Welcome screen while its shell starts, or its log-off or
  * shut-down screen while the session ends: the Windows 7 counterpart of
  * xp-splash (greeter/xp-splash.c), with its arguments and the words it reads
- * from stdin ('logoff', 'updating', 'saving', 'shutdown').
+ * from stdin ('logoff', 'saving', 'shutdown').
  *
  *   w7-splash logon|logoff [--dpi N] [--assets DIR]
  *
@@ -55,8 +55,6 @@ static char *assets_option;
  * winlogon's own "Windows is shutting down..." is not the one shown). */
 static char *line(SplashWord word)
 {
-    if (word == SPLASH_UPDATING)
-        return NULL;
     if (word == SPLASH_SHUTDOWN)
         return wininit ? res_string(wininit, 1002) : res_string(winlogon, 1100);
     return res_string(winlogon, word == SPLASH_LOGON ? 1002 : 1003);

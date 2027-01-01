@@ -9,7 +9,7 @@
 #include <glib.h>
 
 /* The words on stdin (and of --word), in this order: "logon", "logoff"... */
-typedef enum { SPLASH_LOGON, SPLASH_LOGOFF, SPLASH_SAVING, SPLASH_SHUTDOWN, SPLASH_UPDATING } SplashWord;
+typedef enum { SPLASH_LOGON, SPLASH_LOGOFF, SPLASH_SAVING, SPLASH_SHUTDOWN } SplashWord;
 
 typedef struct {
     const char *name;              /* the program's */
@@ -19,7 +19,7 @@ typedef struct {
     gboolean keeps_frame;          /* what stays after a log-off has the moving part too */
     /* Read the files; FALSE after a message when there are none. */
     gboolean (*open)(gboolean logoff, int dpi);
-    /* The line for a word (to be freed). NULL for SPLASH_UPDATING: yesterdesk-nt's own, in the log-off line's language. */
+    /* The line for a word (to be freed). NULL when the files have none. */
     char *(*line)(SplashWord word);
     /* The screen with LINE. */
     cairo_surface_t *(*render)(int width, int height, const char *line);

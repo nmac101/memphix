@@ -34,9 +34,6 @@
 #   --greeter      also make LightDM show XP's Welcome screen (greeter/), with XP's
 #                  cursors; LightDM becomes the display manager. With --shell win7,
 #                  Windows 7's logon screen; with --shell win2k, Windows 2000's
-#   --greeter-keep the same files as --greeter, but LightDM goes on showing the screen
-#                  it shows now, with its default session (what the settings tool
-#                  passes where --greeter was used: the screen is chosen there)
 #   --no-greeter   keep the display manager's own login screen (the default); XP's
 #                  cursors are still installed for the session
 #   --theme T      luna (XP's default, the default here, with XP's Start menu) or
@@ -81,7 +78,6 @@ media=
 shell=xp
 lang=
 greeter=no
-greeter_keep=()
 jobs=$(nproc)
 theme=luna
 theme_given=no
@@ -96,9 +92,8 @@ while (($#)); do
         --media) media=${2:?--media needs a path}; shift 2 ;;
         --shell) shell=${2:?--shell needs xp, reactos, win7 or win2k}; shift 2 ;;
         --lang) lang=${2:?--lang needs ja or en}; shift 2 ;;
-        --greeter) greeter=yes; greeter_keep=(); shift ;;
-        --greeter-keep) greeter=yes; greeter_keep=(--keep); shift ;;
-        --no-greeter) greeter=no; greeter_keep=(); shift ;;
+        --greeter) greeter=yes; shift ;;
+        --no-greeter) greeter=no; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift 2 ;;
         --theme) theme=${2:?--theme needs a theme name}; theme_given=yes; shift 2 ;;
         --dpi) dpi=${2:?--dpi needs a number}; shift 2 ;;
@@ -126,34 +121,8 @@ lacks_media() {
     [[ ! -e $was ]] || return 1
     printf '%s\n' "$was"
 }
-# An update stops for that before it changes anything. The settings tool's
-# (w4w setup-tool: it gives the socket) runs this once for each shell, so all
-# of them are looked at in the first run, and the checkout, which the tool has
-# brought to the new version, goes back to the one that is set up. The tool's
-# window shows the last line.
-if [[ -n ${YESTERDESK_NT_ROOT_FD:-} ]]; then
-    for updated in win7 win2k; do
-        [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk-nt/$updated-session.json ]] || continue
-        was=$(lacks_media "$updated") || continue
-        [[ $updated == win7 ]] && name='Windows 7' || name='Windows 2000'
-        # (in one piece: the checkout replaces this file)
-        {
-            if back=$(cat "$local/setup-tool/installed" 2>/dev/null); then
-                if git -C "$root" symbolic-ref -q HEAD >/dev/null; then
-                    git -C "$root" reset -q --keep "$back"
-                else
-                    git -C "$root" checkout -q --detach "$back"
-                fi
-            fi || true
-            if [[ ${LANG:-} == ja* ]]; then
-                printf '更新には %s の ISO が必要です。次の場所に置いて、もう一度更新してください: %s\n' "$name" "${was:-（--media で指定）}"
-            else
-                printf 'The update needs the %s ISO. Put it here and update again: %s\n' "$name" "${was:-(give it with --media)}"
-            fi
-            exit 2
-        }
-    done
-elif [[ -z $media && ( $shell == win7 || $shell == win2k ) ]] && was=$(lacks_media "$shell"); then
+# An update stops for that before it changes anything.
+if [[ -z $media && ( $shell == win7 || $shell == win2k ) ]] && was=$(lacks_media "$shell"); then
     printf 'This version needs more files from the ISO%s: give it with --media. Nothing was changed.\n' "${was:+ (it was $was)}" >&2
     exit 2
 fi
@@ -1060,7 +1029,6 @@ fi
 # and yesterdesk-nt-network (session/account-root.c, session/network-root.c), which
 # polkit runs after an administrator's password. account-setup
 # (session/account-setup.c) installs them, now that they are built.
-# The settings tool (w4w setup-tool) updates with another, yesterdesk-nt-setup-root, from every shell.
 if ! sudo "$local/bridge/account-setup" --user "$(id -un)" --check; then
     sudo "$local/bridge/account-setup" --user "$(id -un)"
 fi
@@ -1421,7 +1389,7 @@ if [[ $shell == win7 ]]; then
     install_cursors win7 --win7 "$assets/cursors/user32.dll" "$assets/cursors" THEME
     printf 'Installed Windows 7 cursors\n'
     if [[ $greeter == yes ]]; then
-        "$root/greeter/install.sh" "${greeter_keep[@]}" --win7 "$assets" \
+        "$root/greeter/install.sh" --win7 "$assets" \
             windows7-shell
     fi
 elif [[ $shell == win2k ]]; then
@@ -1429,21 +1397,21 @@ elif [[ $shell == win2k ]]; then
     install_cursors win2k "$assets/resources/user32.dll" THEME --reactos
     if [[ $greeter == yes ]]; then
         printf 'Installed Windows 2000 cursors\n'
-        "$root/greeter/install.sh" "${greeter_keep[@]}" --win2k "$assets" \
+        "$root/greeter/install.sh" --win2k "$assets" \
             win2k-shell
     else
         printf 'Installed Windows 2000 cursors; the display manager keeps its login screen\n'
     fi
 elif [[ $shell == reactos ]]; then
     if [[ $greeter == yes ]]; then
-        "$root/greeter/install.sh" "${greeter_keep[@]}" --reactos "$assets" "$lang" \
+        "$root/greeter/install.sh" --reactos "$assets" "$lang" \
             reactos-shell
     fi
     # ReactOS's cursors for the session (and the logon screen).
     install_cursors reactos "$assets/resources/user32.dll" THEME --reactos
     printf 'Installed ReactOS cursors\n'
 elif [[ $greeter == yes ]]; then
-    "$root/greeter/install.sh" "${greeter_keep[@]}" "$assets" xp-shell
+    "$root/greeter/install.sh" "$assets" xp-shell
     if [[ -n $dpi ]]; then
         # XP's Welcome screen takes the machine's DPI.
         sudo "$w4w" greeter-dpi /etc/yesterdesk-nt/greeter.json "$dpi"
@@ -1457,8 +1425,6 @@ fi
 step 'Done'
 if [[ $distro == packaged ]]; then
     printf 'Log out and choose the session of this shell at the login screen.\n'
-elif [[ ${#greeter_keep[@]} -gt 0 ]]; then
-    printf 'The login screen stays the one it was: "Shell" in yesterdesk-nt Settings changes it.\n'
 elif [[ $shell == reactos && $greeter == yes ]]; then
     printf 'Restart the display manager (or reboot): the ReactOS logon screen logs in to the ReactOS shell.\n'
 elif [[ $shell == reactos ]]; then
@@ -1475,11 +1441,6 @@ elif [[ $greeter == yes ]]; then
     printf 'Restart the display manager (or reboot): the XP Welcome screen logs in to the XP shell.\n'
 else
     printf 'Restart the display manager (or reboot) and choose "XP Shell (Wine, X11)" at the login screen.\n'
-fi
-# The settings tool (w4w setup-tool) sees by this that a checkout was set up to the end.
-if [[ $distro != packaged ]] && head=$(git -C "$root" rev-parse HEAD 2>/dev/null); then
-    mkdir -p "$local/setup-tool"
-    printf '%s\n' "$head" > "$local/setup-tool/installed"
 fi
 printf 'Logs of the session: ~/.local/state/yesterdesk-nt/\n'
 # Last, so that it is not missed

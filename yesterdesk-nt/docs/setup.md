@@ -161,7 +161,7 @@ XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほ�
 |---|---|---|
 | `linux_menu` | `true` | スタートメニューに Linux アプリを表示する |
 | `removable` | `true` | USB メモリとメモリーカードを自動でマウントする（`udisks2` が必要） |
-| `network_places` | `true` | LAN の Web ページ、プリンタ、サーバーをマイネットワークに表示する（XP。`avahi-daemon` が必要） |
+| `network_places` | `true` | LAN の、共有のあるコンピュータをマイ ネットワークに表示する（XP と Windows 2000。`avahi-daemon` が必要） |
 | `permission_prompt` | `true` | 管理者のパスワードの確認画面を表示する。`false` にすると、パスワードが必要な操作はすべて拒否されます |
 | `huge_pages` | `true` | `false` でメモリの使用量を少し減らす |
 
@@ -179,12 +179,12 @@ XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほ�
 ```json
 {
   "removable": {"forget_autoplay": true},
-  "network_places": {"show": ["web", "printer"], "limit": 10, "grace": 60}
+  "network_places": {"limit": 10, "grace": 60}
 }
 ```
 
 - `removable`: `forget_autoplay` を `true` にすると、自動再生の「常に選択した動作を実行する」をログインのたびにリセットします。
-- `network_places`: `show` は表示する種類（`web`、`printer`、`ssh`、`computer`）、`limit` は最大数（既定は 30）、`grace` は見つからなくなった機器を残す秒数（既定は 60）です。
+- `network_places`: `limit` は最大数（既定は 30）、`grace` は見つからなくなったコンピュータを残す秒数（既定は 60）です。
 
 ### ウィンドウのスナップ（Windows 7）
 

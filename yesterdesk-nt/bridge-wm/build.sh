@@ -173,7 +173,7 @@ helper shell-verbs session/shell-verbs.c glib-2.0 -I"$root/session" "$root/sessi
 helper polkit-agent session/polkit-agent.c gio-unix-2.0
 # USB sticks and memory cards, mounted with UDisks2.
 helper removable session/removable.c gio-unix-2.0
-# My Network Places: mDNS and SSDP, and network-shortcuts on a change.
+# My Network Places: mDNS, and network-shortcuts on a change.
 helper network-places session/network-places.c gio-unix-2.0
 # The helpers of the network provider and the share provider (linuxnp.dll,
 # linuxshare.dll), which w4w extras puts beside them in C:\xp\bin: SMB

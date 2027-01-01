@@ -554,8 +554,8 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   `linux-launch.exe` が 3 で終わると「無かった」で、シェルがいつものエラーを出します。シェル以外のプロセスでは何もしません。
 - 端末が xterm のとき: xterm の初期設定のフォントには日本語が無いので、セッションは `XAPPLRESDIR` で `session/app-defaults` の既定値（`Monospace:lang=en`）を渡します。
   `~/.Xresources` の設定のほうが優先されます。`XAPPLRESDIR`・`XUSERFILESEARCHPATH` か `~/XTerm`・`~/UXTerm` があるときは渡しません。
-- マイ ネットワーク: `session/network-places.c` が Avahi の mDNS/DNS-SD と UPnP の SSDP を見て、変化があると
-  `.local/bridge/network-shortcuts --write`（`session/network-shortcuts.c`）を起動し、Web ページ、プリンタ、SSH、共有のあるコンピュータのショートカットを置かせます
+- マイ ネットワーク: `session/network-places.c` が、SMB の共有を知らせるコンピュータを Avahi の mDNS/DNS-SD で見つけ、変化があると
+  `.local/bridge/network-shortcuts --write`（`session/network-shortcuts.c`）を起動し、そのショートカットを置かせます
   （常駐するのは C の方だけです）。ネットワークから来る名前とアドレスは信用せず、プライベートのアドレスだけを使います。
 - ネットワーク ドライブ: Wine の mpr.dll（`ntdll-network-drives-no-stat`、`mpr-persistent-connections`、`mpr-external-connect-dialogs`、`credui-credential-control`、`mpr-network-browsing`）が、ネットワーク プロバイダー `linuxnp.dll`
   （`xp-explorer/helpers/linuxnp.c`）に接続を渡し、`smb-connect`（`session/smb-connect.c`）が gvfs で SMB の共有をマウントします

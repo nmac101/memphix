@@ -63,8 +63,7 @@ Windows 2000 Professional SP4（SP4 を統合したもの）の ISO か、イン
   `linuxnp.dll` と gvfs、Wine の `mpr-persistent-connections`、`mpr-external-connect-dialogs`、`credui-credential-control`、`mpr-network-browsing`）、ドライブの右クリックの「切断」で外します。「ログオン時に再接続する」のドライブは
   ログオンでつなぎ直し、相手が応答しない間は外します（`netdrive-watch`）。「ツール」の「ネットワーク ドライブの切断」の
   一覧の画面はありません（Windows 2000 の mprui.dll に、Wine から呼べる形の関数がありません）
-- マイ ネットワーク: LAN の Web ページ・プリンタ・SSH・共有のあるコンピュータのショートカットを置き（XP と同じ
-  `network-places`。Avahi と UPnP）、Web ページは Linux のブラウザで開きます
+- マイ ネットワーク: LAN の、共有のあるコンピュータのショートカットを置きます（XP と同じ `network-places`。Avahi）
 - Web 表示: フォルダの窓の左の欄（説明、関連項目、ドライブの容量の円グラフ）を Windows 2000 の mshtml.dll で出します
   （w2k-explorer.exe だけがメディアの HTML エンジンを読み、ほかのプログラムには mshtml がありません）
 - エクスプローラ バー: 「フォルダ」（フォルダのツリー）、「お気に入り」、「履歴」（「今日」など）を、メディアの Internet Explorer 6 の

@@ -4,13 +4,11 @@ announcements, hostile ones included, and which files are touched.
 session/network-shortcuts.c (.local/bridge/network-shortcuts, or
 $YESTERDESK_NT_NETWORK_SHORTCUTS) through its --check calls, with a stand-in for
 Wine; session/network-places.c (.local/bridge/network-places, bridge-wm/build.sh,
-or $YESTERDESK_NT_NETWORK_PLACES) with its check options, a local HTTP server, and a
-stand-in for Avahi on a private bus (needs dbus-daemon and python3-gi).
+or $YESTERDESK_NT_NETWORK_PLACES) with a stand-in for Avahi on a private bus (needs dbus-daemon and python3-gi).
 
   tests/network_places.py
 """
 import pwd
-import http.server
 import json
 import os
 from pathlib import Path
@@ -27,10 +25,7 @@ SHORTCUTS = os.environ.get('YESTERDESK_NT_NETWORK_SHORTCUTS', str(ROOT / '.local
 
 class Shortcuts:
     """network-shortcuts' functions, called through its --check."""
-    BROWSER = 'C:\\xp\\bin\\iexplore.exe'
-    KINDS = ('web', 'printer', 'ssh', 'computer')
     MAX_COMPUTERS = 200
-    language = 'en'
     process = None
 
     def call(self, f, *args, env=None):
@@ -41,49 +36,30 @@ class Shortcuts:
         if not self.process:
             self.process = subprocess.Popen([SHORTCUTS, '--check'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                             text=True, encoding='utf-8', errors='surrogateescape')
-        self.process.stdin.write(json.dumps({'f': f, 'a': list(args), 'lang': self.language}) + '\n')
+        self.process.stdin.write(json.dumps({'f': f, 'a': list(args)}) + '\n')
         self.process.stdin.flush()
         return json.loads(self.process.stdout.readline())
 
     def clean(self, text):
         return self.call('clean', text)
 
-    def unreachable(self, name):
-        return self.call('unreachable', name)
-
     def address(self, text):
         return self.call('address', text)
-
-    def make_url(self, scheme, ip, port, path):
-        return self.call('make_url', scheme, ip, port, path)
-
-    def rebase_url(self, value, ip, base=None):
-        return self.call('rebase_url', value, ip, base)
-
-    def mdns_service(self, kind_of, name, host, ip, port, txt):
-        return self.call('mdns_service', kind_of, name, host, ip, port,
-                         [t.decode('utf-8', 'replace') if isinstance(t, bytes) else t for t in txt])
-
-    def upnp_service(self, description, location, ip):
-        return self.call('upnp_service', description, location, ip)
 
     def service(self, line):
         return self.call('service', line)
 
-    def shortcuts(self, services, terminal, show=KINDS, limit=30):
-        return self.call('shortcuts', services, terminal, list(show), limit)
-
-    def device_entries(self, services, terminal):
-        return self.call('device_entries', services, terminal)
+    def shortcuts(self, services, limit=30):
+        return self.call('shortcuts', services, limit)
 
     def computers(self, services):
         return [tuple(c) for c in self.call('computers', services)]
 
     def options(self, text):
         result = self.call('options', text)
-        if 'error' in result:
+        if isinstance(result, dict):
             raise SystemExit(result['error'])
-        return tuple(result['show']), result['limit']
+        return result
 
 
 np = Shortcuts()
@@ -91,20 +67,8 @@ np = Shortcuts()
 WATCH = os.environ.get('YESTERDESK_NT_NETWORK_PLACES', str(ROOT / '.local/bridge/network-places'))
 
 
-def ssdp_event(data, source):
-    """What network-places.c makes of an SSDP message, as a tuple, or None."""
-    out = subprocess.run([WATCH, '--check-ssdp', source], input=data, capture_output=True, check=True).stdout
-    fields = out.decode().rstrip('\n').split('\t')
-    if fields[0] == 'none':
-        return None
-    return ('alive', fields[1], fields[2], int(fields[3])) if fields[0] == 'alive' else tuple(fields)
-
-
-def parse_description(data):
-    """What network-places.c makes of a device description, or None."""
-    out = subprocess.run([WATCH, '--check-description'], input=data, capture_output=True, check=True).stdout
-    lines = out.decode().splitlines()
-    return None if lines == ['none'] else dict(line.split('=', 1) for line in lines)
+def smb(name, host, ip):
+    return np.service(json.dumps({'name': name, 'host': host, 'ip': ip}))
 
 
 def check_names():
@@ -113,141 +77,16 @@ def check_names():
     assert np.clean('a‮gnp.exe b\ud800') == 'agnp.exe b'
     assert np.clean('CON') == '_CON' and np.clean('nul.local') == '_nul.local' and np.clean('Contoso') == 'Contoso'
     assert np.clean(' . ') == '' and len(np.clean('x' * 500)) == 60
-    assert np.unreachable('Anna\'s "PC" & more') == ['--unreachable', 'ANNA-S-PC-MORE']
-    assert np.unreachable('プリンタ') == ['--unreachable', 'COMPUTER']
 
 
-def check_urls():
-    assert np.make_url('http', '192.168.1.2', 80, '/') == 'http://192.168.1.2/'
-    assert np.make_url('https', '192.168.1.2', 8443, 'a b"c\\') == 'https://192.168.1.2:8443/a%20b%22c%5C'
-    # A path cannot name another host, and nothing but http and https passes.
-    assert np.make_url('http', '192.168.1.2', 80, '//evil.example/x') == 'http://192.168.1.2/evil.example/x'
-    assert np.make_url('file', '192.168.1.2', 80, '/etc/passwd') == ''
-    assert np.make_url('http', 'evil.example', 80, '/') == '' and np.make_url('http', '127.0.0.1', 80, '/') == ''
-    # Nor an announced address out on the internet, or none of a single device.
-    for ip in ('8.8.8.8', '224.0.0.251', '0.0.0.0', '255.255.255.255'):
+def check_addresses():
+    # No announced address out on the internet, or none of a single device.
+    for ip in ('8.8.8.8', '224.0.0.251', '0.0.0.0', '255.255.255.255', '127.0.0.1', 'evil.example', 'fe80::1'):
         assert np.address(ip) is None, ip
     assert np.address('169.254.3.4') and np.address('172.16.0.1')
-    assert np.mdns_service('_http._tcp', 'x', 'x.local', '93.184.216.34', 80, []) is None
-    assert np.make_url('http', '192.168.1.2', 0, '/') == '' and np.make_url('http', '192.168.1.2', 70000, '/') == ''
-    assert np.rebase_url('http://evil.example:81/p?q=1', '10.0.0.1') == 'http://10.0.0.1:81/p?q=1'
-    assert np.rebase_url('../ui', '10.0.0.1', 'http://10.0.0.1:5000/d/desc.xml') == 'http://10.0.0.1:5000/ui'
-    assert np.rebase_url('javascript:alert(1)', '10.0.0.1') == ''
-    assert np.rebase_url('http://10.0.0.1:99999/', '10.0.0.1') == ''
-    for url in (np.make_url('http', '10.0.0.1', 80, '/ \r\n"\\\udcff'),):
-        assert url and all(c not in url for c in ' "\\\r\n\t'), url
-
-
-def check_mdns():
-    web = np.mdns_service('_http._tcp', 'Admin', 'nas.local.', '10.0.0.5', 8080, [b'path=/admin', b'u=x'])
-    assert web['url'] == 'http://10.0.0.5:8080/admin' and web['host'] == 'nas', web
-    printer = np.mdns_service('_ipp._tcp', 'Laser', 'laser.local', '10.0.0.6', 631,
-                              [b'adminurl=http://laser.local./status'])
-    assert printer['url'] == 'http://10.0.0.6/status', printer
-    assert np.mdns_service('_ipp._tcp', 'L', 'l.local', '10.0.0.6', 631, [])['url'] == ''
-    assert np.mdns_service('_ssh._tcp', 'x', 'x.local', 'fe80::1', 22, []) is None
-    assert np.mdns_service('_airplay._tcp', 'x', 'x.local', '10.0.0.1', 1, []) is None
-    assert np.mdns_service('_ssh._tcp', 'x', 'x.local', '10.0.0.1', 0, []) is None
-
-
-def message(first, **headers):
-    return ('\r\n'.join([first, *(f'{k.replace("_", "-")}: {v}' for k, v in headers.items())]) + '\r\n\r\n').encode()
-
-
-def check_ssdp():
-    location = 'http://192.168.1.1:49000/desc.xml'
-    alive = message('NOTIFY * HTTP/1.1', NT='upnp:rootdevice', NTS='ssdp:alive', USN='uuid:1::upnp:rootdevice',
-                    LOCATION=location, CACHE_CONTROL='max-age = 120')
-    assert ssdp_event(alive, '192.168.1.1') == ('alive', 'uuid:1', location, 120)
-    found = message('HTTP/1.1 200 OK', ST='upnp:rootdevice', USN='uuid:1::upnp:rootdevice', LOCATION=location)
-    assert ssdp_event(found, '192.168.1.1') == ('alive', 'uuid:1', location, 1800)
-    # A description elsewhere, an address on the internet and other devices' types are ignored.
-    assert ssdp_event(alive, '192.168.1.66') is None
-    assert ssdp_event(alive.replace(b'192.168.1.1:', b'8.8.8.8:'), '8.8.8.8') is None
-    for bad in (b'http://192.168.1.1:x/', b'file:///etc/passwd', b'http://user@evil/', b'http://[', b'http://192.168.1.1/\x01'):
-        assert ssdp_event(alive.replace(location.encode(), bad), '192.168.1.1') is None, bad
-    assert ssdp_event(alive.replace(b'NT: upnp:rootdevice', b'NT: uuid:1'), '192.168.1.1') is None
-    bye = message('NOTIFY * HTTP/1.1', NT='uuid:1', NTS='ssdp:byebye', USN='uuid:1')
-    assert ssdp_event(bye, '192.168.1.1') == ('gone', 'uuid:1')
-    assert ssdp_event(message('M-SEARCH * HTTP/1.1', ST='ssdp:all'), '192.168.1.1') is None
-    assert ssdp_event(b'\xff\x00 nonsense', '192.168.1.1') is None
-
-
-DESCRIPTION = b'''<?xml version="1.0"?>
-<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
- <deviceType>urn:schemas-upnp-org:device:InternetGatewayDevice:1</deviceType>
- <friendlyName>Home &amp; Router</friendlyName><presentationURL>http://router.example/</presentationURL>
- <deviceList><device><friendlyName>Inner</friendlyName><presentationURL>/inner</presentationURL></device></deviceList>
-</device></root>'''
-
-
-def check_description():
-    found = parse_description(DESCRIPTION)
-    assert found['friendlyName'] == 'Home & Router' and found['presentationURL'] == 'http://router.example/', found
-    router = np.upnp_service(found, 'http://192.168.1.1:49000/desc.xml', '192.168.1.1')
-    assert (router['kind'], router['url'], router['icon']) == ('web', 'http://192.168.1.1/', 'router'), router
-    bomb = (b'<?xml version="1.0"?><!DOCTYPE root [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
-            b'<root><device><friendlyName>&b;</friendlyName></device></root>')
-    external = (b'<!DOCTYPE root [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
-                b'<root><device><friendlyName>&x;</friendlyName></device></root>')
-    for bad in (bomb, external, bomb.decode().replace('?>', ' encoding="utf-16"?>').encode('utf-16'),
-                b'<root>', b'', b'<html></html>', b'<a>' * 100 + b'</a>' * 100,
-                b'<?xml version="1.0" encoding="no-such"?><root/>'):
-        assert parse_description(bad) is None, bad[:80]
-
-
-def check_entries():
-    router = np.upnp_service(parse_description(DESCRIPTION), 'http://192.168.1.1/d.xml', '192.168.1.1')
-    services = [
-        router,
-        # The router's page over mDNS too, and over https: one shortcut, with the UPnP name.
-        np.mdns_service('_http._tcp', 'web', 'gw.local', '192.168.1.1', 80, []),
-        np.mdns_service('_https._tcp', 'web', 'gw.local', '192.168.1.1', 443, []),
-        np.mdns_service('_workstation._tcp', 'gw [aa]', 'gw.local', '192.168.1.1', 9, []),
-        # One computer on two addresses, announcing a second page and SSH on both.
-        np.mdns_service('_http._tcp', 'a', 'nas.local', '192.168.1.5', 80, []),
-        np.mdns_service('_http._tcp', 'b', 'nas.local', '192.168.1.5', 8080, []),
-        np.mdns_service('_ssh._tcp', 'nas', 'nas.local', '192.168.1.5', 22, []),
-        np.mdns_service('_ssh._tcp', 'nas', 'nas.local', '192.168.2.5', 22, []),
-        np.mdns_service('_smb._tcp', 'nas', 'nas.local', '192.168.2.5', 445, []),
-        np.mdns_service('_ipp._tcp', 'Laser', 'laser.local', '192.168.1.6', 631, []),
-        np.mdns_service('_http._tcp', 'Laser', 'laser.local', '192.168.1.6', 80, []),
-        np.mdns_service('_workstation._tcp', '-oProxyCommand=x [bb]', '-oProxyCommand=x.local', '192.168.1.7', 9, []),
-    ]
-    entries = {e['name']: e for e in np.shortcuts(services, 'x-terminal-emulator')}
-    assert list(entries) == ['Web page on Home & Router', 'Web page on nas', 'Web page on nas (8080)',
-                             'Printer on laser', 'SSH on nas', '-oProxyCommand=x', 'nas'], list(entries)
-    # A computer with shares opens as one, whatever else it offers.
-    assert (entries['nas']['target'], entries['nas']['arguments']) == ('\\\\nas', ''), entries['nas']
-    assert np.computers(services) == [('nas', '')]
-    assert entries['Web page on Home & Router']['arguments'] == 'http://192.168.1.1/'
-    assert entries['Web page on nas (8080)']['arguments'] == 'http://192.168.1.5:8080/'
-    assert entries['Printer on laser']['arguments'] == 'http://192.168.1.6/'
-    assert entries['Printer on laser']['target'] == np.BROWSER
-    # In a Japanese prefix, the names in Japanese.
-    np.language = 'ja'
-    try:
-        names = [e['name'] for e in np.shortcuts(services, 'x-terminal-emulator')]
-    finally:
-        np.language = 'en'
-    assert names == ['Home & Router の Web ページ', 'nas の Web ページ', 'nas の Web ページ (8080)',
-                     'laser のプリンタ', 'nas の SSH', '-oProxyCommand=x', 'nas'], names
-    ssh = entries['SSH on nas']
-    assert ssh['arguments'].startswith('x-terminal-emulator -T "SSH on nas" -e sh -c ') and \
-        ssh['arguments'].endswith(' ssh -p 22 -- 192.168.1.5'), ssh
-    assert entries['-oProxyCommand=x']['arguments'] == '--unreachable OPROXYCOMMAND-X'
-    # Without a terminal no SSH; a printer without a page says it is not accessible.
-    entries = np.shortcuts([services[6], services[9]], None)
-    assert [(e['name'], e['target'].rsplit('\\', 1)[-1], e['arguments']) for e in entries] == \
-        [('Printer on laser', 'linux-launch.exe', '--unreachable LASER'),
-         ('nas', 'linux-launch.exe', '--unreachable NAS')], entries
-    assert [e['kind'] for e in np.shortcuts(services, 'xterm', show=('printer', 'ssh'))] == ['printer', 'ssh']
-    assert [e['kind'] for e in np.shortcuts(services, 'xterm', limit=2)] == ['web', 'web']
 
 
 def check_computers():
-    def smb(name, host, ip):
-        return np.mdns_service('_smb._tcp', name, host, ip, 445, [])
     services = [
         smb("Visitor's laptop", 'laptop.local', '10.0.0.2'),
         smb('MEDIA', 'media.local.', '10.0.0.3'),
@@ -258,14 +97,14 @@ def check_computers():
         smb('', '-oops.local', '10.0.0.5'),
         smb('me', 'localhost', '10.0.0.6'),
         smb('long', 'x' * 64, '10.0.0.7'),
-        # Not offering shares.
-        np.mdns_service('_workstation._tcp', 'pc', 'pc.local', '10.0.0.8', 9, []),
     ]
     assert np.computers(services) == [
         ('10.0.0.4', 'evil x name'), ('10.0.0.5', ''), ('10.0.0.6', 'me'), ('10.0.0.7', 'long'),
         ('laptop', "Visitor's laptop"), ('media', '')], np.computers(services)
-    entry = np.device_entries([services[0]], None)
-    assert [(e['name'], e['target']) for e in entry] == [('laptop', '\\\\laptop')], entry
+    entries = np.shortcuts([services[2], services[1], services[0]])
+    assert entries == [dict(name='laptop', target='\\\\laptop', description='10.0.0.2'),
+                       dict(name='media', target='\\\\media', description='10.0.0.3')], entries
+    assert len(np.shortcuts(services, limit=2)) == 2
     many = [smb(f'c{n}', f'c{n}.local', f'10.1.{n // 250}.{n % 250 + 1}') for n in range(np.MAX_COMPUTERS + 5)]
     assert len(np.computers(many)) == np.MAX_COMPUTERS
 
@@ -303,11 +142,13 @@ def check_folder(base):
     state_dir = prefix / 'drive_c/xp/network-places'
     state_file, computers_file = state_dir / 'state.json', state_dir / 'computers.txt'
     links.mkdir(parents=True)
+    state_dir.mkdir(parents=True)
+    for old in ('linux-launch.exe', 'iexplore.exe'):   # of the web pages and SSH of earlier versions
+        (state_dir / old).write_bytes(b'old')
     mine = links / 'web page on NAS.lnk'
     mine.write_text('the user\'s own\n')
     tools = base / 'tools'
     (tools / 'bridge').mkdir(parents=True)
-    (tools / 'bridge/linux-launch.exe').write_bytes(b'launch')
     (tools / 'bridge/linux-links.exe').write_bytes(b'links')
     wine = tools / 'wine'
     wine.write_text(FAKE_WINE)
@@ -328,29 +169,29 @@ def check_folder(base):
     def load():
         return json.loads(state_file.read_text())['links']
 
-    def entry(name, url):
-        return dict(name=name, kind='web', icon=13, target=np.BROWSER, arguments=url, description='d \tx')
+    def entry(name, target):
+        return dict(name=name, target=target, description='d \tx')
 
-    one, two = entry('Web page on nas', 'http://10.0.0.1/'), entry('Two', 'http://10.0.0.2/')
+    one, two = entry('Web page on nas', '\\\\nas'), entry('Two', '\\\\two')
     folder('write_computers', [['laptop', "Visitor's laptop"], ['media', '']])
     assert computers_file.read_text() == "laptop\tVisitor's laptop\nmedia\t\n"
     assert sync([one, two]) == (2, 0)
     assert list(load()) == ['Web page on nas (2).lnk', 'Two.lnk'], load()
     assert runs() == [f'2 {prefix} network-links.exe winemenubuilder.exe=d'], runs()
     assert (state_dir / 'network-links.exe').read_bytes() == b'links'
-    assert (state_dir / 'linux-launch.exe').read_bytes() == b'launch'
+    assert not (state_dir / 'linux-launch.exe').exists() and not (state_dir / 'iexplore.exe').exists()
     line = (links / 'Two.lnk').read_text()
     assert line == ('C:\\users\\' + pwd.getpwuid(os.getuid()).pw_name + '\\AppData\\Roaming\\Microsoft\\Windows\\Network Shortcuts'
-                    '\\Two.lnk\tC:\\xp\\bin\\iexplore.exe\thttp://10.0.0.2/\t\t'
-                    'C:\\windows\\system32\\shell32.dll|13\td x'), line
+                    '\\Two.lnk\t\\\\two\t\t\t'
+                    'C:\\windows\\system32\\shell32.dll|15\td x'), line
     assert mine.read_text() == 'the user\'s own\n'
     assert sync([one, two]) == (0, 0) and len(runs()) == 1
-    two = entry('Two', 'http://10.0.0.3/')
+    two = entry('Two', '\\\\zwei')
     assert sync([two]) == (1, 1) and runs()[-1].startswith('1 ')
     assert not (links / 'Web page on nas (2).lnk').exists() and mine.exists()
     # A failed write is tried again with the next change.
     (tools / 'FAIL').write_text('Three.lnk')
-    three = entry('Three', 'http://10.0.0.4/')
+    three = entry('Three', '\\\\three')
     assert sync([two, three]) == (0, 0)
     assert load() == {'Two.lnk': load()['Two.lnk'], 'Three.lnk': ''}, load()
     (tools / 'FAIL').unlink()
@@ -359,7 +200,7 @@ def check_folder(base):
     assert sync([two, three]) == (1, 0)
     # An interrupted write: the file is listed already, and the next start removes it.
     (tools / 'KILL').write_text('')
-    assert folder('sync', [two, three, entry('Four', 'http://10.0.0.5/')]) is None
+    assert folder('sync', [two, three, entry('Four', '\\\\four')]) is None
     (tools / 'KILL').unlink()
     assert load()['Four.lnk'] == '', load()
     (links / 'Four.lnk').write_text('half\n')
@@ -376,9 +217,10 @@ def check_folder(base):
 
 
 def check_options():
-    assert np.options(None) == (np.KINDS, 30)
-    assert np.options('{"show": ["web"], "limit": 5, "grace": 1.5}') == (('web',), 5)
-    for bad in ('[]', 'null', '{"shows": []}', '{"show": ["x"]}', '{"limit": -1}', '{"limit": 1.5}', '{"grace": "1"}'):
+    assert np.options(None) == 30
+    # "show" of earlier versions is left out of account.
+    assert np.options('{"show": ["web"], "limit": 5, "grace": 1.5}') == 5
+    for bad in ('[]', 'null', '{"limit": -1}', '{"limit": 1.5}', '{"grace": "1"}'):
         try:
             np.options(bad)
         except SystemExit:
@@ -387,81 +229,11 @@ def check_options():
 
 
 def check_service():
-    """network-places.c's lines into services, and what is refused of them."""
-    web = np.service(json.dumps({'source': 'mdns', 'kind_of': '_http._tcp', 'name': 'Admin', 'host': 'nas.local',
-                                 'ip': '10.0.0.5', 'port': 8080, 'txt': ['path=/admin', 'u=�']}))
-    assert web == np.mdns_service('_http._tcp', 'Admin', 'nas.local', '10.0.0.5', 8080, [b'path=/admin']), web
-    router = np.service(json.dumps({'source': 'upnp', 'location': 'http://192.168.1.1/d.xml', 'ip': '192.168.1.1',
-                                    'description': {'friendlyName': 'Router', 'presentationURL': '/ui'}}))
-    assert (router['name'], router['url']) == ('Router', 'http://192.168.1.1/ui'), router
-    for bad in ('', 'null', '[]', '{"source": "mdns"}', '{"source": "upnp", "location": "x", "ip": "8.8.8.8", '
-                '"description": {}}', '{"source": "mdns", "kind_of": "_http._tcp", "name": 1, "host": "h", '
-                '"ip": "10.0.0.1", "port": "x", "txt": []}'):
+    """network-places.c's lines into computers, and what is refused of them."""
+    assert smb('Files', 'nas.local.', '10.0.0.5') == {'ip': '10.0.0.5', 'host': 'nas', 'name': 'Files'}
+    for bad in ('', 'null', '[]', '{"name": "x", "host": "h"}', '{"name": "x", "host": "h", "ip": "8.8.8.8"}',
+                '{"name": 1, "host": "h", "ip": "10.0.0.1"}'):
         assert np.service(bad) is None, bad
-
-
-def check_more_descriptions():
-    latin = ('<?xml version="1.0" encoding="ISO-8859-1"?><root><device><friendlyName>Caf\xe9</friendlyName>'
-             '</device></root>').encode('latin-1')
-    assert parse_description(latin) == {'friendlyName': 'Café'}
-    wide = '<root><device><deviceType>urn:x:device:MediaServer:1</deviceType></device></root>'
-    assert parse_description(b'\xff\xfe' + wide.encode('utf-16-le')) == {'deviceType': 'urn:x:device:MediaServer:1'}
-    assert parse_description(b'<root><device><friendlyName>\xff</friendlyName></device></root>') is None
-    long = parse_description(b'<root><device><friendlyName>' + b'x' * 3000 + b'</friendlyName></device></root>')
-    assert long == {'friendlyName': 'x' * 1024}, len(long['friendlyName'])
-
-
-class Handler(http.server.BaseHTTPRequestHandler):
-    """Device descriptions as the path asks: plain, chunked, moved, missing, too large."""
-    protocol_version = 'HTTP/1.1'
-
-    def do_GET(self):
-        body = DESCRIPTION
-        if self.path == '/moved':
-            self.send_response(302)
-            self.send_header('Location', '/desc.xml')
-            self.send_header('Content-Length', '0')
-            self.end_headers()
-            return
-        if self.path == '/missing':
-            self.send_error(404)
-            return
-        self.send_response(200)
-        if self.path == '/chunked':
-            self.send_header('Transfer-Encoding', 'chunked')
-            self.end_headers()
-            for part in (body[:50], body[50:]):
-                self.wfile.write(b'%x\r\n%s\r\n' % (len(part), part))
-            self.wfile.write(b'0\r\n\r\n')
-            return
-        if self.path == '/large':
-            body = b'<root><device><friendlyName>' + b'x' * (300 * 1024) + b'</friendlyName></device></root>'
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *_):
-        pass
-
-
-def check_fetch():
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        base = f'http://127.0.0.1:{server.server_address[1]}'
-
-        def fetched(path):
-            return subprocess.run([WATCH, '--check-fetch', base + path], capture_output=True, text=True,
-                                  check=True, timeout=30).stdout.splitlines()
-        expected = ['deviceType=urn:schemas-upnp-org:device:InternetGatewayDevice:1',
-                    'friendlyName=Home & Router', 'presentationURL=http://router.example/']
-        assert fetched('/desc.xml') == expected, fetched('/desc.xml')
-        assert fetched('/chunked') == expected, fetched('/chunked')
-        for path in ('/moved', '/missing', '/large'):
-            assert fetched(path)[0].startswith('failed: '), (path, fetched(path))
-    finally:
-        server.shutdown()
-    print('network-places: device descriptions fetched with no redirect, within limits')
 
 
 AVAHI_XML = """<node>
@@ -541,15 +313,16 @@ def check_watch(base):
                 time.sleep(0.05)
 
         def item(signal_name, name, flags=0):
-            bus.emit_signal(None, browsers['_http._tcp'], 'org.freedesktop.Avahi.ServiceBrowser', signal_name,
-                            GLib.Variant('(iisssu)', (2, 0, name, '_http._tcp', 'local', flags)))
+            bus.emit_signal(None, browsers['_smb._tcp'], 'org.freedesktop.Avahi.ServiceBrowser', signal_name,
+                            GLib.Variant('(iisssu)', (2, 0, name, '_smb._tcp', 'local', flags)))
 
-        watch = subprocess.Popen([WATCH, str(prefix), '--wine', 'wine', '--no-ssdp', '--options', '{"grace": 1}',
+        watch = subprocess.Popen([WATCH, str(prefix), '--wine', 'wine', '--options', '{"grace": 1}',
                                   '--writer', f'{sys.executable} {base / "writer.py"}'],
                                  env=dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address))
         wait(lambda: len(runs('remove')) == 1, 'the first --remove')
         assert runs('remove')[0].read_text().splitlines()[0] == f'{prefix} --wine wine --options {{"grace": 1}}'
-        wait(lambda: '_http._tcp' in browsers and len(browsers) == 10, 'the browsers')
+        wait(lambda: browsers, 'the browser')
+        assert list(browsers) == ['_smb._tcp'], browsers
         item('ItemNew', 'Our own', flags=16)
         item('ItemNew', 'Admin')
         started = time.monotonic()
@@ -557,8 +330,7 @@ def check_watch(base):
         assert time.monotonic() - started > 2.5, 'changes are collected for three seconds'
         assert resolved == ['Admin'], resolved
         line = runs('write')[0].read_text().splitlines()[1]
-        assert np.service(line)['url'] == 'http://10.0.0.5:8080/admin', line
-        assert json.loads(line)['txt'] == ['path=/admin', 'bad=�'], line
+        assert json.loads(line) == {'name': 'Admin', 'host': 'nas.local', 'ip': '10.0.0.5'}, line
         item('ItemRemove', 'Admin')
         time.sleep(0.5)
         item('ItemNew', 'Admin')   # back within the grace period: no write
@@ -583,15 +355,12 @@ def check_watch(base):
 def main():
     if not os.access(SHORTCUTS, os.X_OK):
         sys.exit(f'{SHORTCUTS} is not built (bridge-wm/build.sh)')
-    for check in (check_names, check_urls, check_mdns, check_entries, check_computers, check_options,
-                  check_service):
+    for check in (check_names, check_addresses, check_computers, check_options, check_service):
         check()
     with tempfile.TemporaryDirectory() as directory:
         check_folder(Path(directory))
     if not os.access(WATCH, os.X_OK):
         sys.exit(f'{WATCH} is not built (bridge-wm/build.sh)')
-    for check in (check_ssdp, check_description, check_more_descriptions, check_fetch):
-        check()
     with tempfile.TemporaryDirectory(dir=ROOT / '.local') as directory:
         check_watch(Path(directory))
     print('network-places: PASS')

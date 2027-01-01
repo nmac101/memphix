@@ -2400,8 +2400,8 @@ static void setup(const char *config_path)
     g_free(face);
     g_free(lang);
     S.linux_menu = json_truthy(S.config, "linux_menu", true);
-    /* Devices on the local network in My Network Places (session/network-places.c):
-     * true, false, or its options ("show", "limit", "grace"). */
+    /* Computers on the local network in My Network Places (session/network-places.c):
+     * true, false, or its options ("limit", "grace"). */
     static Json yes = { .type = J_BOOL, .boolean = true };
     S.network_places = json_get(S.config, "network_places");
     if (!S.network_places)

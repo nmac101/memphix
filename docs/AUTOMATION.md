@@ -50,6 +50,8 @@ does not answer it. No tool works before the answer, not even a screenshot.
 - Allow holds until ten minutes after the last call.
 - Disallow, Escape and the close button hold for ten minutes, whoever is there.
 - Without an answer in a minute the window goes, and the call fails.
+- Only one language model uses a session at a time. Another server gets an error
+  until the first one calls `finish`, leaves, or makes no call for ten minutes.
 
 While it is used, the icon of Memphix in the
 tray is a robot with a red dot that flashes, and the mouse pointer has that robot at its
@@ -59,7 +61,11 @@ Explorer (`START.WAV`). The click itself goes to the control, not through the mo
 it also works when another window is in the way. The robot can be in a screenshot. When the use begins, a balloon at the icon says for fifteen
 seconds that a language model uses the computer. None of them is in the lists of
 windows, and no click hits the balloon. All of them go when the server calls
-`finish` or its client leaves, which a balloon and `NOTIFY.WAV` tell, else half a minute after the last call.
+`finish` or its client leaves, else half a minute after the last call.
+
+After `finish`, or when the client leaves, a balloon and `NOTIFY.WAV` say that the computer is free. They wait
+for a minute without another use and come at most once in ten minutes, and the balloon at
+the start comes only after ten minutes without use. So many short uses in a row are announced once.
 
 ## Limits
 

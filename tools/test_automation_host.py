@@ -272,15 +272,29 @@ def main(refuse):
         call('icon', name='My Computer', action='open')
         call('close', window=until(r'\[(\w+)\] CabinetWClass "My Computer"', lambda: call('windows')))
         assert 'Recycle Bin' in call('icon', fails=True, name='Nothing')
+        # Only one at a time, and a finish of the other changes nothing.
+        def other():
+            line = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"windows","arguments":{}}}\n'
+            return subprocess.run([ROOT / 'tools/memphix/memphix-mcp'], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
+        assert 'only one can at a time' in other()
+        assert 'Shell_TrayWnd' in call('windows')
         assert call('finish') == 'ok'
-        until(r'\d', lambda: x11('search', '--onlyvisible', '--name', 'has finished using this computer'), 3)
-        until('NOTIFY.WAV', lambda: (home / 'log').read_text(errors='replace'), 3)
         until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
+        assert 'Shell_TrayWnd' in other()
         call('windows')
         until(r'\d', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$'), 3)
         mcp.stdin.close()
         mcp.wait(10)
         until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
+        # Three uses ended; one balloon and one sound tell it, after a quiet minute.
+        def told():
+            return x11('search', '--onlyvisible', '--name', 'has finished using this computer')
+        end = time.monotonic() + 50
+        while time.monotonic() < end:
+            assert not told(), 'the balloon waits'
+            time.sleep(1)
+        until(r'\d', told, 20)
+        until('NOTIFY.WAV', lambda: (home / 'log').read_text(errors='replace'), 3)
         print('automation: ok')
     finally:
         if mcp:

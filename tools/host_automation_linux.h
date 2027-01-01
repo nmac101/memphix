@@ -72,20 +72,43 @@ inline void Unused()
     if (!notice) return;
     notice = 0; Tell(false); LinuxTray::Busy(false); LinuxRobot::Hide();
 }
+constexpr gint64 Lasts = 600 * G_USEC_PER_SEC;
+constexpr unsigned Quiet = 60; // seconds
+inline gint64 last_use = -Lasts, last_done = -Lasts;
+inline guint done = 0;
 inline void Used()
 {
-    if (notice) g_source_remove(notice); else if (!Tell(true)) return; // Windows is still starting
+    const gint64 now = g_get_monotonic_time();
+    if (done) g_source_remove(std::exchange(done, 0)); // it came back
+    if (notice) g_source_remove(notice);
+    else if (now - last_use >= Lasts && !Tell(true)) return; // Windows is still starting
+    last_use = now;
     LinuxTray::Busy(true); LinuxRobot::Show();
     notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { Unused(); return G_SOURCE_REMOVE; }, nullptr);
+}
+// Many short uses in a row are one: the balloon waits for a quiet minute, and
+// comes once in ten minutes. The robot and the dot go at once.
+inline void Finished()
+{
+    if (notice) g_source_remove(notice); Unused();
+    if (done || g_get_monotonic_time() - last_done < Lasts) return;
+    done = g_timeout_add_seconds(Quiet, [](gpointer) -> gboolean {
+        done = 0; last_done = g_get_monotonic_time();
+        if (!ask) return G_SOURCE_REMOVE;
+        AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, Done); ask(record);
+        record = {}; record.op = AH_DESK_BEEP; record.id = 2; ask(record);
+        return G_SOURCE_REMOVE; }, nullptr);
 }
 // Whoever uses the computer is asked first. A yes lasts until ten minutes after
 // the last call, a no for ten minutes.
 inline std::function<unsigned()> idle; // milliseconds without input; the host sets it
-constexpr gint64 Lasts = 600 * G_USEC_PER_SEC, Away = 120 * G_USEC_PER_SEC, Unanswered = 60;
+constexpr gint64 Away = 120 * G_USEC_PER_SEC, Unanswered = 60;
 constexpr char Refused[] = "error: the user of this computer did not allow it. Do not try again now; tell whoever gave you the task.";
 inline std::vector<GDBusMethodInvocation *> asking;
 inline gint64 allowed_until = 0, refused_until = 0, typed = 0;
 inline bool said_yes = false;
+inline std::string owner; // the only caller that may use it now, by its name on the bus
+inline std::string Sender(GDBusMethodInvocation *invocation) { return g_dbus_method_invocation_get_sender(invocation); }
 inline guint unanswered = 0;
 inline bool Question(bool on) { AH_Desktop record{}; record.op = AH_DESK_PERMIT; record.id = on; return ask && ask(record); }
 inline void Allow() { allowed_until = g_get_monotonic_time() + Lasts; Used(); }
@@ -98,7 +121,7 @@ inline void Decided(bool yes)
 {
     if (asking.empty()) return;
     said_yes = yes;
-    if (yes) Allow(); else allowed_until = 0, refused_until = g_get_monotonic_time() + Lasts;
+    if (yes) owner = Sender(asking.back()), Allow(); else allowed_until = 0, refused_until = g_get_monotonic_time() + Lasts;
     Permitted(yes ? "ok" : Refused);
 }
 // Somebody uses it: input in the last two minutes that is not of the caller.
@@ -122,14 +145,27 @@ inline bool Local(GDBusMethodInvocation *invocation)
     const size_t at = all.find(name);
     return at == std::string::npos || !all.compare(at + name.size(), 4, "127.") || !all.compare(at + name.size(), 4, "::1 ");
 }
+// Another caller has the computer, or waits for the user's answer. One that
+// crashed is no longer on the bus.
+inline bool Taken(GDBusMethodInvocation *invocation)
+{
+    const std::string other = !asking.empty() ? Sender(asking.back()) : g_get_monotonic_time() < allowed_until ? owner : "";
+    if (other.empty() || other == Sender(invocation)) return false;
+    GVariant *answer = g_dbus_connection_call_sync(g_dbus_method_invocation_get_connection(invocation), "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "NameHasOwner", g_variant_new("(s)", other.c_str()), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
+    gboolean there = TRUE;
+    if (answer) { g_variant_get(answer, "(b)", &there); g_variant_unref(answer); }
+    return there;
+}
 // `types`: the call presses keys of the real keyboard.
 inline void Permit(GDBusMethodInvocation *invocation, bool types)
 {
+    if (Taken(invocation)) return Answer(invocation, "error: another large language model is using this computer, and only one can at a time. Try again when it is finished.");
     const gint64 now = g_get_monotonic_time();
     const bool local = Local(invocation);
     if (!local && now < refused_until) return Answer(invocation, Refused);
     if (now >= allowed_until) said_yes = false;
-    if (local || said_yes || !InUse(now)) { if (types) typed = now; Allow(); return Answer(invocation, "ok"); }
+    if (local || said_yes || !InUse(now)) { if (types) typed = now; owner = Sender(invocation); Allow(); return Answer(invocation, "ok"); }
     if (asking.empty())
     {
         if (!Question(true)) return Answer(invocation, "error: Windows is still starting");
@@ -379,15 +415,10 @@ inline void Serve()
             if (!strcmp(method, "Permit")) { gboolean types = FALSE; g_variant_get(arguments, "(b)", &types); return Permit(invocation, types); }
             if (!strcmp(method, "Finish"))
             {
-                if (notice) g_source_remove(notice); Unused();
-                if (ask && g_get_monotonic_time() < allowed_until)
-                {
-                    AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, Done); ask(record);
-                    record = {}; record.op = AH_DESK_BEEP; record.id = 2; ask(record);
-                }
+                if (owner == Sender(invocation)) { owner.clear(); Finished(); }
                 return Answer(invocation, "ok");
             }
-            if (g_get_monotonic_time() >= allowed_until) return Answer(invocation, "error: ask for permission first");
+            if (g_get_monotonic_time() >= allowed_until || owner != Sender(invocation)) return Answer(invocation, "error: ask for permission first");
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
             Allow();

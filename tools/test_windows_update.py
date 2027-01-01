@@ -13,10 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGES = ROOT / 'tools/memphix/windows-update/pages'
 STAND_INS = {
     'apt-get': '''case " $* " in
-*" -s "*) grep -q new "$STATE" || printf 'Inst browser [1.0] (1.1 Test:stable-security [all])\\nInst paint [1.0] (2.0 Test:stable [all])\\n' ;;
-*" install "*) echo "$*" >> "$CALLS"; echo 'pmstatus:browser:50.0:Installing browser' >&5; [ -e "$STATE.fail" ] && exit 1; echo new > "$STATE" ;;
+*" -s "*) grep -q new "$STATE" || printf 'Inst browser [1.0] (1.1 Test:stable-security [all])\\nInst paint [1.0] (2.0 Test:stable [all])\\nInst library [1.0] (2.0 Test:stable [all])\\n' ;;
+*" -d "*) echo 'dlstatus:1:50.0:Downloading browser'; [ -e "$STATE.slow" ] && exec sleep 20; : ;;
+*" install "*) echo "$*" >> "$CALLS"; echo 'pmstatus:browser:50.0:Installing browser'; [ -e "$STATE.fail" ] && exit 1; echo new > "$STATE" ;;
 esac''',
-    'apt-cache': '''printf 'Package: browser\\nVersion: 1.1\\nSize: 2048000\\nDescription-en: web browser\\n\\nPackage: paint\\nVersion: 2.0\\nSize: 10\\nDescription: picture editor\\n\\n' ''',
+    # The fix of the browser is in the archive of security updates; for the picture editor there is none; for the library it is earlier than the waiting one.
+    'apt-cache': '''case "$*" in *madison*) printf ' browser | 1.1 | http://test stable-security/main amd64 Packages\\n library | 1.5 | http://test stable-security/main amd64 Packages\\n paint | 2.0 | http://test stable/main amd64 Packages\\n'; exit ;; esac
+printf 'Package: browser\\nVersion: 1.1\\nSize: 2048000\\nDescription-en: web browser\\n\\nPackage: paint\\nVersion: 2.0\\nSize: 10\\nDescription: picture editor\\n\\nPackage: library\\nVersion: 2.0\\nSize: 10\\nDescription: a library\\n\\n' ''',
     'dpkg-query': '''v=1.0; grep -q new "$STATE" && v=1.1; echo "browser $v installed"''',
     # An application of the user's with its languages, and nothing for all users.
     'flatpak': '''case "$*" in
@@ -26,8 +29,10 @@ esac''',
 history*) printf 'Jan  1 00:00:01\\tdeploy update\\tapp/org.test.Draw/x86_64/stable\\tbbb\\n' ;;
 update*) echo "flatpak $*" >> "$CALLS"; [ -e "$STATE.fail" ] && exit 1; echo bbb > "$STATE.draw" ;;
 esac''',
-    'id': 'echo 0',
-    'terminal': 'shift 3; exec "$@" < /dev/null',
+    'id': '[ "$1" = -u ] && echo "${WHO:-1000}" || echo sudo',
+    # Takes the password "right", three times at most, as the real one.
+    'sudo': '''for _ in 1 2 3; do printf 'memphix-password:tester:' >&2; IFS= read -r word || exit 1
+[ "$word" = right ] && { while [ "$1" != -- ]; do shift; done; shift; exec "$@"; }; echo 'Sorry, try again.' >&2; done; exit 1''',
 }
 
 
@@ -42,7 +47,7 @@ def main():
         path = f'{home}:{os.environ["PATH"]}'
         ours, theirs = socket.socketpair()
         helper = subprocess.Popen([sys.executable, '-B', ROOT / 'tools/memphix/windows-update/server'], stdin=theirs, env={
-            'PATH': path, 'HOME': folder, 'STATE': str(state), 'CALLS': str(calls), 'MEMPHIX_TERMINAL': str(home / 'terminal')})
+            'PATH': path, 'HOME': folder, 'STATE': str(state), 'CALLS': str(calls)})
         theirs.close()
 
         def ask(request, body=b''):
@@ -61,14 +66,21 @@ def main():
             assert code == 200, code
             return body.decode('utf-16-le').split('\0')[:-1]
 
-        def install():
-            assert call('InstallSelectedItems', '', '0', '') == ['E']
-            for _ in range(100):
-                progress = call('Progress')
-                if progress[4] == 'N1':
-                    return progress, call('InstallResults')
+        def until(check):
+            for _ in range(200):
+                if check(progress := call('Progress')):
+                    return progress
                 time.sleep(.05)
-            raise AssertionError('the installation does not end')
+            raise AssertionError(progress)
+
+        def install(*passwords):
+            """Answers each question; the last progress and the results."""
+            assert call('InstallSelectedItems', '', '0', '') == ['E']
+            for number, word in enumerate(passwords, 1):
+                asks = until(lambda p: p[13] == 'N1')
+                assert asks[14:16] == ['Ttester', f'N{number}'], asks
+                call('Password', word)
+            return until(lambda p: p[11] == 'N1'), call('InstallResults')
 
         try:
             # The bundled pages, then those put in the user's folder.
@@ -93,7 +105,7 @@ def main():
             table = call('GetCatalog', '31', '', '0', 'en', '0', '0')
             rows = [table[at:at + 8] for at in range(2, len(table), 8)]
             titles = [row[1] for row in rows]
-            assert titles.index('TCritical Updates') < titles.index('Tbrowser') < titles.index('TRecommended Updates') < titles.index('Tpaint'), titles
+            assert titles.index('TCritical Updates') < titles.index('Tbrowser') < titles.index('Tlibrary') < titles.index('TRecommended Updates') < titles.index('Tpaint'), titles
             browser = rows[titles.index('Tbrowser')]
             assert browser[2:5] == ['TWeb browser. Version 1.1 replaces version 1.0.', 'N2048', 'N2000'], browser
             number = browser[0][1:]
@@ -104,13 +116,34 @@ def main():
             assert call('GetCatalogItem', number)[4] == f'N{2048 | 2 | 65536}'
 
             (home / 'state.fail').touch()
-            assert install()[1][:4] == ['A1', '3', 'N' + number, 'N2']
+            assert install('right')[1] == ['A1', '3', 'N' + number, 'N2', 'N-2147467259']
             (home / 'state.fail').unlink()
+            # A wrong password, no password and a stop in the download change nothing.
             call('ChangeItemState', number, '4')
-            progress, results = install()
-            assert progress[1:4] == ['TInstall Progress:', 'TInstalling browser', 'N50'], progress
+            assert install('a', 'b', 'c')[1][3:] == ['N2', 'N-2147467260']
+            call('ChangeItemState', number, '4')
+            call('InstallSelectedItems')
+            until(lambda p: p[13] == 'N1')
+            call('Cancel')
+            until(lambda p: p[11] == 'N1')
+            assert call('InstallResults')[3:] == ['N2', 'N-2147467260']
+            (home / 'state.slow').touch()
+            call('ChangeItemState', number, '4')
+            call('InstallSelectedItems')
+            until(lambda p: p[13] == 'N1')
+            call('Password', 'right')
+            progress = until(lambda p: p[9] == 'N50')
+            assert progress[1:9] == ['TDownload progress:', 'TDownload time remaining:', 'TInstall Progress:', 'TCancel', 'TMicrosoft Windows Update', 'TDownloading browser', 'T1000 KB/2000 KB', progress[8]], progress
+            assert progress[10:13] == ['N0', 'N0', 'N1'] and progress[8].endswith(' sec'), progress
+            call('Cancel')
+            until(lambda p: p[11] == 'N1')
+            assert call('InstallResults')[3:] == ['N2', 'N-2147467260'] and 'new' not in state.read_text()
+            (home / 'state.slow').unlink()
+            call('ChangeItemState', number, '4')
+            progress, results = install('wrong', 'right')
+            assert progress[6] == 'TInstalling browser' and progress[9:11] == ['N100', 'N100'], progress
             assert results[:3] == ['A1', '3', 'N' + number] and results[3] in ('N1', 'N3'), results
-            assert calls.read_text().splitlines()[-1].endswith('install --only-upgrade -- browser'), calls.read_text()
+            assert calls.read_text().splitlines()[-1].endswith('install --only-upgrade --reinstall -- browser'), calls.read_text()
 
             # Flatpak: the program and its languages are one entry, and each manager gets its own packages.
             draw = rows[titles.index('TDraw')]
@@ -123,9 +156,9 @@ def main():
             (home / 'state.fail').unlink()
             call('ChangeItemState', number, '4')
             progress, results = install()
-            assert progress[2] == 'TInstalling org.test.Draw.Locale/x86_64/stable', progress
+            assert progress[9:11] == ['N100', 'N100'], progress
             assert results[2] == 'N' + number and results[3] in ('N1', 'N3'), results
-            assert calls.read_text().splitlines()[-2:] == [f'flatpak update -y --user org.test.Draw{part}/x86_64/stable' for part in ('', '.Locale')], calls.read_text()
+            assert calls.read_text().splitlines()[-2:] == [f'flatpak update -y --noninteractive --user org.test.Draw{part}/x86_64/stable' for part in ('', '.Locale')], calls.read_text()
             assert 'Torg.test.Draw' in call('GetInstallHistory'), call('GetInstallHistory')
         finally:
             ours.close()

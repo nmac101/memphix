@@ -23,6 +23,11 @@ API(KERNEL32,H,GetProcessHeap,(void));
 API(KERNEL32,void,Sleep,(U));
 API(USER32,H,GetActiveWindow,(void));
 API(USER32,I,ExitWindowsEx,(U,U));
+API(USER32,I,IsWindowEnabled,(H));
+API(USER32,I,DialogBoxParamA,(H,S,H,void*,I));
+API(USER32,I,EndDialog,(H,I));
+API(USER32,I,SetWindowLongA,(H,I,I));
+API(KERNEL32,H,GetModuleHandleA,(S));
 API(COMCTL32,void,InitCommonControls,(void));
 API(OLEAUT32,W*,SysAllocString,(const W*));
 API(OLEAUT32,void,SysFreeString,(W*));
@@ -167,44 +172,103 @@ static I result(BYTES *b,VARIANT *out)
     return 0;
 }
 
-/* The window over a running installation, which goes on in a terminal of Linux:
-   Internet Explorer waits, but paints, as it did under the original's dialog. */
+/* The window over a running installation, laid out as the original's (its dialog
+   102, in units of MS Sans Serif 8). Internet Explorer waits, but paints. */
 static I ask_simple(S name,BYTES *answer){BYTES ask={0};put_text(&ask,name);answer->used=0;const I ok=exchange(&ask,answer);free_bytes(&ask);return ok;}
-static H part(H parent,S type,U style,I x,I y,I width,I height)
+static H part(H parent,S type,U style,U extra,I id,I x,I y,I width,I height)
 {
-    const H made=CreateWindowExA(0,type,"",0x50000000u|style,x,y,width,height,parent,0,module,0);
+    const H made=CreateWindowExA(extra,type,"",0x50000000u|style,x*6/4,y*13/8,width*6/4,height*13/8,parent,(H)id,module,0);
     SendMessageA(made,0x30,(U)GetStockObject(17),1);return made;
+}
+static I stopping;
+static I __stdcall progress_proc(H window,U message,U w,I l)
+{
+    if(message==0x10||(message==0x111&&(w&0xffff)==2)){if(IsWindowEnabled(GetDlgItem(window,2)))stopping=1;return 0;} /* WM_CLOSE, Cancel and Escape */
+    if(message==0x400)return 0x534b0002; /* DM_GETDEFID */
+    return DefWindowProcA(window,message,w,l);
+}
+/* "Enter Windows Password" is the dialog of Windows itself, 13 in MPRSERV.DLL:
+   30 is the name, 31 the password, 202 the text. */
+typedef struct {char user[128],*typed;I size;} LOGIN;
+static I __stdcall password_proc(H dialog,U message,U w,I l)
+{
+    static LOGIN *login;
+    if(message==0x110)
+    {
+        const H field=GetDlgItem(dialog,31);
+        login=(LOGIN*)l;
+        SetWindowTextA(GetDlgItem(dialog,30),login->user);EnableWindow(GetDlgItem(dialog,30),0);
+        SetWindowTextA(GetDlgItem(dialog,202),"Type your password to install the updates.");
+        SetWindowLongA(field,-16,GetWindowLongA(field,-16)&~0x400); /* not in the letters of MS-DOS, which lack some */
+        SetFocus(field);return 0;
+    }
+    if(message!=0x111||((w&0xffff)!=1&&(w&0xffff)!=2))return 0;
+    if((w&0xffff)==1)GetWindowTextA(GetDlgItem(dialog,31),login->typed,login->size);
+    SetWindowTextA(GetDlgItem(dialog,31),"");
+    EndDialog(dialog,(w&0xffff)==1);return 1;
+}
+static void ask_password(H owner,const W *user,I times)
+{
+    char typed[256]={0};W wide[256]={0};LOGIN login={{0},typed,sizeof typed};BYTES ask={0},answer={0};
+    narrow(user,login.user,sizeof login.user);
+    if(times>1)MessageBoxA(owner,"The password you typed is incorrect. Please try again.","Microsoft Windows Update",0x30);
+    const H windows=LoadLibraryExA("MPRSERV.DLL",0,2); /* only for its dialog */
+    if(windows&&DialogBoxParamA(windows,(S)13,owner,password_proc,(I)&login)==1)
+    {
+        MultiByteToWideChar(0,0,typed,-1,wide,256);
+        put_text(&ask,"Password");put_wide(&ask,wide);exchange(&ask,&answer);
+        memset(ask.data,0,ask.used);
+    }
+    else ask_simple("Cancel",&answer);
+    memset(typed,0,sizeof typed);memset(wide,0,sizeof wide);
+    if(windows)FreeLibrary(windows);
+    free_bytes(&ask);free_bytes(&answer);
 }
 static void follow(void)
 {
-    static const U width=380,height=150;BYTES answer={0};
+    enum {TEXTS=8};
+    BYTES answer={0};char text[256],before[TEXTS][256]={{0}};I asked=0;
+    RECT r={0,0,212*6/4,140*13/8};
     const H owner=GetActiveWindow();
-    InitCommonControls();
-    CLASS c={0,DefWindowProcA,0,0,module,0,LoadCursorA(0,(S)32512),(H)16,0,"MemphixUpdate"};RegisterClassA(&c);
-    const H window=CreateWindowExA(0x101,"MemphixUpdate","Microsoft Windows Update",0x80c00000u,(GetSystemMetrics(0)-(I)width)/2,(GetSystemMetrics(1)-(I)height)/3,(I)width,(I)height,owner,0,module,0);
-    const H first=part(window,"STATIC",0,14,12,346,16),second=part(window,"STATIC",0x4000,14,34,346,32),bar=part(window,"msctls_progress32",0,14,76,346,18);
-    char text[256],before[2][256]={{0},{0}};
+    InitCommonControls();stopping=0;
+    CLASS c={0,progress_proc,0,0,module,0,LoadCursorA(0,(S)32512),(H)16,0,"MemphixUpdate"};RegisterClassA(&c);
+    AdjustWindowRectEx(&r,0x80c80000u,0,0x101);
+    const I width=r.right-r.left,height=r.bottom-r.top;
+    const H window=CreateWindowExA(0x101,"MemphixUpdate","",0x80c80000u,(GetSystemMetrics(0)-width)/2,(GetSystemMetrics(1)-height)/2,width,height,owner,0,module,0);
+    const H film=part(window,"SysAnimate32",2,0,1004,11,3,189,35);
+    /* in the order of the answer to Progress */
+    const H lines[TEXTS]={part(window,"STATIC",0,0,1003,11,59,112,8),part(window,"STATIC",0,0,1007,11,81,94,8),part(window,"STATIC",0,0,1005,11,96,83,8),
+        part(window,"BUTTON",0x10000,0,2,83,121,44,14),window,part(window,"STATIC",0x4080,0,1002,11,44,192,8), /* one line, with "..." */
+        part(window,"STATIC",2,0,1008,121,59,82,8),part(window,"STATIC",2,0,1006,107,81,96,8)};
+    const H bars[2]={part(window,"msctls_progress32",0,0,1000,11,69,192,9),part(window,"msctls_progress32",0,0,1001,11,106,192,9)};
+    /* The papers that fly into the folder are 161 in the original and in SHELL32. */
+    SendMessageA(film,0x464,(U)GetModuleHandleA("SHELL32.DLL"),161);SendMessageA(film,0x465,~0u,(I)0xffff0000);
     if(owner)EnableWindow(owner,0);
-    ShowWindow(window,4); /* the terminal has the keys */
-    while(ask_simple("Progress",&answer))
+    for(I shown=0;ask_simple("Progress",&answer);)
     {
-        U at=0;MSG m;const H lines[2]={first,second};
+        U at=0;MSG m;
         if(*next(&answer,&at)!='L')break;
-        for(U i=0;i<2;++i)
+        for(U i=0;i<TEXTS;++i)
         {
             const W *line=next(&answer,&at);U same=0;
             narrow(*line?line+1:line,text,sizeof text);
             while(text[same]&&text[same]==before[i][same])++same;
             if(text[same]||before[i][same]){SetWindowTextA(lines[i],text);memcpy(before[i],text,sizeof text);}
         }
-        SendMessageA(bar,0x402,(U)number(next(&answer,&at)+1),0);
-        if(number(next(&answer,&at)+1))break;
-        for(U until=GetTickCount()+500;(I)(until-GetTickCount())>0;Sleep(20))
+        for(U i=0;i<2;++i)SendMessageA(bars[i],0x402,(U)number(next(&answer,&at)+1),0);
+        const I over=number(next(&answer,&at)+1),can_stop=number(next(&answer,&at)+1),asks=number(next(&answer,&at)+1);
+        const W *user=next(&answer,&at)+1;const I times=number(next(&answer,&at)+1);
+        if(over)break;
+        if(IsWindowEnabled(lines[3])!=can_stop)EnableWindow(lines[3],can_stop);
+        if(!shown){ShowWindow(window,5);SetFocus(lines[3]);shown=1;}
+        if(asks&&times!=asked){asked=times;ask_password(window,user,times);continue;}
+        for(U until=GetTickCount()+250;(I)(until-GetTickCount())>0&&!stopping;Sleep(20))
             while(PeekMessageA(&m,0,0,0,1))
             {
-                if(m.message==0x12){PostQuitMessage((I)m.wparam);goto done;}
-                TranslateMessage(&m);DispatchMessageA(&m);
+                if(m.message==0x12){PostQuitMessage((I)m.wparam);ask_simple("Cancel",&answer);goto done;}
+                if(!IsDialogMessageA(window,&m)){TranslateMessage(&m);DispatchMessageA(&m);}
             }
+        if(stopping){stopping=0;ask_simple("Cancel",&answer);}
     }
 done:
     if(owner)EnableWindow(owner,1);

@@ -28,11 +28,19 @@ home page `http://windowsupdate.microsoft.com/` has a frame with
 `R1150/V31site/default.htm`, and that to `R1150/V31site/x86/w98/en/Ie5/`.
 
 Looking for updates needs no password: the lists are refreshed in
-`~/.cache/memphix/windows-update`. The installation runs in a terminal window,
-which asks for the password. Security updates are **Critical Updates**, the
-kernel, firmware and graphics are **Device Drivers**, the rest is **Recommended
-Updates**. Packages built from one source are one entry. What was upgraded in the
-last 30 days is there under **Show Installed Updates**.
+`~/.cache/memphix/windows-update`. What has a fix from the archive of security
+updates is a **Critical Update**, also when a later version brings it or it is
+installed already; the kernel, firmware and graphics are **Device Drivers**, the
+rest is **Recommended Updates**. Packages built from one source are one entry.
+What was upgraded in the last 30 days is there under **Show Installed Updates**.
+
+The installation shows the window of the original control, with the progress of the
+download and of the installation. The password is asked for in Windows 98's own
+**Enter Windows Password** (the user's with `sudo`, else the one of root), three
+times at most. **Cancel** stops it until the packages are all here; then `apt`
+installs and is not interrupted. No other question is asked: a settings file that
+was changed stays as it is, and an update that would remove a package fails. What
+`apt` and Flatpak said is in `~/.cache/memphix/windows-update/install.log`.
 
 Programs of Flatpak, the user's own and those of all users, are **Recommended
 Updates** and their graphics drivers **Device Drivers**; Flatpak does not tell which

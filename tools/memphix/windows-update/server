@@ -20,7 +20,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.parse
@@ -51,6 +50,12 @@ def run(*words):
     if done.returncode:
         print(f'windows-update: {words[0]}: {done.stderr.strip()[-400:]}', file=sys.stderr)
     return done.stdout
+
+
+# `stoppable COMMAND` ends it when the standard input is closed (3 is that input), with 143.
+STOPPABLE = '''stoppable() { "$@" & child=$!; { read -r _; kill $child; } <&3 2>/dev/null & watch=$!
+wait $child; result=$?; kill $watch 2>/dev/null; return $result; }
+'''
 
 
 class Apt:
@@ -95,6 +100,16 @@ class Apt:
                     found.setdefault(fields['Package'], fields)
         return found
 
+    def security(self, names):
+        """The version of each of `names` in the archives of security updates."""
+        found = {}
+        for at in range(0, len(names), 500):
+            for line in run('apt-cache', *self.options(), 'madison', *names[at:at + 500]).splitlines():
+                name, version, source = (part.strip() for part in line.split('|', 2))
+                if re.search(r'-security\b', source):
+                    found.setdefault(name, version)
+        return found
+
     def scan(self):
         """The updates there are, and those of the last month."""
         self.refresh()
@@ -107,6 +122,7 @@ class Apt:
                 past[name] = version
         plain = {name: name.split(':')[0] for name in (*waiting, *past)}
         records = self.records([f'{n}={m[3]}' for n, m in waiting.items()] + [f'{n}={v}' for n, v in past.items()])
+        fixes = self.security(sorted(set(plain.values())))
         groups = {}
         for name in (*waiting, *past):
             record, new = records.get(plain[name], {}), waiting.get(name)
@@ -119,13 +135,14 @@ class Apt:
             members.sort(key=lambda m: (m[0].split(':')[0] != source, len(m[0])))
             first, record = members[0][0], members[0][1]
             text = record.get('Description-en') or record.get('Description') or ''
+            section = DRIVERS if DRIVER.match(first) or 'firmware' in record.get('Section', '') else RECOMMENDED
+            if any(m[2] and 'ecurity' in m[2][4] for m in members) or any(self.closes(fixes.get(plain[m[0]]), m) for m in members):
+                section = CRITICAL
             if new:
-                origins = ' '.join(m[2][4] for m in members)
-                section = CRITICAL if 'ecurity' in origins else DRIVERS if DRIVER.match(first) or 'firmware' in record.get('Section', '') else RECOMMENDED
                 old, version = members[0][2][2], members[0][2][3]
                 note = f'Version {version} replaces version {old}.'
             else:
-                section, version = DRIVERS if DRIVER.match(first) else RECOMMENDED, members[0][3]
+                version = members[0][3]
                 note = f'Version {version}.'
             if len(members) > 1:
                 note += f' Contains {len(members)} packages.'
@@ -133,6 +150,14 @@ class Apt:
                           'text': (text[:1].upper() + text[1:] + '. ' if text else '') + note, 'installed': not new,
                           'packages': [m[0] for m in members], 'size': sum(int(m[1].get('Size', 0)) for m in members) // 1024 or 1})
         return items
+
+    @staticmethod
+    def closes(fix, member):
+        """Whether an update brings the security fix `fix`, also when a later version has it in the main archive."""
+        _, _, new, installed = member
+        if not fix or not new:
+            return bool(fix) and fix == installed
+        return fix == new[3] or subprocess.run(['dpkg', '--compare-versions', fix, 'gt', new[2]]).returncode == 0
 
     def history(self):
         """(date, time, name, version, flags), the latest first."""
@@ -156,17 +181,16 @@ class Apt:
         text = run('dpkg-query', '-W', '-f', '${Package} ${Version} ${db:Status-Status}\n', *(n.split(':')[0] for n in names)) if names else ''
         return dict(line.split(' ', 1) for line in text.splitlines())
 
-    # $1 is where apt tells how far it is, $2 how many packages are upgraded; the rest are packages.
-    script = '''status=$1; upgrades=$2; shift 2
-root sh -c 'exec 5>"$1"; count=$2; shift 2
-apt-get update
-new=; while [ "$count" -gt 0 ]; do new="$new $1"; shift; count=$((count - 1)); done
-[ -z "$new" ] || apt-get -o APT::Status-Fd=5 install --only-upgrade -- $new || exit
-[ $# -eq 0 ] || apt-get -o APT::Status-Fd=5 install --reinstall -- "$@"' sh "$status" "$upgrades" "$@"'''
-
-    def install(self, upgrades, again, status):
-        return [status, str(len(upgrades)), *upgrades, *again]
-
+    # As root. No question of a package is asked: a changed settings file stays, and nothing is removed.
+    script = '''root sh -c 'exec 2>&1 3<&0 0</dev/null; echo memphix:began
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none
+get() { exec apt-get -y --no-remove -o APT::Status-Fd=1 -o DPkg::Lock::Timeout=60 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"; }
+''' + STOPPABLE + '''
+stoppable get update -qq; [ $? = 143 ] && exit 143
+stoppable get install -d --only-upgrade --reinstall -- "$@" || exit 100
+echo memphix:installing
+(get install --only-upgrade --reinstall -- "$@") || exit 100
+echo memphix:installed' sh "$@"'''
 
 class Flatpak:
     """The programs of Flatpak, those of the user and those of all users. A
@@ -233,16 +257,14 @@ class Flatpak:
     def versions(self, names):
         return {f'{where}/{row["ref"]}': row['active'] for where in {name.split('/')[0] for name in names} for row in self.table('list', '--' + where, columns=('ref', 'active'))}
 
-    # $1 is where it tells how far it is; the rest are packages. No root: Flatpak itself asks if it has to.
-    script = '''status=$1; shift; count=$#; at=0; bad=0
+    # Without root: Flatpak lets a user at the computer update what is there.
+    script = STOPPABLE + '''count=$#; at=0; bad=0
 for package; do
-echo "pmstatus:flatpak:$((at * 100 / count)):Installing ${package#*/}" >> "$status"
-flatpak update -y --"${package%%/*}" "${package#*/}" || bad=1; at=$((at + 1))
+echo "pmstatus:flatpak:$((at * 100 / count)):Installing ${package#*/}"
+stoppable flatpak update -y --noninteractive --"${package%%/*}" "${package#*/}"; case $? in 0) ;; 143) return 1 ;; *) bad=1 ;; esac; at=$((at + 1))
 done
+echo "pmstatus:flatpak:100:"
 return $bad'''
-
-    def install(self, upgrades, again, status):
-        return [status, *upgrades]
 
 
 class Managers:
@@ -270,20 +292,93 @@ class Managers:
     def versions(self, names):
         return {name: version for one in self.all if (some := self.of(one, names)) for name, version in one.versions(some).items()}
 
-    def script(self, upgrades, again, status):
+    def script(self, names):
         """Shell text that installs with each manager, and fails when one of them does."""
         parts = ['bad=0']
         for number, one in enumerate(self.all):
-            some = self.of(one, upgrades), self.of(one, again)
-            if any(some):
-                parts.append(f'part{number}() {{ {one.script}\n}}\n(part{number} {shlex.join(one.install(*some, status))}) || bad=1')
-        return '\n'.join([*parts, '[ $bad = 0 ]'])
+            some = self.of(one, names)
+            if some:
+                parts.append(f'part{number}() {{ {one.script}\n}}\n(part{number} {shlex.join(some)}) || bad=1')
+        return '\n'.join([*parts, 'exit $bad'])
 
 
-# As in tools/host_control_linux.h: `root COMMAND` asks for the password.
-ROOT = '''root() { if [ "$(id -u)" = 0 ]; then "$@"; elif command -v sudo >/dev/null 2>&1 && id -nG | grep -qwE 'sudo|wheel|admin'; then sudo -- "$@"
-else echo 'The password of root is needed.'; su root -c 'exec "$0" "$@"' -- "$@"; fi; }
+# `root COMMAND` asks for a password with a line on 4, and reads it from the standard input.
+ROOT = '''exec 3<&0 4>&2 2>&1
+root() { if [ "$(id -u)" = 0 ]; then "$@"
+elif command -v sudo >/dev/null 2>&1 && id -nG | grep -qwE 'sudo|wheel|admin'; then sudo -S -p 'memphix-password:%p:' -- "$@" 2>&4
+else for _ in 1 2 3; do printf 'memphix-password:root:' >&4; su root -c 'exec "$0" "$@"' -- "$@"; result=$?; [ $result = 1 ] || return $result; done; return 1; fi; }
 '''
+
+
+class Job:
+    """An installation. It asks for its password, tells how far it is, and can be stopped until apt installs."""
+
+    def __init__(self, script, loads):
+        self.loads = loads   # KB of apt and of Flatpak
+        self.got, self.put, self.flat = 0.0, 0.0, 0.0
+        self.text, self.rest, self.began, self.stopped, self.fixed = '', '', False, False, False
+        self.asking, self.asked, self.since, self.at = None, 0, None, 0
+        CACHE.mkdir(parents=True, exist_ok=True)
+        self.log = CACHE / 'install.log'
+        with open(self.log, 'wb') as log:
+            self.process = subprocess.Popen(['sh', '-c', ROOT + script], stdin=subprocess.PIPE, stdout=log, stderr=subprocess.PIPE, start_new_session=True)
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        heard = b''
+        while data := os.read(self.process.stderr.fileno(), 4096):
+            heard = (heard + data)[-4096:]
+            if (asks := re.search(rb'memphix-password:([^:\n]*):$', heard)) and not self.stopped:
+                self.asked += 1
+                self.asking, heard = asks[1].decode('utf-8', 'replace'), b''
+
+    def answer(self, password):
+        if self.asking is not None:
+            self.asking = None
+            self.write(password.encode() + b'\n')
+
+    def write(self, data):
+        try:
+            self.process.stdin.write(data)
+            self.process.stdin.flush()
+        except OSError:
+            pass   # it ended
+
+    def stop(self):
+        if not self.fixed and not self.stopped:
+            self.stopped, self.asking = True, None
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
+
+    def look(self):
+        """Reads on in what the package managers tell."""
+        with open(self.log, errors='replace', newline='') as file:
+            file.seek(self.at)
+            lines = (self.rest + file.read()).split('\n')
+            self.at, self.rest = file.tell(), lines.pop()
+        for line in lines:
+            if mark := re.search('memphix:(began|installing|installed)$', line):
+                self.began = True
+                self.fixed = mark[1] == 'installing'
+                self.got, self.put = (1.0 if mark[1] != 'began' else 0.0), float(mark[1] == 'installed')
+            elif step := re.search(r'(dl|pm)status:(.*?):([\d.]+):(.*)$', line):
+                kind, name, part, self.text = step[1], step[2], float(step[3]) / 100, re.sub(r' \((\S+ remaining|[a-z0-9]+)\)$', '', step[4])
+                self.began = True
+                self.since = self.since or time.monotonic()
+                if name == 'flatpak':
+                    self.flat = part
+                elif kind == 'pm':
+                    self.put = part
+                elif not self.fixed:
+                    self.got = part
+
+    def shares(self):
+        """KB that are here, KB in all, and the percents of both bars."""
+        apt, flat = self.loads
+        here, whole = apt * self.got + flat * self.flat, apt + flat
+        return int(here), whole, int(100 * here / whole), int(100 * (apt * self.put + flat * self.flat) / whole)
 
 
 class Control:
@@ -292,7 +387,7 @@ class Control:
     def __init__(self, manager):
         self.manager, self.lock = manager, threading.Lock()
         self.items, self.stamp, self.selected, self.results = [], None, set(), []
-        self.job = self.status = None
+        self.job = None
         self.strings = []
 
     def scan(self):
@@ -407,33 +502,46 @@ class Control:
     # --- the installation, which goes on beside the control's window ----------
     def InstallSelectedItems(self, *_):
         items = self.chosen()
-        if not items or self.job and self.job.poll() is None:
+        if not items or self.job and self.job.process.poll() is None:
             raise ValueError('nothing to install')
         self.running = items
-        self.before = self.manager.versions([name for item in items for name in item['packages']])
-        # Not in /tmp: there Linux keeps root from writing to a file of somebody else.
-        self.status = tempfile.NamedTemporaryFile(prefix='status-', dir=CACHE)
-        packages = [[name for item in items if item['installed'] == again for name in item['packages']] for again in (False, True)]
-        script = (ROOT + self.manager.script(*packages, self.status.name) + ' && exit 0\n'
-                  "printf '\\nNot all updates were installed. Press Enter. '; read -r _; exit 1")
-        self.job = subprocess.Popen([os.environ.get('MEMPHIX_TERMINAL', 'xterm'), '-T', 'Windows Update', '-e', 'sh', '-c', script],
-                                    env={**os.environ, 'PATH': os.environ.get('MEMPHIX_PATH', os.environ['PATH'])}, stdin=subprocess.DEVNULL)
+        names = [name for item in items for name in item['packages']]
+        self.before = self.manager.versions(names)
+        sizes = [sum(item['size'] for item in items if ('/' in item['packages'][0]) == flat) for flat in (False, True)]
+        self.job = Job(self.manager.script(names), sizes)
         return None
 
+    def form(self, index, default, *numbers):
+        try:
+            return self.string(index, default) % numbers
+        except (TypeError, ValueError):   # texts of other pages
+            return default % numbers
+
     def Progress(self):
-        """Two lines, how much of the bar is full, and whether it is over."""
-        done = not self.job or self.job.poll() is not None
-        with open(self.status.name, errors='replace') as file:
-            file.seek(max(0, os.fstat(file.fileno()).st_size - 4096))
-            steps = re.findall(r'^(dl|pm)status:[^:\n]*:([\d.]+):(.*)$', file.read(), re.M)
-        if not steps:
-            return ('Waiting for the terminal window...', 'Type your password there to install the updates.', 0, int(done))
-        kind, percent, text = steps[-1]
-        return (self.string(0, 'Download progress:') if kind == 'dl' else self.string(2, 'Install Progress:'), text, int(float(percent)), int(done))
+        """The four fixed texts and the title, what is done now, the KB, the time, both bars, and whether
+        it is over, can be stopped, asks for a password (of whom), and how often it did."""
+        job = self.job
+        over = job.process.poll() is not None
+        job.look()
+        here, whole, got, put = job.shares()
+        left = ''
+        if job.since and 0 < here < whole:
+            seconds = int((time.monotonic() - job.since) * (whole - here) / here)
+            left = (self.form(5, '%d sec', seconds) if seconds < 60 else self.form(6, '%d min', seconds // 60) if seconds < 3600
+                    else self.form(7, '%d hr %d min', seconds // 3600, seconds // 60 % 60))
+        return (self.string(0, 'Download progress:'), self.string(1, 'Download time remaining:'), self.string(2, 'Install Progress:'), self.string(3, 'Cancel'),
+                self.string(8, 'Microsoft Windows Update'), job.text, self.form(4, '%d KB/%d KB', here, whole).strip(), left, got, put,
+                int(over), int(not job.fixed and not job.stopped), int(job.asking is not None), job.asking or '', job.asked)
+
+    def Password(self, text):
+        self.job.answer(text)
+
+    def Cancel(self):
+        self.job.stop()
 
     def InstallResults(self):
         now = self.manager.versions(list(self.before))
-        good = self.job.returncode == 0
+        good = self.job.process.returncode == 0
         restart = 3 if good and os.path.exists('/run/reboot-required') else 1
         self.results = []
         for item in self.running:
@@ -441,8 +549,7 @@ class Control:
             if good if item['installed'] else changed:
                 self.results.append([item['id'], restart, 0])
             else:
-                self.results.append([item['id'], 2, E_FAIL if os.path.getsize(self.status.name) else E_ABORT])
-        self.status.close()
+                self.results.append([item['id'], 2, E_FAIL if self.job.began and not self.job.stopped else E_ABORT])
         self.selected.clear()
         return Table(self.results, 3)
 

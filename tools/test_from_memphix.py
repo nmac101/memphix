@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as folder:
     (old / link).parent.mkdir(parents=True)
     (old / 'Windows98/WINDOWS/MEMPHIX').mkdir()
     (old / 'Windows98/WINDOWS/MEMPHIX/1.ICO').touch()
-    (old / link).write_bytes(b'\x01C:\\WINDOWS\\MEMPHIX\\1.ICO')
+    (old / link).write_bytes(b'\x18\0memphix-terminal.desktop\x18\0C:\\WINDOWS\\MEMPHIX\\1.ICO')
     before = journal(b'memphix', b'Memphix', b'MEMPHIX', b'MEMPHIXU.DLL')
     (old / 'Windows98.registry').write_bytes(before)
     (home / '.config/memphix').mkdir(parents=True)
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.run([SCRIPT], env=environment, check=True)
         assert (new / 'Windows98.registry').read_bytes() == journal(b'yesterdesk', b'YesterDesk', b'YDESK98', b'YDESKU.DLL')
     assert (new / 'Windows98.registry.memphix').read_bytes() == before and not old.exists()
-    assert (new / link).read_bytes() == b'\x01C:\\WINDOWS\\YDESK98\\1.ICO' and (new / 'Windows98/WINDOWS/YDESK98/1.ICO').exists()
+    assert (new / link).read_bytes() == b'\x1b\0yesterdesk-terminal.desktop\x18\0C:\\WINDOWS\\YDESK98\\1.ICO' and (new / 'Windows98/WINDOWS/YDESK98/1.ICO').exists()
     assert '/h/.yesterdesk/' in (home / '.config/yesterdesk/fonts.conf').read_text()
     assert (home / '.config/neo98/machine-path').read_text() == '/h/.yesterdesk/Windows98'
 print('from Memphix: ok')

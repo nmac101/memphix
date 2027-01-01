@@ -5,6 +5,7 @@ then to the new name, once. The registry from before is kept beside the new one.
 import fcntl
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -50,6 +51,14 @@ def registry(data):
     return bytes(out)
 
 
+def shortcut(data):
+    """The Linux program of a shortcut is a text with its length before it."""
+    def program(match):
+        new = b'yesterdesk-' + match[2]
+        return len(new).to_bytes(2, 'little') + new if int.from_bytes(match[1], 'little') == len(match[2]) + 8 else match[0]
+    return re.sub(rb'(?s)(..)memphix-([a-z0-9]+\.desktop)', program, renamed(data, SAME))
+
+
 def rewrite(path, change=renamed):
     before = path.read_bytes()
     after = change(before)
@@ -76,7 +85,7 @@ def main(home):
     for folder, _, files in os.walk(windows):
         for name in files:
             if name.lower().endswith('.lnk') or name.upper() == 'CONTROL.INI':
-                rewrite(Path(folder, name), lambda data: renamed(data, SAME))
+                rewrite(Path(folder, name), shortcut)
     config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config')
     data = Path(os.environ.get('XDG_DATA_HOME') or home / '.local/share')
     cache = Path(os.environ.get('XDG_CACHE_HOME') or home / '.cache')

@@ -319,8 +319,6 @@ def start(server, person, command, environment):
     except OSError as error:
         log(f'{errors}: {error}')
     cookie(environment['XAUTHORITY'], server.display, server.cookie, env=environment)
-    # The hourglass of Windows (tools/host_cursors_linux.h): the desktop takes some seconds on an old computer.
-    subprocess.run(['xsetroot', '-cursor_name', 'watch'], env={**environment, 'XCURSOR_THEME': 'Memphix', 'XCURSOR_SIZE': '32'})
     # Debian's script reads the files of the user, ~/.xsessionrc and so on; elsewhere the login shell does.
     wrapper = '/etc/X11/Xsession'
     words = [wrapper, command] if os.access(wrapper, os.X_OK) else [shell, '-l', '-c', 'exec ' + command]
@@ -487,6 +485,8 @@ def guest_computer(account):
     for name in ('Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Videos', '.config/neo98', '.config/autostart'):
         (home / name).mkdir(parents=True)
     (home / '.config/neo98/machine-path').write_text(str(drive / 'Windows98'))
+    if (RUN / 'windows/.icons').is_dir():  # the pointers of the login screen, until this Windows has written its own
+        shutil.copytree(RUN / 'windows/.icons', home / '.icons', symlinks=True)
     box = home / '.config/autostart/zenity'
     box.symlink_to(APP / 'share/memphix/message-box')
     (home / '.config/autostart/guest.desktop').write_text(
@@ -559,7 +559,7 @@ def prepare_guests(command):
         # Windows saves its registry, and the session ends.
         subprocess.run(['pkill', '-TERM', '-u', GUEST, '-x', 'neo98-host'])
 
-    server = Server(command, '-configdir', str(settings))
+    server = Server(command, '-nocursor', '-configdir', str(settings))
     try:
         forget_guest(account)
         guest_computer(account)

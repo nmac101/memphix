@@ -7,7 +7,7 @@ folder with Windows98 and Windows98.registry, which is only read:
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
-import os, pwd, subprocess, sys, time
+import ctypes, os, pwd, subprocess, sys, time
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = 'localhost/memphix-login-test'
@@ -71,6 +71,30 @@ def leave(user):
     run('pkill', '-u', user, '-f', '^xterm -T')
 
 
+def watch_pointer(until):
+    """The X that a server has by itself never shows. Of a pointer whose program has
+    ended, as the hourglass of the login screen, the server tells nothing."""
+    class Image(ctypes.Structure):
+        _fields_ = [('place', ctypes.c_short * 2), ('size', ctypes.c_ushort * 2)]
+    x11, fixes = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXfixes.so.3')
+    x11.XOpenDisplay.restype, fixes.XFixesGetCursorImage.restype = ctypes.c_void_p, ctypes.POINTER(Image)
+    display = ctypes.c_void_p(x11.XOpenDisplay(None))
+    x11.XFree.argtypes = [ctypes.c_void_p]
+    event, error = ctypes.c_int(), ctypes.c_int()
+    fixes.XFixesQueryExtension(display, ctypes.byref(event), ctypes.byref(error))
+    end, seen = time.monotonic() + 15, set()
+    while not until():
+        assert time.monotonic() < end
+        for _ in range(10):
+            image = fixes.XFixesGetCursorImage(display)
+            if image:
+                seen.add(tuple(image.contents.size))
+                x11.XFree(image)
+            time.sleep(.01)
+    x11.XCloseDisplay(display)
+    assert (32, 32) in seen and (16, 16) not in seen, f'pointers on the way to the session: {seen}'
+
+
 def setting(value):
     folder = Path('/home/tester/.config/memphix')
     folder.mkdir(parents=True, exist_ok=True)
@@ -105,7 +129,9 @@ def case_windows():
     keys('Return')  # "The Windows password you typed is incorrect."
     window(WINDOWS)
     run('xsetroot', '-name', 'the same server')
+    run('xdotool', 'mousemove', '1000', '700')
     password(PASSWORD)
+    watch_pointer(lambda: run('pgrep', '-u', 'tester', '-f', '^xterm -T'))
     inside('tester')
     # A reset blanks the monitor and forgets what the programs before the session have set.
     assert run('xdotool', 'search', '--maxdepth', '0', '--name', '^the same server$'), 'the X server was reset on the way to the session'

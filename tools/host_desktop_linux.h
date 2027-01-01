@@ -224,6 +224,7 @@ class Desktop final : public HostDevices::Desktop
     LinuxSleep::Power power;
     LinuxCursors::Trails trails;
     unsigned dressed = 0;
+    bool waiting = false;
     // Once a second, and when it stays: the Control Panel changes a scheme in steps.
     void Dress(X86::Application &app)
     {
@@ -2106,7 +2107,16 @@ private:
         Layout();
         Look(app);
         trails.Pump(display, User::PointerTrails());
-        if (X86::Application::logon_screen) panel.Keyboard(); // it has no agent, and passwords have more than letters
+        if (X86::Application::logon_screen)
+        {
+            panel.Keyboard(); // it has no agent, and passwords have more than letters
+            // The hourglass stays on the screen from the logon until the desktop has its own pointers.
+            if (!waiting && SDL_GetTicks() - dressed >= 100)
+            {
+                dressed = unsigned(SDL_GetTicks());
+                if ((waiting = LinuxCursors::Write(app, LinuxTypes::HostPath("C:\\WINDOWS\\SYSTEM\\OLE32.DLL")))) XDefineCursor(display, DefaultRootWindow(display), XCreateFontCursor(display, XC_watch));
+            }
+        }
         if (!agent) return;
         volume.Pump();
         const SDL_Rect screen = Screen();

@@ -108,7 +108,10 @@ done
 if [ -r "$config/keyboard" ] && { read -r layout variant < "$config/keyboard" || [ -n "$layout" ]; }; then setxkbmap -layout "$layout" -variant "${variant-}" 2>/dev/null || :; fi
 
 # The hourglass, until Windows has its own pointer there.
-command -v xsetroot >/dev/null && xsetroot -solid '#008080' -cursor_name watch
+# The login screen has left its own; without the theme X would draw one of its wristwatches.
+hourglass='-cursor_name watch'
+[ -z "$login" ] || [ -e "$HOME/.icons/Memphix/cursors/watch" ] || hourglass=
+command -v xsetroot >/dev/null && xsetroot -solid '#008080' $hourglass
 # The programs of the login start once, when the taskbar is there.
 [ -n "$login" ] && export MEMPHIX_AUTOSTART=1
 host=

@@ -154,6 +154,14 @@ public:
     }
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
     {
+        if (const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option); element == PE_PanelButtonCommand && button && button->state & State_Sunken && button->features & QStyleOptionButton::DefaultButton)
+        {
+            // Qt draws a default button that is held down flat; Windows sinks it as any other.
+            QStyleOptionButton plain(*button);
+            plain.features &= ~QStyleOptionButton::DefaultButton;
+            QProxyStyle::drawPrimitive(element, &plain, painter, widget);
+            return;
+        }
         const bool round = element == PE_IndicatorRadioButton, on = option->state & State_Enabled;
         const auto of = [&](QPalette::ColorRole role) { return option->palette.color(QPalette::Active, role); };
         const QColor grey = option->palette.color(QPalette::Disabled, QPalette::Text);

@@ -707,8 +707,7 @@ int wm_icon(xcb_window_t w, int side, struct wm_image *out)
 {
     memset(out, 0, sizeof(*out));
     if (!net_icon(w, side, out) && !hints_icon(w, out)) return 0;
-    if (side < 32 && (out->width > side || out->height > side)) wm_shrink(out, side);
-    else if (out->width > MAX_SIDE || out->height > MAX_SIDE) wm_shrink(out, MAX_SIDE);
+    if (out->width > MAX_SIDE || out->height > MAX_SIDE) wm_shrink(out, MAX_SIDE);
     return 1;
 }
 

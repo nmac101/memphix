@@ -94,7 +94,7 @@ uint32_t wm_pid(xcb_window_t w);
 
 struct wm_image { int width, height, depth; uint32_t *pixels; }; /* ARGB, free the pixels */
 /* The icon nearest to SIDE pixels, also the kind of before EWMH (xterm, xcalc);
- * of 256 at most, and for a SIDE below 32 no larger than that. */
+ * of 256 at most. */
 int wm_icon(xcb_window_t w, int side, struct wm_image *out);
 void wm_shrink(struct wm_image *image, int side);
 

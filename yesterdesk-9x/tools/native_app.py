@@ -391,6 +391,8 @@ def build_host(name='neo98-host', replaced=None, *, vulkan=None):
     from native_build import compile_objects
     extra += compile_objects(ROOT, [ROOT / 'tools/host_devices/linux.cpp'], [*FAST_FLAGS, *gtk_flags],
                              neo98.tool_environment(), ROOT / 'build/native-app/object-cache-fast')
+    extra += compile_objects(ROOT, [ROOT.parent / 'yesterdesk-shared/wm/engine.c'], ['-x', 'c', '-std=gnu11', '-O2', '-g'],
+                             neo98.tool_environment(), ROOT / 'build/native-app/object-cache-fast')
     extra += dos_vm_objects(FAST_FLAGS, ROOT / 'build/native-app/object-cache-fast')
     cflags += ['-DNEO98_WITH_DOSBOX']
     return build_fast('neo98_linux.cpp', name, compile_flags=cflags, link_flags=['-lz', *libs], extra_inputs=extra,
@@ -426,7 +428,7 @@ def linux_gtk_flags():
     """GTK is part of the GUI host; the CLI never links these libraries."""
     if subprocess.run(['pkg-config', '--exists', 'gtk+-3.0']).returncode == 0:
         return (subprocess.check_output(['pkg-config', '--cflags', 'gtk+-3.0'], text=True).split(),
-                subprocess.check_output(['pkg-config', '--libs', 'gtk+-3.0'], text=True).split() + ['-lX11', '-lXext', '-lXrandr', '-lXcursor', '-lXfixes', '-lXi', '-lXss', '-lXcomposite', '-lXdamage', '-lXtst'])
+                subprocess.check_output(['pkg-config', '--libs', 'gtk+-3.0'], text=True).split() + ['-lX11', '-lXext', '-lXrandr', '-lXcursor', '-lXfixes', '-lXi', '-lXss', '-lXcomposite', '-lXdamage', '-lXtst', '-lX11-xcb', '-lxcb', '-lm'])
     local = ROOT / 'build/toolchain/usr/include'
     if not (local / 'gtk-3.0/gtk/gtk.h').is_file():
         raise RuntimeError('GTK headers are missing. Install libgtk-3-dev to build the Linux GUI.')
@@ -434,7 +436,7 @@ def linux_gtk_flags():
              'gdk-pixbuf-2.0', 'harfbuzz', 'fribidi', 'freetype2', 'pixman-1')]
     flags += subprocess.check_output(['pkg-config', '--cflags', 'glib-2.0', 'gobject-2.0', 'gio-2.0'], text=True).split()
     return flags, ['-l:libgtk-3.so.0', '-l:libgdk-3.so.0', '-l:libgdk_pixbuf-2.0.so.0',
-                   '-l:libcairo.so.2', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-lX11', '-lXext', '-lXrandr', '-lXcursor', '-lXfixes', '-lXi', '-lXss', '-lXcomposite', '-lXdamage', '-lXtst']
+                   '-l:libcairo.so.2', '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-lX11', '-lXext', '-lXrandr', '-lXcursor', '-lXfixes', '-lXi', '-lXss', '-lXcomposite', '-lXdamage', '-lXtst', '-lX11-xcb', '-lxcb', '-lm']
 
 
 # Mesa's driver calls the program's own drm functions (host_nouveau.h).

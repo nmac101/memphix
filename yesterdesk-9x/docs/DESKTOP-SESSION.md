@@ -339,6 +339,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 |---|---|
 | `tools/yesterdesk/yesterdesk-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
+| `../yesterdesk-shared/wm/` | what Linux windows ask of a window manager and are told by it, the same code as in `yesterdesk-nt` |
 | `tools/host_tray_linux.h` | the menu bar of the host as the menu of a tray icon |
 | `tools/host_windows_linux.h` | the windows of Windows as X11 windows: their pictures, order and properties |
 | `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |

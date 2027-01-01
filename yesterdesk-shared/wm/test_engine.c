@@ -137,7 +137,9 @@ static void icons(void)
     CHECK(wm_is_tray_icon(tray, 24, 24));
     CHECK(wm_icon(iconic, 32, &image) && image.width == 32 && image.pixels[40] == 0xffffffff);
     free(image.pixels);
-    CHECK(wm_icon(iconic, 16, &image) && image.width == 16 && image.pixels[40] == 0xffffffff);
+    CHECK(wm_icon(iconic, 16, &image) && image.width == 32);
+    wm_shrink(&image, 16);
+    CHECK(image.width == 16 && image.pixels[40] == 0xffffffff);
     free(image.pixels);
 }
 

@@ -37,7 +37,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-18 llvm-18 lld-18 \
-            libsdl2-dev libgtk-3-dev cmake ninja-build python3-venv pkg-config zlib1g-dev \
+            libsdl2-dev libgtk-3-dev libx11-xcb-dev cmake ninja-build python3-venv pkg-config zlib1g-dev \
             libvulkan-dev libshaderc-dev glslang-tools mesa-vulkan-drivers \
             libdrm-dev libinput-dev libudev-dev mtools
       - uses: actions/cache@v4

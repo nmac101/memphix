@@ -130,7 +130,7 @@ Syscall User Dispatch (Linux 5.11 or newer). It has been tested on Ubuntu
 On Ubuntu:
 
 ```sh
-sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
+sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev libx11-xcb-dev \
     cmake ninja-build python3-venv pkg-config zlib1g-dev patchelf cabextract nasm
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
 python3 neo98.py setup --iso '/path/to/Windows 98 Second Edition.iso'

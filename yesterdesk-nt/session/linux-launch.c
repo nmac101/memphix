@@ -34,6 +34,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winioctl.h>
+#include <dbt.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <stdio.h>
@@ -249,6 +250,11 @@ static WCHAR floppy_drive(const char *device, const char *mount_point)
     CloseHandle(manager);
     if (found)
     {
+        /* As mountmgr.sys tells of a CD's: Explorer knows the name of a drive only from this on. */
+        DEV_BROADCAST_VOLUME volume = {sizeof(volume), DBT_DEVTYP_VOLUME, 0, 1u << (found - 'A'), 0};
+        DWORD to = BSM_APPLICATIONS;
+        BroadcastSystemMessageW(BSF_FORCEIFHUNG | BSF_NOHANG, &to, WM_DEVICECHANGE,
+                                device ? DBT_DEVICEARRIVAL : DBT_DEVICEREMOVECOMPLETE, (LPARAM)&volume);
         root[0] = found;
         SHChangeNotify(device ? SHCNE_DRIVEADD : SHCNE_DRIVEREMOVED, SHCNF_PATHW, root, NULL);
         if (device) SHChangeNotify(SHCNE_MEDIAINSERTED, SHCNF_PATHW, root, NULL);

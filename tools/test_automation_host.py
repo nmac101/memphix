@@ -269,6 +269,11 @@ def main(refuse):
         until('yes', lambda: 'yes' if any(each.name.lower() == 'renamed.txt' for each in (home / 'm/Windows98').iterdir()) else '')
         call('type_text', element=until(r'\[(\w+)\] ComboBoxEx32', lambda: call('inspect', element=folder)), text='C:\\My Documents', enter=True)
         until(rf'\[{folder}\] CabinetWClass "My Documents"', lambda: call('windows'))
+        # A wrong address: the box says so.
+        call('type_text', element=until(r'\[(\w+)\] ComboBoxEx32', lambda: call('inspect', element=folder)), text='C:\\Nowhere', enter=True)
+        box = until(r'\[(\w+)\] #32770 "Address Bar"', lambda: call('windows'))
+        assert "'C:\\Nowhere'" in call('snapshot', window=box), 'an error without its text'
+        call('close', window=box)
         call('close', window=folder)
         call('icon', name='My Computer', action='open')
         call('close', window=until(r'\[(\w+)\] CabinetWClass "My Computer"', lambda: call('windows')))

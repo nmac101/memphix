@@ -229,7 +229,15 @@ unsigned Application::FormatMessage(const unsigned *a) {
         last_error = 87;
         return 0;
       }
-      unsigned digits = p;
+      // "%1!.1023ls!": at most that many characters, as Explorer asks for
+      // in "Cannot find '...'" of a wrong address.
+      unsigned most = ~0u;
+      if (digits_at[p] == '.') {
+        const unsigned from = ++p;
+        for (most = 0; digits_at[p] >= '0' && digits_at[p] <= '9' && p - from < 4; ++p)
+          most = most * 10 + digits_at[p] - '0';
+      }
+      const unsigned digits = p;
       if (digits_at[p] == 'l' || digits_at[p] == 'h')
         ++p;
       char kind = digits_at[p];
@@ -249,7 +257,7 @@ unsigned Application::FormatMessage(const unsigned *a) {
         const char *text;
         if (wide) {
           unsigned n = 0;
-          for (;;) {
+          while (n < most) {
             unsigned short ch = 0;
             if (!Read(argument + n * 2, &ch, sizeof ch)) return 0;
             if (!ch) break;
@@ -259,7 +267,7 @@ unsigned Application::FormatMessage(const unsigned *a) {
           converted[n] = 0;
           text = converted;
         } else text = ReadString(argument);
-        const unsigned length = (unsigned)strlen(text);
+        const unsigned length = (unsigned)strnlen(text, most);
         char padded[132];
         unsigned n = 0;
         for (; n + length < width && n < sizeof padded; ++n) padded[n] = ' ';

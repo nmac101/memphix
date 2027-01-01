@@ -32,3 +32,9 @@ Neo98 stopped the run for a width from 1 to 254.
 
 Bits outside the documented ones (4000h, 8000h, 10000h, 40000h tried)
 change nothing; Neo98 stopped the run for them.
+
+## The longest text of an insert
+
+`%1!.1023ls!` puts in at most 1023 characters. Explorer has it in "Cannot find
+the file or item '...'" for a wrong address; Neo98 refused the whole text and
+the box was empty.

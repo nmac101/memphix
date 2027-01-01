@@ -560,9 +560,9 @@ def run(home, machines):
         older.kill()
         older.wait()
         until('it left', lambda: not in_tray(b'\xff\0\xff'))
-        def dialog(method, options, keys):
+        def dialog(method, options, keys, parent=''):
             asked = subprocess.Popen(['env', bus, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.impl.portal.desktop.memphix', '--object-path',
-                                      '/org/freedesktop/portal/desktop', '--method', f'org.freedesktop.impl.portal.FileChooser.{method}', '/a', 'app', '', 'A dialog', options],
+                                      '/org/freedesktop/portal/desktop', '--method', f'org.freedesktop.impl.portal.FileChooser.{method}', '/a', 'app', parent, 'A dialog', options],
                                      env=env, stdout=subprocess.PIPE, text=True)
             time.sleep(4)
             for each in keys: each()
@@ -574,6 +574,25 @@ def run(home, machines):
         answer = dialog('SaveFile', "{'current_name': <'fresh.txt'>}", [lambda: key('Return')])
         assert f"file://{home}/Papers/fresh.txt'" in answer, answer
         assert dialog('OpenFile', '{}', [lambda: key('Escape')]).startswith('(uint32 1,'), 'a cancelled dialog'
+        # A program that waits for its dialog hears no button and no wheel, and everything again after it.
+        with open(home / 'heard', 'w') as told:
+            waits = subprocess.Popen(['stdbuf', '-oL', 'xev', '-name', 'It Waits', '-geometry', '700x560', '-event', 'button'], env=env, stdout=told)
+        until('a program to wait', lambda: window('It Waits'))
+        time.sleep(1)
+        owner = output('xdotool', 'search', '--name', '^It Waits$').split()[-1]
+        def presses():
+            before = read(home / 'heard').count(b'ButtonPress')
+            output('xdotool', 'mousemove', '--window', owner, '685', '545', 'sleep', '.2', 'click', '1', 'click', '4', 'keydown', 'shift', 'keydown', 'ctrl', 'click', '1', 'keyup', 'ctrl', 'keyup', 'shift')
+            time.sleep(1)
+            return read(home / 'heard').count(b'ButtonPress') - before
+        assert presses() == 3, 'it hears the mouse'
+        heard = []
+        dialog('OpenFile', '{}', [lambda: heard.append(presses()), lambda: key('Escape')], f'x11:{int(owner):x}')
+        assert heard == [0], heard
+        until('it hears the mouse again', lambda: presses() == 3)
+        waits.kill()
+        waits.wait()
+        until('it is gone', lambda: not window('It Waits'))
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))

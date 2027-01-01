@@ -278,6 +278,7 @@ class Desktop final : public HostDevices::Desktop
     struct Client
     {
         unsigned long frame = 0, parent = 0;
+        unsigned long shield = 0;            // over a program that waits for a dialog of Windows
         std::string title;
         AH_Desktop icon{};
         unsigned proxy = 0, flags = 0;
@@ -798,6 +799,16 @@ private:
     {
         if (SDL_GetTicks() - looked < 50) return;
         looked = SDL_GetTicks();
+        // Windows disables the owner of a dialog; the program itself would still hear the mouse.
+        for (auto &[id, c] : clients)
+        {
+            const bool waits = c.proxy && User::IsWindow(c.proxy) && !User::IsEnabled(c.proxy);
+            if (waits == bool(c.shield)) continue;
+            if (!waits) { XDestroyWindow(display, c.shield); c.shield = 0; continue; }
+            XSetWindowAttributes attributes{}; attributes.event_mask = ButtonPressMask;
+            c.shield = XCreateWindow(display, c.frame, 0, 0, 32767, 32767, 0, 0, InputOnly, CopyFromParent, CWEventMask, &attributes);
+            XMapRaised(display, c.shield);
+        }
         Window at = 0, over = 0; int x = 0, y = 0, wx = 0, wy = 0; unsigned mask = 0;
         XQueryPointer(display, root, &at, &over, &x, &y, &wx, &wy, &mask);
         if (over && over != shell && !dragging && !(mask & (Button1Mask | Button2Mask | Button3Mask)) && (x != pointer_x || y != pointer_y))
@@ -1017,6 +1028,7 @@ private:
         }
         case ButtonPress:
             if (pane) { Over(event); break; }
+            if (event.xbutton.button > 3) break; // the wheel, over a program that waits
             if (agent)
             {
                 Mouse(SDL_MOUSEBUTTONDOWN, event.xbutton.x_root, event.xbutton.y_root, event.xbutton.button);

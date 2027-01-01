@@ -93,7 +93,7 @@ static struct {
     char *gtk_font;                 /* linux_font with its size, or NULL */
     bool linux_menu;
     Json *network_places, *removable;
-    Proc *network, *menu, *mounter, *drive_watch, *shares, *welcome, *wm;
+    Proc *look, *network, *menu, *mounter, *drive_watch, *shares, *welcome, *wm;
     GArray *due;
     bool composite;
     bool tear_free;
@@ -347,6 +347,58 @@ static Proc *spawn_env(char **args, const char *name, char **env)
 static Proc *spawn(char **args, const char *name)
 {
     return spawn_env(args, name, NULL);
+}
+
+/* Once the shell is up: what Windows' controls look like, for the themes of GTK
+ * and Qt programs, now and after each change (session/look.c). */
+static void start_look(void)
+{
+    const char *folder = g_environ_getenv(S.env, "YESTERDESK_NT_LOOK");
+    if (!folder || (S.look && !proc_poll(S.look)))
+        return;
+    char *look = bridge("look.exe"), *theme = bridge("look-theme"), *windows = windows_path(folder);
+    char **command = strv_new(S.wine, look, windows, theme, NULL);
+    S.look = spawn(command, "look");
+    g_strfreev(command);
+    g_free(windows);
+    g_free(theme);
+    g_free(look);
+}
+
+/* The themes that session/look-theme.cpp writes: GTK hears of them from the
+ * XSETTINGS manager, first of that of the last session, and Qt reads the
+ * kdeglobals in the first folder of XDG_CONFIG_DIRS. */
+static void linux_look(void)
+{
+    char *theme = bridge("look-theme"), *folder = path(S.state, "look", NULL), *qt = bridge("qt");
+    if (is_executable(theme)) {
+        g_mkdir_with_parents(folder, 0700);
+        const char *dirs = g_environ_getenv(S.env, "XDG_CONFIG_DIRS"), *plugins = g_environ_getenv(S.env, "QT_PLUGIN_PATH");
+        char *config = g_strconcat(folder, ":", dirs && *dirs ? dirs : "/etc/xdg", NULL);
+        bool style = g_file_test(qt, G_FILE_TEST_IS_DIR);
+        S.env = env_set(S.env, "YESTERDESK_NT_LOOK", folder);
+        S.env = env_set(S.env, "XDG_CONFIG_DIRS", config);
+        S.env = env_set(S.env, "KDE_SESSION_VERSION", "5");
+        S.env = env_set(S.env, "QT_QPA_PLATFORMTHEME", "kde");
+        S.env = env_set(S.env, "QT_STYLE_OVERRIDE", style ? "YesterDesk" : "Windows");
+        S.env = g_environ_unsetenv(S.env, "GTK_THEME");
+        if (style) {
+            char *all = g_strconcat(qt, "/5:", qt, "/6", plugins && *plugins ? ":" : "", plugins ? plugins : "", NULL);
+            S.env = env_set(S.env, "QT_PLUGIN_PATH", all);
+            g_free(all);
+        }
+        g_free(config);
+        char *file = path(folder, "name", NULL), *name = read_text(file);
+        char *themes = name ? path(g_get_home_dir(), ".themes", name, NULL) : NULL;
+        if (S.xsettings && themes && g_file_test(themes, G_FILE_TEST_IS_DIR))
+            xsettings_look(S.x, name, NULL);
+        g_free(themes);
+        g_free(name);
+        g_free(file);
+    }
+    g_free(qt);
+    g_free(folder);
+    g_free(theme);
 }
 
 /* The child processes that have ended are reaped (no zombies). */
@@ -1649,6 +1701,7 @@ static void wait_for(Proc **procs, int count, double timeout)
         for (xcb_generic_event_t *e = queued ? queued : xcb_poll_for_event(S.x); e; e = xcb_poll_for_event(S.x)) {
             moves = (e->response_type & 0x7f) == XCB_CONFIGURE_NOTIFY && moves;
             monitor_event(e);
+            xsettings_event(S.x, e);
             free(e);
         }
         check_x();
@@ -2154,7 +2207,7 @@ static void run(void)
                 start_guard();
                 start_removable();
                 /* One at a time, while the desktop is already usable */
-                Due tasks[] = { { 2, start_tray_icon }, { 3, start_automation }, { 4, start_linux_desktop }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
+                Due tasks[] = { { 1, start_look }, { 2, start_tray_icon }, { 3, start_automation }, { 4, start_linux_desktop }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
                                 { 10, start_drive_watch }, { 11, start_autorun },
                                 { 12, start_shares }, { 13, start_windows_update }, { 15, start_network_places } };
                 later(tasks, G_N_ELEMENTS(tasks));
@@ -2439,6 +2492,8 @@ static void setup(const char *config_path)
         S.linux_font = g_strdup(font->string);
     if (S.linux_font)
         S.gtk_font = g_strdup_printf("%s, %g", S.linux_font, pixels * 72.0 / S.dpi);
+    if (g_strcmp0(S.linux_font, face))
+        S.env = env_set(S.env, "YESTERDESK_NT_LINUX_FONT", S.linux_font ? S.linux_font : "");
     g_free(face);
     g_free(lang);
     S.linux_menu = json_truthy(S.config, "linux_menu", true);
@@ -2538,6 +2593,7 @@ static void setup(const char *config_path)
             digits = g_ascii_isdigit(*p);
         S.xsettings = xsettings_serve(S.x, S.screen_number, S.cursor_theme, digits ? atoi(size_text) : -1, S.gtk_font);
     }
+    linux_look();
     S.class_atom = atom("_YESTERDESK_NT_CLASS");
     /* The supervisor sleeps until a top-level window changes, a child exits
      * or a signal comes; signal handlers write to this pipe. */

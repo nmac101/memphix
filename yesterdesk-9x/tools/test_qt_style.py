@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Qt style of tools/yesterdesk/qt_style.cpp: a default button that is held down is sunken as any other.
+"""The Qt style of yesterdesk-shared/look/qt_style.cpp: a default button that is held down is sunken as any other.
     python3 tools/test_qt_style.py        for each Qt with PyQt and its headers here"""
 import importlib, os, subprocess, sys, tempfile
 import yesterdesk_qt_style

@@ -26,8 +26,8 @@ RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'xserver-xorg', 'xserver-xephyr', 'xd
               'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri', 'libcanberra-gtk3-module', 'libcanberra-pulse')
 # What Setup needs to install Windows from an ISO.
 RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils')
-# Sound and film formats, network drives and printers.
-RECOMMENDS_NT = ('gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-ugly', 'gstreamer1.0-libav', 'gvfs-backends', 'gvfs-fuse', 'cups-client')
+# Sound and film formats, network drives, printers, and the look of GTK 2 programs.
+RECOMMENDS_NT = ('gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-ugly', 'gstreamer1.0-libav', 'gvfs-backends', 'gvfs-fuse', 'cups-client', 'gtk2-engines-pixbuf')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
 # is a decision about its network), and what yesterdesk-mcp needs.
 SUGGESTS = ('network-manager-gnome', 'blueman', 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')

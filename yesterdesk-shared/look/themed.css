@@ -1,0 +1,249 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * After gtk.css when Windows has a visual style, such as Luna or Aero: the parts
+ * of the style in the place of the classic controls. parts.h explains @part and
+ * the others, and what a line with "if" or "unless" is for. */
+:disabled, :disabled label { text-shadow: none; }
+separator { box-shadow: none; }
+
+button { min-height: 17px; padding: 3px 7px; border-width: 0; @part(BUTTON-1-1); @text(BUTTON-1-1); }
+button:focus, button.default, button.suggested-action { @part(BUTTON-1-5); }
+button:hover { @part(BUTTON-1-2); }
+button:active, button:checked { @part(BUTTON-1-3); }
+button:disabled { @part(BUTTON-1-4); }
+button:disabled, button:disabled label { @text(BUTTON-1-4); }
+/* The dots of the focus only once the keyboard is used, as there */
+button:focus, tab:focus { outline-color: transparent; }
+button { outline-offset: -3px; }
+button:focus-visible, tab:focus-visible { outline-color: @btntext; }
+checkbutton:focus > label, radiobutton:focus > label { border-color: transparent; }
+checkbutton:focus-visible > label, radiobutton:focus-visible > label { border-color: @btntext; }
+
+button.flat, toolbar button, toolbutton > button, .toolbar button, tab button, infobar button.close, button.flat:disabled, toolbar button:disabled, toolbutton > button:disabled, .toolbar button:disabled { border-image: none; background: none; }
+button.flat:hover, toolbar button:hover, toolbutton > button:hover, .toolbar button:hover, tab button:hover { @part(TOOLBAR-1-2); }
+button.flat:checked, toolbar button:checked, toolbutton > button:checked, .toolbar button:checked { @part(TOOLBAR-1-5); }
+button.flat:checked:hover, toolbar button:checked:hover, toolbutton > button:checked:hover, .toolbar button:checked:hover { @part(TOOLBAR-1-6); }
+button.flat:active, toolbar button:active, toolbutton > button:active, .toolbar button:active { @part(TOOLBAR-1-3); }
+button.flat:disabled label, toolbar button:disabled label, .toolbar button:disabled label { color: @graytext; }
+toolbar, .toolbar, actionbar > revealer > box { box-shadow: none; }
+
+entry, spinbutton, scrolledwindow.frame, scrolledwindow.has-frame, scrolledwindow > frame, textview.frame, combobox entry, frame.view, iconview.frame { border-width: 1px; @part(EDIT-1-1); }
+entry, spinbutton { @part(EDIT-6-1); }
+entry:hover, spinbutton:hover { @part(EDIT-6-2); }
+entry:focus, entry:focus-within, spinbutton:focus-within { @part(EDIT-6-3); }
+entry:disabled, spinbutton:disabled { @part(EDIT-1-4); @part(EDIT-6-4); }
+entry { padding: 1px 1px 1px 5px; }
+combobox > box > entry { border-width: 1px 0 1px 1px; border-style: solid; @edge(COMBOBOX-1-1); border-image: none; background: @window; box-shadow: none; }
+frame > border { @part(BUTTON-4-1); } /* GTK 3 */
+frame:not(.view):not(.flat) { @part(BUTTON-4-1); } /* GTK 4 */
+frame > label { background: none; margin: 0 0 0 7px; padding: 0 2px; background-color: @face; @text(BUTTON-4-1); }
+/* Its edge shows before the name */
+frame > label { margin: 0; padding: 0 2px 0 9px; background: linear-gradient(@face, @face) no-repeat 7px 0; } /* GTK 3 */
+
+spinbutton entry, spinbutton > text { border-image: none; }
+spinbutton > button { background-position: center; }
+spinbutton > button.up { @picture(SPIN-1-1); }
+spinbutton > button.up:hover { @picture(SPIN-1-2); }
+spinbutton > button.up:active { @picture(SPIN-1-3); }
+spinbutton > button.up:disabled { @picture(SPIN-1-4); }
+spinbutton > button.down { @picture(SPIN-2-1); }
+spinbutton > button.down:hover { @picture(SPIN-2-2); }
+spinbutton > button.down:active { @picture(SPIN-2-3); }
+spinbutton > button.down:disabled { @picture(SPIN-2-4); }
+spinbutton > button.up, spinbutton > button.down { border: none; border-image: none; min-width: 15px; }
+/* Each is a button of 16 at the least, so they reach beyond the top and the bottom: one over the other would take its clicks */
+spinbutton.horizontal > button.up { margin: -7px 0 10px -16px; background-position: 0 100%; } /* GTK 3 */
+spinbutton.horizontal > button.down { margin: 10px 0 -7px 0; background-position: 0 0; } /* GTK 3 */
+spinbutton.horizontal > button { min-height: 9px; } /* GTK 4 */
+spinbutton.horizontal > button.up { margin: 0 0 10px 0; } /* GTK 4 */
+spinbutton.horizontal > button.down { margin: 10px -15px 0 0; } /* GTK 4 */
+spinbutton entry, spinbutton > text { padding-left: 5px; }
+
+combobox > box > button.combo, dropdown > button, dropdown > button:hover, dropdown > button:active, dropdown > button:checked { border: 1px solid; @edge(COMBOBOX-1-1); border-image: none; border-radius: 0; background: @window; box-shadow: none; padding: 0 0 0 3px; }
+combobox > box > entry + button.combo { border-width: 1px 1px 1px 0; padding: 0; }
+combobox arrow, dropdown arrow { min-width: 17px; min-height: 19px; margin: 0; border: none; @picture(COMBOBOX-1-1); }
+combobox button.combo:hover arrow, dropdown > button:hover arrow { @picture(COMBOBOX-1-2); }
+combobox button.combo:active arrow, combobox button.combo:checked arrow, dropdown > button:active arrow, dropdown > button:checked arrow { @picture(COMBOBOX-1-3); }
+combobox:disabled button.combo, combobox:disabled > box > entry, dropdown:disabled > button { background: @face; border-color: mix(@face, @shadow, 0.53); }
+combobox:disabled arrow, dropdown:disabled arrow { @picture(COMBOBOX-1-4); }
+/* From Aero on one without an entry is a button */
+combobox > box > button.combo:first-child, dropdown > button { border: none; padding: 0 1px 0 4px; @part(COMBOBOX-5-1); } /* if COMBOBOX-5 */
+combobox > box > button.combo:first-child:hover, dropdown > button:hover { border: none; padding: 0 1px 0 4px; @part(COMBOBOX-5-2); } /* if COMBOBOX-5 */
+combobox > box > button.combo:first-child:active, combobox > box > button.combo:first-child:checked, dropdown > button:active, dropdown > button:checked { border: none; padding: 0 1px 0 4px; @part(COMBOBOX-5-3); } /* if COMBOBOX-5 */
+combobox:disabled > box > button.combo:first-child, dropdown:disabled > button { @part(COMBOBOX-5-4); } /* if COMBOBOX-5 */
+combobox button.combo:first-child arrow, combobox button.combo:first-child:hover arrow, combobox button.combo:first-child:active arrow, combobox button.combo:first-child:checked arrow, dropdown > button arrow, dropdown > button:hover arrow, dropdown > button:active arrow, dropdown > button:checked arrow { @picture(COMBOBOX-6-1); } /* if COMBOBOX-5 */
+combobox:disabled button.combo:first-child arrow, dropdown:disabled arrow { @picture(COMBOBOX-6-4); } /* if COMBOBOX-5 */
+
+check { border-image: none; @picture(BUTTON-3-1); }
+check:hover { @picture(BUTTON-3-2); }
+check:active { @picture(BUTTON-3-3); }
+check:disabled { @picture(BUTTON-3-4); }
+check:checked { @picture(BUTTON-3-5); }
+check:checked:hover { @picture(BUTTON-3-6); }
+check:checked:active { @picture(BUTTON-3-7); }
+check:checked:disabled { @picture(BUTTON-3-8); }
+check:indeterminate { @picture(BUTTON-3-9); }
+check:indeterminate:hover { @picture(BUTTON-3-10); }
+check:indeterminate:active { @picture(BUTTON-3-11); }
+check:indeterminate:disabled { @picture(BUTTON-3-12); }
+radio { @picture(BUTTON-2-1); }
+radio:hover { @picture(BUTTON-2-2); }
+radio:active { @picture(BUTTON-2-3); }
+radio:disabled { @picture(BUTTON-2-4); }
+radio:checked { @picture(BUTTON-2-5); }
+radio:checked:hover { @picture(BUTTON-2-6); }
+radio:checked:active { @picture(BUTTON-2-7); }
+radio:checked:disabled { @picture(BUTTON-2-8); }
+switch { @part(EDIT-1-1); }
+switch > slider { @part(BUTTON-1-1); }
+
+scrollbar.vertical { @part(SCROLLBAR-6-1); }
+scrollbar.horizontal { @part(SCROLLBAR-4-1); }
+scrollbar button { min-width: 17px; min-height: 17px; padding: 0; border: none; }
+scrollbar.vertical button.up { @picture(SCROLLBAR-1-1); }
+scrollbar.vertical button.up:hover { @picture(SCROLLBAR-1-2); }
+scrollbar.vertical button.up:active { @picture(SCROLLBAR-1-3); }
+scrollbar.vertical button.up:disabled { @picture(SCROLLBAR-1-4); }
+scrollbar.vertical button.down { @picture(SCROLLBAR-1-5); }
+scrollbar.vertical button.down:hover { @picture(SCROLLBAR-1-6); }
+scrollbar.vertical button.down:active { @picture(SCROLLBAR-1-7); }
+scrollbar.vertical button.down:disabled { @picture(SCROLLBAR-1-8); }
+scrollbar.horizontal button.up { @picture(SCROLLBAR-1-9); }
+scrollbar.horizontal button.up:hover { @picture(SCROLLBAR-1-10); }
+scrollbar.horizontal button.up:active { @picture(SCROLLBAR-1-11); }
+scrollbar.horizontal button.up:disabled { @picture(SCROLLBAR-1-12); }
+scrollbar.horizontal button.down { @picture(SCROLLBAR-1-13); }
+scrollbar.horizontal button.down:hover { @picture(SCROLLBAR-1-14); }
+scrollbar.horizontal button.down:active { @picture(SCROLLBAR-1-15); }
+scrollbar.horizontal button.down:disabled { @picture(SCROLLBAR-1-16); }
+scrollbar button { -gtk-icon-source: none; border-image: none; }
+scrollbar.vertical slider { min-width: 17px; min-height: 8px; @grip(SCROLLBAR-3-1, SCROLLBAR-9-1); }
+scrollbar.vertical slider:hover { @grip(SCROLLBAR-3-2, SCROLLBAR-9-1); }
+scrollbar.vertical slider:active { @grip(SCROLLBAR-3-3, SCROLLBAR-9-1); }
+scrollbar.horizontal slider { min-height: 17px; min-width: 8px; @grip(SCROLLBAR-2-1, SCROLLBAR-8-1); }
+scrollbar.horizontal slider:hover { @grip(SCROLLBAR-2-2, SCROLLBAR-8-1); }
+scrollbar.horizontal slider:active { @grip(SCROLLBAR-2-3, SCROLLBAR-8-1); }
+
+scale trough { min-height: 2px; min-width: 2px; @part(TRACKBAR-1-1); }
+scale.vertical trough { @part(TRACKBAR-2-1); }
+scale.horizontal slider { min-width: 11px; min-height: 21px; margin: -9px -1px -10px -1px; @picture(TRACKBAR-3-1); }
+scale.horizontal slider:hover { @picture(TRACKBAR-3-2); }
+scale.horizontal slider:active, scale.horizontal.dragging slider { @picture(TRACKBAR-3-3); }
+scale.horizontal slider:disabled { @picture(TRACKBAR-3-5); }
+scale.vertical slider { min-width: 21px; min-height: 11px; margin: -1px -10px -1px -9px; @picture(TRACKBAR-6-1); }
+scale.vertical slider:hover { @picture(TRACKBAR-6-2); }
+scale.vertical slider:active, scale.vertical.dragging slider { @picture(TRACKBAR-6-3); }
+scale.vertical slider:disabled { @picture(TRACKBAR-6-5); }
+scale.horizontal.marks-after:not(.marks-before) slider { @picture(TRACKBAR-4-1); }
+scale.horizontal.marks-after:not(.marks-before) slider:hover { @picture(TRACKBAR-4-2); }
+scale.horizontal.marks-after:not(.marks-before) slider:active { @picture(TRACKBAR-4-3); }
+scale.horizontal.marks-after:not(.marks-before) slider:disabled { @picture(TRACKBAR-4-5); }
+scale.horizontal.marks-before:not(.marks-after) slider { @picture(TRACKBAR-5-1); }
+scale.horizontal.marks-before:not(.marks-after) slider:hover { @picture(TRACKBAR-5-2); }
+scale.horizontal.marks-before:not(.marks-after) slider:active { @picture(TRACKBAR-5-3); }
+scale.horizontal.marks-before:not(.marks-after) slider:disabled { @picture(TRACKBAR-5-5); }
+scale.vertical.marks-before:not(.marks-after) slider { @picture(TRACKBAR-7-1); }
+scale.vertical.marks-before:not(.marks-after) slider:hover { @picture(TRACKBAR-7-2); }
+scale.vertical.marks-before:not(.marks-after) slider:active { @picture(TRACKBAR-7-3); }
+scale.vertical.marks-before:not(.marks-after) slider:disabled { @picture(TRACKBAR-7-5); }
+scale.vertical.marks-after:not(.marks-before) slider { @picture(TRACKBAR-8-1); }
+scale.vertical.marks-after:not(.marks-before) slider:hover { @picture(TRACKBAR-8-2); }
+scale.vertical.marks-after:not(.marks-before) slider:active { @picture(TRACKBAR-8-3); }
+scale.vertical.marks-after:not(.marks-before) slider:disabled { @picture(TRACKBAR-8-5); }
+scale marks indicator, scale marks indicator:disabled { color: @shadow; background-color: @shadow; }
+
+progressbar trough, levelbar trough { border-width: 0; padding: 3px; @part(PROGRESS-1-1); }
+progressbar.vertical trough { @part(PROGRESS-2-1); }
+progressbar progress { min-height: 12px; @picture(PROGRESS-3-1); background-repeat: repeat-x; background-position: 0 50%; }
+progressbar.vertical progress { min-width: 12px; @picture(PROGRESS-4-1); background-repeat: repeat-y; background-position: 50% 100%; }
+progressbar trough { padding: 1px; } /* if PROGRESS-5 */
+progressbar progress { @part(PROGRESS-5-1); }
+progressbar.vertical progress { @part(PROGRESS-6-1); }
+
+notebook > stack:not(:only-child) { border-width: 1px; @part(TAB-9-1); }
+/* GTK 4 draws the page over the tabs, so the line between them is theirs */
+notebook > header.top { margin-bottom: 0; @line(TAB-9-1); } /* GTK 4 */
+notebook > header.top + stack:not(:only-child) { border-top-width: 0; @part(TAB-9-1, open); } /* GTK 4 */
+notebook tab { border-width: 0; padding: 2px 6px 2px 6px; margin: 2px 0 1px 0; @part(TAB-1-1); }
+notebook tab:hover { @part(TAB-1-2); }
+notebook tab:checked, notebook tab:checked:hover { margin: 0 -2px -1px -2px; padding: 2px 8px 6px 8px; @part(TAB-1-3); }
+notebook tab:disabled { @part(TAB-1-4); }
+
+menubar { background-color: @menubar; @part(MENU-7-1); }
+menubar > menuitem, menubar > item { border: none; min-height: 13px; padding: 3px 6px 4px 6px; }
+menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background-color: @menuhilight; color: @highlighttext; }
+menu, .menu, .context-menu, popover.menu > contents, popover > contents { border: 1px solid @shadow; box-shadow: none; padding: 2px; }
+popover.background { border: none; padding: 0; }
+menu menuitem:hover, .menu menuitem:hover, popover modelbutton:hover, popover modelbutton:selected, modelbutton.flat:hover, menu menuitem:hover > label { background-color: @menuhilight; }
+menuitem check, menuitem radio, modelbutton check, modelbutton radio { background-image: none; }
+menuitem check:checked, modelbutton check:checked, menuitem:hover > check:checked, modelbutton:hover > check:checked { background-image: url("tick.png"); background-size: 7px 7px; }
+menuitem radio:checked, modelbutton radio:checked, menuitem:hover > radio:checked, modelbutton:hover > radio:checked { background-image: url("dot.png"); background-size: 4px 4px; }
+menuitem:hover > check:checked, modelbutton:hover > check:checked { background-image: url("ticklit.png"); } /* unless MENU-14 */
+menuitem:hover > radio:checked, modelbutton:hover > radio:checked { background-image: url("dotlit.png"); } /* unless MENU-14 */
+menu menuitem, .menu menuitem, popover modelbutton, modelbutton.flat { padding: 1px 6px 1px 3px; }
+/* From Aero on: the lit item is a picture behind text that stays black, and its mark is in a box of the strip at the left.
+ * The box takes no room, or GTK 3 would move the text of a menu that has one. */
+menubar > menuitem, menubar > item { padding: 2px 5px 3px 6px; } /* if MENU-14 */
+menubar > menuitem:hover, menubar > item:hover { @part(MENU-8-2); color: @menutext; } /* if MENU-14 */
+menubar > menuitem:active, menubar > menuitem:selected, menubar > item:selected { @part(MENU-8-3); color: @menutext; } /* if MENU-14 */
+menu, .menu, .context-menu, popover.menu > contents { background-image: url("../parts/MENU-13-1.png"); background-repeat: repeat-y; background-position: 28px 0; } /* if MENU-14 */
+menu menuitem, .menu menuitem, popover modelbutton, modelbutton.flat { min-height: 16px; padding: 3px 12px 3px 33px; color: @menutext; } /* if MENU-14 */
+menu menuitem:hover, menu menuitem:selected, .menu menuitem:hover, .menu menuitem:selected, popover modelbutton:hover, popover modelbutton:selected, modelbutton.flat:hover, modelbutton.flat:selected, menu menuitem:hover > label { @part(MENU-14-2); color: @menutext; } /* if MENU-14 */
+menu menuitem:hover > label { background: none; border-image: none; } /* if MENU-14 */
+menuitem check, menuitem radio, modelbutton check, modelbutton radio { min-width: 22px; min-height: 22px; margin: -3px 9px -3px -31px; } /* if MENU-14 */
+menuitem check:checked, menuitem:hover > check:checked, menuitem:hover > box > check:checked, menuitem:selected > box > check:checked, modelbutton check:checked, modelbutton:hover > check:checked, modelbutton:hover > box > check:checked, modelbutton:selected > box > check:checked { @part(MENU-12-2); background-image: url("../parts/MENU-11-1.png"); background-position: center; background-repeat: no-repeat; background-size: 16px 16px; } /* if MENU-14 */
+menuitem check:checked:disabled, modelbutton check:checked:disabled { @part(MENU-12-1); background-image: url("../parts/MENU-11-2.png"); background-position: center; background-repeat: no-repeat; background-size: 16px 16px; } /* if MENU-14 */
+menuitem radio:checked, menuitem:hover > radio:checked, menuitem:hover > box > radio:checked, menuitem:selected > box > radio:checked, modelbutton radio:checked, modelbutton:hover > radio:checked, modelbutton:hover > box > radio:checked, modelbutton:selected > box > radio:checked { @part(MENU-12-2); background-image: url("../parts/MENU-11-3.png"); background-position: center; background-repeat: no-repeat; background-size: 16px 16px; } /* if MENU-14 */
+menuitem radio:checked:disabled, modelbutton radio:checked:disabled { @part(MENU-12-1); background-image: url("../parts/MENU-11-4.png"); background-position: center; background-repeat: no-repeat; background-size: 16px 16px; } /* if MENU-14 */
+menuitem:hover > arrow, modelbutton:hover > arrow, modelbutton:selected > arrow { -gtk-icon-source: url("right.png"); } /* if MENU-14 */
+menu separator, popover separator { min-height: 6px; margin: 0 2px 0 30px; @part(MENU-15-1); } /* if MENU-14 */
+tooltip, tooltip.background { border-color: @windowframe; }
+tooltip, tooltip.background { border: none; padding: 2px 5px; @part(TOOLTIP-1-1); }
+tooltip, tooltip * { @text(TOOLTIP-1-1); }
+
+statusbar, .statusbar { @part(STATUS-0-1); }
+treeview.view header button, columnview > header > button { border-width: 0; padding: 0 6px; min-height: 18px; @part(HEADER-1-1); }
+treeview.view header button:hover, columnview > header > button:hover { @part(HEADER-1-2); }
+treeview.view header button:active, columnview > header > button:active { @part(HEADER-1-3); }
+treeview.view.expander { min-width: 14px; @icon(TREEVIEW-2-1, 14x18); } /* GTK 3 */
+treeview.view.expander:checked { @icon(TREEVIEW-2-2, 14x18); } /* GTK 3 */
+treeview.view.expander { min-width: 12px; @icon(TREEVIEW-2-1, 14x17); } /* GTK 4 */
+treeview.view.expander:checked { @icon(TREEVIEW-2-2, 14x17); } /* GTK 4 */
+
+/* A program that draws its own title bar */
+headerbar.titlebar:not(.flat), .titlebar:not(.flat) headerbar { margin: 0; @part(WINDOW-1-1); background-color: @caption; }
+headerbar.titlebar:not(.flat):backdrop, .titlebar:not(.flat) headerbar:backdrop { @part(WINDOW-1-2); background-color: @nocaption; }
+.solid-csd decoration { @part(FRAME-1); } /* GTK 3 */
+.solid-csd decoration:backdrop { @part(FRAME-2); } /* GTK 3 */
+window.solid-csd { @part(FRAME-1); background: @face; } /* GTK 4 */
+window.solid-csd:backdrop { @part(FRAME-2); background: @face; } /* GTK 4 */
+headerbar button:not(.minimize):not(.maximize):not(.close) { @part(BUTTON-1-1); }
+headerbar button:not(.minimize):not(.maximize):not(.close):hover { @part(BUTTON-1-2); }
+headerbar button:not(.minimize):not(.maximize):not(.close):active, headerbar button:not(.minimize):not(.maximize):not(.close):checked { @part(BUTTON-1-3); }
+headerbar button:not(.minimize):not(.maximize):not(.close):disabled { @part(BUTTON-1-4); }
+headerbar button.titlebutton, windowcontrols > button { margin: 0; padding: 0; border: none; border-image: none; } /* if WINDOW-18 */
+headerbar button.titlebutton + button.titlebutton { margin-left: -4px; } /* if WINDOW-18 */ /* GTK 3 */
+windowcontrols > button + button { margin-left: 2px; } /* if WINDOW-18 */ /* GTK 4 */
+headerbar button.titlebutton.minimize, windowcontrols > button.minimize { @picture(WINDOW-15-1); }
+headerbar button.titlebutton.minimize:backdrop, windowcontrols > button.minimize:backdrop { @picture(WINDOW-15-5); }
+headerbar button.titlebutton.minimize:hover, windowcontrols > button.minimize:hover { @picture(WINDOW-15-2); }
+headerbar button.titlebutton.minimize:hover:backdrop, windowcontrols > button.minimize:hover:backdrop { @picture(WINDOW-15-6); }
+headerbar button.titlebutton.minimize:active, windowcontrols > button.minimize:active { @picture(WINDOW-15-3); }
+headerbar button.titlebutton.minimize:active:backdrop, windowcontrols > button.minimize:active:backdrop { @picture(WINDOW-15-7); }
+headerbar button.titlebutton.maximize, windowcontrols > button.maximize { @picture(WINDOW-17-1); }
+.maximized headerbar button.titlebutton.maximize, .maximized windowcontrols > button.maximize { @picture(WINDOW-21-1); }
+headerbar button.titlebutton.maximize:backdrop, windowcontrols > button.maximize:backdrop { @picture(WINDOW-17-5); }
+.maximized headerbar button.titlebutton.maximize:backdrop, .maximized windowcontrols > button.maximize:backdrop { @picture(WINDOW-21-5); }
+headerbar button.titlebutton.maximize:hover, windowcontrols > button.maximize:hover { @picture(WINDOW-17-2); }
+.maximized headerbar button.titlebutton.maximize:hover, .maximized windowcontrols > button.maximize:hover { @picture(WINDOW-21-2); }
+headerbar button.titlebutton.maximize:hover:backdrop, windowcontrols > button.maximize:hover:backdrop { @picture(WINDOW-17-6); }
+.maximized headerbar button.titlebutton.maximize:hover:backdrop, .maximized windowcontrols > button.maximize:hover:backdrop { @picture(WINDOW-21-6); }
+headerbar button.titlebutton.maximize:active, windowcontrols > button.maximize:active { @picture(WINDOW-17-3); }
+.maximized headerbar button.titlebutton.maximize:active, .maximized windowcontrols > button.maximize:active { @picture(WINDOW-21-3); }
+headerbar button.titlebutton.maximize:active:backdrop, windowcontrols > button.maximize:active:backdrop { @picture(WINDOW-17-7); }
+.maximized headerbar button.titlebutton.maximize:active:backdrop, .maximized windowcontrols > button.maximize:active:backdrop { @picture(WINDOW-21-7); }
+headerbar button.titlebutton.close, windowcontrols > button.close { @picture(WINDOW-18-1); }
+headerbar button.titlebutton.close:backdrop, windowcontrols > button.close:backdrop { @picture(WINDOW-18-5); }
+headerbar button.titlebutton.close:hover, windowcontrols > button.close:hover { @picture(WINDOW-18-2); }
+headerbar button.titlebutton.close:hover:backdrop, windowcontrols > button.close:hover:backdrop { @picture(WINDOW-18-6); }
+headerbar button.titlebutton.close:active, windowcontrols > button.close:active { @picture(WINDOW-18-3); }
+headerbar button.titlebutton.close:active:backdrop, windowcontrols > button.close:active:backdrop { @picture(WINDOW-18-7); }

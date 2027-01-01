@@ -395,6 +395,22 @@ MCP サーバー `yesterdesk-mcp` から、このセッションのプログラ�
 ポータルの設定は `package/yesterdesk-nt.portal` と `package/yesterdesk-nt-portals.conf` です。中ボタンの貼り付けを止めるのは WM です
 （`../yesterdesk-shared/wm`）。
 
+## Linux のプログラムの見た目（`session/look.c`、`session/look-theme.cpp`）
+
+GTK 2、3、4 と Qt 5、6 のプログラムのコントロールは、そのシェルの Windows のものと同じ見た目です。
+
+- シェルが出たあとに supervisor が `look.exe` を起動します。Wine の uxtheme に、選ばれている視覚スタイル（Luna の 3 つの色、Aero、ReactOS のテーマ）の
+  部品を状態ごとに描かせ、システムの色、フォント、寸法と一緒に `~/.local/state/yesterdesk-nt/look/` に書きます。
+  絵は利用者の Windows のファイルから実行時に作るもので、リポジトリにもパッケージにもありません。.msstyles を自分では読みません。
+- そのあと `look-theme` が、その絵から `~/.themes/YesterDesk-*`（GTK）と、Qt のための `kdeglobals` と `yesterdesk-qt.ini` を書きます。
+  コードと CSS は yesterdesk-9x と共通です（`../yesterdesk-shared/look`）。視覚スタイルが無いとき（Windows 2000、クラシック）は、98 と同じ
+  クラシックのコントロールが、選ばれている配色になります。スタイルがあるときは、その上に `themed.css` と `themed.gtkrc` が付きます。
+- テーマの名前は XSETTINGS の `Net/ThemeName` で渡します（`session/xsettings.c`）。配色やテーマを変えると `look.exe` が気付いて書き直し、
+  動いている GTK のプログラムもすぐに変わります。動いている Qt のプログラムは、次の起動から変わります。
+- Qt は `XDG_CONFIG_DIRS`、`QT_STYLE_OVERRIDE`、`QT_PLUGIN_PATH` で、`.local/bridge/qt` のスタイル（`qt_style.cpp`、`qt_parts.h`）を使います。
+  ビルドのときに qtbase5-dev か qt6-base-dev が無ければ、その Qt では Qt 自身の「Windows」です。
+- GTK 2 で視覚スタイルの絵を使うには、pixmap エンジン（Debian の gtk2-engines-pixbuf）が要ります。無ければクラシックです。
+
 ## Linux のアプリのスタートメニュー（`session/linux-apps.c`）
 
 - XDG の `applications` の desktop entry を読み、表示するアプリごとに、prefix の共通の Programs にショートカットを置きます。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check session/xsettings.c, the session's XSETTINGS manager (cursor theme).
+"""Check session/xsettings.c, the session's XSETTINGS manager (cursor theme, font, controls).
 
 xvfb-run -a python3 tests/xsettings.py
 
@@ -31,6 +31,7 @@ xcb.xcb_connect.restype = ctypes.c_void_p
 xcb.xcb_connect.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
 xcb.xcb_disconnect.argtypes = [ctypes.c_void_p]
 lib.xsettings_serve.restype = ctypes.c_uint32
+lib.xsettings_look.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
 lib.xsettings_serve.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p]
 
 
@@ -88,7 +89,12 @@ class XSettings(unittest.TestCase):
         owner = other.get_selection_owner(other.intern_atom(f'_XSETTINGS_S{other.get_default_screen()}'))
         self.assertEqual(owner.id, window)
         prop = owner.get_full_property(other.intern_atom('_XSETTINGS_SETTINGS'), X.AnyPropertyType)
-        self.assertEqual(decode(bytes(prop.value)), wanted)
+        self.assertEqual(decode(bytes(prop.value)), {**wanted, 'Net/SoundThemeName': 'YesterDesk-NT'})
+        # The theme of Windows' controls comes later, and changes.
+        lib.xsettings_look(xsettings.connections[0], b'YesterDesk-01234567', b'Tahoma, 9')
+        prop = owner.get_full_property(other.intern_atom('_XSETTINGS_SETTINGS'), X.AnyPropertyType)
+        now = decode(bytes(prop.value))
+        self.assertEqual((now['Net/ThemeName'], now['Gtk/FontName'], now['Gtk/EnableAnimations']), ('YesterDesk-01234567', 'Tahoma, 9', 0))
         # Another manager (the user's own) keeps the selection.
         self.assertIsNone(xsettings.serve({'Gtk/CursorThemeName': 'other'}))
 

@@ -129,6 +129,7 @@ def package(no_build=False):
     # The desktop session (docs/DESKTOP-SESSION.md).
     shutil.copytree(ROOT / 'tools/yesterdesk', staging / 'usr/share/yesterdesk')
     shutil.copy2(ROOT.parent / 'yesterdesk-shared/automation/yesterdesk-mcp', staging / 'usr/share/yesterdesk')
+    shutil.copy2(ROOT.parent / 'yesterdesk-shared/look/gtk.css', staging / 'usr/share/yesterdesk')
     shutil.copytree(ROOT.parent / 'yesterdesk-shared/windows-update', staging / 'usr/share/yesterdesk/windows-update', ignore=shutil.ignore_patterns('*.cab', '*.c', '*.md'))
     shutil.copytree(ROOT.parent / 'yesterdesk-shared/portal', staging / 'usr/share/yesterdesk/portal', ignore=shutil.ignore_patterns('*.[ch]', '*.py'))
     install_soundfont(staging / 'usr/share/neo98')

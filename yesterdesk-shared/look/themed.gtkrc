@@ -1,0 +1,284 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# After what look.h writes for GTK 2, when Windows has a visual style: its parts
+# through the engine "pixmap" (package gtk2-engines-pixbuf; without it a program
+# keeps the classic controls). @image is explained in parts.h; a line whose
+# picture the style has not is left out, and then GTK draws that as before.
+
+style "themed-button" { # /* if BUTTON-1 */
+ GtkButton::default-border = { 0, 0, 0, 0 } # /* if BUTTON-1 */
+ GtkButton::child-displacement-x = 0 # /* if BUTTON-1 */
+ GtkButton::child-displacement-y = 0 # /* if BUTTON-1 */
+ xthickness = 3 # /* if BUTTON-1 */
+ ythickness = 3 # /* if BUTTON-1 */
+ engine "pixmap" { # /* if BUTTON-1 */
+  image { function = BOX detail = "button" state = NORMAL @image(BUTTON-1-1) } # /* if BUTTON-1 */
+  image { function = BOX detail = "button" state = PRELIGHT @image(BUTTON-1-2) } # /* if BUTTON-1 */
+  image { function = BOX detail = "button" state = ACTIVE @image(BUTTON-1-3) } # /* if BUTTON-1 */
+  image { function = BOX detail = "button" state = INSENSITIVE @image(BUTTON-1-4) } # /* if BUTTON-1 */
+  image { function = BOX detail = "buttondefault" } # /* if BUTTON-1 */
+ } # /* if BUTTON-1 */
+} # /* if BUTTON-1 */
+widget_class "*<GtkButton>*" style "themed-button" # /* if BUTTON-1 */
+
+style "themed-check" { # /* if BUTTON-3 */
+ GtkCheckButton::indicator-spacing = 3 # /* if BUTTON-3 */
+ engine "pixmap" { # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = NORMAL shadow = OUT @image(BUTTON-3-1) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = PRELIGHT shadow = OUT @image(BUTTON-3-2) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = ACTIVE shadow = OUT @image(BUTTON-3-3) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = INSENSITIVE shadow = OUT @image(BUTTON-3-4) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = NORMAL shadow = IN @image(BUTTON-3-5) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = PRELIGHT shadow = IN @image(BUTTON-3-6) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = ACTIVE shadow = IN @image(BUTTON-3-7) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = INSENSITIVE shadow = IN @image(BUTTON-3-8) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = NORMAL shadow = ETCHED_IN @image(BUTTON-3-9) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = PRELIGHT shadow = ETCHED_IN @image(BUTTON-3-10) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = ACTIVE shadow = ETCHED_IN @image(BUTTON-3-11) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "checkbutton" state = INSENSITIVE shadow = ETCHED_IN @image(BUTTON-3-12) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = NORMAL shadow = OUT @image(BUTTON-3-1) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = PRELIGHT shadow = OUT @image(BUTTON-3-2) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = ACTIVE shadow = OUT @image(BUTTON-3-3) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = INSENSITIVE shadow = OUT @image(BUTTON-3-4) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = NORMAL shadow = IN @image(BUTTON-3-5) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = PRELIGHT shadow = IN @image(BUTTON-3-6) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = ACTIVE shadow = IN @image(BUTTON-3-7) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = INSENSITIVE shadow = IN @image(BUTTON-3-8) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = NORMAL shadow = ETCHED_IN @image(BUTTON-3-9) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = PRELIGHT shadow = ETCHED_IN @image(BUTTON-3-10) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = ACTIVE shadow = ETCHED_IN @image(BUTTON-3-11) } # /* if BUTTON-3 */
+  image { function = CHECK detail = "cellcheck" state = INSENSITIVE shadow = ETCHED_IN @image(BUTTON-3-12) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = NORMAL shadow = OUT @image(BUTTON-2-1) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = PRELIGHT shadow = OUT @image(BUTTON-2-2) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = ACTIVE shadow = OUT @image(BUTTON-2-3) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = INSENSITIVE shadow = OUT @image(BUTTON-2-4) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = NORMAL shadow = IN @image(BUTTON-2-5) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = PRELIGHT shadow = IN @image(BUTTON-2-6) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = ACTIVE shadow = IN @image(BUTTON-2-7) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "radiobutton" state = INSENSITIVE shadow = IN @image(BUTTON-2-8) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = NORMAL shadow = OUT @image(BUTTON-2-1) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = PRELIGHT shadow = OUT @image(BUTTON-2-2) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = ACTIVE shadow = OUT @image(BUTTON-2-3) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = INSENSITIVE shadow = OUT @image(BUTTON-2-4) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = NORMAL shadow = IN @image(BUTTON-2-5) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = PRELIGHT shadow = IN @image(BUTTON-2-6) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = ACTIVE shadow = IN @image(BUTTON-2-7) } # /* if BUTTON-3 */
+  image { function = OPTION detail = "cellradio" state = INSENSITIVE shadow = IN @image(BUTTON-2-8) } # /* if BUTTON-3 */
+  image { function = BOX detail = "button" state = NORMAL @image(HEADER-1-1) } # /* if BUTTON-3 */
+  image { function = BOX detail = "button" state = PRELIGHT @image(HEADER-1-2) } # /* if BUTTON-3 */
+  image { function = BOX detail = "button" state = ACTIVE @image(HEADER-1-3) } # /* if BUTTON-3 */
+ } # /* if BUTTON-3 */
+} # /* if BUTTON-3 */
+widget_class "*<GtkCheckButton>*" style "themed-check" # /* if BUTTON-3 */
+widget_class "*<GtkTreeView>*" style "themed-check" # /* if BUTTON-3 */
+
+style "themed-header" { # /* if HEADER-1 */
+ xthickness = 4 # /* if HEADER-1 */
+ ythickness = 2 # /* if HEADER-1 */
+ engine "pixmap" { # /* if HEADER-1 */
+  image { function = BOX detail = "button" state = NORMAL @image(HEADER-1-1) } # /* if HEADER-1 */
+  image { function = BOX detail = "button" state = PRELIGHT @image(HEADER-1-2) } # /* if HEADER-1 */
+  image { function = BOX detail = "button" state = ACTIVE @image(HEADER-1-3) } # /* if HEADER-1 */
+  image { function = BOX detail = "button" state = INSENSITIVE @image(HEADER-1-1) } # /* if HEADER-1 */
+ } # /* if HEADER-1 */
+} # /* if HEADER-1 */
+widget_class "*<GtkTreeView>*<GtkButton>*" style "themed-header" # /* if HEADER-1 */
+
+style "themed-toolbar" { # /* if TOOLBAR-1 */
+ GtkToolbar::shadow-type = GTK_SHADOW_NONE # /* if TOOLBAR-1 */
+} # /* if TOOLBAR-1 */
+widget_class "*<GtkToolbar>*" style "themed-toolbar" # /* if TOOLBAR-1 */
+
+style "themed-tool" { # /* if TOOLBAR-1 */
+ engine "pixmap" { # /* if TOOLBAR-1 */
+  image { function = BOX detail = "button" state = NORMAL @image(TOOLBAR-1-1) } # /* if TOOLBAR-1 */
+  image { function = BOX detail = "button" state = PRELIGHT @image(TOOLBAR-1-2) } # /* if TOOLBAR-1 */
+  image { function = BOX detail = "button" state = ACTIVE @image(TOOLBAR-1-3) } # /* if TOOLBAR-1 */
+  image { function = BOX detail = "button" state = INSENSITIVE @image(TOOLBAR-1-4) } # /* if TOOLBAR-1 */
+ } # /* if TOOLBAR-1 */
+} # /* if TOOLBAR-1 */
+widget_class "*<GtkToolbar>*<GtkButton>*" style "themed-tool" # /* if TOOLBAR-1 */
+
+style "themed-frame" { # /* if BUTTON-4 */
+ engine "pixmap" { # /* if BUTTON-4 */
+  image { function = SHADOW detail = "frame" @image(BUTTON-4-1) } # /* if BUTTON-4 */
+  image { function = SHADOW_GAP detail = "frame" @image(BUTTON-4-1) gap_start_file = "../parts/GROUPTOP-1.png" gap_start_border = { 4, 0, 0, 0 } gap_end_file = "../parts/GROUPTOP-2.png" gap_end_border = { 0, 4, 0, 0 } } # /* if BUTTON-4 */
+ } # /* if BUTTON-4 */
+} # /* if BUTTON-4 */
+widget_class "*<GtkFrame>*" style "themed-frame" # /* if BUTTON-4 */
+
+style "themed-entry" { # /* if EDIT-1 */
+ xthickness = 2 # /* if EDIT-1 */
+ ythickness = 2 # /* if EDIT-1 */
+ engine "pixmap" { # /* if EDIT-1 */
+  image { function = SHADOW detail = "entry" state = NORMAL @image(EDIT-1-1) } # /* if EDIT-1 */
+  image { function = SHADOW detail = "entry" state = INSENSITIVE @image(EDIT-1-4) } # /* if EDIT-1 */
+  image { function = SHADOW detail = "entry" state = ACTIVE @image(EDIT-1-1) } # /* if EDIT-1 */
+  image { function = SHADOW detail = "entry" state = SELECTED @image(EDIT-1-1) } # /* if EDIT-1 */
+  image { function = SHADOW detail = "scrolled_window" @image(EDIT-1-1) } # /* if EDIT-1 */
+  image { function = SHADOW detail = "viewport" @image(EDIT-1-1) } # /* if EDIT-1 */
+ } # /* if EDIT-1 */
+} # /* if EDIT-1 */
+widget_class "*<GtkEntry>*" style "themed-entry" # /* if EDIT-1 */
+widget_class "*<GtkScrolledWindow>*" style "themed-entry" # /* if EDIT-1 */
+widget_class "*<GtkTextView>*" style "themed-entry" # /* if EDIT-1 */
+
+style "themed-combo" { # /* if COMBOBOX-1 */
+ xthickness = 1 # /* if COMBOBOX-1 */
+ ythickness = 1 # /* if COMBOBOX-1 */
+ GtkComboBox::appears-as-list = 1 # /* if COMBOBOX-1 */
+ GtkComboBox::shadow-type = GTK_SHADOW_IN # /* if COMBOBOX-1 */
+ engine "pixmap" { # /* if COMBOBOX-1 */
+  image { function = SHADOW detail = "frame" @image(EDIT-1-1) } # /* if COMBOBOX-1 */
+  image { function = SHADOW detail = "combobox" @image(EDIT-1-1) } # /* if COMBOBOX-1 */
+ } # /* if COMBOBOX-1 */
+} # /* if COMBOBOX-1 */
+widget_class "*<GtkComboBox>*" style "themed-combo" # /* if COMBOBOX-1 */
+
+style "themed-combo-button" { # /* if COMBOBOX-1 */
+ GtkWidget::focus-padding = 0 # /* if COMBOBOX-1 */
+ GtkWidget::focus-line-width = 0 # /* if COMBOBOX-1 */
+ GtkButton::inner-border = { 0, 0, 0, 0 } # /* if COMBOBOX-1 */
+ xthickness = 1 # /* if COMBOBOX-1 */
+ ythickness = 0 # /* if COMBOBOX-1 */
+ engine "pixmap" { # /* if COMBOBOX-1 */
+  image { function = BOX detail = "button" state = NORMAL @image(COMBOBOX-1-1) } # /* if COMBOBOX-1 */
+  image { function = BOX detail = "button" state = PRELIGHT @image(COMBOBOX-1-2) } # /* if COMBOBOX-1 */
+  image { function = BOX detail = "button" state = ACTIVE @image(COMBOBOX-1-3) } # /* if COMBOBOX-1 */
+  image { function = BOX detail = "button" state = INSENSITIVE @image(COMBOBOX-1-4) } # /* if COMBOBOX-1 */
+  image { function = ARROW } # /* if COMBOBOX-1 */
+ } # /* if COMBOBOX-1 */
+} # /* if COMBOBOX-1 */
+widget_class "*<GtkComboBox>*<GtkButton>*" style "themed-combo-button" # /* if COMBOBOX-1 */
+
+style "themed-spin" { # /* if SPIN-1 */
+ xthickness = 3 # /* if SPIN-1 */
+ engine "pixmap" { # /* if SPIN-1 */
+  image { function = SHADOW detail = "entry" state = NORMAL @image(EDIT-1-1) } # /* if SPIN-1 */
+  image { function = SHADOW detail = "entry" state = INSENSITIVE @image(EDIT-1-4) } # /* if SPIN-1 */
+  image { function = SHADOW detail = "entry" state = ACTIVE @image(EDIT-1-1) } # /* if SPIN-1 */
+  image { function = SHADOW detail = "entry" state = SELECTED @image(EDIT-1-1) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton" } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_up" state = NORMAL @image(SPIN-1-1) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_up" state = PRELIGHT @image(SPIN-1-2) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_up" state = ACTIVE @image(SPIN-1-3) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_up" state = INSENSITIVE @image(SPIN-1-4) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_down" state = NORMAL @image(SPIN-2-1) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_down" state = PRELIGHT @image(SPIN-2-2) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_down" state = ACTIVE @image(SPIN-2-3) } # /* if SPIN-1 */
+  image { function = BOX detail = "spinbutton_down" state = INSENSITIVE @image(SPIN-2-4) } # /* if SPIN-1 */
+  image { function = ARROW detail = "spinbutton" } # /* if SPIN-1 */
+ } # /* if SPIN-1 */
+} # /* if SPIN-1 */
+widget_class "*<GtkSpinButton>*" style "themed-spin" # /* if SPIN-1 */
+
+style "themed-scrollbar" { # /* if SCROLLBAR-1 */
+ GtkRange::slider-width = 17 # /* if SCROLLBAR-1 */
+ GtkRange::stepper-size = 17 # /* if SCROLLBAR-1 */
+ GtkRange::trough-border = 0 # /* if SCROLLBAR-1 */
+ GtkRange::arrow-scaling = 1.0 # /* if SCROLLBAR-1 */
+ GtkRange::stepper-spacing = 0 # /* if SCROLLBAR-1 */
+ GtkRange::trough-under-steppers = 0 # /* if SCROLLBAR-1 */
+ GtkScrollbar::min-slider-length = 17 # /* if SCROLLBAR-1 */
+ xthickness = 0 # /* if SCROLLBAR-1 */
+ ythickness = 0 # /* if SCROLLBAR-1 */
+ engine "pixmap" { # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = NORMAL arrow_direction = UP @image(SCROLLBAR-1-1) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = PRELIGHT arrow_direction = UP @image(SCROLLBAR-1-2) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = ACTIVE arrow_direction = UP @image(SCROLLBAR-1-3) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = INSENSITIVE arrow_direction = UP @image(SCROLLBAR-1-4) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = NORMAL arrow_direction = DOWN @image(SCROLLBAR-1-5) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = PRELIGHT arrow_direction = DOWN @image(SCROLLBAR-1-6) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = ACTIVE arrow_direction = DOWN @image(SCROLLBAR-1-7) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "vscrollbar" state = INSENSITIVE arrow_direction = DOWN @image(SCROLLBAR-1-8) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = NORMAL arrow_direction = LEFT @image(SCROLLBAR-1-9) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = PRELIGHT arrow_direction = LEFT @image(SCROLLBAR-1-10) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = ACTIVE arrow_direction = LEFT @image(SCROLLBAR-1-11) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = INSENSITIVE arrow_direction = LEFT @image(SCROLLBAR-1-12) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = NORMAL arrow_direction = RIGHT @image(SCROLLBAR-1-13) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = PRELIGHT arrow_direction = RIGHT @image(SCROLLBAR-1-14) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = ACTIVE arrow_direction = RIGHT @image(SCROLLBAR-1-15) } # /* if SCROLLBAR-1 */
+  image { function = ARROW detail = "hscrollbar" state = INSENSITIVE arrow_direction = RIGHT @image(SCROLLBAR-1-16) } # /* if SCROLLBAR-1 */
+  image { function = BOX detail = "vscrollbar" } # /* if SCROLLBAR-1 */
+  image { function = BOX detail = "hscrollbar" } # /* if SCROLLBAR-1 */
+  image { function = BOX detail = "trough" orientation = HORIZONTAL @image(SCROLLBAR-4-1) } # /* if SCROLLBAR-1 */
+  image { function = BOX detail = "trough" orientation = VERTICAL @image(SCROLLBAR-6-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = NORMAL orientation = HORIZONTAL @image(SCROLLBAR-2-1, SCROLLBAR-8-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = PRELIGHT orientation = HORIZONTAL @image(SCROLLBAR-2-2, SCROLLBAR-8-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = ACTIVE orientation = HORIZONTAL @image(SCROLLBAR-2-3, SCROLLBAR-8-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = INSENSITIVE orientation = HORIZONTAL @image(SCROLLBAR-2-4, SCROLLBAR-8-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = NORMAL orientation = VERTICAL @image(SCROLLBAR-3-1, SCROLLBAR-9-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = PRELIGHT orientation = VERTICAL @image(SCROLLBAR-3-2, SCROLLBAR-9-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = ACTIVE orientation = VERTICAL @image(SCROLLBAR-3-3, SCROLLBAR-9-1) } # /* if SCROLLBAR-1 */
+  image { function = SLIDER detail = "slider" state = INSENSITIVE orientation = VERTICAL @image(SCROLLBAR-3-4, SCROLLBAR-9-1) } # /* if SCROLLBAR-1 */
+ } # /* if SCROLLBAR-1 */
+} # /* if SCROLLBAR-1 */
+widget_class "*<GtkScrollbar>*" style "themed-scrollbar" # /* if SCROLLBAR-1 */
+
+style "themed-scale" { # /* if GROOVE-1 */
+ GtkRange::slider-width = 21 # /* if GROOVE-1 */
+ GtkScale::slider-length = 11 # /* if GROOVE-1 */
+ GtkRange::trough-border = 0 # /* if GROOVE-1 */
+ engine "pixmap" { # /* if GROOVE-1 */
+  image { function = BOX detail = "trough" orientation = HORIZONTAL @image(GROOVE-1) } # /* if GROOVE-1 */
+  image { function = BOX detail = "trough" orientation = VERTICAL @image(GROOVE-2) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "hscale" state = NORMAL @image(TRACKBAR-3-1) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "hscale" state = PRELIGHT @image(TRACKBAR-3-2) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "hscale" state = ACTIVE @image(TRACKBAR-3-3) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "hscale" state = INSENSITIVE @image(TRACKBAR-3-5) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "vscale" state = NORMAL @image(TRACKBAR-6-1) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "vscale" state = PRELIGHT @image(TRACKBAR-6-2) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "vscale" state = ACTIVE @image(TRACKBAR-6-3) } # /* if GROOVE-1 */
+  image { function = SLIDER detail = "vscale" state = INSENSITIVE @image(TRACKBAR-6-5) } # /* if GROOVE-1 */
+ } # /* if GROOVE-1 */
+} # /* if GROOVE-1 */
+widget_class "*<GtkScale>*" style "themed-scale" # /* if GROOVE-1 */
+
+style "themed-progress" { # /* if PROGRESS-1 */
+ xthickness = 3 # /* if PROGRESS-1 */
+ ythickness = 3 # /* if PROGRESS-1 */
+ engine "pixmap" { # /* if PROGRESS-1 */
+  image { function = BOX detail = "trough" @image(PROGRESS-1-1) } # /* if PROGRESS-1 */
+  image { function = BOX detail = "bar" @image(PROGRESS-5-1) } # /* if PROGRESS-1 */
+  image { function = BOX detail = "bar" @image(PROGRESS-3-1, tile) } # /* if PROGRESS-1 */
+ } # /* if PROGRESS-1 */
+} # /* if PROGRESS-1 */
+widget_class "*<GtkProgressBar>*" style "themed-progress" # /* if PROGRESS-1 */
+
+style "themed-tabs" { # /* if TAB-1 */
+ GtkNotebook::tab-overlap = 2 # /* if TAB-1 */
+ engine "pixmap" { # /* if TAB-1 */
+  image { function = EXTENSION detail = "tab" state = NORMAL gap_side = BOTTOM @image(TAB-1-3) } # /* if TAB-1 */
+  image { function = EXTENSION detail = "tab" state = ACTIVE gap_side = BOTTOM @image(TAB-1-1) } # /* if TAB-1 */
+  image { function = EXTENSION detail = "tab" state = PRELIGHT gap_side = BOTTOM @image(TAB-1-2) } # /* if TAB-1 */
+  image { function = EXTENSION detail = "tab" state = INSENSITIVE gap_side = BOTTOM @image(TAB-1-4) } # /* if TAB-1 */
+  image { function = BOX_GAP detail = "notebook" @image(TAB-9-1) } # /* if TAB-1 */
+  image { function = BOX detail = "notebook" @image(TAB-9-1) } # /* if TAB-1 */
+ } # /* if TAB-1 */
+} # /* if TAB-1 */
+widget_class "*<GtkNotebook>*" style "themed-tabs" # /* if TAB-1 */
+
+style "themed-menubar" { # /* if THEMED */
+ GtkMenuBar::shadow-type = GTK_SHADOW_NONE # /* if THEMED */
+ GtkMenuBar::internal-padding = 0 # /* if THEMED */
+ engine "pixmap" { # /* if THEMED */
+  image { function = BOX detail = "menubar" @image(MENU-7-1) } # /* if THEMED */
+  image { function = BOX detail = "menuitem" @image(MENU-8-3) } # /* if THEMED */
+ } # /* if THEMED */
+} # /* if THEMED */
+widget_class "*<GtkMenuBar>*" style "themed-menubar" # /* if THEMED */
+
+style "themed-menu" { # /* if MENUFRAME-1 */
+ xthickness = 1 # /* if MENUFRAME-1 */
+ ythickness = 1 # /* if MENUFRAME-1 */
+ engine "pixmap" { # /* if MENUFRAME-1 */
+  image { function = BOX detail = "menu" @image(MENUFRAME-1) } # /* if MENUFRAME-1 */
+ } # /* if MENUFRAME-1 */
+} # /* if MENUFRAME-1 */
+widget_class "*<GtkMenu>*" style "themed-menu" # /* if MENUFRAME-1 */
+
+style "themed-menuitem" { # /* if MENU-14 */
+ engine "pixmap" { # /* if MENU-14 */
+  image { function = BOX detail = "menuitem" @image(MENU-14-2) } # /* if MENU-14 */
+ } # /* if MENU-14 */
+} # /* if MENU-14 */
+widget_class "*<GtkMenu>*<GtkMenuItem>*" style "themed-menuitem" # /* if MENU-14 */

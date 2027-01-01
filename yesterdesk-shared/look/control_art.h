@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The check boxes and radio buttons of Windows 98, dot by dot, for the GTK theme
-// (host_look_linux.h) and the Qt style (yesterdesk/qt_style.cpp). A letter is a
+// (look.h) and the Qt style (qt_style.cpp). A letter is a
 // colour: s shadow, d dark shadow, l light, w highlight, b inside, t the mark.
 #pragma once
 namespace ControlArt

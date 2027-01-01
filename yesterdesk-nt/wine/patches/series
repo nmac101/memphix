@@ -578,3 +578,5 @@ settings/dlls-system-power-state-to-linux.patch
 wine-fixes/ntdll-processor-current-speed.patch
 taskmgr/ntdll-external-linux-process-priority.patch
 taskmgr/dlls-io-counters.patch
+window/winex11-unmanaged-config-request.patch
+taskmgr/ntdll-external-idle-process.patch

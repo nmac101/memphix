@@ -1,0 +1,44 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] ntdll: The idle process in the list for Windows' own Task Manager
+
+Purpose: the CPU column of Windows' own Task Manager shows each process's
+share of the computer.
+Windows behavior: the list of processes has the System Idle Process with the
+id 0. Task Manager takes the times of all listed processes together as
+100 %, and has its own name for that entry.
+Wine before: there was no such entry. With the computer at 4 %, Task Manager
+showed itself with 99.
+Change: one more entry without a name, with a thread for each processor and
+the idle time of all processors from /proc/uptime.
+Evidence: learn.microsoft.com, tasklist's output. With one of 32 processors
+kept busy: that process 03, the idle process 97.
+Scope: the external shells, Windows' own taskmgr.exe only.
+---
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -3801,6 +3801,24 @@
+         process->ProcessName.MaximumLength = (name_len + 1) * sizeof(WCHAR);
+         memcpy( process->ProcessName.Buffer, src->ImageName, name_len * sizeof(WCHAR) );
+     }
++
++    /* The idle process, without a name as in Windows: Task Manager shows its own, and takes the
++     * times of all listed processes together as 100 %. */
++    process = (SYSTEM_PROCESS_INFORMATION *)((char *)info + *len);
++    *len += sizeof(*process) + peb->NumberOfProcessors * thread_size;
++    if (status || *len > size) status = STATUS_INFO_LENGTH_MISMATCH;
++    else
++    {
++        double uptime, idle_time;
++        FILE *fp = fopen( "/proc/uptime", "r" );
++
++        memset( process, 0, (char *)info + *len - (char *)process );
++        last->NextEntryOffset = (char *)process - (char *)last;
++        process->dwThreadCount = peb->NumberOfProcessors;
++        if (fp && fscanf( fp, "%lf %lf", &uptime, &idle_time ) == 2)
++            process->KernelTime.QuadPart = 10000000 * idle_time;
++        if (fp) fclose( fp );
++    }
+     free( processes );
+     if (status)
+     {

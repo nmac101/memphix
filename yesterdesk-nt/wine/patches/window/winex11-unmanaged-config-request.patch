@@ -1,0 +1,85 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] winex11: A request from before a window was managed holds nothing back
+
+Purpose: the Start menu of Windows 7 appears the first time it is opened
+after the logon.
+Wine before: the menu's window is created hidden, empty and unmanaged. The
+size requested for it then was the 1x1 it had, and the raise changed nothing
+either: the X server sends no ConfigureNotify for that. Once the window was
+managed and mapped, its real size waited for that answer and was never
+requested: only the account picture (a window of its own) was seen.
+Change: a configure request with a serial from before the change to managed
+is not waited for. Its answer, if one comes, is still matched.
+Evidence: trace with +x11drv; the first opening after the logon in 3 of 3
+sessions 1x1 before, 491x476 in 2 of 2 after.
+Scope: all programs.
+Upstream: yes.
+---
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -990,12 +990,19 @@
+ static const UINT config_notify_mask = (1 << NET_WM_STATE_MAXIMIZED) | (1 << NET_WM_STATE_FULLSCREEN) |
+                                        (1 << NET_WM_STATE_ABOVE);
+ 
++/* A request made while the window was unmanaged was carried out at once, and there is no ConfigureNotify
++ * if it changed nothing (an empty window is 1x1 already): nothing may wait for that one. */
++static BOOL window_is_config_pending( struct x11drv_win_data *data )
++{
++    return data->configure_serial && data->configure_serial >= data->managed_serial;
++}
++
+ static BOOL window_needs_mwm_hints_change_delay( struct x11drv_win_data *data )
+ {
+     if (data->pending_state.wm_state == WithdrawnState) return FALSE; /* window is unmapped, should be safe to make any change */
+-    if (!data->configure_serial && !data->net_wm_state_serial) return FALSE; /* no other requests are pending, should be safe */
++    if (!window_is_config_pending( data ) && !data->net_wm_state_serial) return FALSE; /* no other requests are pending, should be safe */
+     /* check whether we have a pending configure, either directly or because of a _NET_WM_STATE change which might trigger one  */
+-    if (!data->configure_serial && !((data->pending_state.net_wm_state ^ data->current_state.net_wm_state) & config_notify_mask)) return FALSE;
++    if (!window_is_config_pending( data ) && !((data->pending_state.net_wm_state ^ data->current_state.net_wm_state) & config_notify_mask)) return FALSE;
+     /* delay any new _MOTIF_WM_HINTS change which might trigger a ConfigureNotify when a config/_NET_WM_STATE change is pending */
+     return (!data->desired_state.mwm_hints.decorations != !data->pending_state.mwm_hints.decorations);
+ }
+@@ -1003,9 +1010,9 @@
+ static BOOL window_needs_net_wm_state_change_delay( struct x11drv_win_data *data )
+ {
+     if (data->pending_state.wm_state == WithdrawnState) return FALSE; /* window is unmapped, should be safe to make any change */
+-    if (!data->configure_serial && !data->mwm_hints_serial) return FALSE; /* no other requests are pending, should be safe */
++    if (!window_is_config_pending( data ) && !data->mwm_hints_serial) return FALSE; /* no other requests are pending, should be safe */
+     /* check whether we have a pending configure, either directly or because _MOTIF_WM_HINTS decoration changed */
+-    if (!data->configure_serial && !(!data->pending_state.mwm_hints.decorations != !data->current_state.mwm_hints.decorations)) return FALSE;
++    if (!window_is_config_pending( data ) && !(!data->pending_state.mwm_hints.decorations != !data->current_state.mwm_hints.decorations)) return FALSE;
+     /* delay any new _NET_WM_STATE change which might trigger a ConfigureNotify when a config/_MOTIF_WM_HINTS change is pending */
+     return (data->desired_state.net_wm_state ^ data->pending_state.net_wm_state) & config_notify_mask;
+ }
+@@ -1016,7 +1023,7 @@
+     if (data->pending_state.wm_state == WithdrawnState) return FALSE; /* window is unmapped, should be safe to make any change */
+     /* another config update is pending, wait for it to complete; yesterdesk-nt: not while the
+      * user drags the border, as the picture in the new size is drawn right away */
+-    if (data->configure_serial && !window_is_sizing( data->hwnd )) return TRUE;
++    if (window_is_config_pending( data ) && !window_is_sizing( data->hwnd )) return TRUE;
+     /* delay any config request when a _NET_WM_STATE or _MOTIF_WM_HINTS change which might trigger a ConfigureNotify is in flight */
+     return (data->net_wm_state_serial && (data->pending_state.net_wm_state ^ data->current_state.net_wm_state) & config_notify_mask) ||
+            (data->mwm_hints_serial && (!data->pending_state.mwm_hints.decorations != !data->current_state.mwm_hints.decorations));
+@@ -2018,8 +2025,9 @@
+     window_set_wm_state( data, WithdrawnState, FALSE ); /* no WM_STATE is pending, requested immediately */
+ 
+     data->managed = new_managed;
++    data->managed_serial = NextRequest( data->display );
+     TRACE( "window %p/%lx, requesting override-redirect %u -> %u serial %lu\n", data->hwnd, data->whole_window,
+-           !old_managed, !new_managed, NextRequest( data->display ) );
++           !old_managed, !new_managed, data->managed_serial );
+     XChangeWindowAttributes( data->display, data->whole_window, CWOverrideRedirect, &attr );
+ 
+     window_set_wm_state( data, wm_state, activate ); /* queue another WM_STATE request with the desired state */
+diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -701,6 +701,7 @@
+     unsigned long mwm_hints_serial;    /* serial of last pending _MOTIF_WM_HINTS request */
+     unsigned long wm_normal_hints_serial;/* serial of last pending WM_NORMAL_HINTS request */
+     unsigned long configure_serial;    /* serial of last pending configure request */
++    unsigned long managed_serial;      /* serial of the change from unmanaged to managed */
+     unsigned long held_state_serial;   /* yesterdesk-nt: _NET_WM_STATE change to handle once the window has painted */
+     UINT           held_state;         /* yesterdesk-nt: its value */
+     POINT          config_origin;      /* yesterdesk-nt: the virtual screen's corner in the root at the last request */

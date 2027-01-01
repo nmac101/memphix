@@ -169,3 +169,13 @@ Scope: every program (no opt-in)
 winex11: while winex11 waits for the answer to a position request, it does not treat a ConfigureNotify that still has the old position as the answer. Such a ConfigureNotify comes from a window manager (WM) that only changed the stacking order. When the WM refuses a request, the WM says so with a synthetic event (ICCCM (Inter-Client Communication Conventions Manual) 4.1.5).
 
 Before: in one of every 2 times, the user picture of the Windows 7 Start menu appeared at the top edge of the screen.
+
+## `winex11-unmanaged-config-request`
+
+Scope: all
+
+winex11: a size or position requested while a window was unmanaged no longer holds back the requests made after it became managed.
+
+Before: the Windows 7 Start menu stayed 1x1 pixel the first time it was opened after the logon, and only the account picture was seen. X sends no ConfigureNotify for a request that changes nothing, and Wine waited for one.
+
+Evidence: a `+x11drv` trace of the first opening after the logon.

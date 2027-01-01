@@ -123,3 +123,15 @@ wineserver, ntdll, taskmgr: the I/O counters of processes come from `/proc/PID/i
 Before: all counters were 0.
 
 Evidence: `tests/io-counters.c`, `tests/task-manager.c`.
+
+## `ntdll-external-idle-process`
+
+Scope: external shell (`taskmgr.exe` that is not Wine's only)
+
+ntdll: the list of processes has the System Idle Process (id 0) with the idle time of all processors, as in Windows.
+
+Windows: Task Manager takes the times of all listed processes together as 100 %.
+
+Before: the CPU column showed shares of the busy time only. Task Manager showed itself with 99 while the computer was at 4 %.
+
+Evidence: one of 32 processors kept busy shows as 03, the idle process as 97.

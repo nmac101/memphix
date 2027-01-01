@@ -7,6 +7,7 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 builds=${1:?usage: package/build.sh BUILDS OUT} out=${2:?usage: package/build.sh BUILDS OUT}
 release=v0.22.0
+"$root/bridge-wm/build.sh"
 w4w=$("$root/w4w/build.sh" --path)
 key=$({ "$w4w" patch-state --digest "$root/wine/patches"; cat "$root"/wine/{build.sh,upstream.env}; } | sha256sum | cut -c1-16)
 built=$builds/wine-$key.tar.xz
@@ -15,7 +16,6 @@ if [[ ! -f $built ]]; then
     "$root/scripts/wine-package.sh" "$built"
 fi
 rm -rf "$out"
-"$root/bridge-wm/build.sh"
 mkdir -p "$out/bin" "$out/w4w/bin" "$out/sources" "$out/wine"
 for folder in bridge-wm greeter prefix resources scripts session wine xp-explorer; do
     cp -r "$root/$folder" "$out/sources/"

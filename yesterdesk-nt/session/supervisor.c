@@ -2263,12 +2263,6 @@ static void take_wine(void)
     g_free(w4w);
 }
 
-/* session.json "window_snap", true by default in every shell's session. */
-static bool window_snap(Json *config)
-{
-    return json_truthy(config, "window_snap", true);
-}
-
 static void setup(const char *config_path)
 {
     char *error = NULL;
@@ -2344,10 +2338,6 @@ static void setup(const char *config_path)
     S.env = env_set(S.env, "WINEDEBUG", json_str(S.config, "debug", "+timestamp,fixme-all"));
     S.env = environment(S.env);
     S.env = terminal_defaults(S.env);
-    /* The proxy snaps windows to half of the screen (Win+arrows, dragging to an
-     * edge), as Windows 7 does: on by default in every shell, "window_snap": false turns it off. */
-    if (window_snap(S.config))
-        S.env = env_set(S.env, "YESTERDESK_NT_WINDOW_SNAP", "1");
     S.tear_free = tear_free(S.config);
     Json *im = json_get(S.config, "input_method");
     if (im && im->type != J_NULL && !(im->type == J_STRING && !strcmp(im->string, "fcitx5")))
@@ -2455,6 +2445,10 @@ static void setup(const char *config_path)
      * greeter/shell-lock.c. */
     S.win7 = S.shell->name && !strcmp(S.shell->name, "win7");
     S.win2k = S.shell->name && !strcmp(S.shell->name, "win2k");
+    /* The proxy snaps windows to half of the screen (Win+arrows, dragging to an
+     * edge), as only Windows 7 does; "window_snap": false turns it off. */
+    if (S.win7 && json_truthy(S.config, "window_snap", true))
+        S.env = env_set(S.env, "YESTERDESK_NT_WINDOW_SNAP", "1");
     S.guarded = true;
     S.screen_saver = json_truthy(S.config, "screen_saver", true);
     S.lock_screen = json_truthy(S.config, "lock_screen", true) && is_file(LOCK_PAM);
@@ -2548,8 +2542,7 @@ int main(int argc, char **argv)
         Json *v = config && config->type == J_OBJECT ? json_get(config, value) : NULL;
         if (v && v->type == J_STRING)
             printf("%s\n", v->string);
-        else if (!strcmp(value, "window_snap") ? config && config->type == J_OBJECT && window_snap(config)
-                                                : json_truthy(config, value, false))
+        else if (json_truthy(config, value, false))
             printf("true\n");
         else
             return 1;

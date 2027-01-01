@@ -3300,7 +3300,7 @@ static void notice_start(void)
                                     NULL, NULL, GetModuleHandleW(NULL), NULL);
 }
 
-/* Window snapping (session.json "window_snap", on by default), as Windows 7 does:
+/* Window snapping, in the Windows 7 session only (the supervisor says so), as Windows 7 does:
  * Win+Left and Win+Right put the foreground window on half of its monitor's
  * work area, Win+Up maximizes it and Win+Down restores or minimizes it.
  * Dragging a caption to the left or right edge of the screen snaps the
@@ -3315,7 +3315,7 @@ static void notice_start(void)
  * dragging its top or bottom border to the work area's edge; Win+Shift+Left
  * and Right move it to the next monitor; Win+Home
  * or shaking a window by its caption minimizes all the other windows, and the
- * same again brings them back. The Windows 7 session has it all by default. */
+ * same again brings them back. */
 #define SIZE_MOVE_ENDED     0x1000
 #define SIZE_MOVE_MOVED     0x0100
 #define SIZE_MOVE_CANCELLED 0x0200

@@ -143,7 +143,7 @@ XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほ�
 | `welcome_screen` | `true` | ログイン中とログアウト中に「ようこそ」などの画面を表示する |
 | `composite` | `true` | ウィンドウを動かした跡が黒くなるのを防ぐ |
 | `tear_free` | 自動 | ティアリングを防ぐ。仮想マシンでは自動でオフ |
-| `window_snap` | `true` | ウィンドウを画面の端に寄せて並べる（下記） |
+| `window_snap`（Windows 7） | `true` | ウィンドウを画面の端に寄せて並べる（下記） |
 
 ### モニターと電源
 
@@ -186,9 +186,9 @@ XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほ�
 - `removable`: `forget_autoplay` を `true` にすると、自動再生の「常に選択した動作を実行する」をログインのたびにリセットします。
 - `network_places`: `show` は表示する種類（`web`、`printer`、`ssh`、`computer`）、`limit` は最大数（既定は 30）、`grace` は見つからなくなった機器を残す秒数（既定は 60）です。
 
-### ウィンドウのスナップ
+### ウィンドウのスナップ（Windows 7）
 
-Windows 7 と同じ操作を、すべてのシェルで使えます。
+Windows 7 のシェルでは、Windows 7 と同じ操作を使えます。ほかのシェルには、元の Windows と同じくありません。
 
 | 操作 | 動作 |
 |---|---|

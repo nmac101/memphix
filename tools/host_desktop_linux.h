@@ -1277,11 +1277,13 @@ private:
     unsigned media_key = 0; // the one that is down
     bool Media(const XKeyEvent &event, KeySym symbol)
     {
+        // First, since Ctrl or Alt may have gone up before it.
+        if (event.type == KeyRelease && media_key == event.keycode) { media_key = 0; return true; }
         static constexpr MediaKeys::Action prompt{XK_t, MediaKeys::Terminal};
         constexpr unsigned chord_keys = ControlMask | Mod1Mask;
         const auto *action = symbol == XK_t && (event.state & (chord_keys | ShiftMask)) == chord_keys ? &prompt : MediaKeys::Find(symbol);
         if (!action) return false;
-        if (event.type == KeyRelease) { media_key = 0; return true; }
+        if (event.type == KeyRelease) return true;
         if (std::exchange(media_key, event.keycode) == event.keycode && !MediaKeys::Repeats(action->kind)) return true;
         switch (action->kind)
         {

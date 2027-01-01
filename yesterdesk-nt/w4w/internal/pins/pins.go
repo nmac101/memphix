@@ -5,7 +5,6 @@
 package pins
 
 import (
-	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,9 +30,8 @@ Menu Internet Applications registered under Software\Clients\StartMenuInternet
 and Software\Clients\Mail (https://learn.microsoft.com/windows/win32/shell/start-menu-reg).
 They are registered here as the Linux desktop's web browser (xdg-settings) and
 mailto handler (xdg-mime), started through linux-launch.exe with their own
-icons. Below them, as on XP, come the most used programs, XP's own list: a
-new user's starts with a few KDE essentials, recorded as used once in XP's
-usage data. To pin programs of your own, list desktop file IDs in pins.txt
+icons, and the desktop's Internet icon opens the same browser. Below them, as on
+XP, come the most used programs, XP's own list. To pin programs of your own, list desktop file IDs in pins.txt
 (one per line, at the project root). The Start menu keeps the height of its
 right column, which has XP's full set of items.
 Run with the session stopped.
@@ -50,23 +48,13 @@ const (
 	// most used programs, which XP Explorer left empty before version 57 of
 	// w4w extras.
 	recent = `HKEY_CURRENT_USER\Software\XP Explorer\Recent`
-	// XP's usage data, whose names are ROT13 coded.
-	userAssist = `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\` +
-		`{75048700-EF1F-11D0-9888-006097DEACF9}\Count`
-	icons = `C:\xp\linux-apps\icons`
+	icons  = `C:\xp\linux-apps\icons`
 	// Our stand-in (helpers/iexplore.c), which opens the Linux browser; the real
-	// Internet Explorer 6 stays in Program Files for the desktop's Internet icon.
+	// Internet Explorer 6 stays in Program Files.
 	iexplore = `C:\xp\bin\iexplore.exe`
 )
 
 var (
-	// A new user's most used programs: file manager, terminal, text editor, settings.
-	defaults = [][]string{
-		{"org.kde.dolphin.desktop", "org.gnome.Nautilus.desktop", "thunar.desktop"},
-		{"org.kde.konsole.desktop", "org.gnome.Console.desktop", "xterm.desktop"},
-		{"org.kde.kate.desktop", "org.kde.kwrite.desktop", "org.gnome.TextEditor.desktop"},
-		{"systemsettings.desktop", "kdesystemsettings.desktop"},
-	}
 	browsers = []string{"firefox.desktop", "chromium.desktop", "google-chrome.desktop", "org.kde.falkon.desktop"}
 	mailers  = []string{"org.mozilla.Thunderbird.desktop", "thunderbird.desktop", "org.kde.kmail2.desktop",
 		"org.gnome.Evolution.desktop", "geary.desktop"}
@@ -206,6 +194,9 @@ func registerClients(base []string, prefix, wine string, links *pyjson.Object) (
 			lines = append(lines, `[HKEY_CLASSES_ROOT\`+protocol+`\shell\open\command]`,
 				`@="\"`+strings.ReplaceAll(iexplore, `\`, `\\`)+`\" \"%1\""`, "")
 		}
+		// The Internet icon on the desktop.
+		lines = append(lines, `[HKEY_CLASSES_ROOT\CLSID\{871C5380-42A0-1069-A2EA-08002B30309D}\shell\OpenHomePage\command]`,
+			`@="\"`+strings.ReplaceAll(iexplore, `\`, `\\`)+`\""`, "")
 	}
 	if mailer != "" {
 		key := strings.TrimSuffix(mailer, ".desktop")
@@ -297,19 +288,6 @@ func Run(args []string, base []string) int {
 	env := winerun.Env(base, "WINEPREFIX="+prefix, "WINEDEBUG=-all")
 	out, _, _ := xputil.Capture(env, 0, nil, false, wine, `C:\xp\bin\startmenu.exe`, "list")
 	current := pystr.Lower(out)
-	var seeds []string
-	for _, choices := range defaults {
-		i := ""
-		for _, c := range choices {
-			if contains(links, c) {
-				i = c
-				break
-			}
-		}
-		if i != "" {
-			seeds = append(seeds, programs+`\`+field(entry(links, i), "link"))
-		}
-	}
 	var own []string
 	for _, i := range pinned() {
 		if contains(links, i) {
@@ -343,7 +321,6 @@ func Run(args []string, base []string) int {
 		xputil.Regedit(wine, env, "recent.reg", nil, "Windows Registry Editor Version 5.00\r\n\r\n[-"+recent+
 			"]\r\n\r\n["+advanced+"]\r\n\"Start_MinMFU\"=-\r\n\r\n")
 	}
-	seed(env, wine, seeds)
 	return 0
 }
 
@@ -403,56 +380,11 @@ func recentPins(env []string, wine string) ([]string, bool) {
 	return pins, true
 }
 
-func rot13(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r >= 'a' && r <= 'z':
-			return 'a' + (r-'a'+13)%26
-		case r >= 'A' && r <= 'Z':
-			return 'A' + (r-'A'+13)%26
-		}
-		return r
-	}, s)
-}
-
 // hasKey is whether the key KEY of HKEY_CURRENT_USER is there.
 func hasKey(env []string, wine, key string) bool {
 	status, err := winerun.Run(winerun.Opts{Env: env, Stdout: winerun.Discard, Stderr: winerun.Discard}, wine,
 		"reg", "query", strings.Replace(key, "HKEY_CURRENT_USER", "HKCU", 1))
 	return err == nil && status == 0
-}
-
-// used is whether XP's usage data has a shortcut. reg query writes the
-// console's code page (a Japanese program's name in Shift_JIS), so its
-// output is searched as it is, not decoded.
-func used(env []string, wine string) bool {
-	var out strings.Builder
-	winerun.Run(winerun.Opts{Env: env, Stdout: &out, Stderr: winerun.Discard}, wine, "reg", "query",
-		strings.Replace(userAssist, "HKEY_CURRENT_USER", "HKCU", 1))
-	return strings.Contains(out.String(), rot13("UEME_RUNPIDL:"))
-}
-
-// seed records the shortcuts SEEDS as used once in XP's usage data, where
-// XP's list of most used programs comes from, while no shortcut has been used
-// yet: a new user's list is not empty, and the programs the user runs soon
-// take its place.
-func seed(env []string, wine string, seeds []string) {
-	if seeds == nil || used(env, wine) {
-		return
-	}
-	// The session, the uses plus 5 (XP's count), the time of the last use.
-	data := make([]byte, 16)
-	binary.LittleEndian.PutUint32(data[4:], 6)
-	binary.LittleEndian.PutUint64(data[8:], uint64(time.Now().Unix()+11644473600)*10000000)
-	// Without its version XP Explorer starts the data over.
-	lines := []string{"Windows Registry Editor Version 5.00", "", "[" + strings.TrimSuffix(userAssist, `\Count`) + "]",
-		`"Version"=dword:00000003`, "", "[" + userAssist + "]"}
-	for _, p := range seeds {
-		// XP names a shortcut of the common Programs folder after the user's (CSIDL_PROGRAMS).
-		name := rot13(`UEME_RUNPIDL:%csidl2%\` + strings.TrimPrefix(p, programs+`\`))
-		lines = append(lines, `"`+strings.ReplaceAll(name, `\`, `\\`)+`"=hex:`+winerun.HexBytes(data))
-	}
-	xputil.Regedit(wine, env, "seeds.reg", nil, strings.Join(lines, "\r\n")+"\r\n\r\n")
 }
 
 // Main runs `w4w pins ARGS...` and returns the exit status.

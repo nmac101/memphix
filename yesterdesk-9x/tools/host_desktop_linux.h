@@ -342,7 +342,7 @@ class Desktop final : public HostDevices::Desktop
         if (text.value) XFree(text.value);
         return out;
     }
-    static Pixbuf WindowIcon(xcb_window_t window)
+    Pixbuf WindowIcon(xcb_window_t window)
     {
         if (wm_image found; wm_icon(window, 16, &found))
         {
@@ -350,9 +350,15 @@ class Desktop final : public HostDevices::Desktop
             free(found.pixels);
             return LinuxIcons::Drawn(picture.Made(), 16);
         }
-        char *name = wm_class(window); gchar *lower = g_utf8_strdown(name, -1);
-        const Pixbuf image = Themed(lower, 16);
-        g_free(lower); free(name);
+        XClassHint hint{}; Pixbuf image;
+        if (XGetClassHint(display, window, &hint))
+        {
+            for (const char *name : {hint.res_class, hint.res_name})
+                if (name && !image)
+                { char *lower = g_utf8_strdown(name, -1); image = Themed(lower ? lower : "", 16); g_free(lower); }
+            if (hint.res_name) XFree(hint.res_name);
+            if (hint.res_class) XFree(hint.res_class);
+        }
         return image ? image : Fallback(16);
     }
     static void Command(unsigned proxy, unsigned command) { if (proxy) User::PostMessage(proxy, 0x112, command, 0); } // WM_SYSCOMMAND

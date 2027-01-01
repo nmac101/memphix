@@ -585,7 +585,11 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   フロッピーかは、名前ではなく中身で決めます。CD はループデバイスを読み取り専用で作り、データ トラックの 1 セクタが 2352 バイトのイメージは、
   `disc-data` が 2048 バイトずつにした写しを使います（写しは、ループデバイスを作ったらすぐ消します）。フロッピーは A:（本物があれば B:）になり、
   書き込めます。CD もフロッピーもドライブは 1 つずつで、新しいイメージは前のものと入れ替わります。プログラムが使っている間は入れ替えません。
-  `linux-launch.exe --eject-disc cd|floppy` で取り出します。音楽のトラックは出しません（CD のドライブを作るカーネルのドライバーが要ります）。
+  `linux-launch.exe --eject-disc cd|floppy` で取り出します。取り出すと音楽も止まります。
+- 音楽のトラックは `disc-audio`（`../yesterdesk-shared/disc/disc-audio.cpp`）が鳴らします。mountmgr.sys がトラックや音についての最初の要求で起動し、
+  要求をソケットで渡します（`mountmgr-disc-image-audio`）。どのイメージかは iso-mount が `$XDG_RUNTIME_DIR/yesterdesk-nt-cd` に書いたものです。
+  ディスクがドライブから出るとソケットが閉じ、`disc-audio` は終わります。音楽で始まる CD では、`disc-data` が Windows と同じ `Track01.cda` などの
+  入った小さな ISO を作ります（`../yesterdesk-shared/disc/cda_disc.h`）。データで始まる CD には、Windows と同じく .cda は出ません。
 - Linux のプログラムからは `package/yesterdesk-nt-disc.desktop` で開きます。
 
 ### ネットワーク

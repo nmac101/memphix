@@ -75,18 +75,7 @@ class Image final : public Volume::Backend, public CdAudio::Disc, private DiscIm
         return offset <= size && bytes <= size - offset &&
                pread(files[t.file].handle, out, bytes, off_t(t.offset + offset)) == ssize_t(bytes);
     }
-    U ReadAudio(U lba, U sectors, unsigned char *out) override
-    {
-        U done = 0;
-        for (; done < sectors; ++done)
-        {
-            const TrackRecord *t = TrackOf(lba + done);
-            if (!t || !t->audio || !ReadRaw(*t, lba + done - t->start, out + done * CdAudio::SectorBytes,
-                                            CdAudio::SectorBytes, 0))
-                break;
-        }
-        return done;
-    }
+    U ReadAudio(U lba, U sectors, unsigned char *out) override { return DiscImage::Tracks::ReadAudio(lba, sectors, out); }
 
     // Volume::Backend
     bool Find(const char *absolute, Volume::Entry &out) override

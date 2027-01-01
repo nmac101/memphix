@@ -157,6 +157,8 @@ helper linux-apps-watch session/linux-apps-watch.c glib-2.0
 # with the one that reads them beside it.
 helper iso-mount session/iso-mount.c gio-2.0
 job shared disc-data ../yesterdesk-shared/disc/disc-data.cpp
+# The sound of their tracks, which mountmgr.sys asks it for.
+job shared disc-audio ../yesterdesk-shared/disc/disc-audio.cpp $(pkg-config --cflags --libs libpulse-simple)
 job shared linux-desktop session/linux-desktop.cpp $(pkg-config --cflags --libs gio-unix-2.0 x11)
 # Screen sharing, as far as the system has the headers of PipeWire.
 if pkg-config --exists libpipewire-0.3; then

@@ -555,6 +555,7 @@ mountmgr.sys が UDisks2 に従ってドライブを作り、取り出せるよ�
 | `kernelbase-external-optical-drive-asked-once` | kernelbase: 光学ドライブの `GetVolumeInformationW` の答えを、0.5 秒間（ドライブの変化があればそこまで）覚える。装置を開く間（30〜55 ms）は wineserver がどのプログラムにも答えられず、フォルダーの窓は 1 回に 2 度聞く | 外部シェル |
 | `kernelbase-drives-in-one-go` | kernelbase: `GetLogicalDrives` が、オブジェクトを 1 個ずつではなくまとめて受け取る。XP のエクスプローラーの起動で要求が約 260 回減る | なし |
 | `kernelbase-ntdll-external-shown-file-system` | kernelbase・ntdll: ドライブのプロパティの「ファイル システム」に、Linux の本当の名前（ext4、btrfs など）を出す。前はどれも NTFS だった。名前を変えるのは `shell32.dll` が尋ねたときだけで、ほかのプログラムには今までどおり NTFS と答える（アクセス権と大きいファイルが使えるかをこの名前で決めるものがあるため）。`tests/shown-file-system.c` | 外部シェル |
+| `mountmgr-disc-image-audio` | mountmgr・mcicda: ディスク イメージのドライブへの CD-ROM の要求（TOC、再生、シーク、一時停止、Q チャネル、音量、生のセクタ）を、セッションの `disc-audio` にソケットで渡す。CHECK_VERIFY は成功する。mcicda はイメージのときだけ、セクタを読んで dsound で鳴らす代わりに `IOCTL_CDROM_PLAY_AUDIO_MSF` を使う。前はすべて STATUS_NOT_SUPPORTED で、ゲームの CD の音楽が鳴らなかった | なし（`disc-audio` が無ければ前と同じ。実物のドライブは変わらない） |
 
 ### `network`: ネットワーク（接続、ドライブ、共有、アカウント、アクセス権）
 

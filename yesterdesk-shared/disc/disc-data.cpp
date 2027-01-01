@@ -3,9 +3,10 @@
 // four lines: "cd" or "floppy", the file, the byte it starts at and how many they are.
 // A loop device takes sectors of 2048 bytes side by side. Where the image has its
 // data so, the file is one of the image; else COPY, which is made with them.
-// The tracks with music stay out: a loop device has none. Status 1 and the reason on
-// stderr when it is no such image.
-#include "disc_image.h"
+// The tracks with music stay out: a loop device has none (disc-audio.cpp plays them).
+// Of a CD that begins with music COPY has the files that Windows shows of it. Status 1
+// and the reason on stderr when it is no such image.
+#include "cda_disc.h"
 #include <cerrno>
 namespace
 {
@@ -36,9 +37,10 @@ int main(int argc, char **argv)
     std::string error;
     if (!disc.OpenTracks(image, error)) return refuse(error + ".");
     const auto *track = disc.DataTrack();
-    if (!track || !track->length) return refuse("There are no files on this CD.");
-    const auto &file = disc.files[track->file];
-    if (kind == DiscImage::Floppy || track->sector_bytes == 2048)
+    const bool music = disc.tracks[0].audio;
+    if (!music && !track->length) return refuse("There are no files on this CD.");
+    const auto &file = disc.files[music ? 0 : track->file];
+    if (!music && (kind == DiscImage::Floppy || track->sector_bytes == 2048))
     {
         const auto size = kind == DiscImage::Floppy ? file.bytes : 2048ull * track->length;
         printf("%s\n%s\n%llu\n%llu\n", kind == DiscImage::Floppy ? "floppy" : "cd", file.path.c_str(), track->offset, size);
@@ -46,11 +48,15 @@ int main(int argc, char **argv)
     }
     const int copy = open(argv[2], O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (copy < 0) return refuse(std::string(argv[2]) + ": " + strerror(errno) + ".");
+    CdaDisc::Bytes files;
+    if (music) files = CdaDisc::Image(disc);
+    if (!all(copy, files.data(), files.size())) error = std::string(strerror(errno)) + ".";
+    const unsigned sectors = music ? 0 : track->length;
     constexpr unsigned Most = 256;
-    std::vector<unsigned char> raw(size_t(Most) * track->sector_bytes), data(size_t(Most) * 2048);
-    for (unsigned sector = 0; sector < track->length;)
+    std::vector<unsigned char> raw(size_t(Most) * 2352), data(size_t(Most) * 2048);
+    for (unsigned sector = 0; sector < sectors;)
     {
-        const unsigned count = std::min(Most, track->length - sector);
+        const unsigned count = std::min(Most, sectors - sector);
         if (!disc.ReadRaw(*track, sector, raw.data(), count * track->sector_bytes, 0)) { error = "The image ends too early."; break; }
         for (unsigned i = 0; i < count; ++i)
         {
@@ -66,6 +72,6 @@ int main(int argc, char **argv)
         unlink(argv[2]);
         return refuse(error);
     }
-    printf("cd\n%s\n0\n%llu\n", argv[2], 2048ull * track->length);
+    printf("cd\n%s\n0\n%llu\n", argv[2], files.size() + 2048ull * sectors);
     return 0;
 }

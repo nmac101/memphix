@@ -1,0 +1,323 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] mountmgr, mcicda: the audio tracks of a disc image
+
+Purpose: a game that is started from a mounted CD image has its music, and
+an image of a music CD plays.
+Windows behavior: a CD-ROM drive answers the requests of ntddcdrm.h (the
+table of contents, play, seek, pause, resume, stop, the Q channel, the
+volume, raw reads) whatever asks: mcicda, a player or a game.
+Wine before: mountmgr.sys has the drive of a disc image, as the user may not
+open its loop device, and answered these requests with
+STATUS_NOT_SUPPORTED. The loop device has only the data track anyway.
+Change: mountmgr.sys passes them on to the session's program disc-audio
+(yesterdesk-shared/disc/disc-audio.cpp), over a socket that is made with the
+first of them. It is found beside YESTERDESK_NT_SETTINGS; without it
+everything is as before. The socket closes when the disc leaves the drive or
+mountmgr.sys ends, and the program ends with it. CHECK_VERIFY succeeds: the
+drive of an image is there only as long as its disc.
+mcicda reads the sectors of real drives and plays them through dsound, for
+want of a cable between the drive and the sound card. For an image
+(BusTypeFileBackedVirtual, mountmgr-disc-image-bus-type) it uses
+IOCTL_CDROM_PLAY_AUDIO_MSF: the position and the track are then right, and
+there is no thread that wakes every millisecond.
+Evidence: Microsoft's documentation of ntddcdrm.h. In the XP session
+winmm/tests/mcicda.c has no failure with a mixed image and one of music
+only, and passes two tests that are marked todo (the first position, the
+current track). yesterdesk-nt/tests/disc_audio.py tests the program.
+Scope: all programs; disc images only. Real drives are as before.
+---
+ dlls/mcicda/mcicda.c           | 16 +++++-
+ dlls/mountmgr.sys/device.c     | 46 +++++++++++++++
+ dlls/mountmgr.sys/unixlib.c    | 85 ++++++++++++++++++++++++++++
+ dlls/mountmgr.sys/unixlib.h    | 13 +++++
+ 4 files changed, 159 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/mcicda/mcicda.c b/dlls/mcicda/mcicda.c
+index 59acbcb..efa616b 100644
+--- a/dlls/mcicda/mcicda.c
++++ b/dlls/mcicda/mcicda.c
+@@ -888,6 +888,20 @@ static DWORD MCICDA_SkipDataTracks(WINE_MCICDAUDIO* wmcda,DWORD *frame)
+   return 0;
+ }
+ 
++/* Whether the drive holds a disc image, whose sound Wine plays itself when the
++ * drive is told to: reading the sectors and playing them here is for real
++ * drives, which often have no cable to the sound card. */
++static BOOL MCICDA_IsImage(WINE_MCICDAUDIO* wmcda)
++{
++    STORAGE_PROPERTY_QUERY query = { StorageDeviceProperty, PropertyStandardQuery };
++    STORAGE_DEVICE_DESCRIPTOR descriptor = { 0 };
++    DWORD br;
++
++    return DeviceIoControl(wmcda->handle, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof(query),
++                           &descriptor, sizeof(descriptor), &br, NULL) &&
++           descriptor.BusType == BusTypeFileBackedVirtual;
++}
++
+ /**************************************************************************
+  * 				MCICDA_Play			[internal]
+  */
+@@ -967,7 +981,7 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+         wmcda->dsObj = NULL;
+     }
+ 
+-    if (pDirectSoundCreate) {
++    if (pDirectSoundCreate && !MCICDA_IsImage(wmcda)) {
+         WAVEFORMATEX format;
+         DSBUFFERDESC desc;
+         DWORD lockLen;
+diff --git a/dlls/mountmgr.sys/device.c b/dlls/mountmgr.sys/device.c
+index bfd9a81..7df23b4 100644
+--- a/dlls/mountmgr.sys/device.c
++++ b/dlls/mountmgr.sys/device.c
+@@ -28,6 +28,7 @@
+ #include "winreg.h"
+ #include "winnls.h"
+ #include "winuser.h"
++#include "ntddcdrm.h"
+ #include "dbt.h"
+ #include "unixlib.h"
+ 
+@@ -73,6 +74,7 @@ struct disk_device
+     char                 *serial;      /* disk serial number */
+     struct hotplug_info   hotplug;     /* of a stick or memory card, strings of our own */
+     struct volume        *volume;      /* associated volume */
++    int                   disc_audio;  /* of a disc image, the socket of what plays its tracks (struct disc_audio_params) */
+ };
+ 
+ struct volume
+@@ -667,6 +669,7 @@ static NTSTATUS create_disk_device( enum device_type type, struct disk_device **
+         device->unix_mount     = NULL;
+         device->symlink.Buffer = NULL;
+         device->volume         = volume;
++        device->disc_audio     = -1;
+ 
+         if (link_format)
+         {
+@@ -744,10 +747,19 @@ static void set_hotplug_info( struct disk_device *device, const struct hotplug_i
+     device->hotplug.fs_uuid = info->fs_uuid ? strdup( info->fs_uuid ) : NULL;
+ }
+ 
++/* the disc is out of the drive: no more sound from it */
++static void close_disc_audio( struct disk_device *device )
++{
++    struct disc_audio_params params = { &device->disc_audio };
++
++    MOUNTMGR_CALL( disc_audio, &params );
++}
++
+ /* delete the disk device for a given drive */
+ static void delete_disk_device( struct disk_device *device )
+ {
+     TRACE( "deleting device %s\n", debugstr_w(device->name.Buffer) );
++    close_disc_audio( device );
+     if (device->symlink.Buffer)
+     {
+         IoDeleteSymbolicLink( &device->symlink );
+@@ -1015,6 +1027,8 @@ static NTSTATUS set_volume_info( struct volume *volume, struct dos_drive *drive,
+     }
+     else
+     {
++        if (!disk_device->unix_device || !device || strcmp( disk_device->unix_device, device ))
++            close_disc_audio( disk_device );
+         free( disk_device->unix_device );
+         free( disk_device->unix_mount );
+         free( disk_device->serial );
+@@ -2002,6 +2016,35 @@ static NTSTATUS eject_disc_image( struct disk_device *dev )
+     return status;
+ }
+ 
++/* What a CD-ROM drive is asked about its tracks and its sound, for a disc image:
++ * the session's disc-audio answers. Called within device_section. */
++static NTSTATUS disc_image_ioctl( struct disk_device *dev, IRP *irp )
++{
++    IO_STACK_LOCATION *irpsp = IoGetCurrentIrpStackLocation( irp );
++    ULONG size = 0, code = irpsp->Parameters.DeviceIoControl.IoControlCode;
++    struct disc_audio_params params = { &dev->disc_audio, dev->unix_device, code, irp->AssociatedIrp.SystemBuffer,
++                                        irpsp->Parameters.DeviceIoControl.InputBufferLength,
++                                        (code & 3) == METHOD_BUFFERED ? irp->AssociatedIrp.SystemBuffer : irp->UserBuffer,
++                                        irpsp->Parameters.DeviceIoControl.OutputBufferLength, &size };
++    NTSTATUS status;
++
++    switch (code)
++    {
++    case IOCTL_CDROM_CHECK_VERIFY:
++    case IOCTL_DISK_CHECK_VERIFY:
++    case IOCTL_STORAGE_CHECK_VERIFY:
++    case IOCTL_STORAGE_CHECK_VERIFY2:
++        return STATUS_SUCCESS;  /* the disc is in as long as there is a drive */
++    default:
++        if (code >> 16 != FILE_DEVICE_CD_ROM) return STATUS_NOT_SUPPORTED;
++        /* fall through */
++    case IOCTL_DISK_GET_DRIVE_GEOMETRY:
++        status = MOUNTMGR_CALL( disc_audio, &params );
++        irp->IoStatus.Information = size;
++        return status;
++    }
++}
++
+ #define MAX_EJECT_PARTITIONS 16
+ 
+ /* Eject a stick or a memory card: unmount every volume of its drive, lock what
+@@ -2105,6 +2148,8 @@ static NTSTATUS WINAPI harddisk_ioctl( DEVICE_OBJECT *device, IRP *irp )
+ 
+     EnterCriticalSection( &device_section );
+ 
++    if (is_disc_image( dev ) && (status = disc_image_ioctl( dev, irp )) != STATUS_NOT_SUPPORTED) goto done;
++
+     switch(irpsp->Parameters.DeviceIoControl.IoControlCode)
+     {
+     case IOCTL_DISK_GET_DRIVE_GEOMETRY:
+@@ -2220,6 +2265,7 @@ static NTSTATUS WINAPI harddisk_ioctl( DEVICE_OBJECT *device, IRP *irp )
+     }
+     }
+ 
++done:
+     irp->IoStatus.Status = status;
+     LeaveCriticalSection( &device_section );
+     IoCompleteRequest( irp, IO_NO_INCREMENT );
+diff --git a/dlls/mountmgr.sys/unixlib.c b/dlls/mountmgr.sys/unixlib.c
+index e66ae33..8ecc528 100644
+--- a/dlls/mountmgr.sys/unixlib.c
++++ b/dlls/mountmgr.sys/unixlib.c
+@@ -26,10 +26,14 @@
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#include <signal.h>
++#include <spawn.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <sys/socket.h>
+ #include <sys/stat.h>
++#include <sys/wait.h>
+ #ifdef HAVE_SYS_STATFS_H
+ #include <sys/statfs.h>
+ #endif
+@@ -598,6 +602,86 @@ static NTSTATUS get_shell_folder( void *args )
+     return status;
+ }
+ 
++/* Start disc-audio, the session's program for the tracks of a disc image, which
++ * lies beside the one for its settings. Returns the socket to it, -2 if the
++ * device has no image that it knows. */
++static int start_disc_audio( const char *device )
++{
++    extern char **environ;
++    const char *settings = getenv( "YESTERDESK_NT_SETTINGS" ), *name = settings ? strrchr( settings, '/' ) : NULL;
++    posix_spawn_file_actions_t actions;
++    posix_spawnattr_t attr;
++    sigset_t none;
++    char *path, *argv[3];
++    int fds[2], ret, status = 1;
++    pid_t pid;
++
++    if (!name || socketpair( AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds )) return -2;
++    asprintf( &path, "%.*s/disc-audio", (int)(name - settings), settings );
++    argv[0] = path;
++    argv[1] = (char *)device;
++    argv[2] = NULL;
++    sigemptyset( &none );
++    posix_spawnattr_init( &attr );
++    posix_spawnattr_setsigmask( &attr, &none );
++    posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETSIGMASK );
++    posix_spawn_file_actions_init( &actions );
++    posix_spawn_file_actions_adddup2( &actions, fds[1], 0 );
++    ret = posix_spawn( &pid, path, &actions, &attr, argv, environ );
++    posix_spawn_file_actions_destroy( &actions );
++    posix_spawnattr_destroy( &attr );
++    close( fds[1] );
++    /* It exits once it has read the image, and a child of its own answers. */
++    if (!ret) while (waitpid( pid, &status, 0 ) == -1 && errno == EINTR) {}
++    TRACE( "%s %s: %d, status %x\n", path, device, ret, status );
++    free( path );
++    if (!ret && !status) return fds[0];
++    close( fds[0] );
++    return -2;
++}
++
++static BOOL transfer( int fd, void *data, size_t size, BOOL out )
++{
++    ssize_t ret;
++
++    for (; size; data = (char *)data + ret, size -= ret)
++    {
++        ret = out ? send( fd, data, size, MSG_NOSIGNAL ) : recv( fd, data, size, 0 );
++        if (ret == -1 && errno == EINTR) ret = 0;
++        else if (ret <= 0) return FALSE;
++    }
++    return TRUE;
++}
++
++/* Pass a CD-ROM ioctl for a disc image on to its disc-audio. */
++static NTSTATUS disc_audio( void *args )
++{
++    const struct disc_audio_params *params = args;
++    unsigned int request[3] = { params->code, params->in_size, params->out_size }, reply[2];
++
++    if (!params->device)
++    {
++        if (*params->socket >= 0) close( *params->socket );
++        *params->socket = -1;
++        return STATUS_SUCCESS;
++    }
++    if (*params->socket == -1) *params->socket = start_disc_audio( params->device );
++    if (*params->socket == -2) return STATUS_NOT_SUPPORTED;
++
++    if (transfer( *params->socket, request, sizeof(request), TRUE ) &&
++        transfer( *params->socket, (void *)params->in, params->in_size, TRUE ) &&
++        transfer( *params->socket, reply, sizeof(reply), FALSE ) && reply[1] <= params->out_size &&
++        transfer( *params->socket, params->out, reply[1], FALSE ))
++    {
++        *params->ret_size = reply[1];
++        return reply[0];
++    }
++    WARN( "%s: no answer\n", params->device );
++    close( *params->socket );
++    *params->socket = -1;
++    return STATUS_IO_DEVICE_ERROR;
++}
++
+ const unixlib_entry_t __wine_unix_call_funcs[] =
+ {
+     run_loop,
+@@ -620,6 +704,7 @@ const unixlib_entry_t __wine_unix_call_funcs[] =
+     write_credential,
+     delete_credential,
+     enumerate_credentials,
++    disc_audio,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count );
+diff --git a/dlls/mountmgr.sys/unixlib.h b/dlls/mountmgr.sys/unixlib.h
+index 3ff08a4..9a54f23 100644
+--- a/dlls/mountmgr.sys/unixlib.h
++++ b/dlls/mountmgr.sys/unixlib.h
+@@ -157,6 +157,18 @@ struct dhcp_request_params
+     ULONG *ret_size;
+ };
+ 
++struct disc_audio_params
++{
++    int        *socket;  /* of the device's disc-audio, -1 before the first request, -2 when there is none */
++    const char *device;  /* NULL: close the socket */
++    ULONG       code;
++    const void *in;
++    ULONG       in_size;
++    void       *out;
++    ULONG       out_size;
++    ULONG      *ret_size;
++};
++
+ struct ioctl_params
+ {
+     void  *buff;
+@@ -187,6 +199,7 @@ enum mountmgr_funcs
+     unix_write_credential,
+     unix_delete_credential,
+     unix_enumerate_credentials,
++    unix_disc_audio,
+     unix_funcs_count
+ };
+ 

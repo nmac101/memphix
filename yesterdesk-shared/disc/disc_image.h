@@ -333,6 +333,18 @@ class Tracks
                 return &t;
         return nullptr;
     }
+    // Raw sectors of music, up to the first that is none. Answers how many.
+    U ReadAudio(U lba, U sectors, unsigned char *out) const
+    {
+        U done = 0;
+        for (; done < sectors; ++done)
+        {
+            const TrackRecord *t = TrackOf(lba + done);
+            if (!t || !t->audio || !ReadRaw(*t, lba + done - t->start, out + done * 2352, 2352, 0))
+                break;
+        }
+        return done;
+    }
     bool ReadRaw(const TrackRecord &t, U sector, unsigned char *out, U bytes, U inside) const
     {
         const auto &file = files[t.file];

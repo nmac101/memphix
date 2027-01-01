@@ -530,6 +530,29 @@ static struct client *find_client(xcb_window_t id)
     return NULL;
 }
 
+/* The lowest taskbar; none while a full screen window covers it (restack). */
+static xcb_window_t lowest_dock;
+
+/* The taskbar that C goes right under when it is raised, or 0. Raised to the top
+ * and put under the taskbar afterwards, a window that overlaps the taskbar had the
+ * bar drawn anew: Show Desktop's wallpaper flashed over it with every click. */
+static xcb_window_t dock_over(const struct client *c)
+{
+    const struct client *dock = find_client(lowest_dock);
+    if (!c || !dock || dock->hidden || (c->kind != KIND_NORMAL && c->kind != KIND_PROXY)) return XCB_NONE;
+    /* Asked anew: restack() does not know the state of a window that was hidden. */
+    if (wm_has(c->id, A._NET_WM_STATE, A._NET_WM_STATE_ABOVE) ||
+        (!c->show_desktop && wm_has(c->id, A._NET_WM_STATE, A._NET_WM_STATE_FULLSCREEN))) return XCB_NONE;
+    return dock->id;
+}
+
+static void raise_window(xcb_window_t w)
+{
+    uint32_t list[2] = {dock_over(find_client(w)), XCB_STACK_MODE_BELOW};
+    if (list[0]) xcb_configure_window(conn, w, XCB_CONFIG_WINDOW_SIBLING | XCB_CONFIG_WINDOW_STACK_MODE, list);
+    else configure_stack(w, XCB_STACK_MODE_ABOVE);
+}
+
 static int frame_index(xcb_window_t frame)
 {
     for (int i = 0; i < frame_count; i++)
@@ -1220,7 +1243,7 @@ static void raise_owned(xcb_window_t owner, const xcb_window_t *seen, int seen_c
         for (int i = 0; i < owned_count; i++) ids[i] = owned[i]->id;
         for (int i = 0; i < owned_count; i++)
         {
-            configure_stack(ids[i], XCB_STACK_MODE_ABOVE);
+            raise_window(ids[i]);
             raise_owned(ids[i], now_seen, seen_count);
         }
         free(ids);
@@ -1595,7 +1618,7 @@ static void focus(xcb_window_t w)
     show_client(c);
     set_wm_state(w, 1);
     edit_net_wm_state(w, &A._NET_WM_STATE_HIDDEN, 1, NULL, 0);
-    configure_stack(w, XCB_STACK_MODE_ABOVE);
+    raise_window(w);
     raise_owned(w, NULL, 0);
     if (c->hwnd)
     {
@@ -1731,7 +1754,7 @@ static void focus_with_dialog(xcb_window_t w)
         ping(dialog);
         return;
     }
-    configure_stack(c->id, XCB_STACK_MODE_ABOVE);
+    raise_window(c->id);
     raise_owned(c->id, NULL, 0);
     focus(dialog->id);
 }
@@ -1835,7 +1858,7 @@ static void restack_as(char *ids)
     }
     for (int i = count - 1; i >= 0; i--)
     {
-        configure_stack(list[i], XCB_STACK_MODE_ABOVE);
+        raise_window(list[i]);
         raise_owned(list[i], NULL, 0);
     }
     if (count) restack();
@@ -2019,6 +2042,7 @@ static void restack(void)
     for (int i = 0; i < client_count; i++)
         if (clients[i]->kind == KIND_NORMAL && !clients[i]->hidden) wm_ask32(clients[i]->id, A._NET_WM_STATE);
     xcb_window_t *before = stacking(&before_count), fullscreen = XCB_NONE;
+    lowest_dock = XCB_NONE;
     for (int i = 0; i < client_count; i++)
     {
         struct client *c = clients[i];
@@ -2051,6 +2075,7 @@ static void restack(void)
         if (clients[i]->kind == KIND_DOCK && !clients[i]->hidden)
         {
             configure_stack(clients[i]->id, XCB_STACK_MODE_ABOVE);
+            if (!raised_count) lowest_dock = clients[i]->id;
             raised[raised_count++] = clients[i]->id;
         }
     /* The active full screen window covers the taskbar, as on XP, with the
@@ -2068,6 +2093,7 @@ static void restack(void)
     }
     if (fullscreen)
     {
+        lowest_dock = XCB_NONE;
         configure_stack(fullscreen, XCB_STACK_MODE_ABOVE);
         raised[raised_count++] = fullscreen;
         for (int i = 0; i < client_count; i++)
@@ -2505,6 +2531,7 @@ static void manage_window(xcb_window_t w, int iconic)
     /* Mapped in full screen (mpv --fs, SDL games); kept again when it is mapped after a withdrawal */
     if (wm_has(w, A._NET_WM_STATE, A._NET_WM_STATE_FULLSCREEN)) set_fullscreen(client, 1);
     set_wm_state(w, 1);
+    if (dock_over(client)) raise_window(w); /* a new window is at the top, over the taskbar */
     xcb_map_window(conn, w);
     unsigned int before = restacks;
     if (client->kind == KIND_POPUP || (client->kind == KIND_NORMAL && !bare && !shown_without_focus(client))) focus(w);
@@ -3792,6 +3819,7 @@ static void handle_event(xcb_generic_event_t *ev)
         struct values values = {0};
         struct client *c = find_client(e->window);
         int x = e->x, y = e->y;
+        xcb_window_t dock;
         if (c && c->kind == KIND_NORMAL && !c->hwnd && c->framed && c->has_extents)
         {
             /* A Linux window in an XP frame keeps its caption on the screen
@@ -3810,10 +3838,16 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->value_mask & XCB_CONFIG_WINDOW_SIBLING) set_value(&values, XCB_CONFIG_WINDOW_SIBLING, e->sibling);
         if (e->value_mask & XCB_CONFIG_WINDOW_STACK_MODE)
             set_value(&values, XCB_CONFIG_WINDOW_STACK_MODE, e->stack_mode);
-        /* The desktop is always at the bottom. Raised until restack(), it covered the taskbar:
-         * the wallpaper flashed over it when the desktop was clicked. It is told its place. */
+        /* The desktop is always at the bottom: it is only told its place. */
         if (c && c->kind == KIND_DESKTOP)
             values.mask &= ~(XCB_CONFIG_WINDOW_SIBLING | XCB_CONFIG_WINDOW_STACK_MODE);
+        else if (e->stack_mode == XCB_STACK_MODE_ABOVE &&
+                 (e->value_mask & (XCB_CONFIG_WINDOW_SIBLING | XCB_CONFIG_WINDOW_STACK_MODE)) == XCB_CONFIG_WINDOW_STACK_MODE &&
+                 (dock = dock_over(c)))
+        {
+            set_value(&values, XCB_CONFIG_WINDOW_SIBLING, dock);
+            set_value(&values, XCB_CONFIG_WINDOW_STACK_MODE, XCB_STACK_MODE_BELOW);
+        }
         if (c && c->fullscreen)
         {
             /* A client in full screen keeps covering the screen; it is told so. */

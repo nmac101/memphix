@@ -1,0 +1,229 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The session of another Windows for the login screen (docs/WINDOWS-VERSIONS.md).
+
+    memphix-nt VERSION                    its desktop; the first time its setup comes before
+    memphix-nt --install VERSION [ISO]    the setup without its screen
+
+VERSION is win2k, xp, win7 or reactos."""
+import curses
+import os
+from pathlib import Path
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import textwrap
+
+PROGRAMS = Path(__file__).resolve().parents[3] / 'win4wine/bin'
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'win4wine'
+DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'win4wine/checkout/.local'
+LOG = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'win4wine/install.log'
+# Its name, its settings, and the disc it comes from.
+VERSIONS = {'win2k': ('Windows 2000', 'win2k-session.json', 'Windows 2000 Professional with Service Pack 4'),
+            'xp': ('Windows XP', 'session.json', 'Windows XP Professional with Service Pack 3 (32-bit)'),
+            'win7': ('Windows 7', 'win7-session.json', 'Windows 7 with Service Pack 1 (64-bit)'),
+            'reactos': ('ReactOS', 'reactos-session.json', None)}
+ROOM = 3 << 30  # what one version takes at most; the first also has the programs
+STEPS = 13
+OTHER = 'Another file...'
+
+
+def installed(version):
+    return (CONFIG / VERSIONS[version][1]).is_file()
+
+
+def install(version, disc=None):
+    """Starts the installation; a line on its output for every step."""
+    # What one that was stopped has left would stop the next.
+    made = DATA / 'shells' / version
+    if made.is_dir() and not (made / f'{version}-shell.json').exists():
+        shutil.rmtree(made)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    return subprocess.Popen([PROGRAMS / 'win4wine-setup', '--shell', version, *(['--media', disc] if disc else [])],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+
+def discs():
+    """ISO files where people keep them."""
+    found = []
+    for top in (Path.home(), Path('/media') / os.environ.get('USER', ''), Path('/run/media') / os.environ.get('USER', '')):
+        for folder, folders, files in os.walk(top):
+            depth = len(Path(folder).relative_to(top).parts)
+            folders[:] = [name for name in folders if depth < 3 and not name.startswith('.')]
+            found += [os.path.join(folder, name) for name in files if name.lower().endswith('.iso')]
+    return sorted(found, key=lambda path: os.path.basename(path).lower())
+
+
+class Quit(Exception):
+    pass
+
+
+class Setup:
+    """The text screens Setup of Windows NT has."""
+
+    def __init__(self, screen, version):
+        self.screen, self.version = screen, version
+        self.name, _, self.disc = VERSIONS[version]
+        for number, pair in enumerate(((curses.COLOR_WHITE, curses.COLOR_BLUE), (curses.COLOR_BLACK, curses.COLOR_WHITE),
+                                       (curses.COLOR_YELLOW, curses.COLOR_BLUE)), 1):
+            curses.init_pair(number, *pair)
+        screen.bkgd(' ', curses.color_pair(1))
+        screen.keypad(True)
+        curses.curs_set(0)
+
+    def put(self, row, column, text, look=0):
+        high, wide = self.screen.getmaxyx()
+        if 0 <= row < high and column < wide - 1:
+            self.screen.addstr(row, column, text[:wide - 1 - column], look or curses.color_pair(1))
+
+    def page(self, text, status, row=4):
+        """Draws a page; the row below its text."""
+        self.screen.erase()
+        self.put(1, 1, f'{self.name} Setup')
+        self.put(2, 0, '=' * (len(self.name) + 8))
+        for paragraph in text.split('\n'):
+            for line in textwrap.wrap(paragraph, 70) or ['']:
+                self.put(row, 4, line)
+                row += 1
+        high, wide = self.screen.getmaxyx()
+        self.put(high - 1, 0, f'  {status}'.ljust(wide), curses.color_pair(2))
+        self.screen.refresh()
+        return row + 1
+
+    def key(self):
+        key = self.screen.get_wch()
+        if key == curses.KEY_F3:
+            raise Quit
+        return key
+
+    def enter(self, text, status='ENTER=Continue   F3=Quit'):
+        self.page(text, status)
+        while self.key() not in ('\n', '\r', curses.KEY_ENTER):
+            pass
+
+    def choose(self):
+        """The ISO file."""
+        rows, at = [*discs(), OTHER], 0
+        while True:
+            top = self.page(f'Setup needs the ISO file of {self.disc}.\n\nUse the UP and DOWN ARROW keys to select it, and then press ENTER.',
+                            'ENTER=Select   F3=Quit')
+            shown = max(1, self.screen.getmaxyx()[0] - top - 2)
+            first = max(0, at - shown + 1)
+            for row, path in enumerate(rows[first:first + shown]):
+                text = path.replace(str(Path.home()), '~', 1)
+                text = ' ' + (text if len(text) < 69 else '...' + text[-65:]).ljust(70)
+                self.put(top + row, 4, text, curses.color_pair(2) if first + row == at else 0)
+            key = self.key()
+            if key == curses.KEY_UP:
+                at = max(0, at - 1)
+            elif key == curses.KEY_DOWN:
+                at = min(len(rows) - 1, at + 1)
+            elif key in ('\n', '\r', curses.KEY_ENTER):
+                path = rows[at] if rows[at] != OTHER else self.type()
+                if path and os.path.isfile(path):
+                    return path
+
+    def type(self):
+        text = ''
+        while True:
+            row = self.page('Type the path of the ISO file, and then press ENTER.', 'ENTER=Continue   ESC=Back   F3=Quit')
+            self.put(row, 4, (text[-69:] + '_').ljust(70), curses.color_pair(2))
+            key = self.key()
+            if key in ('\n', '\r', curses.KEY_ENTER):
+                return os.path.expanduser(text.strip())
+            if key == '\x1b':
+                return None
+            if key in (curses.KEY_BACKSPACE, '\x7f', '\b'):
+                text = text[:-1]
+            elif isinstance(key, str) and key.isprintable():
+                text += key
+
+    def copy(self, disc):
+        """Installs; the last line when that fails."""
+        process, last, steps = install(self.version, disc), '', 0
+        try:
+            with open(LOG, 'wb') as log:
+                self.screen.nodelay(True)
+                while True:
+                    row = self.page(f'Please wait while Setup installs {self.name}.\nThis might take several minutes to complete.', 'F3=Quit')
+                    self.put(row + 2, 12, '[' + ' ' * 50 + ']')
+                    self.put(row + 2, 13, ' ' * (50 * min(steps, STEPS) // STEPS), curses.color_pair(3) | curses.A_REVERSE)
+                    self.put(row + 4, 12, f'{100 * min(steps, STEPS) // STEPS}%')
+                    self.screen.refresh()
+                    ready = select.select([process.stdout, sys.stdin], [], [])[0]
+                    if sys.stdin in ready:
+                        try:
+                            self.key()
+                        except curses.error:
+                            pass
+                    if process.stdout in ready:
+                        data = os.read(process.stdout.fileno(), 65536)
+                        if not data:
+                            return last if process.wait() else None
+                        log.write(data)
+                        log.flush()
+                        for line in data.decode(errors='replace').splitlines():
+                            steps += line.startswith('=== ')
+                            last = line.strip() or last
+        finally:
+            self.screen.nodelay(False)
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+                process.wait()
+
+    def run(self):
+        try:
+            self.enter(f'Welcome to Setup.\n\nThis prepares {self.name} to run on your computer.\n\n'
+                       + (f'You need an ISO file of {self.disc}.' if self.disc else f'{self.name} is downloaded from the Internet.')
+                       + '\n\n\n  * To set it up now, press ENTER.\n\n  * To quit Setup without installing it, press F3.')
+            if shutil.disk_usage(Path.home()).free < ROOM:
+                self.enter('There is not enough free disk space. Setup needs 3 GB in your home folder.', 'ENTER=Quit')
+                return
+            wrong = self.copy(self.choose() if self.disc else None)
+            if wrong is not None:
+                self.enter(f'Setup could not install {self.name}.\n\n{wrong[:400]}\n\nAll of its messages are in {LOG}.', 'ENTER=Quit')
+        except Quit:
+            pass
+
+
+def screen(version):
+    """Setup over the whole screen, where no window manager runs yet."""
+    size = re.search(r'current (\d+) x (\d+)', subprocess.run(['xrandr'], capture_output=True, text=True).stdout)
+    wide, high = (int(size[1]), int(size[2])) if size else (800, 600)
+    font = min(wide / 80 / .61, high / 25 / 1.2)
+    left, top = (int(max(0, full - part) / 2) for full, part in ((wide, 80 * .602 * font), (high, 25 * 1.17 * font)))
+    subprocess.run(['xsetroot', '-solid', '#0000a8'])
+    subprocess.run(['xterm', '-fa', 'Monospace', '-fs', '10', '-xrm', f'*VT100.faceName: Monospace:pixelsize={int(font)}', '-geometry', f'80x25+{left}+{top}',
+                    '-bw', '0', '-b', '0', '+sb', '-bg', '#0000a8', '-fg', 'white', '-xrm', '*VT100.color4: #0000a8', '-xrm', '*VT100.color7: #a8a8a8',
+                    '-e', sys.executable, os.path.abspath(__file__), '--setup', version])
+
+
+def main():
+    words = sys.argv[1:]
+    action = words.pop(0) if words and words[0] in ('--install', '--setup') else None
+    if not words or words[0] not in VERSIONS or len(words) > (2 if action == '--install' else 1):
+        print(__doc__)
+        return 2
+    version = words[0]
+    if action == '--setup':
+        signal.signal(signal.SIGHUP, lambda *_: sys.exit(1))  # so that the installation ends with its screen
+        os.environ.setdefault('ESCDELAY', '25')
+        curses.wrapper(lambda window: Setup(window, version).run())
+        return 0
+    if action == '--install':
+        process = install(version, *words[1:])
+        shutil.copyfileobj(process.stdout, sys.stdout.buffer, 1)
+        return process.wait()
+    if not installed(version):
+        screen(version)
+    if not installed(version):
+        return 1  # back to the login screen
+    program = PROGRAMS / 'win4wine-session'
+    os.execv(program, [str(program), VERSIONS[version][1]])
+
+
+if __name__ == '__main__':
+    sys.exit(main())

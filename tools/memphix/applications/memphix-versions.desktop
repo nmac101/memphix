@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Windows Versions
-Comment=Chooses the version of Windows that starts when you log in
-Exec=/opt/memphix/usr/share/memphix/memphix-versions
-Icon=computer
-Type=Application
-Categories=Settings;System;
-OnlyShowIn=Memphix;

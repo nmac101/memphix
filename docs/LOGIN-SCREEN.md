@@ -49,8 +49,8 @@ need Linux 6.6 or later and a file system that can show its files to another use
 
 - The session is Memphix, without a question. Who wants another desktop names it in
   `~/.dmrc`: `Session=` under `[Desktop]`, with the name of a file in
-  `/usr/share/xsessions` without `.desktop`. Windows Versions does that for other versions of Windows
-  ([WINDOWS-VERSIONS.md](WINDOWS-VERSIONS.md)).
+  `/usr/share/xsessions` without `.desktop`. Other versions of Windows are
+  `memphix-win2k`, `memphix-xp`, `memphix-win7` and `memphix-reactos` ([WINDOWS-VERSIONS.md](WINDOWS-VERSIONS.md)).
 - Logging off ends the X server and brings the window back. When a program of Windows
   asks for a restart, only Windows starts again, in the same session and without a logon.
 - A login that needs more than a password (a code, a new password because the old one

@@ -21,7 +21,7 @@ sudo build/Neo98.AppDir/usr/share/memphix/install.sh            # to /opt/memphi
 sudo build/Neo98.AppDir/usr/share/memphix/install.sh --remove   # and away again
 ```
 
-Choose **Memphix** as the session on the login screen, or use the one of
+Choose **Windows 98** as the session on the login screen, or use the one of
 Memphix ([LOGIN-SCREEN.md](LOGIN-SCREEN.md)). Without a
 drive C: Setup opens first and puts it in `~/.memphix/Windows98`, unless you type
 another folder. One that is already installed stays where it is, also the one of

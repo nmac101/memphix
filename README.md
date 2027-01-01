@@ -40,7 +40,7 @@ python3 tools/memphix_deb.py
 sudo apt install ./build/memphix_*_amd64.deb
 ```
 
-Then choose **Windows 98 (Memphix)** on the login screen (or let Memphix be the login screen too:
+Then choose **Windows 98** on the login screen (or let Memphix be the login screen too:
 [docs/LOGIN-SCREEN.md](docs/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
 image and the product key and installs Windows.
 

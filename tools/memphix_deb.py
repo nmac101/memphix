@@ -11,7 +11,7 @@ import memphix_qt_style
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6', 'libxext6', 'libxrandr2', 'libxss1',
            'libxcursor1', 'libxi6', 'libxfixes3', 'libxcomposite1', 'libxdamage1', 'libxtst6', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
-           'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3', 'python3-gi',
+           'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3',
            # win4wine, for the other versions of Windows: its Wine, its window manager and what makes its files
            'libfreetype6', 'libfontconfig1', 'libgnutls30t64', 'libunwind8', 'libxrender1', 'libxinerama1', 'libegl1', 'libcups2t64', 'libdbus-1-3', 'libwayland-client0',
            'libxcb-composite0', 'libxcb-damage0', 'libxcb-shape0', 'libxcb-xtest0', 'libxcb-randr0', 'libxcb-present0', 'libxcb-render0', 'libxcb-xfixes0', 'librsvg2-common',
@@ -22,7 +22,7 @@ RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'nasm', 'alsa-utils', 'xserver-xorg',
               'gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-ugly', 'gstreamer1.0-libav', 'gvfs-backends', 'gvfs-fuse', 'cups-client')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
 # is a decision about its network), and what memphix-mcp needs.
-SUGGESTS = ('network-manager-gnome', 'blueman', 'gir1.2-atspi-2.0', 'at-spi2-core')
+SUGGESTS = ('network-manager-gnome', 'blueman', 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
 UDEV = '''if command -v udevadm >/dev/null && [ -d /run/udev ]; then
     ! command -v systemd-hwdb >/dev/null || systemd-hwdb update || true
     udevadm control --reload || true
@@ -73,11 +73,8 @@ def main():
         for shell, title, desktop in (('win2k', 'Windows 2000', 'Windows2000-Shell'), ('xp', 'Windows XP', 'XP-Shell'),
                                         ('win7', 'Windows 7', 'Windows7-Shell'), ('reactos', 'ReactOS', 'ReactOS-Shell')):
             (root / f'usr/share/xsessions/memphix-{shell}.desktop').write_text(
-                f'[Desktop Entry]\nName={title} (Memphix)\nComment={title} as the desktop. Until it is installed, Windows 98 starts and offers that\n'
-                f'Exec=/opt/memphix/usr/share/memphix/memphix-versions --session {shell}\nType=Application\nDesktopNames={desktop}\n')
-        (root / 'etc/xdg/autostart').mkdir(parents=True)
-        (root / 'etc/xdg/autostart/memphix-offer.desktop').write_text(
-            '[Desktop Entry]\nName=Windows Versions\nExec=/opt/memphix/usr/share/memphix/memphix-versions --offer\nType=Application\nOnlyShowIn=Memphix;\nNoDisplay=true\n')
+                f'[Desktop Entry]\nName={title}\nComment={title} as the desktop, for Windows and Linux programs\n'
+                f'Exec=/opt/memphix/usr/share/memphix/memphix-nt {shell}\nType=Application\nDesktopNames={desktop}\n')
         for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),
@@ -96,7 +93,6 @@ def main():
             shutil.copyfile(bundle / source, root / target)
         (root / 'usr/sbin').mkdir()
         (root / 'usr/bin').mkdir(parents=True, exist_ok=True)
-        (root / 'usr/bin/memphix-versions').symlink_to('/opt/memphix/usr/share/memphix/memphix-versions')
         (root / 'usr/bin/memphix-window').symlink_to('/opt/memphix/usr/share/memphix/memphix-window')
         (root / 'usr/sbin/memphix-dm').symlink_to('/opt/memphix/usr/share/memphix/login/memphix-dm')
         subprocess.run(['chmod', '-R', 'u=rwX,go=rX', str(root)], check=True)
@@ -112,7 +108,7 @@ def main():
             ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
             ' the window manager. Windows 2000, XP, 7 and ReactOS can be added (win4wine).\n'
             ' Contains no Windows files: Setup asks for your own CD image.\n')
-        (control / 'conffiles').write_text('/etc/pam.d/memphix-dm\n/etc/pam.d/memphix-dm-guest\n/etc/pam.d/win4wine-lock\n/etc/xdg/autostart/memphix-offer.desktop\n')
+        (control / 'conffiles').write_text('/etc/pam.d/memphix-dm\n/etc/pam.d/memphix-dm-guest\n/etc/pam.d/win4wine-lock\n')
         for script, text in SCRIPTS.items():
             (control / script).write_text('#!/bin/sh\nset -e\n' + text)
             (control / script).chmod(0o755)

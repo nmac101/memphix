@@ -7,13 +7,14 @@ which runs the real shell of each on Wine; the fork in the submodule `win4wine` 
 
 ## Using them
 
-**Start > Programs > Windows Versions** (`memphix-versions`) lists the versions.
+Each version has an entry of its own on the login screen: Windows 98, Windows 2000, Windows XP,
+Windows 7 and ReactOS. None knows of the others. To change, log off and choose another.
 
-1. Choose one and click **Install**. It asks for an ISO file, except for ReactOS, which it downloads.
-   Nothing of Microsoft's is in the package.
-2. Click **OK**. That version starts the next time you log in.
+The first time, its Setup comes before the desktop. It asks for an ISO file, except for ReactOS,
+which it downloads. Nothing of Microsoft's is in the package.
 
-**Back to Windows 98** in the Start menu of the other one makes Windows 98 start again.
+The login screen of Memphix has no list to choose from yet; LightDM and others do
+([LOGIN-SCREEN.md](LOGIN-SCREEN.md) tells how to name one in `~/.dmrc`).
 
 | Version | What it needs |
 | --- | --- |
@@ -22,19 +23,13 @@ which runs the real shell of each on Wine; the fork in the submodule `win4wine` 
 | Windows 7 | SP1, 64-bit |
 | ReactOS | The Internet |
 
-One takes up to 3 GB of the home folder. Without a window:
-
-```sh
-memphix-versions --install win2k ~/win2k.iso   # win2k, xp, win7 or reactos
-memphix-versions --use win2k                   # memphix is Windows 98
-```
+One takes up to 3 GB of the home folder.
 
 ## How it works
 
-- The choice is `Session=` in `~/.dmrc`, where `memphix-dm` and LightDM look. Each has an entry
-  of its own in a login screen that lets its user choose, such as LightDM (`/usr/share/xsessions/memphix*.desktop`).
-  The entry of one that is not installed for this user starts Windows 98 with the window Windows Versions,
-  and one that fails in its first 30 seconds makes Windows 98 start the next time.
+- The entries are `/usr/share/xsessions/memphix*.desktop`. Those of the other versions start
+  `memphix-nt VERSION`, which runs Setup when this user does not have that version, and then the desktop.
+  `/opt/memphix/usr/share/memphix/memphix-nt --install win2k FILE.iso` does it without the screen of Setup.
 - Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
   `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).
 - `win4wine/package/build.sh` puts win4wine's own release, checked against its checksums, into

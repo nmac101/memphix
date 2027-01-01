@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Back to Windows 98
-Comment=Starts Windows 98 at the next login
-Exec=/opt/memphix/usr/share/memphix/memphix-versions
-Icon=computer
-Type=Application
-Categories=Settings;System;
-OnlyShowIn=ReactOS-Shell;Windows2000-Shell;Windows7-Shell;XP-Shell;

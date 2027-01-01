@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """What YesterDesk loads into Linux programs: its Qt style (yesterdesk-shared/look/qt_style.py),
-its GTK module, and the program that shares the screen.
+its GTK module, and the programs that share the screen and show the blue one.
     python3 tools/yesterdesk_qt_style.py [FOLDER]    makes FOLDER/5/styles and FOLDER/6/styles
 (FOLDER is build/qt-style)."""
 from pathlib import Path
@@ -22,6 +22,12 @@ def cast(out):
     """Build yesterdesk-shared/portal/cast.c, which shares the screen through PipeWire."""
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libpipewire-0.3', 'xcomposite', 'xdamage', 'xfixes', 'xext', 'x11'], text=True).split()
     subprocess.run(['cc', '-O2', '-s', '-Wall', '-Wextra', '-Wno-deprecated-declarations', str(ROOT.parent / 'yesterdesk-shared/portal/cast.c'), '-o', str(out), *flags], check=True)
+
+
+def stop_screen(out):
+    """Build yesterdesk-shared/screen/stop-screen.cpp, the blue screen."""
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gdk-3.0', 'xrandr', 'x11'], text=True).split()
+    subprocess.run(['c++', '-std=c++17', '-O2', '-s', '-Wall', '-Wextra', str(ROOT.parent / 'yesterdesk-shared/screen/stop-screen.cpp'), '-o', str(out), *flags], check=True)
 
 
 if __name__ == '__main__':

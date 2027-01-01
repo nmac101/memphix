@@ -71,6 +71,7 @@ def files_9x(root):
         print('Without the style for each Qt: qtbase5-dev and qt6-base-dev are not both here')
     yesterdesk_qt_style.gtk(share / 'libyesterdesk-gtk.so')
     yesterdesk_qt_style.cast(share / 'yesterdesk-cast')
+    yesterdesk_qt_style.stop_screen(share / 'stop-screen')
     for source, target in (('usr/share/yesterdesk/yesterdesk.desktop', 'usr/share/xsessions/yesterdesk.desktop'),
                            *((f'usr/share/yesterdesk/applications/{file.name}', f'usr/share/applications/{file.name}')
                              for file in sorted((bundle / 'usr/share/yesterdesk/applications').iterdir())),

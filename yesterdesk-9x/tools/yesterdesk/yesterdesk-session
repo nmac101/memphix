@@ -27,7 +27,22 @@ server=${window:+$YESTERDESK_WINDOW}
 unset YESTERDESK_WINDOW
 [ -z "$window" ] || export YESTERDESK_WINDOWED=$bar
 
-"$here/from-memphix" || exit 1
+host=
+# stopped EXCEPTION REASON: the blue screen of Windows until a key, with the file
+# that the messages of this session go to. In the background, so that TERM is heard.
+stopped() {
+    log=$(readlink "/proc/$$/fd/2")
+    [ -f "$log" ] || log=
+    "$here/stop-screen" win98 "$1" "$2" "$log" &
+    host=$!
+    wait "$host"
+    host=
+}
+# Windows saves its registry on TERM, so it goes first and gets the time for it.
+trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }' EXIT
+trap 'exit 143' TERM INT HUP
+
+"$here/from-memphix" || { stopped - 'The files of Memphix, the old name of YesterDesk, could not be taken over.'; exit 1; }
 
 export XDG_CURRENT_DESKTOP=YesterDesk XDG_SESSION_DESKTOP=yesterdesk XDG_SESSION_TYPE=x11 DESKTOP_SESSION=yesterdesk
 export GDK_BACKEND=x11 SDL_VIDEODRIVER=x11
@@ -95,10 +110,6 @@ hourglass='-cursor_name watch'
 command -v xsetroot >/dev/null && xsetroot -solid '#008080' $hourglass
 # The programs of the login start once, when the taskbar is there.
 [ -n "$login" ] && export YESTERDESK_AUTOSTART=1
-host=
-# Windows saves its registry on TERM, so it goes first and gets the time for it.
-trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }' EXIT
-trap 'exit 143' TERM INT HUP
 
 # If Windows crashes the Linux programs live on, and Windows starts again:
 # but not for ever when it cannot start at all.
@@ -119,7 +130,12 @@ while :; do
     esac
     [ $(($(date +%s) - begin)) -gt 60 ] && failures=0
     failures=$((failures + 1))
-    [ "$failures" -ge 3 ] && break
+    [ "$failures" -lt 3 ] || {
+        # The processor's exception of each signal of Linux.
+        case $code in 132) fault=06 ;; 135) fault=0D ;; 136) fault=00 ;; 139) fault=0E ;; *) fault=- ;; esac
+        stopped "$fault" "Windows was started three times, and ended by itself each time, the last time with code $code. It is not started again."
+        break
+    }
 done
 [ -n "$login" ] && [ "$code" = 10 ] && systemctl poweroff
 [ -n "$login" ] && [ "$code" = 11 ] && systemctl reboot

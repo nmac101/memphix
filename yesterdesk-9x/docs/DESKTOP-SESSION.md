@@ -153,7 +153,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   the question of Windows about unsaved work, and one that does not go within
   five seconds is ended. The monitor is in the mode of the program, 720x400 for
   text and 640x400 for pictures, if it has those, else 640x480
-  (`tools/host_monitor_mode_linux.h`). Games
+  (`../yesterdesk-shared/screen/monitor_mode.h`). Games
   and screen savers get the mode they ask for. Nothing is stretched: a picture
   smaller than the monitor's mode is shown in whole multiples, with black around it.
 
@@ -341,11 +341,12 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | Part | Does |
 |---|---|
 | `tools/yesterdesk/yesterdesk-session` | starts the host, restarts the host after a crash |
+| `../yesterdesk-shared/screen/stop-screen.cpp` | the blue screen, when Windows ended by itself three times |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
 | `../yesterdesk-shared/wm/` | what Linux windows ask of a window manager and are told by it, the same code as in `yesterdesk-nt` |
 | `tools/host_tray_linux.h` | the menu bar of the host as the menu of a tray icon |
 | `tools/host_windows_linux.h` | the windows of Windows as X11 windows: their pictures, order and properties |
-| `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
+| `../yesterdesk-shared/screen/monitor_mode.h` | the monitor in the modes of DOS, for Setup, MS-DOS mode and the stop screen |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
 | `../yesterdesk-shared/look`, `tools/host_look_linux.h`, `tools/host_sans_font_linux.h` | the controls, colours and fonts of Windows for GTK and Qt |

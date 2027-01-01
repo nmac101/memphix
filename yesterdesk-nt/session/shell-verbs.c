@@ -1,23 +1,13 @@
-/* "Open in Linux Terminal", "Mount" on images of CDs and floppies and "Open" on .desktop files for the ReactOS, Windows 7 and Windows 2000 shells.
+/* "Mount" on images of CDs and floppies and "Open" on .desktop files for the ReactOS, Windows 7 and Windows 2000 shells.
  *
  *   shell-verbs PREFIX [--wine WINE] [--remove]
  *
- * The XP shell has both from w4w extras: a context menu handler in
- * linuxcols.dll and the class of .iso files, beside C:\xp\bin's helpers. The
- * other shells' prefixes have no C:\xp\bin; session/linux-apps.c puts
+ * The XP shell has them from w4w extras, with C:\xp\bin's helpers. The other
+ * shells' prefixes have no C:\xp\bin; session/linux-apps.c puts
  * linux-launch.exe into C:\xp\linux-apps for every shell. This puts iso-mount
  * (session/iso-mount.c) and the disc image's icon beside it and registers the
- * same two commands as static verbs, which any shell's context menu shows:
+ * same commands as static verbs, which any shell's context menu shows:
  *
- * - "Open in Linux Terminal" on a folder window's background: linux-launch.exe
- *   --terminal (session/linux-launch.c). Not on folders and drives themselves:
- *   a static verb there becomes the default of a double click where the class
- *   has no default verb of its own (Wine takes the first verb by name; see
- *   w4w/internal/registry for Directory\shell in the XP prefix). ReactOS's shell32
- *   (0.4.16, CDefaultContextMenu::InvokeRegVerb) runs a static verb only for
- *   selected items, never on a background: there it is the XP shell's context
- *   menu handler instead, linuxcols.dll beside linux-launch.exe, on folders,
- *   drives and backgrounds as in the XP shell (w4w extras);
  * - "Mount" on .iso, .cue, .nrg, .img, .ima, .flp and .vfd files: linux-launch.exe --mount-iso, which runs iso-mount
  *   beside it. Wine's mountmgr.sys (patches mountmgr-udisks2-signals-only, mountmgr-drive-change-notifications,
  *   mountmgr-eject-disc-images) makes the mounted image a CD drive, whatever the shell.
@@ -45,7 +35,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define VERSION 8
+#define VERSION 9
 #define STATE "drive_c/xp/linux-apps"
 #define WINDOWS_STATE "C:\\xp\\linux-apps"
 #define ISO_CLASS "YesterDeskNt.DiscImage"
@@ -56,31 +46,31 @@
 #define APPROVED "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved"
 
 static const char *const MARKERS[] = { "reactos-shell.json", "win7-shell.json", "win2k-shell.json" };
-/* From the bridge: the helper of "Mount" and the icon of disc images; for the
- * ReactOS shell also linuxcols.dll (xp-explorer/helpers/linuxcols.c, 32-bit as
- * ReactOS's explorer) and its menu handler, as w4w extras has them. */
 /* What goes into a drive, as on Windows 98 (yesterdesk-shared/disc/disc_image.h). */
 static const char *const DISC_TYPES[] = { ".iso", ".cue", ".nrg", ".img", ".ima", ".flp", ".vfd" };
+/* From the bridge: the helpers of "Mount" and the icon of disc images. */
 static const char *const FILES[] = { "iso-mount", "disc-data", "iso-disc.ico" };
-static const char *const HANDLER_FILES[] = { "linuxcols.dll" };
 /* The Run dialog's hook, for the 32-bit shells and for Windows 7's. */
 static const char *const RUN_FILES[] = { "linuxrun.dll", "linuxrun64.dll" };
-/* What earlier versions put there. */
-static const char *const OLD_FILES[] = { "iso_mount.py" };
-static const char *const HANDLER_CLASSES[] = { "Directory", "Drive", "Directory\\Background" };
-/* A folder window's background has no item: %V is its folder. */
-static const char *const TERMINAL_KEYS[][2] = { { "Directory\\Background", "%V" } };
+/* What earlier versions put there, and the keys of their item "Open in Linux Terminal". */
+static const char *const OLD_FILES[] = { "iso_mount.py", "linuxcols.dll" };
+static const char *const OLD_KEYS[] = {
+    "Directory\\Background\\shell\\LinuxTerminal",
+    "Directory\\shellex\\ContextMenuHandlers\\LinuxTerminal",
+    "Drive\\shellex\\ContextMenuHandlers\\LinuxTerminal",
+    "Directory\\Background\\shellex\\ContextMenuHandlers\\LinuxTerminal",
+    "CLSID\\" LINUX_TERMINAL,
+};
 
 /* The verbs are yesterdesk-nt's own words, in the shell's language (its marker's
  * "lang"); English for a language without them. */
 typedef struct {
-    const char *lang, *terminal, *image, *mount, *application;
+    const char *lang, *image, *mount, *application;
 } Words;
 
 static const Words WORDS[] = {
-    { "en", "Open in Linux Terminal", "Disc Image File", "&Mount", "Linux Application" },
-    { "ja", "Linux の端末で開く", "ディスク イメージ ファイル", "マウント(&M)",
-      "Linux アプリケーション" },
+    { "en", "Disc Image File", "&Mount", "Linux Application" },
+    { "ja", "ディスク イメージ ファイル", "マウント(&M)", "Linux アプリケーション" },
 };
 
 static char *reg_string(const char *value)
@@ -130,16 +120,6 @@ static char *language(const char *prefix)
     return g_strdup("en");
 }
 
-/* Whether the prefix's shell takes the terminal item from linuxcols.dll's
- * handler: ReactOS's. */
-static bool handler_shell(const char *prefix)
-{
-    char *path = g_build_filename(prefix, "reactos-shell.json", NULL);
-    bool found = is_file(path);
-    g_free(path);
-    return found;
-}
-
 static bool win7_shell(const char *prefix)
 {
     char *path = g_build_filename(prefix, "win7-shell.json", NULL);
@@ -156,64 +136,26 @@ static const Words *words_for(const char *lang)
     return &WORDS[0];
 }
 
-/* The .reg lines that take both kinds of terminal item away. */
+/* The .reg lines that take the earlier versions' terminal item away. */
 static void terminal_removal(GString *out)
 {
-    for (size_t i = 0; i < G_N_ELEMENTS(TERMINAL_KEYS); i++)
-        g_string_append_printf(out, "[-HKEY_CLASSES_ROOT\\%s\\shell\\LinuxTerminal]\r\n", TERMINAL_KEYS[i][0]);
-    for (size_t i = 0; i < G_N_ELEMENTS(HANDLER_CLASSES); i++)
-        g_string_append_printf(out, "[-HKEY_CLASSES_ROOT\\%s\\shellex\\ContextMenuHandlers\\LinuxTerminal]\r\n",
-                               HANDLER_CLASSES[i]);
-    line(out, "[-HKEY_CLASSES_ROOT\\CLSID\\" LINUX_TERMINAL "]");
+    for (size_t i = 0; i < G_N_ELEMENTS(OLD_KEYS); i++)
+        g_string_append_printf(out, "[-HKEY_CLASSES_ROOT\\%s]\r\n", OLD_KEYS[i]);
     line(out, "");
     line(out, "[" APPROVED "]");
     line(out, "\"" LINUX_TERMINAL "\"=-");
     line(out, "");
 }
 
-/* The .reg text of the verbs. HANDLER: the terminal item from linuxcols.dll
- * (the ReactOS shell) instead of a static verb. */
-static char *registry(const bool *disc_class_free, bool desktop_class_free, const char *lang, bool handler)
+/* The .reg text of the verbs. */
+static char *registry(const bool *disc_class_free, bool desktop_class_free, const char *lang)
 {
     const char *launcher = WINDOWS_STATE "\\linux-launch.exe";
     const Words *words = words_for(lang);
     GString *out = g_string_new(NULL);
     line(out, "Windows Registry Editor Version 5.00");
     line(out, "");
-    if (handler) {
-        const char *clsid = "HKEY_CLASSES_ROOT\\CLSID\\" LINUX_TERMINAL;
-        for (size_t i = 0; i < G_N_ELEMENTS(TERMINAL_KEYS); i++)
-            g_string_append_printf(out, "[-HKEY_CLASSES_ROOT\\%s\\shell\\LinuxTerminal]\r\n", TERMINAL_KEYS[i][0]);
-        line(out, "");
-        g_string_append_printf(out, "[%s]\r\n", clsid);
-        value_line(out, "@", words->terminal);
-        line(out, "");
-        g_string_append_printf(out, "[%s\\InprocServer32]\r\n", clsid);
-        value_line(out, "@", WINDOWS_STATE "\\linuxcols.dll");
-        line(out, "\"ThreadingModel\"=\"Apartment\"");
-        line(out, "");
-        for (size_t i = 0; i < G_N_ELEMENTS(HANDLER_CLASSES); i++) {
-            g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\%s\\shellex\\ContextMenuHandlers\\LinuxTerminal]\r\n",
-                                   HANDLER_CLASSES[i]);
-            value_line(out, "@", LINUX_TERMINAL);
-            line(out, "");
-        }
-        line(out, "[" APPROVED "]");
-        value_line(out, "\"" LINUX_TERMINAL "\"", words->terminal);
-        line(out, "");
-    } else {
-        for (size_t i = 0; i < G_N_ELEMENTS(TERMINAL_KEYS); i++) {
-            g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\%s\\shell\\LinuxTerminal]\r\n", TERMINAL_KEYS[i][0]);
-            value_line(out, "@", words->terminal);
-            line(out, "");
-            g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\%s\\shell\\LinuxTerminal\\command]\r\n",
-                                   TERMINAL_KEYS[i][0]);
-            char *command = g_strdup_printf("\"%s\" --terminal \"%s\"", launcher, TERMINAL_KEYS[i][1]);
-            value_line(out, "@", command);
-            g_free(command);
-            line(out, "");
-        }
-    }
+    terminal_removal(out);
     const char *iso = "HKEY_CLASSES_ROOT\\" ISO_CLASS;
     g_string_append_printf(out, "[%s]\r\n", iso);
     value_line(out, "@", words->image);
@@ -408,9 +350,6 @@ static GPtrArray *files(const char *prefix)
     GPtrArray *names = g_ptr_array_new();
     for (size_t i = 0; i < G_N_ELEMENTS(FILES); i++)
         g_ptr_array_add(names, (char *)FILES[i]);
-    if (handler_shell(prefix))
-        for (size_t i = 0; i < G_N_ELEMENTS(HANDLER_FILES); i++)
-            g_ptr_array_add(names, (char *)HANDLER_FILES[i]);
     g_ptr_array_add(names, (char *)RUN_FILES[win7_shell(prefix)]);
     return names;
 }
@@ -511,7 +450,7 @@ static int install(const char *prefix, const char *wine)
             }
             char *desktop = class_of(prefix, wine, ".desktop");
             char *text = registry(disc,
-                                  !*desktop || !strcmp(desktop, DESKTOP_CLASS), lang, handler_shell(prefix));
+                                  !*desktop || !strcmp(desktop, DESKTOP_CLASS), lang);
             char *run = run_registry(win7_shell(prefix));
             if (!regedit(prefix, wine, text, BOTH_VIEWS) ||
                 !regedit(prefix, wine, run, win7_shell(prefix) ? NATIVE_VIEW : VIEW_32))
@@ -550,8 +489,6 @@ static bool remove_verbs(const char *prefix, const char *wine)
     g_ptr_array_add(names, "shell-verbs.json");
     for (size_t i = 0; i < G_N_ELEMENTS(FILES); i++)
         g_ptr_array_add(names, (char *)FILES[i]);
-    for (size_t i = 0; i < G_N_ELEMENTS(HANDLER_FILES); i++)
-        g_ptr_array_add(names, (char *)HANDLER_FILES[i]);
     for (size_t i = 0; i < G_N_ELEMENTS(RUN_FILES); i++)
         g_ptr_array_add(names, (char *)RUN_FILES[i]);
     for (size_t i = 0; i < G_N_ELEMENTS(OLD_FILES); i++)
@@ -585,7 +522,7 @@ int main(int argc, char **argv)
             wine = argv[i] + 7;
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             fputs("usage: shell-verbs PREFIX [--wine WINE] [--remove]\n\n"
-                  "\"Open in Linux Terminal\" and \"Mount\" on disc images for the ReactOS,\n"
+                  "\"Mount\" on disc images and \"Open\" on .desktop files for the ReactOS,\n"
                   "Windows 7 and Windows 2000 shells; --remove takes the verbs and files back.\n", stdout);
             return 0;
         } else if (argv[i][0] == '-' || prefix_arg)

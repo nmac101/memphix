@@ -5,26 +5,15 @@
  * Windows form of its own path as argv[0] and looks PROGRAM up in PATH. The
  * shortcut's working directory becomes the program's. Public Win32 APIs only.
  *
- * linux-launch.exe --unreachable NAME starts nothing: it says, as XP does, that
- * the computer NAME is not accessible (session/network-shortcuts.c's shortcuts of
- * computers with nothing to open).
- *
- * linux-launch.exe --terminal PATH opens a Linux terminal in the folder PATH,
- * XP's "Open in Linux Terminal" (the context menu handler in
- * xp-explorer/helpers/linuxcols.c). PATH
- * is the rest of the command line, with or without quotes around it: by the
- * rules of CommandLineToArgvW the closing quote of "C:\" would be escaped.
- * The folder becomes the terminal's working directory and nothing else, so its
- * name reaches no shell. A folder the terminal could not start in gets a
- * message box instead: Wine would start it in another directory.
- *
  * linux-launch.exe --mount-iso PATH puts the image PATH of a CD or a floppy in a
  * drive, "Mount" on .iso, .cue, .nrg, .img, .ima, .flp and .vfd files (w4w extras).
  * A floppy is drive A: then, and opened; of a CD it opens the drive Wine makes, unless the
  * disc was mounted just now and AutoPlay takes it from there (xptray.exe starts
  * autoplay.exe for it; in the Windows 2000 shell, when the disc has an AutoRun,
- * autoplay.exe --watch runs it). PATH is the
- * rest of the command line, as for --terminal. iso-mount beside this program
+ * autoplay.exe --watch runs it). PATH
+ * is the rest of the command line, with or without quotes around it: by the
+ * rules of CommandLineToArgvW the closing quote of "C:\" would be escaped.
+ * iso-mount beside this program
  * (session/iso-mount.c) asks UDisks2 and writes what came of it into a file;
  * Wine's mountmgr.sys, which follows UDisks2, gives the disc a drive letter.
  *
@@ -69,37 +58,6 @@ static BOOL japanese(void)
 }
 #define T(english, japanese_text) (japanese() ? L"" japanese_text : L"" english)
 
-/* XP's shell32.dll: "%2 is not accessible. ...\n\n%1", which XP shows for a
- * computer that does not answer, with the system's text of the error. */
-#define IDS_NOT_ACCESSIBLE 4225
-
-static int unreachable(const WCHAR *name)
-{
-    WCHAR title[96], message[1024], format[512], error[256];
-    HMODULE shell32 = LoadLibraryExW(L"C:\\xp\\native\\shell32.dll", NULL, LOAD_LIBRARY_AS_DATAFILE);
-    DWORD_PTR inserts[2];
-
-    _snwprintf(title, 96, L"\\\\%ls", name);
-    title[95] = 0;
-    if (!FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, ERROR_BAD_NETPATH, 0,
-                        error, ARRAYSIZE(error), NULL))
-        wcscpy(error, L"The network path was not found.");
-    inserts[0] = (DWORD_PTR)error;
-    inserts[1] = (DWORD_PTR)title;
-    if (!shell32 || !LoadStringW(shell32, IDS_NOT_ACCESSIBLE, format, ARRAYSIZE(format)) ||
-        !FormatMessageW(FORMAT_MESSAGE_FROM_STRING | FORMAT_MESSAGE_ARGUMENT_ARRAY, format, 0, 0, message,
-                        ARRAYSIZE(message), (va_list *)inserts))
-    {
-        _snwprintf(message, 1024, L"%ls is not accessible. You might not have permission to use this network "
-                   L"resource. Contact the administrator of this server to find out if you have access "
-                   L"permissions.\n\n%ls", title, error);
-        message[1023] = 0;
-    }
-    if (shell32) FreeLibrary(shell32);
-    MessageBoxW(NULL, message, title, MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
-    return 0;
-}
-
 /* Run LINE, a command of /usr/bin/env, in DIRECTORY (NULL: this one). */
 static int start(WCHAR *line, const WCHAR *directory)
 {
@@ -119,54 +77,6 @@ static int start(WCHAR *line, const WCHAR *directory)
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     return 0;
-}
-
-static int refuse(const WCHAR *path, const WCHAR *reason)
-{
-    WCHAR message[640];
-    _snwprintf(message, 640, T("%.400ls %ls, so it cannot be opened in a Linux terminal.",
-                               "%.400ls %ls。Linux の端末では開けません。"), path, reason);
-    message[639] = 0;
-    MessageBoxW(NULL, message, T("Open in Linux Terminal", "Linux の端末で開く"),
-                MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
-    return 1;
-}
-
-/* Whether Wine would give a Unix program another working directory than PATH:
- * it drops a dot at the end of a folder's name, and spaces and dots at the end
- * of the path ("." and ".." mean what they say). */
-static BOOL changed_by_wine(const WCHAR *path)
-{
-    const WCHAR *part = path, *end;
-    size_t length = wcslen(path);
-
-    if (length && path[length - 1] == ' ') return TRUE;
-    for (; *part; part = *end ? end + 1 : end)
-    {
-        for (end = part; *end && *end != '\\' && *end != '/'; end++) {}
-        if (end == part || end[-1] != '.') continue;
-        if (end - part == 1 || (end - part == 2 && part[0] == '.')) continue;
-        return TRUE;
-    }
-    return FALSE;
-}
-
-/* Whether the Unix program can start in the folder (shorter than MAX_PATH).
- * To look a name up, Wine changes to the folder as it does for the program, so
- * a folder that cannot be entered denies the access. Opening it is not enough:
- * one that may be listed but not entered opens. */
-static BOOL can_enter(const WCHAR *folder)
-{
-    WIN32_FIND_DATAW data;
-    WCHAR name[MAX_PATH + 16];
-    HANDLE find;
-
-    wcscpy(name, folder);
-    if (name[wcslen(name) - 1] != '\\') wcscat(name, L"\\");
-    wcscat(name, L"w4w-probe");
-    if ((find = FindFirstFileW(name, &data)) == INVALID_HANDLE_VALUE) return GetLastError() != ERROR_ACCESS_DENIED;
-    FindClose(find);
-    return TRUE;
 }
 
 /* PATH, the rest of the command line, without the blanks at its end and the quotes around it. */
@@ -191,38 +101,6 @@ static char *unix_name(const WCHAR *path)
     unix_file_name get = (unix_file_name)(void *)
         GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "wine_get_unix_file_name");
     return get ? get(path) : NULL;
-}
-
-static int terminal(WCHAR *path)
-{
-    /* The session's debug channels and font configuration are not for the
-     * user's shell. Its Wine variables stay, so that "wine" there starts
-     * programs as the shell does (session/wine.c). */
-    static const WCHAR clean[] = L"/usr/bin/env -u WINEDEBUG -u FONTCONFIG_FILE ";
-    WCHAR folder[MAX_PATH], line[96];
-    DWORD size, attributes;
-    char *name;
-
-    path = unquoted(path);
-    if (!*path) return 2;
-    if (changed_by_wine(path))
-        return refuse(path, T("has a name that ends with a dot or a space", "は名前の最後がピリオドかスペースです"));
-    /* A folder on a drive: Wine can start a Unix program in no other. */
-    size = GetFullPathNameW(path, MAX_PATH, folder, NULL);
-    if (!size || size >= MAX_PATH || folder[1] != ':')
-        return refuse(path, T("is not on the Linux file system", "は Linux のファイル システムにありません"));
-    attributes = GetFileAttributesW(folder);
-    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
-        !(name = unix_name(folder)))
-        return refuse(path, T("is not on the Linux file system", "は Linux のファイル システムにありません"));
-    HeapFree(GetProcessHeap(), 0, name);
-    if (!can_enter(folder))
-        return refuse(path, T("does not let you in", "には入るアクセス許可がありません"));
-
-    wcscpy(line, clean);
-    wcscat(line, GetFileAttributesW(L"Z:\\usr\\bin\\x-terminal-emulator") != INVALID_FILE_ATTRIBUTES ?
-                 L"x-terminal-emulator" : L"xterm");
-    return start(line, folder);
 }
 
 /* How long XP's Explorer gets, after a new drive has its letter, to take it in
@@ -643,8 +521,6 @@ static int run_command(const WCHAR *command)
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int show)
 {
-    static const WCHAR unreachable_option[] = L"--unreachable ";
-    static const WCHAR terminal_option[] = L"--terminal ";
     static const WCHAR mount_option[] = L"--mount-iso ";
     static const WCHAR eject_option[] = L"--eject-disc ";
     static const WCHAR desktop_option[] = L"--desktop ";
@@ -655,10 +531,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
     size_t length = wcslen(prefix) + wcslen(rest) + 1;
     int result;
     (void)instance; (void)previous; (void)unused; (void)show;
-    if (!wcsncmp(rest, unreachable_option, wcslen(unreachable_option)))
-        return unreachable(rest + wcslen(unreachable_option));
-    if (!wcsncmp(rest, terminal_option, wcslen(terminal_option)))
-        return terminal(rest + wcslen(terminal_option));
     if (!wcsncmp(rest, mount_option, wcslen(mount_option)))
         return mount_iso(rest + wcslen(mount_option));
     if (!wcsncmp(rest, eject_option, wcslen(eject_option)))

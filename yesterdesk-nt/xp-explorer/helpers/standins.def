@@ -1,4 +1,5 @@
-LIBRARY linuxcols.dll
 EXPORTS
+    HomeNetWizardRunDll@16
+    FlashConfigCreateNetwork@16
     DllCanUnloadNow@0 PRIVATE
     DllGetClassObject@12 PRIVATE

@@ -936,7 +936,7 @@ static void start_removable(void)
     g_free(mounter);
 }
 
-/* Once the shell is up: "Open in Linux Terminal" and "Mount" on .iso files
+/* Once the shell is up: "Mount" on .iso files and "Open" on .desktop files
  * for the ReactOS, Windows 7 and Windows 2000 shells (session/shell-verbs.c; the XP shell
  * has them from w4w extras). Nothing is done while they are
  * registered already. */

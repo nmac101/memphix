@@ -605,13 +605,8 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
 
 ### フォルダの窓とそのほか
 
-- Linux の列: `linuxcols.dll`（XP の列ハンドラー）が NtQueryInformationByName（`ntdll-query-information-by-name`）でパーミッション、所有者、グループ、
-  Linux のパスを出します。同じ DLL の「Linux の端末で開く」は `linux-launch.exe --terminal` を起動します。
-- ReactOS と Windows 7 のシェルでは、`session/shell-verbs.c` がディスク イメージ（.iso、.cue、.nrg、.img、.ima、.flp、.vfd）の「マウント」、.desktop の「開く」、「Linux の端末で開く」を登録します
-  （`C:\xp\linux-apps` の `linux-launch.exe` を使います）。Windows 7 の端末は静的な動詞で、フォルダの窓の背景だけです。
-  フォルダそのものに付けると、既定の動詞の無いクラスでダブルクリックがそれになるためです。ReactOS（0.4.16）は背景の静的な
-  動詞を実行しないので、XP と同じ `linuxcols.dll` のメニュー ハンドラーを `C:\xp\linux-apps` に置き、フォルダ、ドライブ、
-  背景に出します。
+- ReactOS、Windows 7、Windows 2000 のシェルでは、`session/shell-verbs.c` がディスク イメージ（.iso、.cue、.nrg、.img、.ima、.flp、.vfd）の「マウント」と .desktop の「開く」を登録します
+  （`C:\xp\linux-apps` の `linux-launch.exe` を使います）。XP では `w4w extras` が登録します。
 - サウンド: XP と Windows 7 のセッションでは、supervisor が `playsound.exe`（`session/playsound.c`）でサウンド スキームの音を
   鳴らします。起動してから最初のログオン（カーネルの boot id を状態のフォルダの `boot-id` と比べます）は起動音（XP は
   `SystemStart`、Windows 7 は `imageres.dll` の起動音）、2 回目からは `WindowsLogon`、ログオフは `WindowsLogoff`、
@@ -624,9 +619,10 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   鳴らします。Internet Explorer 6 の HTML のエンジンは iexplore.exe、wmplayer.exe のほか、rundll32.exe と XP の explorer でも使い、
   XP のウィザード（ネットワーク プレースの追加、写真の印刷）が開きます（ほかのプログラムでは mshtml を無効のままにします）。
   XP の shell32 が「最近使ったファイル」を記録するよう、`Start_TrackDocs` と shdocvw の MruLongList を登録します。
-  CD に無い部品の入り口（ネットワーク セットアップ ウィザード、ワイヤレス ネットワークのセットアップ、「このファイルを電子メールで
-  送信する」、写真の印刷のウィザードが無いとき）は、`xp-explorer/helpers/notimpl.c` の代わりの DLL が「この機能はまだ実装されて
-  いません」と答えます。Web への発行とオンラインの写真の注文はポリシーで隠します。
+  CD から入れていない部品の入り口には、`xp-explorer/helpers/standins.c` の DLL を置きます。「小規模オフィスまたはホーム ネットワークを
+  セットアップする」と「ワイヤレス ネットワークをセットアップする」は、XP の「ネットワーク接続」を開きます（XP には、この 2 つを隠す設定が
+  ありません）。「このファイルを電子メールで送信する」は、Linux のメールのプログラムで新しいメッセージを開きます（`xdg-email`）。
+  Web への発行とオンラインの写真の注文はポリシーで隠します。
 - XP の検索: `w4w extras` が XP の自己登録の情報から検索のクラスとフォルダーを登録し、検索コンパニオン（srchasst。犬の Rover など）、
   その絵を動かす Microsoft エージェント（msagent）、画面を読む msxml3.dll、ファイルの中身を読む query.dll とフィルター
   （nlhtml.dll、offfilt.dll、mimefilt.dll）を入れます。msxml3.dll と query.dll は xp-explorer.exe だけが XP のものを使います。
@@ -652,14 +648,14 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
 |---|---|---|
 | USB メモリとディスク イメージのマウント、ドライブ文字、取り出し | ○ | ○（Wine の mountmgr.sys。暗号化した USB メモリ、接続の音とバルーン、自動再生は XP だけ） |
 | ログオン・ログオフ・終了とメッセージ ボックスのサウンド | ○ | Windows 7 は ○（Windows 7 の起動音とスキーム）、ReactOS は ×（X のベル） |
-| ディスク イメージの「マウント」、.desktop の「開く」、「Linux の端末で開く」 | ○ | ○（`session/shell-verbs.c`。Windows 7 の端末はフォルダの窓の背景だけ） |
+| ディスク イメージの「マウント」、.desktop の「開く」 | ○ | ○（`session/shell-verbs.c`） |
 | 「ファイル名を指定して実行」から Linux のコマンド | ○ | ○（`session/shell-verbs.c`） |
 | プリンタ（CUPS） | ○ | ○（Wine の winspool。画面は各シェルのもの） |
 | ネットワーク ドライブ、マイ ネットワーク、共有、アクセス権の連動 | ○ | ×（XP の DLL と、XP の prefix に入れるプロバイダーを使います。Windows 2000 はネットワーク ドライブ、マイ ネットワーク、共有が ○） |
 | ユーザー アカウント（Linux のアカウント） | ○ | Windows 7 は ○（Windows 7 の「ユーザー アカウント」）、ReactOS は × |
 | スクリーンセーバー、ロック画面 | ○（X11） | ○（X11。各シェルの見た目のロック画面とスクリーンセーバー） |
 | 管理者のパスワードの画面 | ○（X11） | ○（X11。ReactOS と Windows 7 の見た目） |
-| Linux の列、ファイルの種類の XP のアイコンと名前 | ○ | × |
+| ファイルの種類の XP のアイコンと名前 | ○ | × |
 
 ## ログイン画面（`greeter/`）
 

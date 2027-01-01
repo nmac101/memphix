@@ -167,7 +167,7 @@ else
 fi
 install -m755 "$root/session/linux-environment" "$root/../yesterdesk-shared/portal/message-box" "$root/.local/bridge/"
 install -m644 "$root/../yesterdesk-shared/portal/environment.sh" "$root/.local/bridge/"
-# The ReactOS and Windows 7 shells' "Open in Linux Terminal" and "Mount".
+# The ReactOS, Windows 7 and Windows 2000 shells' "Mount" and "Open".
 helper shell-verbs session/shell-verbs.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 # The polkit agent, which runs the permission prompt (greeter/permission.c).
 helper polkit-agent session/polkit-agent.c gio-unix-2.0
@@ -343,9 +343,6 @@ job compile autoplay.exe -std=gnu11 "$helpers/autoplay.c" "$work/autoplay.res" \
     -mwindows -lcomctl32 -lgdi32 -luser32 -lshell32 -lshlwapi -ladvapi32
 job compile startmenu.exe -std=gnu11 "$helpers/startmenu.c" -lshell32 -lole32 -luuid -ladvapi32 -luser32
 job compile iexplore.exe -std=gnu11 "$helpers/iexplore.c" -mwindows -lshell32
-# XP Explorer's Linux columns and "Open in Linux Terminal", in-process shell extensions.
-job compile linuxcols.dll -std=gnu11 -shared "$helpers/linuxcols.c" "$helpers/linuxcols.def" \
-    -Wl,--kill-at -static-libgcc -lole32 -loleaut32 -ladvapi32 -lshell32 -luser32 -luuid
 # Linux commands in the Run dialog (a shell execute hook), and the same for
 # Windows 7's 64-bit explorer: its exports are undecorated.
 job compile linuxrun.dll -std=gnu11 -shared "$helpers/linuxrun.c" "$helpers/linuxrun.def" \
@@ -389,7 +386,7 @@ MINGW_CC=x86_64-w64-mingw32-gcc job compile swsynth64.dll -std=gnu11 -shared \
 # Stand-ins for XP programs that the prefix lacks: one source under two names;
 # w4w extras installs each only where XP has none.
 for name in hnetwiz.dll wzcdlg.dll; do
-    job compile "$name" -std=gnu11 -shared "$helpers/notimpl.c" "$helpers/notimpl.def" \
+    job compile "$name" -std=gnu11 -shared "$helpers/standins.c" "$helpers/standins.def" \
         -Wl,--kill-at -static-libgcc -luser32 -lshell32 -lole32 -luuid
 done
 # Control Panel's User Accounts: a stand-in for XP's nusrmgr.cpl that opens the dialog

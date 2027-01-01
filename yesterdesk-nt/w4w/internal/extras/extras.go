@@ -50,10 +50,7 @@ XP's Display Properties, image thumbnails and the picture viewer, XP's sound
 scheme and Explorer defaults, XP's icons for file types, Internet Explorer 6,
 Windows Media Player 9, and the Start menu's full left column (Internet, E-mail and the most used
 programs); XP's proxies for the shell's COM interfaces, which Taskbar
-Properties' Customize Notifications needs; Linux permissions, owner, group and
-path as columns and in the task pane's Details section of folder windows, and
-"Open in Linux Terminal" on folders, drives and folder windows' backgrounds
-(linuxcols.dll, linux-launch.exe); "Mount" on images of CDs and floppies, which
+Properties' Customize Notifications needs; "Mount" on images of CDs and floppies, which
 puts them in a drive (linux-launch.exe, iso-mount, disc-data); network drives over SMB, with
 XP's Map Network Drive and Disconnect dialogs and a network provider of ours
 (linuxnp.dll, smb-connect); XP's Sharing tab, which shares folders through
@@ -78,7 +75,7 @@ func bridge() string { return filepath.Join(root(), ".local/bridge") }
 
 // Version is bumped when apply() changes; setup.sh applies it again on
 // existing prefixes.
-const Version = "69"
+const Version = "70"
 
 // Marker is the file that records the applied version.
 const Marker = ".xp-extras"
@@ -86,39 +83,35 @@ const Marker = ".xp-extras"
 var (
 	// What goes from .local/bridge to C:\xp\bin.
 	helpers = []string{"xptray.exe", "autoplay.exe", "startmenu.exe", "iexplore.exe", "linux-links.exe", "linux-launch.exe",
-		"linuxcols.dll", "linuxrun.dll", "iso-mount", "disc-data", "iso-disc.ico", "linuxnp.dll", "smb-connect", "linuxshare.dll",
+		"linuxrun.dll", "iso-mount", "disc-data", "iso-disc.ico", "linuxnp.dll", "smb-connect", "linuxshare.dll",
 		"smb-share", "linuxaccounts.dll", "account", "swsynth.dll"}
-	// The Python helpers that C programs took over, taken out of C:\xp\bin.
+	// Helpers of earlier versions, taken out of C:\xp\bin.
 	oldHelpers = []string{"iso_mount.py", "smb_connect.py", "smb_share.py", "posix_acl.py", "wine_dacl.py",
-		"account.py"}
+		"account.py", "linuxcols.dll"}
 	// What goes from .local/bridge to the system directory: our nusrmgr.cpl
 	// (xp-explorer/helpers/linuxusers.c), Control Panel's User Accounts, which
 	// opens XP's dialog in netplwiz.dll in place of XP's HTML panel; and our
 	// systray.exe (xp-explorer/helpers/systray.c), which Sounds and Audio Devices
 	// runs to show the volume icon.
 	systemHelpers = []string{"nusrmgr.cpl", "systray.exe"}
-	// Stand-ins for XP programs the prefix lacks (xp-explorer/helpers/notimpl.c):
-	// "Not implemented yet". They go into the system directory only where no other
-	// file of the name is, and are updated while the file there is still ours (it
-	// holds NOT_IMPLEMENTED). Set up a home or small office network (hnetwiz.dll)
-	// and Set up a wireless network (wzcdlg.dll).
+	// Stand-ins for XP programs the prefix lacks (xp-explorer/helpers/standins.c):
+	// Set up a home or small office network (hnetwiz.dll), Set up a wireless
+	// network and E-mail this file (wzcdlg.dll). They go into the system directory
+	// only where no other file of the name is, and are updated while the file
+	// there is still ours (it holds one of standInMarks).
 	standIns = []string{"hnetwiz.dll", "wzcdlg.dll"}
 )
 
 const (
 	mailRecipient = "{9E56BE60-C50F-11CF-9A2C-00A0C90A90CE}"
-	photoPrinting = "{60FD46DE-F830-4894-A628-6FA81BC0190D}"
 	// XP's Photo Printing Wizard (assets/shell), in syswow64, and the class of
 	// netplwiz's Add Network Place Wizard ("Shell Publishing Wizard Object"), which
 	// netplwiz registers in its REGINST only (Wine's regsvr32 does not apply it).
 	photoWizard      = "photowiz.dll"
 	publishingWizard = "{6B33163C-76A5-4B6C-BF21-45DE9CD503A1}"
-	// linuxcols.dll's column handler (xp-explorer/helpers/linuxcols.c), and the
-	// property set of its columns.
-	linuxColumns    = "{48E91554-B8E3-45CE-A5C9-E7E65E654FF0}"
-	linuxProperties = "{9EFE7827-D3D3-4E38-BE40-BBFF8B12F657}"
-	// Its context menu handler, "Open in Linux Terminal", and the classes that ask
-	// it: folders, drives and the background of a folder window or the desktop.
+	// The column handler and the context menu handler ("Open in Linux Terminal")
+	// that versions up to 69 had.
+	linuxColumns  = "{48E91554-B8E3-45CE-A5C9-E7E65E654FF0}"
 	linuxTerminal = "{8524E83F-A4B4-4B25-8120-520029CC6172}"
 	// linuxrun.dll's hook (xp-explorer/helpers/linuxrun.c): Linux commands in Run.
 	linuxRun = "{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}"
@@ -158,20 +151,8 @@ var (
 	// pictures (photowiz.dll, in XP Explorer's own process).
 	ieEngineHosts = []string{"rundll32.exe", "xp-explorer.exe"}
 	ieShared      = []string{"urlmon", "wininet", "mlang"}
-	notImpl       = textenc.UTF16LEBytes("Not implemented yet.")
-	// The static verbs of version 11, which would show the item a second time.
-	terminalClasses = []string{"Directory", "Drive", `Directory\Background`}
-	oldVerbs        = []string{"Directory", "Drive"}
-	// The task pane's Details section for files and folders: XP's own lines, and
-	// between them the handler's hidden columns with a name in their values (IDs 6
-	// to 9). XP reads a property ID after a space; after a comma it takes 0.
-	linuxDetails = func() string {
-		s := "prop:Name;Type;"
-		for n := 6; n < 10; n++ {
-			s += fmt.Sprintf("%s %d;", linuxProperties, n)
-		}
-		return s + "Write;Size"
-	}()
+	// The second is that of versions up to 69.
+	standInMarks = [][]byte{textenc.UTF16LEBytes("YesterDesk NT stand-in"), textenc.UTF16LEBytes("Not implemented yet.")}
 	// XP's Regional and Language Options and what it loads (assets/intl), native
 	// in rundll32 and in XP Explorer, whose Control Panel lists it.
 	intl       = []string{"intl.cpl", "input.dll", "syssetup.dll", "sfcfiles.dll"}
@@ -270,7 +251,7 @@ func concat(lists ...[]string) []string {
 // yesterdesk-nt's own words in the registry, which XP has not: the prefix's
 // language (xp-shell.json), English when it has none of these.
 var words = map[string]map[string]string{
-	"ja": {"Open in Linux Terminal": "Linux の端末で開く", "Disc Image File": "ディスク イメージ ファイル",
+	"ja": {"Disc Image File": "ディスク イメージ ファイル",
 		"&Mount": "マウント(&M)", "Linux Application": "Linux アプリケーション"},
 }
 
@@ -368,48 +349,22 @@ func registry(language string) *xpprefix.Reg {
 		r.Add(`HKCR\CLSID\`+s.CLSID+`\InprocServer32`, "ThreadingModel", "Apartment")
 	}
 	// "E-mail this file" drops the files on XP's Mail Recipient (sendmail.dll, not here):
-	// the stand-in answers with "Not implemented yet."
+	// the stand-in gives them to the Linux mail program.
 	mail := `HKCR\CLSID\` + mailRecipient
 	r.Add(mail, def, "Mail Recipient")
 	r.Add(mail+`\InprocServer32`, def, `C:\windows\syswow64\wzcdlg.dll`)
 	r.Add(mail+`\InprocServer32`, "ThreadingModel", "Apartment")
-	// "Print pictures" drops the pictures on XP's Photo Printing Wizard (photowiz.dll). Without
-	// it in the extraction, the same helper answers with "Not implemented yet.";
-	// wizards() registers XP's over it.
-	photos := `HKCR\CLSID\` + photoPrinting
-	r.Add(photos, def, "DropTarget Object for Photo Printing Wizard")
-	r.Add(photos+`\InprocServer32`, def, `C:\windows\syswow64\wzcdlg.dll`)
-	r.Add(photos+`\InprocServer32`, "ThreadingModel", "Apartment")
-	// Linux permissions, owner, group and path in folder windows' Details view.
-	columns := `HKCR\CLSID\` + linuxColumns
-	r.Add(columns, def, "Linux columns")
-	r.Add(columns+`\InprocServer32`, def, `C:\xp\bin\linuxcols.dll`)
-	r.Add(columns+`\InprocServer32`, "ThreadingModel", "Apartment")
-	r.Add(`HKCR\Folder\shellex\ColumnHandlers\`+linuxColumns, def, "Linux columns")
 	// Folder's open verb as XP has it. Wine's lacks the topic and the quotes: a
 	// folder without a path (Control Panel, Network Connections) that another
 	// program opened came up as My Computer, with an error.
 	open := `HKCR\Folder\shell\open\ddeexec`
 	r.Add(open, def, `[ViewFolder("%l", %I, %S)]`)
 	r.Add(open+`\topic`, def, "AppProperties")
-	// Where XP lists its own extensions (checked with EnforceShellExtensionSecurity).
-	r.Add(`HKLM\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved`, linuxColumns, "Linux columns")
 	// XP's setup gives these keys no Details list in this prefix, and a file
 	// type's own list comes first.
 	for _, key := range []string{"*", "Directory"} {
-		r.Add(`HKCR\`+key, "Details", linuxDetails)
+		r.Add(`HKCR\`+key, "Details", "prop:Name;Type;Write;Size")
 	}
-	// "Open in Linux Terminal" (linuxcols.dll's second class), which starts
-	// linux-launch.exe (session/linux-launch.c).
-	terminal := `HKCR\CLSID\` + linuxTerminal
-	r.Add(terminal, def, word("Open in Linux Terminal"))
-	r.Add(terminal+`\InprocServer32`, def, `C:\xp\bin\linuxcols.dll`)
-	r.Add(terminal+`\InprocServer32`, "ThreadingModel", "Apartment")
-	for _, key := range terminalClasses {
-		r.Add(`HKCR\`+key+`\shellex\ContextMenuHandlers\LinuxTerminal`, def, linuxTerminal)
-	}
-	r.Add(`HKLM\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved`, linuxTerminal,
-		word("Open in Linux Terminal"))
 	// Linux commands in the Run dialog, which ShellExecute asks the hook for.
 	run := `HKCR\CLSID\` + linuxRun
 	r.Add(run, def, "Linux commands")
@@ -1211,9 +1166,14 @@ func user(prefix string) string {
 // removals are the keys of earlier versions that are in the way (Reg only adds).
 func removals() string {
 	var b strings.Builder
-	for _, key := range oldVerbs {
-		b.WriteString(`[-HKEY_CLASSES_ROOT\` + key + "\\shell\\linuxterminal]\r\n\r\n")
+	for _, key := range []string{`Directory\shell\linuxterminal`, `Drive\shell\linuxterminal`,
+		`Directory\shellex\ContextMenuHandlers\LinuxTerminal`, `Drive\shellex\ContextMenuHandlers\LinuxTerminal`,
+		`Directory\Background\shellex\ContextMenuHandlers\LinuxTerminal`, `Folder\shellex\ColumnHandlers\` + linuxColumns,
+		`CLSID\` + linuxColumns, `CLSID\` + linuxTerminal} {
+		b.WriteString(`[-HKEY_CLASSES_ROOT\` + key + "]\r\n\r\n")
 	}
+	b.WriteString(`[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved]` + "\r\n\"" +
+		linuxColumns + "\"=-\r\n\"" + linuxTerminal + "\"=-\r\n\r\n")
 	return "Windows Registry Editor Version 5.00\r\n\r\n" + b.String()
 }
 
@@ -1594,7 +1554,7 @@ func Stage(prefix string) {
 		if pyshutil.Exists(target) {
 			data, err := os.ReadFile(target)
 			must(err)
-			if !bytes.Contains(data, notImpl) {
+			if !bytes.Contains(data, standInMarks[0]) && !bytes.Contains(data, standInMarks[1]) {
 				fmt.Printf("* %s is there already (%s): left alone\n", name, target)
 				continue
 			}

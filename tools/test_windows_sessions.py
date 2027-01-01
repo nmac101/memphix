@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """memphix-nt: Setup comes once, and only then the desktop."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,7 +15,8 @@ with tempfile.TemporaryDirectory() as folder:
     here, programs, config = top / 'usr/share/memphix', top / 'win4wine/bin', home / '.config/win4wine'
     for path in (here, programs, config):
         path.mkdir(parents=True)
-    shutil.copy(ROOT / 'tools/memphix/memphix-nt', here)
+    for name in ('memphix-nt', 'in-window'):
+        shutil.copy(ROOT / 'tools/memphix' / name, here)
 
     def program(path, text):
         path.write_text('#!/bin/sh\n' + text)
@@ -33,6 +35,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert (done.returncode, done.stdout) == (0, 'desktop session.json\n'), done
     program(top / 'AppRun', 'echo asked again\n')
     assert run('xp').stdout == 'desktop session.json\n'
+    # In a window Shut Down leaves the computer on.
+    if shutil.which('Xephyr') and os.environ.get('DISPLAY'):
+        program(programs / 'win4wine-session', f'echo "$DISPLAY"; cat {config}/"$1"\n')
+        environment = {**os.environ, 'HOME': str(home)}
+        for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'):
+            environment.pop(name, None)
+        done = subprocess.run([here / 'memphix-nt', '--window=640x480', 'xp'], env=environment, capture_output=True, text=True, timeout=20)
+        display, settings = done.stdout.split('\n', 1)
+        assert display != os.environ['DISPLAY'] and json.loads(settings)['shutdown_command'] == ['true'], done
     # An installation that was stopped is taken away before the next; a finished one is not.
     made = home / '.local/share/win4wine/checkout/.local/shells/win7'
     made.mkdir(parents=True)

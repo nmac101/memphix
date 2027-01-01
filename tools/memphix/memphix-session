@@ -17,32 +17,15 @@ case ${1-} in
 esac
 
 [ -n "${DISPLAY-}" ] || { echo 'memphix-session needs an X11 display (startx, or a login screen).' >&2; exit 1; }
-# In a window it has a bus of its own: the one of the desktop around it starts
-# programs, and shows file dialogs and tray icons, on that desktop.
-if [ -n "$window" ] && [ -z "${MEMPHIX_WINDOW-}" ]; then
-    command -v Xephyr >/dev/null && command -v xauth >/dev/null || { echo 'memphix-session: --window needs Xephyr and xauth (xserver-xephyr and xauth in Debian and Ubuntu).' >&2; exit 1; }
-    MEMPHIX_WINDOW=1 exec dbus-run-session -- "$0" "--window=$window" "$@"
-fi
+# The menu bar is above the screen of Windows, this many pixels high.
+bar=24
+[ -z "$window" ] || [ -n "${MEMPHIX_WINDOW-}" ] ||
+    exec "$here/in-window" "${window%x*}x$((${window#*x} + bar))" Memphix "$0" "--window=$window" "$@"
 [ -n "${DBUS_SESSION_BUS_ADDRESS-}" ] || exec dbus-run-session -- "$0" ${login:+--login} "$@"
 
+server=${window:+$MEMPHIX_WINDOW}
 unset MEMPHIX_WINDOW
-# The menu bar is above the screen of Windows, this many pixels high.
-[ -z "$window" ] || export MEMPHIX_WINDOWED=24
-
-server= private=
-if [ -n "$window" ]; then
-    private=$(mktemp -d) || exit 1
-    trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$private"' EXIT
-    # Only who has the cookie may use the server.
-    cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-    xauth -q -f "$private/auth" add :0 . "$cookie"
-    mkfifo "$private/display"
-    Xephyr -displayfd 3 -auth "$private/auth" -screen "${window%x*}x$((${window#*x} + MEMPHIX_WINDOWED))" -title Memphix -nolisten tcp 3>"$private/display" &
-    server=$!
-    read -r number < "$private/display" || { echo 'memphix-session: Xephyr did not start.' >&2; exit 1; }
-    xauth -q -f "$private/auth" add ":$number" . "$cookie"
-    export DISPLAY=":$number" XAUTHORITY="$private/auth"
-fi
+[ -z "$window" ] || export MEMPHIX_WINDOWED=$bar
 
 export XDG_CURRENT_DESKTOP=Memphix XDG_SESSION_DESKTOP=memphix XDG_SESSION_TYPE=x11 DESKTOP_SESSION=memphix
 export GDK_BACKEND=x11 SDL_VIDEODRIVER=x11
@@ -117,7 +100,7 @@ command -v xsetroot >/dev/null && xsetroot -solid '#008080' $hourglass
 [ -n "$login" ] && export MEMPHIX_AUTOSTART=1
 host=
 # Windows saves its registry on TERM, so it goes first and gets the time for it.
-trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }; [ -z "$server" ] || { kill "$server" 2>/dev/null; rm -rf "$private"; }' EXIT
+trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }' EXIT
 trap 'exit 143' TERM INT HUP
 
 # If Windows crashes the Linux programs live on, and Windows starts again:

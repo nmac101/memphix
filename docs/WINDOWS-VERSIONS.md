@@ -25,6 +25,20 @@ The login screen of Memphix has no list to choose from yet; LightDM and others d
 
 One takes up to 3 GB of the home folder.
 
+## In a window
+
+```sh
+/opt/memphix/usr/share/memphix/memphix-nt --window xp              # 1024x768
+/opt/memphix/usr/share/memphix/memphix-nt --window=1280x960 win2k
+```
+
+(`win2k`, `xp`, `win7` or `reactos`) shows that desktop in a window of another one, as
+`memphix-session --window` does for Windows 98. Shut Down and closing the window end only what is
+in it. Use one version either so or from the login screen, not both at a time: its files are the same.
+
+There is no seamless mode, with single windows of it on the desktop of Linux: win4wine is the
+window manager itself. Windows 98 has one.
+
 ## How it works
 
 - The entries are `/usr/share/xsessions/memphix*.desktop`. Those of the other versions start
@@ -32,8 +46,9 @@ One takes up to 3 GB of the home folder.
   `/opt/memphix/usr/share/memphix/memphix-nt --install win2k FILE.iso` does it without the screen of Setup.
 - Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
   `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).
-- `win4wine/package/build.sh` puts win4wine's own release, checked against its checksums, into
-  `/opt/memphix/win4wine`.
+- `win4wine/package/build.sh` puts win4wine, checked against its checksums, into
+  `/opt/memphix/win4wine`: the programs of its release, and the Wine that the fork builds, with fixes
+  for the common controls from [LiberNT](https://github.com/LiberNT/LiberNT).
 
 ## Limits
 

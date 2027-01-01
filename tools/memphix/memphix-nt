@@ -3,11 +3,14 @@
 """The session of another Windows for the login screen (docs/WINDOWS-VERSIONS.md).
 
     memphix-nt VERSION                    its desktop; the first time its setup comes before
+    memphix-nt --window[=WIDTHxHEIGHT] VERSION    the same in a window of another desktop
     memphix-nt --install VERSION [ISO]    the setup without its screen
 
 VERSION is win2k, xp, win7 or reactos."""
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -65,19 +68,33 @@ def install(version, disc=None):
 def main():
     words = sys.argv[1:]
     action = words.pop(0) if words and words[0] == '--install' else None
+    window = re.fullmatch(r'--window(?:=([1-9]\d*x[1-9]\d*))?', words[0]) if words else None
+    if window:
+        words.pop(0)
     if not words or words[0] not in VERSIONS or len(words) > (2 if action else 1):
         print(__doc__)
         return 2
     version = words[0]
     if action:
         return install(*words)
+    if window and not os.environ.get('MEMPHIX_WINDOW'):
+        inside = Path(__file__).resolve().with_name('in-window')
+        os.execv(inside, [str(inside), window[1] or '1024x768', VERSIONS[version][0], os.path.abspath(__file__), *sys.argv[1:]])
     if not installed(version):
         name, _, disc = VERSIONS[version]
         subprocess.run([HOST, '--setup-of', name, disc or '', os.path.abspath(__file__), '--install', version])
     if not installed(version):
         return 1  # back to the login screen
+    config = VERSIONS[version][1]
+    if window:
+        # Shut Down ends the window, and what is the computer's is left to the desktop around it.
+        settings = json.loads((CONFIG / config).read_text())
+        settings.update(shutdown_command=['true'], reboot_command=['true'], screen_saver=False, lock_screen=False,
+                        lock_on_suspend=False, permission_prompt=False, dpms=0)
+        config = f'window-{version}.json'
+        (CONFIG / config).write_text(json.dumps(settings))
     program = PROGRAMS / 'win4wine-session'
-    os.execv(program, [str(program), VERSIONS[version][1]])
+    os.execv(program, [str(program), config])
 
 
 if __name__ == '__main__':

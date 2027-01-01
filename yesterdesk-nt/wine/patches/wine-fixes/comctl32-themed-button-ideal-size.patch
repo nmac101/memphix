@@ -1,0 +1,48 @@
+Subject: [PATCH] comctl32: The ideal size of a themed button includes the theme's margins
+
+Purpose: the buttons of Windows 7's task dialogs (Paint's "save changes?")
+are 23 pixels high, as on Windows, and not 17.
+Windows behavior: BCM_GETIDEALSIZE of a themed push button or split button is
+the size of its text and picture with the theme's own content margins around.
+Wine before: the text and one pixel on each side.
+Change: GetThemeBackgroundExtent of the button's theme is added. XP's Start
+button, whose size was measured, stays as it was.
+Scope: programs with Common Controls 6, where a theme is on.
+---
+diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
+--- a/dlls/comctl32_v6/button.c
++++ b/dlls/comctl32_v6/button.c
+@@ -1539,6 +1539,17 @@
+     return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && !GetWindowTheme(infoPtr->hwnd);
+ }
+ 
++/* yesterdesk-nt: the theme's own margins around what a push button or split button shows */
++static void BUTTON_AddThemeMargins(const BUTTON_INFO *infoPtr, SIZE *size)
++{
++    HTHEME theme = GetWindowTheme(infoPtr->hwnd);
++    RECT rect = {0, 0, size->cx, size->cy};
++
++    if (!theme || FAILED(GetThemeBackgroundExtent(theme, NULL, BP_PUSHBUTTON, PBS_NORMAL, &rect, &rect))) return;
++    size->cx = rect.right - rect.left;
++    size->cy = rect.bottom - rect.top;
++}
++
+ static BOOL PB_GetIdealSize(BUTTON_INFO *infoPtr, SIZE *size)
+ {
+     SIZE labelSize;
+@@ -1568,6 +1579,7 @@
+             size->cx += 5;
+             size->cy += 7;
+         }
++        else if (!external_start_button(infoPtr)) BUTTON_AddThemeMargins(infoPtr, size);
+     }
+     return TRUE;
+ }
+@@ -1594,6 +1606,7 @@
+         }
+         size->cx = label_size.cx + ((size->cx == 0) ? extra_width : 0);
+         size->cy = label_size.cy;
++        BUTTON_AddThemeMargins(infoPtr, size);
+     }
+     return TRUE;
+ }

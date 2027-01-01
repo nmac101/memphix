@@ -564,3 +564,5 @@ wine-fixes/comctl32-v6-listbox-typed-prefix.patch
 wine-fixes/comdlg32-printdlg-freed-printer.patch
 display/win32u-frame-limit.patch
 storage/mountmgr-disc-image-audio.patch
+wine-fixes/comctl32-themed-button-ideal-size.patch
+window/winex11-restack-is-no-answer.patch

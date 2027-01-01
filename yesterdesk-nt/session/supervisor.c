@@ -985,6 +985,26 @@ static void start_automation(void)
     g_free(program);
 }
 
+/* Windows Update in XP's Start menu (session/wupdmgr.c). The shells share the
+ * menu, so the item is set aside while another one runs. */
+static void start_windows_update(void)
+{
+    char *program = bridge("wupdmgr.exe");
+    char *item = g_strdup_printf("%s/drive_c/users/%s/AppData/Roaming/Microsoft/Windows/Start Menu/Windows Update.lnk", S.prefix, g_get_user_name());
+    char *aside = path(S.prefix, "drive_c/windows/Windows Update.lnk", NULL);
+    if (S.xp) {
+        rename(aside, item);
+        char **command = strv_new(S.wine, program, "--install", NULL);
+        spawn(command, "windows-update");
+        g_strfreev(command);
+    } else {
+        rename(item, aside);
+    }
+    g_free(program);
+    g_free(item);
+    g_free(aside);
+}
+
 /* Once the shell is up: the network drives to be reconnected at logon, as
  * Windows 2000 restores them (the XP shell's xptray.exe does it there). */
 static void reconnect_drives(void)
@@ -2136,7 +2156,7 @@ static void run(void)
                 /* One at a time, while the desktop is already usable */
                 Due tasks[] = { { 2, start_tray_icon }, { 3, start_automation }, { 4, start_linux_desktop }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
                                 { 10, start_drive_watch }, { 11, start_autorun },
-                                { 12, start_shares }, { 15, start_network_places } };
+                                { 12, start_shares }, { 13, start_windows_update }, { 15, start_network_places } };
                 later(tasks, G_N_ELEMENTS(tasks));
             }
             if (ready && has_tray)

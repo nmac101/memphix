@@ -4,7 +4,7 @@
    used, so that its pages and any others work with it. It only carries the
    calls: the answers come from server, over the
    connection the pages come by (WINDOWS-UPDATE.md). */
-#include "guest_win32.h"
+#include "guest_win32.h" /* of yesterdesk-9x/tools/host_devices */
 #define HOST "windowsupdate.microsoft.com"
 #define SITE_ADDRESS 0x0402000au /* 10.0.2.4 in network order: HostNet::UpdateSite */
 typedef unsigned short W;typedef unsigned char B;
@@ -51,7 +51,7 @@ static const GUID unknown={0,0,0,{0xc0,0,0,0,0,0,0,0x46}},dispatch={0x20400,0,0,
     browser={0xd30c1661,0xcdaf,0x11d0,{0x8a,0x3e,0,0xc0,0x4f,0xc9,0xe2,0x6e}};
 /* ICV3 by the numbers of its type library, and what WU Restored's own control adds. */
 static const struct {I id;S name;} calls[]={{1,"GetCatalog"},{2,"ChangeItemState"},{3,"InstallSelectedItems"},{5,"GetInstallMetrics"},{6,"GetEula"},{7,"GetInstallHistory"},
-    {8,"GetDependencyList"},{9,"GetCatalogItem"},{10,"RemoveSelectedItems"},{11,"IsCatalogAvailable"},{12,"FinalizeInstall"},{13,"SetStrings"},{14,"IsWinUpdDisabled"},
+    {8,"GetDependencyList"},{9,"GetCatalogItem"},{10,"RemoveSelectedItems"},{11,"IsCatalogAvailable"},{12,"FinalizeInstall"},{13,"SetStrings"},{14,"IsWinUpdDisabled"},{14,"IsDisabled"}, /* of WUPDINFO.DLL, which Windows 98 has itself */
     {15,"GetCatalogHTML"},{16,"IsReady"},{17,"FixCompatRollbackKey"},{18,"GetContentURL"},{19,"GetReadThisPage"},{20,"GetPrintAllPage"},
     {101,"CheckForWUOriginalInventories"},{102,"BackupOriginalWUInventories"}};
 typedef struct {void **dispatch,**safety,**site;I references;void *page;} CONTROL;
@@ -100,6 +100,20 @@ static void put_variant(BYTES *b,VARIANT *value)
     if(!VariantChangeType(&text,value,0,8))put_wide(b,text.text);else put_text(b,"");
     VariantClear(&text);
 }
+#ifdef YESTERDESK_NT /* update-site.c of yesterdesk-nt/session */
+U update_connection(void);
+I update_class(const GUID *type,const GUID *id,void **out);
+void update_loaded(H module);
+#else
+static U update_connection(void)
+{
+    static I started;B data[400];if(!started&&WSAStartup(0x101,data))return ~0u;
+    started=1;
+    const U s=socket(2,1,0);const ADDRESS to={2,0x5000,SITE_ADDRESS,{0}};
+    if(s==~0u||!connect(s,&to,sizeof to))return s;
+    closesocket(s);return ~0u;
+}
+#endif
 static void free_bytes(BYTES *b){if(b->data)HeapFree(GetProcessHeap(),0,b->data);b->data=0;}
 /* Asks and waits; what is on the screen is still painted in the meantime. */
 static I exchange(const BYTES *ask,BYTES *answer)
@@ -109,11 +123,8 @@ static I exchange(const BYTES *ask,BYTES *answer)
     char digits[12];U d=0,size=ask->used;do digits[d++]=(char)('0'+size%10);while(size/=10);
     while(d)head[n++]=digits[--d];
     for(S p="\r\n\r\n";*p;++p)head[n++]=*p;
-    static I started;B data[400];if(!started&&WSAStartup(0x101,data))return 0;
-    started=1;
-    const U s=socket(2,1,0);if(s==~0u)return 0;
-    const ADDRESS to={2,0x5000,SITE_ADDRESS,{0}};
-    if(!connect(s,&to,sizeof to)&&send(s,head,(I)n,0)==(I)n)
+    const U s=update_connection();if(s==~0u)return 0;
+    if(send(s,head,(I)n,0)==(I)n)
         for(;sent<(I)ask->used;sent+=got)if((got=send(s,ask->data+sent,(I)ask->used-sent,0))<=0)break;
     if(sent==(I)ask->used)for(;;)
     {
@@ -371,10 +382,19 @@ static I __stdcall create(void *p,void *outer,const GUID *id,void **out)
 }
 static I __stdcall lock(void *p,I on){objects+=on?1:-1;return 0;}
 static void *factory_calls[]={factory_query,factory_count,factory_count,create,lock},**the_factory=factory_calls;
-I __stdcall DllGetClassObject(const GUID *type,const GUID *id,void **out){return factory_query(&the_factory,id,out);}
+I __stdcall DllGetClassObject(const GUID *type,const GUID *id,void **out)
+{
+#ifdef YESTERDESK_NT
+    const I error=update_class(type,id,out);if(error!=1)return error;
+#endif
+    return factory_query(&the_factory,id,out);
+}
 I __stdcall DllCanUnloadNow(void){return objects!=0;}
 I __stdcall DllMain(H instance,U reason,void *reserved)
 {
     if(reason==1)module=instance;
+#ifdef YESTERDESK_NT
+    if(reason==1)update_loaded(instance);
+#endif
     return 1;
 }

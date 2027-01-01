@@ -1,8 +1,8 @@
 # Windows Update
 
 **Start > Windows Update** opens `http://windowsupdate.microsoft.com` in
-Internet Explorer, as Windows 98 did. In the desktop session YesterDesk itself
-answers that address, and the updates are those of the Linux packages of the
+Internet Explorer, as Windows 98 did. In the sessions of Windows 98 (yesterdesk-9x)
+and XP (yesterdesk-nt) YesterDesk itself answers that address, and the updates are those of the Linux packages of the
 computer: of Debian's `apt` and of Flatpak, whichever are there.
 
 ## How Windows 98 did it
@@ -15,12 +15,13 @@ division:
 
 | Part | What it does |
 | --- | --- |
-| `tools/host_net.h` | answers the name for Windows programs with an address of its own; no port is open on the computer |
-| `tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
-| `tools/yesterdesk/windows-update/server` | serves the pages, and answers the control from `apt` and `flatpak` |
-| `tools/host_devices/update.c` | `YDESKU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
-| `tools/yesterdesk/windows-update/pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
-| `tools/yesterdesk/windows-update/unbranded/` | pages of YesterDesk's own in their manner |
+| `yesterdesk-9x/tools/host_net.h` | answers the name for Windows programs with an address of its own; no port is open on the computer |
+| `yesterdesk-9x/tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
+| `yesterdesk-nt/session/update-site.c`, `wupdmgr.c` | the same for XP, and its item in the Start menu |
+| `server` | serves the pages, and answers the control from `apt` and `flatpak` |
+| `update.c` | `YDESKU.DLL` (`update.dll` for XP), a control with the methods of `Wuv3is`, and the progress window |
+| `pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
+| `unbranded/` | pages of YesterDesk's own in their manner |
 
 The addresses are those of Microsoft's site, as the Internet Archive has them. The
 home page `http://windowsupdate.microsoft.com/` has a frame with
@@ -37,7 +38,8 @@ What was upgraded in the last 30 days is there under **Show Installed Updates**.
 The installation shows the window of the original control, with the progress of the
 download and of the installation. The password is asked for in Windows 98's own
 **Enter Windows Password** (the user's with `sudo`, else the one of root), three
-times at most. **Cancel** stops it until the packages are all here; then `apt`
+times at most. XP asks as it does for everything else that needs an administrator
+(`pkexec` and the session's own question). **Cancel** stops it until the packages are all here; then `apt`
 installs and is not interrupted. No other question is asked: a settings file that
 was changed stays as it is, and an update that would remove a package fails. What
 `apt` and Flatpak said is in `~/.cache/yesterdesk/windows-update/install.log`.
@@ -68,8 +70,8 @@ To have YesterDesk's own pages, copy the files of `unbranded` there.
 
 A change to a page shows with the next Refresh in Internet Explorer. With
 `YESTERDESK_UPDATE_LOG=1` in the environment of the session, the log has every request
-with the page it came from. `python3 tools/test_windows_update.py` tests the server
-without Windows.
+with the page it came from. `python3 yesterdesk-9x/tools/test_windows_update.py`
+tests the server without Windows.
 
 ## The control
 
@@ -91,12 +93,24 @@ address of a page to read first.
 State: 2 chosen, 128 section, 2048 update, 4096 installed, 65536 hidden. The
 control answers only pages of `http://windowsupdate.microsoft.com`.
 
+## In XP
+
+`update.dll` is a helper object of Internet Explorer 6. Inside that browser it
+answers `http://windowsupdate.microsoft.com` itself, so it also works without a
+network, and no other program is affected. It starts the server, which listens on
+this computer only and wants a word that only the user's own programs can read. The
+server ends with the browser, but finishes an installation first.
+
+The pages are those for Windows 98, as no others are kept, and some of their texts
+speak of it. Windows 7 has a page in its Control Panel instead of a site, and Windows
+2000 has no Internet Explorer in its session yet: neither is changed.
+
 ## Limits
 
-- As on a real PC, the address is not found without a network connection.
+- As on a real PC, in Windows 98 the address is not found without a network connection.
 - An update cannot be removed again; there are no licence texts.
 - **Show Installed Updates** has none of Flatpak; the installation history has them.
 - Download times assume 1 MB a second.
 - Windows 98's own files are not updated.
 
-`tools/test_windows_update.py` tests the site with stand-ins for `apt` and Flatpak.
+`yesterdesk-9x/tools/test_windows_update.py` tests the site with stand-ins for `apt` and Flatpak.

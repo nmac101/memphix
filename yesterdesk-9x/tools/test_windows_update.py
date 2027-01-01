@@ -30,6 +30,7 @@ printf 'Package: browser\\nVersion: 1.1\\nSize: 2048000\\nDescription-en: web br
 history*) printf 'Jan  1 00:00:01\\tdeploy update\\tapp/org.test.Draw/x86_64/stable\\tbbb\\n' ;;
 update*) echo "flatpak $*" >> "$CALLS"; [ -e "$STATE.fail" ] && exit 1; echo bbb > "$STATE.draw" ;;
 esac''',
+    'pkexec': 'echo pkexec >> "$CALLS"; exec "$@"',
     'id': '[ "$1" = -u ] && echo "${WHO:-1000}" || echo sudo',
     # Takes the password "right", three times at most, as the real one.
     'sudo': '''for _ in 1 2 3; do printf 'yesterdesk-password:tester:' >&2; IFS= read -r word || exit 1
@@ -89,6 +90,7 @@ def main():
             assert 'Location: /R1150/V31site/default.htm' in ask('GET /scripts/redir.dll? HTTP/1.1')[1]
             assert ask('GET /R1150/v31SITE/DEFAULT.htm?x HTTP/1.1')[0] == 200
             assert ask('GET /R1150/V31site/x86/w98/en/Ie5/Images/PU.gif HTTP/1.1')[0] == 200
+            assert ask('GET /R1150/V31site/x86/whi/en/Ie5/Home.htm HTTP/1.1')[0] == 200
             user = home / '.config/yesterdesk/windows-update/Deep'
             user.mkdir(parents=True)
             (home / '.config/secret').write_text('secret')
@@ -163,6 +165,35 @@ def main():
             assert 'Torg.test.Draw' in call('GetInstallHistory'), call('GetInstallHistory')
         finally:
             ours.close()
+        assert helper.wait(10) == 0
+
+        # yesterdesk-nt: on a port of this computer, for who knows the word; the session asks for the password.
+        state.write_text('old\n')
+        helper = subprocess.Popen([sys.executable, '-B', SERVER, '--listen', home / 'port'], env={
+            'PATH': path, 'HOME': folder, 'STATE': str(state), 'CALLS': str(calls)})
+        while not (home / 'port').exists():
+            time.sleep(.05)
+        port, word = (home / 'port').read_bytes().split()
+        assert (home / 'port').stat().st_mode & 0o77 == 0
+        browser_line = socket.create_connection(('127.0.0.1', int(port)), 20)
+
+        def ask(request, body=b'', word=word):
+            with socket.create_connection(('127.0.0.1', int(port)), 20) as here:
+                here.sendall(word + request.encode() + b'\r\nContent-Length: %d\r\nConnection: close\r\n\r\n' % len(body) + body)
+                try:
+                    answer = b''.join(iter(lambda: here.recv(65536), b''))
+                except ConnectionResetError:
+                    answer = b''
+            head, _, body = answer.partition(b'\r\n\r\n')
+            return int((head.split() or [0, 0])[1]), head.decode(), body
+
+        assert ask('GET /x HTTP/1.1', word=b'0' * len(word))[0] == 0 and ask('GET /x HTTP/1.1')[0] == 404
+        call('GetCatalog', '0')
+        call('GetCatalog', '31', '', '0', 'en', '0', '0')
+        number = browser[0][1:]
+        call('ChangeItemState', number, '4')
+        assert install()[1][3] in ('N1', 'N3') and 'pkexec' in calls.read_text()
+        browser_line.close()
         assert helper.wait(10) == 0
     print('Windows Update: pages, control and installation passed')
 

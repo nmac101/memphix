@@ -11,7 +11,7 @@
 # .local/bridge/yesterdesk-nt-sources has the digest that it was built from.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-sources=(bridge-wm ../yesterdesk-shared session greeter prefix xp-explorer/helpers resources/iso-disc.ico
+sources=(bridge-wm ../yesterdesk-shared ../yesterdesk-9x/tools/host_devices/guest_win32.h session greeter prefix xp-explorer/helpers resources/iso-disc.ico
          tests/welcome-render.c tests/ros-render.c tests/w2k-render.c tests/w7-render.c)
 state() {
     [[ -z $(git -C "$root" status --porcelain -- "${sources[@]}" 2>&1) ]] || return 1
@@ -343,6 +343,18 @@ done
 job native yd-automation session/automation.cpp -x c++ -std=gnu++17 "$root/session/automation.cpp" \
     $(pkg-config --cflags --libs gio-unix-2.0 x11 xext xi xfixes xscrnsaver) -lstdc++
 install -m 755 "$root/../yesterdesk-shared/automation/yesterdesk-mcp" "$root/.local/bridge/"
+# Windows Update in XP (session/update-site.c): the control of its pages, which Windows 98 has too, and the site.
+update=$root/../yesterdesk-shared/windows-update
+i686-w64-mingw32-gcc -std=gnu11 -O2 -Wall -fno-builtin -DYESTERDESK_NT -I"$root/../yesterdesk-9x/tools/host_devices" \
+    -c "$update/update.c" -o "$work/update.o"
+i686-w64-mingw32-windres "$root/session/update-site.rc" -O coff -o "$work/update-site.res"
+job compile update.dll -std=gnu11 -shared "$root/session/update-site.c" "$work/update.o" "$work/update-site.res" -Wl,--kill-at -static-libgcc \
+    -lole32 -loleaut32 -luuid -lshlwapi -lws2_32 -lwsock32 -lcomctl32 -luser32 -lgdi32 -ladvapi32
+job compile wupdmgr.exe -std=gnu11 "$root/session/wupdmgr.c" -mwindows -lole32 -luuid -lshell32 -lshlwapi -ladvapi32
+rm -rf "$root/.local/bridge/windows-update"
+mkdir "$root/.local/bridge/windows-update"
+cp -r "$update"/{server,pages,unbranded} "$root/.local/bridge/windows-update/"
+find "$root/.local/bridge/windows-update" -name '*.cab' -delete # no programs of Microsoft
 # XP's logon and log off sounds (session/supervisor.c).
 job compile playsound.exe "$root/session/playsound.c" -mwindows -lwinmm -lshell32
 # XP Explorer's helpers (xp-explorer/helpers), for the session too: the

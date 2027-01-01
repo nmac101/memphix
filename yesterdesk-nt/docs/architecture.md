@@ -305,6 +305,19 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 ディスク イメージのマウント、シリアル ポートがあります。絵は yesterdesk-9x と同じ `yesterdesk-shared/tray/art.h` です。
 LLM が操作している間は、点滅する点の付いたロボットになります（登録メッセージ `YesterDeskBusy`）。
 
+## Windows Update（`session/update-site.c`）
+
+XP のスタート メニューの「Windows Update」は、元のアドレス `http://windowsupdate.microsoft.com` を Internet Explorer 6 で開きます。
+答えるのはこのコンピュータで、更新は Linux のパッケージ（apt と Flatpak）のものです。サーバーとページは yesterdesk-9x と同じです
+（[`yesterdesk-shared/windows-update/WINDOWS-UPDATE.md`](../../yesterdesk-shared/windows-update/WINDOWS-UPDATE.md)）。
+
+- `wupdmgr.exe`（`session/wupdmgr.c`）: ログオンのたびに登録を書き、最初の一度だけスタート メニューに項目を置きます。
+  スタート メニューはシェルの間で共通なので、ほかのシェルの間は supervisor が項目を片付けておきます。
+- `update.dll`（`session/update-site.c`）: IE の中だけで、このアドレスに自分で答えます（urlmon の名前空間）。最初のページでサーバーを起動し、IE と一緒に終わります。
+  サーバーは 127.0.0.1 だけで待ち、利用者だけが読めるファイルにある合い言葉を求めます。
+- パスワードは `pkexec` を通して、セッションのいつもの画面が聞きます。
+- Windows 7 の Windows Update はコントロール パネルのページなので、変えていません。Windows 2000 の項目は 2000 自身のもので、`wupdmgr.exe` が無いので、まだ何も開きません。
+
 ## LLM による操作（`session/automation.cpp`）
 
 MCP サーバー `yesterdesk-mcp` から、このセッションのプログラムを操作できます。使い方と決まりは yesterdesk-9x と同じで、

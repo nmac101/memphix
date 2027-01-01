@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Windows Update site of the desktop session (docs/WINDOWS-UPDATE.md).
+"""The Windows Update site of the desktop session (WINDOWS-UPDATE.md).
 
 It answers http://windowsupdate.microsoft.com for the Windows programs of the
 session: the pages from the user's folder when there is one, else the bundled
-ones, and the calls of the control behind them (tools/host_devices/update.c)
-from the package manager. The session hands over every connection on the
-standard input; no port is open, and no other program can ask."""
+ones, and the calls of the control behind them (update.c)
+from the package manager. The session of Windows 98 hands over every connection
+on the standard input; no port is open, and no other program can ask.
+
+With --listen FILE, for the Internet Explorer of yesterdesk-nt, it listens on a port
+of this computer alone. It writes the port and a word into FILE, which only the
+user can read; each connection starts with that word. The first one is the
+browser's, and the server ends with it."""
 import datetime
 import glob
 import gzip
+import hmac
 import http.server
 import mimetypes
 import os
 from pathlib import Path
 import re
+import secrets
 import shlex
 import shutil
 import socket
@@ -302,8 +309,12 @@ class Managers:
         return '\n'.join([*parts, 'exit $bad'])
 
 
+LISTEN = sys.argv[1:2] == ['--listen']
 # `root COMMAND` asks for a password with a line on 4, and reads it from the standard input.
-ROOT = '''exec 3<&0 4>&2 2>&1
+# In yesterdesk-nt the session has its own question (session/polkit-agent.c).
+ROOT = '''exec 3<&0 2>&1
+root() { if [ "$(id -u)" = 0 ]; then "$@"; else pkexec "$@"; fi; }
+''' if LISTEN else '''exec 3<&0 4>&2 2>&1
 root() { if [ "$(id -u)" = 0 ]; then "$@"
 elif command -v sudo >/dev/null 2>&1 && id -nG | grep -qwE 'sudo|wheel|admin'; then sudo -S -p 'yesterdesk-password:%p:' -- "$@" 2>&4
 else for _ in 1 2 3; do printf 'yesterdesk-password:root:' >&4; su root -c 'exec "$0" "$@"' -- "$@"; result=$?; [ $result = 1 ] || return $result; done; return 1; fi; }
@@ -639,7 +650,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         root = pages()
         path = urllib.parse.unquote(self.path.split('?')[0].split('#')[0], 'latin-1')
-        file = find(root, path)
+        # The pages of Windows 98 are there for 2000 (nt5) and XP (whi) too.
+        file = find(root, path) or find(root, re.sub('/x86/(nt5|whi)/', '/x86/w98/', path, flags=re.I))
         if not file and path.lower() == '/scripts/redir.dll':   # the site's way to its current release
             release = next((f for f in sorted(root.glob('[Rr][0-9]*'), reverse=True) if find(f, 'V31site/default.htm')), None)
             if release:
@@ -694,7 +706,40 @@ def serve(connection):
 # shortcut: apt and Flatpak; another package manager is a class with the methods of these.
 CONTROL = Control(Managers(*(kind() for command, kind in (('apt-get', Apt), ('flatpak', Flatpak)) if shutil.which(command))))
 
-if __name__ == '__main__':
+def welcome(connection, word):
+    connection.settimeout(5)
+    try:
+        said = connection.recv(len(word), socket.MSG_WAITALL)
+    except OSError:
+        said = b''
+    if hmac.compare_digest(said, word):
+        connection.settimeout(None)
+        serve(connection)
+    connection.close()
+
+
+def listen(path):
+    door, word = socket.create_server(('127.0.0.1', 0)), secrets.token_hex(24)
+    with open(os.open(path + '.new', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
+        print(door.getsockname()[1], word, file=file)
+    os.rename(path + '.new', path)
+    door.settimeout(60)
+    browser = door.accept()[0]
+    door.settimeout(None)
+
+    def doorman():
+        while True:
+            threading.Thread(target=welcome, args=(door.accept()[0], word.encode()), daemon=True).start()
+    threading.Thread(target=doorman, daemon=True).start()
+    while browser.recv(64):
+        pass
+    if CONTROL.job:   # the browser is gone, but not what it began
+        CONTROL.job.process.wait()
+
+
+if __name__ == '__main__' and LISTEN:
+    listen(sys.argv[2])
+elif __name__ == '__main__':
     line = socket.socket(fileno=0)
     while True:
         try:

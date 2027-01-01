@@ -29,7 +29,7 @@ def main():
         env = dict(os.environ, NEO98_CLIPBOARD='private',NEO98_KEYMAP='US',SDL_AUDIODRIVER='dummy',
                    NEO98_HOST_INPUT=steps,NEO98_MENU_TRACE='1',NEO98_SEAMLESS_DUMP=str(out/(name+'.windows')))
         env.update(GDK_SCALE='1',GDK_DPI_SCALE='1')
-        # Exercise the default selection, including when WAYLAND_DISPLAY is set.
+        # Exercise the default selection.
         for variable in ('SDL_VIDEODRIVER','GDK_BACKEND','NEO98_GPU','NEO98_SETTINGS_FILE','NEO98_LOG_TO_FILE'): env.pop(variable,None)
         if settings: env['NEO98_SETTINGS_FILE'] = str(settings)
         stream = (out / (name + '.log')).open('w')
@@ -66,7 +66,7 @@ def main():
         process.wait(timeout=20)
         assert process.returncode==0
         assert (out / 'native-copy.txt').read_text()=='abc', 'Native menu copy lost the guest selection'
-        reports['desktop'] = {'default_backend':'x11','wayland_session':bool(os.environ.get('WAYLAND_DISPLAY')),
+        reports['desktop'] = {'default_backend':'x11',
                               'embedded':True,'real_keyboard':True,'native_menu_copy':True}
     finally: finish(process,stream)
 

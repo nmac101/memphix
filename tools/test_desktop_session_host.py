@@ -936,7 +936,8 @@ def run(home, machines):
         key('l')
         time.sleep(2)
         key('Return')
-        assert session.wait(30) == 0
+        until('the end of the session', lambda: session.poll() is not None, 30)
+        assert session.returncode == 0
         body = (home / 'm/Windows98.registry').read_bytes()[len(JOURNAL_SIGNATURE):]
         assert [kind for kind, path, name in journal_walk(body) if name == 'Welcome' and path.endswith('Run')][-1] == 4
     finally:

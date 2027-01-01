@@ -3,7 +3,7 @@
 Windows 98 is the desktop of YesterDesk. Windows 2000, Windows XP, Windows 7 and ReactOS can be
 there beside it: each is a desktop of its own, chosen for the login, with its own Start menu,
 taskbar and tray for Windows and Linux programs. They are [win4wine](https://github.com/win4wine/win4wine),
-which runs the real shell of each on Wine; the fork in the submodule `win4wine` is in the package.
+which runs the real shell of each on Wine; our version of it, in the folder `win4wine`, is in the package.
 
 ## Using them
 
@@ -46,9 +46,8 @@ window manager itself. Windows 98 has one.
   `/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-nt --install win2k FILE.iso` does it without the screen of Setup.
 - Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
   `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).
-- `win4wine/package/build.sh` puts win4wine, checked against its checksums, into
-  `/opt/yesterdesk/win4wine`: the programs of its release, and the Wine that the fork builds, with fixes
-  for the common controls from [LiberNT](https://github.com/LiberNT/LiberNT).
+- `win4wine/package/build.sh` builds win4wine into `/opt/yesterdesk/win4wine`, with the Wine of our
+  [releases](https://github.com/nmac101/yesterdesk/releases), which has win4wine's patches and fixes for the common controls from [LiberNT](https://github.com/LiberNT/LiberNT).
 
 ## Limits
 

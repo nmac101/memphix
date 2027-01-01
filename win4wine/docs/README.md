@@ -1,0 +1,15 @@
+# ドキュメント
+
+| 文書 | 内容 |
+|---|---|
+| [setup.md](setup.md) | セットアップの詳細。マシンに加える変更、設定ファイル、日本語版と英語版の XP、ARM64 |
+| [architecture.md](architecture.md) | 仕組み。部品の役割、WM と proxy と IPC、Linux の窓の XP の枠、トレイ、セッション、ログイン画面、DPI |
+| [design.md](design.md) | 設計の要点。どの部品を XP のものにしたか、守っていることとその理由 |
+| [patches.md](patches.md) | Wine のパッチの一覧（分野のフォルダーごと）、opt-in の判定、書式、足し方 |
+| [development.md](development.md) | 開発の手順。chroot でのビルド、試験、手作業での導入、既存の環境の更新 |
+| [reactos.md](reactos.md) | ReactOS のシェル。XP の ISO の代わりに ReactOS の explorer を使うセッション、取得とライセンス、prefix、制限 |
+| [windows7.md](windows7.md) | Windows 7 のシェル（実験的）。Windows 7 の ISO から作るセッション、取り出すファイル、部品のマニフェストからのレジストリ、prefix、制限 |
+| [win2k.md](win2k.md) | Windows 2000 のシェル（試作、PR #14 の引き継ぎ）。SP4 のメディアから作るセッション、できることとまだ無いもの |
+| [original-features.md](original-features.md) | XP には無いオリジナル機能。「ファイル名を指定して実行」から Linux のコマンド、窓の寄せ（`window_snap`、既定でオン） |
+
+win4wine は YesterDesk の一部です。概要とパッケージは [README](../README.md)、使い方は [YesterDesk の文書](../../docs/WINDOWS-VERSIONS.md) にあります。

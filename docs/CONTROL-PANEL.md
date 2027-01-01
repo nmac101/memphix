@@ -196,7 +196,7 @@ seamless view the host's own pointer shows the cursor: Neo98 keeps the
 trail there by the same rule without drawing it (`AdvanceHostTrail`,
 `HostPointerTrail` in `src/user_cursor.inc`), and the host shows it:
 
-- The X11 host (also under XWayland, the default in a Wayland session)
+- The X11 host
   shows each picture as a small window of its own over everything, shaped
   to the cursor's opaque pixels and transparent to the mouse
   (`tools/host_seamless_linux.h`).

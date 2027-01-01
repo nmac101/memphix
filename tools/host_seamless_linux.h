@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// X11/XWayland windows for USER's published top-level regions.
+// X11 windows for USER's published top-level regions.
 #pragma once
 #include "host_dock_linux.h"
 #include "host_seamless.h"

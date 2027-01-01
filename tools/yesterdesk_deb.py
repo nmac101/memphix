@@ -13,7 +13,7 @@ DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6
            'libxcursor1', 'libxi6', 'libxfixes3', 'libxcomposite1', 'libxdamage1', 'libxtst6', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3',
            # win4wine, for the other versions of Windows: its Wine, its window manager and what makes its files
-           'libfreetype6', 'libfontconfig1', 'libgnutls30t64', 'libunwind8', 'libxrender1', 'libxinerama1', 'libegl1', 'libcups2t64', 'libdbus-1-3', 'libwayland-client0',
+           'libfreetype6', 'libfontconfig1', 'libgnutls30t64', 'libunwind8', 'libxrender1', 'libxinerama1', 'libegl1', 'libcups2t64', 'libdbus-1-3',
            'libxcb-composite0', 'libxcb-damage0', 'libxcb-shape0', 'libxcb-xtest0', 'libxcb-randr0', 'libxcb-present0', 'libxcb-render0', 'libxcb-xfixes0', 'librsvg2-common',
            'xvfb', 'x11-xkb-utils', 'xinput', 'xterm', 'cabextract', '7zip', 'curl', 'ca-certificates', 'locales')
 # What Setup needs to install Windows from an ISO, and a login screen; for win4wine its sound and film formats, network drives and printers.

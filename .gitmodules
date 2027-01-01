@@ -1,4 +1,0 @@
-[submodule "win4wine"]
-	path = win4wine
-	url = https://github.com/nmac101/win4wine.git
-	branch = yesterdesk

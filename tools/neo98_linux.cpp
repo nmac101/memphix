@@ -268,8 +268,6 @@ int main(int argc, char **argv)
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
     {
         fprintf(stderr, "%s\n", SDL_GetError());
-        if (!strcmp(getenv("SDL_VIDEODRIVER"), "x11") && getenv("WAYLAND_DISPLAY"))
-            fprintf(stderr, "Neo98 needs XWayland in a Wayland session. Check that XWayland is running and DISPLAY is set.\n");
         return 1;
     }
     struct Sdl

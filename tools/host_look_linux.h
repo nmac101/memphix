@@ -196,7 +196,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     for (const auto &entry : fs::directory_iterator(themes, error))
     {
         const std::string name = entry.path().filename();
-        if (name.size() == 16 && !name.compare(0, 8, "YesterDesk-") && name != Name(scheme)) fs::remove_all(entry.path(), error);
+        if (name.size() == 19 && !name.rfind("YesterDesk-", 0) && name != Name(scheme)) fs::remove_all(entry.path(), error);
     }
     return true;
 }

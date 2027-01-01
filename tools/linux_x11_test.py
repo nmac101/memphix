@@ -65,7 +65,7 @@ class X11:
         self.root = self.x.XDefaultRootWindow(self.display)
 
     def require_input(self):
-        # XWayland can advertise XTEST while its compositor refuses injection
+        # A server can advertise XTEST while its compositor refuses injection
         # (for example until a remote-control portal session is authorized).
         self.x.XQueryPointer.argtypes = [P, U, C.POINTER(U), C.POINTER(U),
             C.POINTER(I), C.POINTER(I), C.POINTER(I), C.POINTER(I), C.POINTER(C.c_uint)]

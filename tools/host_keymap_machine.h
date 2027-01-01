@@ -21,7 +21,7 @@
 
 namespace HostKeymap
 {
-// The layout of the session as SDL keeps it: on X11 and Wayland the XKB
+// The layout of the session as SDL keeps it: on X11 the XKB
 // keymap of the session with its active group, on macOS the current input
 // source. A driver with no keyboard of its own (dummy, offscreen) and a host
 // without a window (the console host starts SDL for sound only) say nothing.

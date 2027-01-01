@@ -26,10 +26,10 @@ import sys
 import tokenize
 
 TOOLS = Path(__file__).resolve().parent
-DIRECTORIES = {'src', 'tools', 'fex', 'unicorn', 'platform', 'LICENSES'}
+DIRECTORIES = {'src', 'tools', 'fex', 'unicorn', 'platform', 'LICENSES', 'win4wine'}
 FILES = {'CMakeLists.txt', 'neo98.py', 'COPYING', 'README.md',
-         'ARCHITECTURE.md', '.gitmodules', '.gitignore', '.gitattributes', '.coderabbit.yaml',
-         'win4wine', 'THIRD_PARTY.md', 'NOTICE', 'NOTICE.md'}
+         'ARCHITECTURE.md', '.gitignore', '.gitattributes', '.coderabbit.yaml',
+         'THIRD_PARTY.md', 'NOTICE', 'NOTICE.md'}
 PATTERNS = [re.compile(p, re.I) for p in (
     rb'andreashorvat[h]', rb'/User[s]/', rb'a[r]m98', rb'pico_it[x]', rb'win95-phon[e]',
     rb'\b[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}\b', # retail product keys
@@ -216,6 +216,8 @@ def entry_violations(relative, data, exists, symlink=False):
         if (path.suffix.lower() in {'.exe', '.dll', '.dat', '.xz', '.zip', '.png', '.jpg', '.ppm', '.log', '.ttf', '.fon', '.nls', '.cab', '.dmp', '.state'}):
             found.append(relative + ': binary, snapshot or evidence file')
     content = relative.encode() + (b'\n' + data if data is not None else b'')
+    if path.parts[0] == 'win4wine':  # not from Neo98: its own style, with paths from its folder; only product keys
+        return found + [relative + ': product key' for pattern in PATTERNS[5:] if pattern.search(content)]
     for line in content.splitlines():
         if b'Andreas ' + b'Horvath' in line and b'opyright' not in line:
             found.append(relative + ': personal name outside copyright notice')
@@ -324,10 +326,8 @@ class Tree:
         names = [n for n in names if not self.symlink(n)]
         if not self.staged:
             for name in names:
-                if not (self.root / name).is_dir():  # submodules
-                    yield name, (self.root / name).read_bytes()
+                yield name, (self.root / name).read_bytes()
             return
-        names = [n for n in names if self.modes[n][0] != '160000']  # submodules
         if not names:
             return
         request = ''.join(self.modes[n][1] + '\n' for n in names).encode()

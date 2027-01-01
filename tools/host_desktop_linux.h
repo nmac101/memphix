@@ -1071,7 +1071,7 @@ private:
         XSetSelectionOwner(display, Name("WM_S0"), check, CurrentTime);
         for (const unsigned long window : {root, check}) SetProperty(window, "_NET_SUPPORTING_WM_CHECK", XA_WINDOW, {check});
         XChangeProperty(display, check, Name("_NET_WM_NAME"), Name("UTF8_STRING"), 8, PropModeReplace,
-                        reinterpret_cast<const unsigned char *>("YesterDesk"), 7);
+                        reinterpret_cast<const unsigned char *>("YesterDesk"), 10);
         std::vector<unsigned long> supported;
         for (const char *name : {"_NET_SUPPORTING_WM_CHECK", "_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING", "_NET_ACTIVE_WINDOW",
                                  "_NET_CLOSE_WINDOW", "_NET_WM_NAME", "_NET_WM_ICON", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG",
@@ -1759,7 +1759,7 @@ private:
         {
             char path[1024];
             const char *slash = store.Path(child, path, sizeof path) ? strrchr(path, '\\') : nullptr;
-            if (slash && !strncmp(slash + 1, "YesterDesk.", 8) && !removable.count(slash + 1)) gone.push_back(slash + 1);
+            if (slash && !std::string_view(slash + 1).rfind("YesterDesk.", 0) && !removable.count(slash + 1)) gone.push_back(slash + 1);
         }
         for (const auto &name : gone) store.DeleteKey(key, name.c_str());
         removable.clear();

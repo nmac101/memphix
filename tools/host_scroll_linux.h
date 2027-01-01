@@ -5,7 +5,7 @@
 
 namespace LinuxScroll
 {
-// X11/XWayland's SDL events express both axes in wheel notches. Fractions
+// X11's SDL events express both axes in wheel notches. Fractions
 // retain their distance; a quiet interval starts a new gesture. SDL2 does
 // not expose finger-up or momentum flags on this backend.
 struct Wheel

@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""greeter/xp-greeter.c on an X server of its own (Xvfb), with a stand-in for
+LightDM (WIN4WINE_GREETER_FAKE, greeter/ldm.c): what the mouse and the keyboard
+do, a wrong and a right password, the session it starts, "Turn off computer",
+and the usual greeter where it cannot run. What it shows is compared with
+greeter/welcome.c's picture of that state (tests/welcome-render.c), whose
+layout tests/greeter_layout.py checks against XP.
+
+    tests/xp_greeter.py ASSETS
+
+ASSETS is `w4w extract`'s output. It runs .local/bridge/xp-greeter and
+welcome-render (bridge-wm/build.sh), or $WIN4WINE_XP_GREETER, and needs Xvfb,
+xdotool and ImageMagick's import. Skipped where the greeter is set up
+(/etc/win4wine/greeter.json): its files would be the ones drawn.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
+import screens  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+GREETER = os.environ.get('WIN4WINE_XP_GREETER', str(ROOT / '.local/bridge/xp-greeter'))
+RENDER = str(ROOT / '.local/bridge/welcome-render')
+ASSETS = None
+
+
+class Greeter(screens.Greeter):
+    NAME = 'xp-greeter'
+
+    def setUp(self):
+        super().setUp()
+        self.beach = str(ASSETS / 'pictures/beach.bmp')
+        self.users = [('anna', 'Anna Lee', self.beach, ''), ('ben', 'ben', self.beach, ''),
+                      ('cleo', 'Cleo', self.beach, '')]
+        self.fake = {'users': [{'name': 'anna', 'display': 'Anna Lee', 'password': 'apw', 'session': 'xp-shell'},
+                               {'name': 'ben', 'password': 'b pw', 'session': 'windows7-shell'},
+                               {'name': 'cleo', 'display': 'Cleo', 'password': 'c', 'image': str(self.dir / 'none')}],
+                     'sessions': ['xp-shell', 'windows7-shell'], 'default': 'xp-shell',
+                     'can_suspend': True}
+
+    def start(self, **changes):
+        self.launch(GREETER, '--assets', str(ASSETS), **changes)
+
+    def render(self, path, **state):
+        done = subprocess.run([RENDER, str(ASSETS), str(path), '%dx%d' % self.SIZE, '96',
+                               json.dumps(dict(state, users=self.users))],
+                              env=self.env, capture_output=True, text=True, check=True)
+        return [json.loads(line) for line in done.stdout.splitlines()]
+
+    def geometry(self, **state):
+        """What the library says of a state: the accounts under POINTS, and the rectangles."""
+        lines = self.render(self.dir / 'g.png', **state, points=[[0, 0]])
+        names = ('found', 'power', 'edit', 'go', 'frame', 'standby', 'off', 'restart', 'cancel')
+        return dict(zip(names, lines))
+
+    def check(self, name, **state):
+        """The screen is the library's picture of STATE."""
+        # The caret of a password box.
+        blinking = state.get('selected') is not None and state.get('prompt', True) and not state.get('dialog')
+        self.compare(name, state, blinking)
+
+    def account(self, index):
+        """A point on account INDEX's picture (the list is centred around the middle of the content)."""
+        return self.SIZE[0] // 2 + 60, (80 + self.SIZE[1] - 96) // 2 - 120 + 80 * index + 40
+
+    def test_mouse_and_passwords(self):
+        self.start()
+        self.check('list', prompt=False)
+        self.xdo('mousemove', *self.account(1))
+        self.check('hover', prompt=False, hover=1)
+        self.xdo('click', 1)
+        self.check('selected', selected=1, hover=1)
+        self.xdo('type', 'wrong')
+        self.xdo('key', 'BackSpace')
+        self.check('typed', selected=1, hover=1, password='wron')
+        self.xdo('key', 'Return')
+        time.sleep(0.5)
+        # XP: the balloon says the password was wrong; the box is empty again.
+        self.check('error', selected=1, hover=1, error=True)
+        self.xdo('type', 'b pw')
+        self.check('again', selected=1, hover=1, password='b pw')
+        # The green button, as Enter.
+        go = self.geometry(selected=1)['go']
+        self.xdo('mousemove', go[0] + 5, go[1] + 5)
+        self.xdo('click', 1)
+        self.assertEqual(self.greeter.wait(timeout=10), 0)
+        # The saved session of another shell is not kept: the greeter's own.
+        self.assertEqual(self.log(), ['session ben xp-shell'])
+        # The Welcome screen stays on the root window while the session starts.
+        self.assertIn('ESETROOT_PMAP_ID(PIXMAP)', self.tool('xprop', '-root'))
+        self.check('logon', mode='logon', selected=1, prompt=False, status=self.status_line())
+
+    def status_line(self):
+        """winlogon's "Loading your personal settings..." (string 1682), as xp-splash shows its lines."""
+        done = subprocess.run([str(ROOT / '.local/bridge/xp-splash'), 'logoff', '--assets', str(ASSETS),
+                               '--print-string', '1682'], env=self.env, capture_output=True, text=True, check=True)
+        return done.stdout.rstrip('\n')
+
+    def test_keyboard(self):
+        self.start()
+        self.xdo('mousemove', 5, 5)
+        self.xdo('key', 'Down')
+        self.check('first', prompt=False, hover=0)
+        self.xdo('key', 'Down', 'Down', 'Down', 'Up')
+        self.check('second', prompt=False, hover=1)
+        self.xdo('key', 'Up', 'Return')
+        self.check('selected', selected=0, hover=0)
+        self.xdo('key', 'Escape')
+        self.check('escaped', prompt=False, hover=0)
+        self.xdo('key', 'space')
+        self.xdo('type', 'apw')
+        self.xdo('key', 'Return')
+        self.assertEqual(self.greeter.wait(timeout=10), 0)
+        self.assertEqual(self.log(), ['session anna xp-shell'])
+
+    def test_many_accounts(self):
+        """More than fit: they scroll, as XP's do (measured at 800x600; 1252 pixels of 15 accounts in 592 here)."""
+        names = [f'user{i:02}' for i in range(13)] + ['w' * 60, 'zoe']
+        self.users = [(name, name, self.beach, '') for name in names]
+        self.start(users=[{'name': name, 'password': 'z'} for name in names])
+        self.check('top', prompt=False)
+        self.xdo('mousemove', 5, 5)
+        self.xdo('click', 5)
+        self.check('wheel', prompt=False, scroll=30)
+        self.xdo('click', 4, 'click', 4)
+        self.check('wheel-up', prompt=False)
+        # The bar: 17 wide, its right edge the panel's, from the upper band to the lower one.
+        x, top, bottom = self.SIZE[0] // 2 - 1 + 384 - 9, 80, self.SIZE[1] - 96
+        self.xdo('mousemove', x, bottom - 5, 'click', 1, 'mousemove', 5, 5)
+        self.check('arrow', prompt=False, scroll=10)
+        self.xdo('mousemove', x, bottom - 40, 'click', 1, 'mousemove', 5, 5)
+        self.check('page', prompt=False, scroll=592)
+        self.xdo('mousemove', x, bottom - 60, 'mousedown', 1, 'mousemove', x, top + 1, 'mouseup', 1, 'mousemove', 5, 5)
+        self.check('thumb', prompt=False)
+        # Held down, the arrow goes on, to the end.
+        self.xdo('mousemove', x, bottom - 5, 'mousedown', 1)
+        time.sleep(4.5)
+        self.xdo('mouseup', 1, 'mousemove', 5, 5)
+        self.check('held', prompt=False, scroll=660)
+        self.xdo('click', '--repeat', 40, '--delay', 5, 4)
+        # The keyboard shows the account it goes to; its password box works there.
+        self.xdo('key', *['Down'] * 15)
+        self.check('last', prompt=False, hover=14, scroll=634)
+        self.xdo('key', 'Return')
+        self.check('selected', selected=14, hover=14, scroll=634)
+        self.xdo('type', 'z')
+        self.xdo('key', 'Return')
+        self.assertEqual(self.greeter.wait(timeout=10), 0)
+        self.assertEqual(self.log(), ['session zoe xp-shell'])
+
+    def test_hibernate(self):
+        """Shift turns standby into hibernation where the computer can do it (measured on XP SP3)."""
+        self.start(can_hibernate=True)
+        power = self.geometry()['power']
+        self.xdo('mousemove', power[0] + 10, power[1] + 10, 'click', 1, 'mousemove', 5, 5)
+        time.sleep(4.5)   # the screen fades
+        state = dict(prompt=False, dialog=True, can_standby=True, can_hibernate=True, power_hover=True)
+        self.check('dialog', **state)
+        x, y = (n + 8 for n in self.geometry(**state)['standby'][:2])
+        self.xdo('mousemove', x, y)
+        time.sleep(0.8)
+        state.update(dialog_hover='standby', tooltip=['standby', x, y])
+        self.check('standby', **state)
+        self.xdo('keydown', 'shift')
+        self.check('shift', shift=True, **state)
+        self.xdo('keyup', 'shift')
+        self.check('released', **state)
+        self.xdo('keydown', 'shift', 'click', 1, 'keyup', 'shift')
+        self.assertEqual(self.log(), ['hibernate'])
+        # H does it without Shift, S is standby.
+        for letter, action in (('h', 'hibernate'), ('s', 'suspend')):
+            self.xdo('mousemove', power[0] + 10, power[1] + 10, 'click', 1)
+            self.xdo('key', letter)
+            self.assertEqual(self.log()[-1], action)
+
+    def test_turn_off_computer(self):
+        self.start()
+        power = self.geometry()['power']
+        self.xdo('mousemove', power[0] + 10, power[1] + 10)
+        self.check('power-hover', prompt=False, power_hover=True)
+        self.xdo('click', 1)
+        self.xdo('mousemove', 5, 5)
+        time.sleep(4.5)   # the screen fades for 3.5 s; behind the dialog it stays as it was when that opened
+        self.check('dialog', prompt=False, dialog=True, can_standby=True, power_hover=True)
+        self.xdo('key', 'Left')
+        self.check('focus', prompt=False, dialog=True, can_standby=True, dialog_focus='standby', power_hover=True)
+        rects = self.geometry(dialog=True, can_standby=True)
+        self.xdo('mousemove', rects['restart'][0] + 8, rects['restart'][1] + 8)
+        self.check('hover', prompt=False, dialog=True, can_standby=True, dialog_focus='standby',
+                   dialog_hover='restart', power_hover=True)
+        time.sleep(0.8)   # the button explains itself
+        self.check('tooltip', prompt=False, dialog=True, can_standby=True, dialog_focus='standby',
+                   dialog_hover='restart', power_hover=True, tooltip=['restart', rects['restart'][0] + 8, rects['restart'][1] + 8])
+        self.xdo('mousemove', rects['cancel'][0] + 8, rects['cancel'][1] + 8)
+        self.xdo('click', 1)
+        self.xdo('mousemove', 5, 5)
+        self.check('closed', prompt=False)
+        self.assertEqual(self.log(), [])
+        # By the keyboard: standby closes the dialog, restart asks LightDM.
+        self.xdo('mousemove', power[0] + 10, power[1] + 10)
+        self.xdo('click', 1)
+        self.xdo('key', 's')
+        self.assertEqual(self.log(), ['suspend'])
+        self.xdo('click', 1)
+        self.xdo('key', 'Right', 'Return')
+        self.assertEqual(self.log(), ['suspend', 'restart'])
+        self.xdo('key', 'Escape')
+        self.xdo('click', 1)
+        self.xdo('key', 'u')
+        self.assertEqual(self.log(), ['suspend', 'restart', 'shutdown'])
+        self.assertIsNone(self.greeter.poll())
+
+    def test_without_standby(self):
+        self.start(can_suspend=False)
+        power = self.geometry()['power']
+        self.xdo('mousemove', power[0] + 10, power[1] + 10)
+        self.xdo('click', 1)
+        self.xdo('key', 's')
+        self.xdo('key', 'Left')   # from "off" around to "restart"
+        self.xdo('mousemove', 5, 5)
+        time.sleep(4.5)
+        self.check('dialog', prompt=False, dialog=True, dialog_focus='restart', power_hover=True)
+        self.assertEqual(self.log(), [])
+
+    def test_the_usual_greeter_where_it_cannot_run(self):
+        self.assertIn('xp-greeter: the Welcome screen is not available (missing',
+                      self.usual_greeter(GREETER, '--assets', str(self.dir / 'none')))
+        fake = self.dir / 'fake.json'
+        fake.write_text(json.dumps(dict(self.fake, users=[])))
+        self.assertIn('LightDM lists no users',
+                      self.usual_greeter(GREETER, '--assets', str(ASSETS), WIN4WINE_GREETER_FAKE=str(fake)))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    ASSETS = Path(sys.argv.pop(1)).resolve()
+    for program in (GREETER, RENDER):
+        if not os.access(program, os.X_OK):
+            sys.exit(f'{program} is not built (bridge-wm/build.sh)')
+    if Path('/etc/win4wine/greeter.json').is_file():
+        sys.exit('skipped: the greeter is set up on this computer')
+    unittest.main()

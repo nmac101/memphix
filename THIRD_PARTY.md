@@ -46,10 +46,10 @@ SoundFont is a separate work in the same package and keeps its own license.
 
 ## The other versions of Windows
 
-The .deb has [win4wine](https://github.com/nmac101/win4wine) (the submodule `win4wine`) and its
+The .deb has [win4wine](https://github.com/win4wine/win4wine) v0.22.0 with our changes (the folder `win4wine`) and its
 patched [Wine](https://www.winehq.org) in `/opt/yesterdesk/win4wine`, as programs of their own, under the GNU LGPL
-version 2.1 or later ([win4wine/LICENSE](https://github.com/nmac101/win4wine/blob/yesterdesk/LICENSE)).
-The source of that Wine is `win4wine-wine-v0.22.0-yesterdesk.1-source.tar.xz` on [the fork's release page](https://github.com/nmac101/win4wine/releases/tag/v0.22.0-yesterdesk.1).
+version 2.1 or later ([win4wine/LICENSE](win4wine/LICENSE)).
+The source of that Wine is `win4wine-wine-11.0-1-source.tar.xz` on [our release page](https://github.com/nmac101/yesterdesk/releases/tag/wine-11.0-1).
 Some of its patches are from [LiberNT](https://github.com/LiberNT/LiberNT), to files that are under the LGPL.
 ReactOS (GPL) is not in it: who installs it downloads it from the ReactOS project.
 

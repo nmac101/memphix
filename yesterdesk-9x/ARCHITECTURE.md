@@ -1,9 +1,10 @@
-# How Neo98 works
+# How yesterdesk-9x works
 
 A Windows 98 program needs three things: its own code in memory, the Windows
-system around it, and a PC underneath. Neo98 provides all three on a Mac
-and on a Linux PC, without booting Windows. This page explains the main parts and where they
-live in the source.
+system around it, and a PC underneath. Neo98, the engine of yesterdesk-9x, provides
+all three on Linux, without booting Windows. This page explains the main parts and where they
+live in the source. How the engine becomes a desktop for Windows and Linux programs is in
+[docs/DESKTOP-SESSION.md](docs/DESKTOP-SESSION.md); all documents are listed in [docs/README.md](docs/README.md).
 
 ## Loading a program
 
@@ -15,20 +16,19 @@ dialogs, menus and icons are read from the same files.
 
 ## Running x86 code
 
-On the Mac, FEX translates the program's x86 code to ARM64 in blocks and
-caches the result (`tools/host_fex_cpu.cpp`). Unicorn, which is based on
-QEMU, runs 16-bit code and serves as a second backend for 32-bit code.
-On Linux x64 the code runs directly on the processor, 32-bit and 16-bit
+On an x86-64 PC the code runs directly on the processor, 32-bit and 16-bit
 alike (`tools/host_native_cpu.cpp`): Neo98 gives the program the segments
 Windows 98 would, and the kernel hands back every system call and fault the
 program causes. The processes take their turns at the same 32-bit addresses
 there, and a change from one to the next exchanges only the pages and
-segments in which the two differ (`tools/host_direct_cpu.inc`). All of them
+segments in which the two differ (`tools/host_direct_cpu.inc`). On an ARM64 processor FEX translates 32-bit code
+in blocks and caches the result (`tools/host_fex_cpu.cpp`), and Unicorn, which is based on
+QEMU, runs 16-bit code; the packages are for x86-64 only. All of them
 sit behind one interface, `X86::Cpu` in
 `src/x86_cpu.h`, so the rest of Neo98 doesn't care which one runs.
 
 When a program calls a Windows function that Neo98 implements, execution
-leaves the translated code and continues in C++. Guest addresses are always
+leaves the program's code and continues in C++. Guest addresses are always
 32 bits wide, and no Windows handle ever exposes a pointer of the host.
 
 ## Which parts of Windows are Neo98's own
@@ -66,9 +66,8 @@ and what comes back when it frees something or ends, is in
 Everything a program draws ends up in Neo98's display driver. 2D drawing is
 done in software, the way Windows 98's own display drivers did it. Direct3D,
 OpenGL and Glide go to the GPU through one interface, `Gpu::Backend` in
-`src/gpu_backend.h`: on the Mac through Metal (`tools/host_metal.mm`), with
-Direct3D shaders translated to the Metal shading language
-(`src/d3d_shader_msl.cpp`), on Linux through Vulkan (`tools/host_vulkan.cpp`).
+`src/gpu_backend.h`: through Vulkan (`tools/host_vulkan.cpp`), or through OpenGL 2.1
+(`tools/host_opengl.cpp`) where the graphics card has no Vulkan driver.
 
 A picture the GPU drew stays there as long as no program reads its bytes. For
 a full-screen program on Linux it then goes to the screen without a copy
@@ -78,8 +77,8 @@ buffer, the picture is read back and drawn by the CPU.
 `NEO98_VULKAN_PRESENT=copy` always does that.
 
 Sound from all programs is mixed in `src/sound*` and played through SDL. SDL
-also provides the window and input. The menu bar is native on both: AppKit on
-the Mac (`tools/host_menu.mm`), GTK on Linux (`tools/host_gtk_linux.h`).
+also provides the window and input. In a window of its own, Neo98 has a GTK menu bar
+(`tools/host_gtk_linux.h`); in the desktop session the tray icon has that menu.
 
 ## Drives, registry and machines
 
@@ -107,9 +106,13 @@ property pages.
 | `src/win98_*` | Windows 98 behavior that doesn't depend on the host |
 | `src/virtual_memory.*`, `src/x86_memory.cpp` | Memory reservations and page protection |
 | `src/files.*`, `src/registry*` | Drives, files and the registry |
-| `tools/neo98_host.cpp`, `tools/host_*` | The Mac side and what both hosts share: window, menus, input, sound, graphics, devices |
-| `tools/neo98_linux.cpp`, `tools/linux_*`, `tools/host_*_linux.h` | The Linux side |
-| `tools/mac_app.py`, `tools/linux_app.py`, `tools/native_app.py` | Building the host and the app |
+| `tools/neo98_linux.cpp` | The host program `neo98-host`: its start and main loop |
+| `tools/host_*`, `tools/linux_*` | The Linux side: window, menus, input, sound, graphics, devices |
+| `tools/host_desktop_linux.h`, `../yesterdesk-shared/wm` | The window manager of the desktop session |
+| `tools/host_devices/` | The small Windows programs and DLLs that run inside Windows and talk to the host |
+| `tools/yesterdesk/` | The session's scripts, login screen and themes for Linux programs |
+| `../yesterdesk-shared/` | What yesterdesk-9x and yesterdesk-nt both use |
+| `tools/linux_app.py`, `tools/native_app.py` | Building the host and the app |
 | `tools/test_*.py` | Tests |
 
 ## Tests

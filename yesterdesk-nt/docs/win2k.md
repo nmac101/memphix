@@ -1,131 +1,131 @@
-# Windows 2000 のシェル（試作）
+# The Windows 2000 shell (prototype)
 
-利用者の Windows 2000 SP4 のメディアから、Windows 2000 Professional の `explorer.exe` とその周りの DLL を取り出し、
-XP のシェルの代わりに動かすセッションです。XP のシェルと同じ Wine、同じ bridge（ウィンドウマネージャー、代理ウィンドウ、
-トレイ）、同じ supervisor で動きます。
+The Windows 2000 shell session extracts Windows 2000 Professional's `explorer.exe` and the DLLs around it from the user's Windows 2000 SP4 (Service Pack 4) installation media, and runs them in place of the XP shell. The Windows 2000 session runs on the same Wine, the same bridge (WM (window manager), proxy windows, tray) and the same supervisor as the XP shell.
 
-yuyukkuri さんの PR #14（Windows 2000 のシェル）を引き継ぎ、今の master の作り（C のセッション、1 本のパッチ列と
-`YESTERDESK_NT_SHELL=win2k` での切り替え）に合わせて移したものです。取り出し（`w4w extract-win2k`）、prefix
-（`w4w win2k`、`prefix/win2k-defaults.c`）と Wine のパッチの多くは、PR のものを元にしています。
+The Windows 2000 session takes over yuyukkuri's PR (pull request) #14 (the Windows 2000 shell). The work was moved over to fit the current master's structure (C session, one patch series, and switching with `YESTERDESK_NT_SHELL=win2k`). Extraction (`w4w extract-win2k`), the Wine prefix (the Wine configuration directory; `w4w win2k`, `prefix/win2k-defaults.c`) and many of the Wine patches are based on the PR's versions.
 
 ```sh
-scripts/setup.sh --shell win2k --media <Windows 2000 SP4 の ISO かインストール済みの WINNT フォルダ> [--greeter]
+scripts/setup.sh --shell win2k --media <Windows 2000 SP4 ISO or installed WINNT folder> [--greeter]
 ```
 
-ログイン画面でセッション「**Windows 2000 Shell (Wine, X11)**」を選びます。ほかのシェルも入れてあれば、セッションが並びます。
-`--greeter` を付けると、LightDM のログイン画面が Windows 2000 のログオン画面になり、そのまま Windows 2000 のシェルに
-ログインします（下の「ログオン画面とロック」）。
+The user selects the session "**Windows 2000 Shell (Wine, X11)**" on the login screen. If other shells are also installed, their sessions are listed together. With `--greeter`, the LightDM login screen becomes the Windows 2000 logon screen, and logging on there goes directly into the Windows 2000 shell (see "Logon screen and lock" below).
 
-## メディア
+## Installation media
 
-Windows 2000 Professional SP4（SP4 を統合したもの）の ISO か、インストール済みの Windows のフォルダを使います。
-`w4w extract-win2k` は `I386` の圧縮されたファイルを展開し、`TXTSETUP.SIF` と `LAYOUT.INF` の名前でシェルが使うものだけを
-`.local/assets-win2k` に取り出します。何もダウンロードしません。言語はメディアから決まります（日本語と英語）。
+- Use a Windows 2000 Professional SP4 (with SP4 integrated) ISO, or an installed Windows folder.
+- `w4w extract-win2k` expands the compressed files in `I386`, and uses the names in `TXTSETUP.SIF` and `LAYOUT.INF` to extract into `.local/assets-win2k` only what the shell uses.
+- `w4w extract-win2k` downloads nothing.
+- The media determines the language (Japanese and English).
 
-非公式の拡張カーネルを統合したメディアは使えません。更新された DLL が、メディアに無い DLL（`SETUPXPI.dll` など）を
-インポートしていて、prefix を作るときの登録が失敗します。
+Media with an unofficial extended kernel integrated cannot be used. The updated DLLs import DLLs that are not on the media (such as `SETUPXPI.dll`), and registration fails while the prefix is being created.
 
-## 今できること
+## What works now
 
-- デスクトップ、タスク バー、スタート メニュー（プログラム、管理ツール、設定、検索、ファイル名を指定して実行、シャットダウン）、
-  クイック起動、フォルダのウィンドウ、マイ コンピュータ
-- コントロール パネルのアプレット（画面、マウス、地域のオプション、システム、電源オプションなど）。Windows 2000 の shell32 で動きます
-  （Wine `rundll32-shell32-entry-points`）。電源オプションの「モニタの電源を切る」「システム スタンバイ」は XP と同じく Linux に効きます（Wine `kernelbase-win2k-console-session`、`dlls-power-options-to-linux`）
-- Linux に届く設定: 日付と時刻とタイム ゾーン（Wine `dlls-date-time-to-linux`）、コンピュータ名（「システムのプロパティ」の「ネットワーク ID」の
-  「プロパティ」。Linux のホスト名を変え、管理者の許可を求めます。Wine `dlls-computer-name-to-linux`）、画面の解像度、マウスとキーボード、電源オプション、
-  音量（「ボリューム コントロール」と「サウンドとマルチメディア」が Linux の音量とミュートを示し、変える。Wine `dlls-sound-volume-to-linux`）
-- マウスのポインタのデザイン（Windows 2000 の 8 つ。選ぶと起動中のプログラムのポインタもすぐ変わる。Wine `user32-win7-pointer-scheme`）、
-  スクリーン セーバーとそのプレビュー（Wine `winex11-external-screen-saver-setting`、`win32u-win7-other-process-children`）。Windows 2000 のセットアップが入れる 10 個（3D 迷路、3D パイプ、
-  3D フラワーボックスなど。メディアから。3D パイプの描画は Wine `opengl32-single-buffered-front-present`）
-- 「画面のプロパティ」の「デザイン」: Windows 2000 の 36 の配色（セットアップの `hivedef.inf` から）。見本は選んだ配色で描かれ
-  （Wine `win32u-sys-colors-temp`）、適用するとタスク バーやデスクトップなど起動中のプログラムもすぐ変わります（Wine `win32u-win7-reload-sys-colors`）。既定の
-  「Windows スタンダード」で言語の警告は出ません（Wine `win32u-enumerate-linked-charsets`）。日本語の配色のフォントは、`hivedef.inf` では
-  Tahoma（8 ポイント）のままで、Wine では小さい別の字体になるので、同じ `hivedef.inf` の日本語の既定と同じ MS UI Gothic 9 ポイントにしています。視覚効果は Windows 2000 の既定（フラットでないメニュー バー）
-- 「ファイル名を指定して実行」の `control` と `control printers` が Windows 2000 のコントロール パネルとプリンタのフォルダを、
-  `control desk.cpl` などが Windows 2000 のアプレットを開きます（Wine `control-external-shell-folders`）。最小化・最大化のアニメーション（Wine `user32-external-xp-caption-animation`）、
-  ブリーフケース（Wine `ntdll-external-xp-readonly-folders`）、ストリームの名前のファイルを作らない（Wine `ntdll-external-xp-no-stream-files`）は XP と同じです
-- ダイアログの部品の説明: 部品を右クリックして「ヘルプ」、または F1 で、メディアのヘルプファイル（`windows\help`）の説明を吹き出しで出します
-  （XP と同じ Wine `user32-winhlp32-context-popups`）
-- 「ユーザーとパスワード」: Linux のユーザーとグループ（Administrators は sudo などの管理者）を出し、追加、削除、
-  フル ネームと説明、グループ メンバシップ、パスワードの設定が Linux に届きます（管理者の許可を求めます）。XP の
-  「ユーザー アカウント」と同じ仕組みです（Wine `netapi32-local-accounts` のアカウントの提供者と `session/account.c`）
-- マウスとキーボードの「ハードウェア」タブ: Linux のマウスとキーボードを、メディアの msmouse.inf・keyboard.inf・input.inf と
-  照らしたデバイスとして出し、プロパティ（全般、ドライバ）も開きます（XP と同じ Wine `setupapi-input-devices`）
-- 「ネットワークとダイヤルアップ接続」（コントロール パネル、スタート メニューの「設定」、アクセサリの「通信」）:
-  Linux の Ethernet と無線のインターフェイスが「ローカル エリア接続」として並び（Wine `setupapi-win2k-connection-name`）、「状態」（接続時間、速度、
-  バイト数。Wine `ndis-query-selected-stats`）、「無効にする」「有効にする」、「プロパティ」で Windows 2000 の既定の構成要素（Microsoft ネットワーク用
-  クライアント、ファイルとプリンタ共有、TCP/IP。メディアの INF から）を出します。TCP/IP の IP アドレスと DNS は Linux の
-  値を示し、変えると Linux（NetworkManager）に届きます（XP と同じ Wine `setupapi-reactos-network-adapters`、`setupapi-win7-network-components`、`setupapi-xp-network-adapters`、`netman-xp-connections`）。接続の共有と新しい接続の
-  作成（ダイヤルアップ）は、Windows 2000 自身のポリシー（`NC_ShowSharedAccessUi`、`NC_NewConnectionWizard`）で出しません
-- 外字エディタ（アクセサリ）: 描いた文字を保存でき（`EUDC.TTE`）、ほかのプログラムの文字の中にも出ます（Wine `gdi32-eudc`、`win32u-eudc-glyph-substitution`、
-  PR の `gdi32-uniscribe-fallback-baseline`、`user32-mui-icons`、`uxtheme-v4-documentation`）。XP と Windows 7 のセッションにも同じものがあります
-- ネットワーク ドライブ: 「ネットワーク ドライブの割り当て」（Windows 2000 の画面）で Samba の共有をつなぎ（XP と同じ
-  `linuxnp.dll` と gvfs、Wine の `mpr-persistent-connections`、`mpr-external-connect-dialogs`、`credui-credential-control`、`mpr-network-browsing`）、ドライブの右クリックの「切断」で外します。「ログオン時に再接続する」のドライブは
-  ログオンでつなぎ直し、相手が応答しない間は外します（`netdrive-watch`）。「ツール」の「ネットワーク ドライブの切断」の
-  一覧の画面はありません（Windows 2000 の mprui.dll に、Wine から呼べる形の関数がありません）
-- マイ ネットワーク: LAN の、共有のあるコンピュータのショートカットを置きます（XP と同じ `network-places`。Avahi）
-- Web 表示: フォルダの窓の左の欄（説明、関連項目、ドライブの容量の円グラフ）を Windows 2000 の mshtml.dll で出します
-  （w2k-explorer.exe だけがメディアの HTML エンジンを読み、ほかのプログラムには mshtml がありません）
-- エクスプローラ バー: 「フォルダ」（フォルダのツリー）、「お気に入り」、「履歴」（「今日」など）を、メディアの Internet Explorer 6 の
-  shdocvw.dll で出します
-- 検索: ファイル名と含まれる文字列での検索、検索結果のフォルダ、コンピュータの検索。スタート メニューの「検索」、F3、フォルダの窓の
-  「検索」から使います。クラスとメニューの登録は、メディアの shell32.dll、browseui.dll、shdocvw.dll の登録データから入れます。
-  文字列は実機と同じくファイルの中身をそのまま探すので、UTF-16 のテキストや、タグで分かれた HTML の語は見つかりません
-- ファイルの種類: Wine が登録しない拡張子を、メディアの HIVECLS.INF と mshtml.dll の登録データから入れます（prefix にある
-  関連付けは変えません。Wine の英語の種類の名前は Windows 2000 のものにします）。画像は BMP がペイント、TIFF がイメージング、GIF・JPEG・PNG が Web ページと同じく Linux の既定の
-  アプリ、音声と動画は Windows Media Player で開きます
-- 画面のプロパティの「効果」タブ（デスクトップのアイコン、視覚効果）と、「設定」の「詳細」の「アダプタ」「モニタ」
-  「トラブルシューティング」（Windows 2000 の plustab.dll、deskadp.dll、deskmon.dll、deskperf.dll）
-- 画面のプロパティの「設定」の「詳細」の「フォント サイズ」: 「小さいフォント」と「大きいフォント」（メディアの font.inf）。
-  変えると Windows 2000 と同じく「既存のファイルを使いますか?」と聞き（Wine `setupapi-win2k-disk-prompts`）、次のログオンからタイトル バー、
-  メニュー、フォント、システムのフォント（120 DPI のビットマップ フォント）が実機の 120 DPI と同じになります（Wine `win32u-external-xp-dpi`、`setupapi-addreg-view-flags`）
-- スクロール バーの角のサイズ グリップ（Windows 2000 と同じ形。ドラッグで窓の大きさを変えます。Wine `win32u-scroll-corner-size-grip`）
-- 自動再生: CD とディスク イメージの autorun.inf を Windows 2000 と同じく実行します（ダイアログはありません。
-  Shift で飛ばせ、NoDriveTypeAutoRun の CD-ROM のビットと Cdrom サービスの Autorun に従います。
-  `autoplay.exe --watch`。Windows 2000 の Explorer は Wine のドライブからは AutoRun を取りません）
-- 共有: フォルダとドライブの「共有」タブ（Windows 2000 の ntshrui.dll）で、Samba の共有を作り・外します（XP と同じ
-  `linuxshare.dll` と `smb-share`。Wine `netapi32-local-shares`、`hnetcfg-no-firewall-services`、`advapi32-effective-rights`）。新しい共有は XP と同じく Everyone の読み取りです
-- 通知領域: Windows 2000 の stobject.dll の音量のアイコン（クリックで音量とミュート。Linux の音量に届きます。Wine
-  `winmm-preferred-device-init`）、電源のアイコン（バッテリがあるか「アイコンをタスク バーに常に表示する」のとき）、ネットワーク接続のアイコン
-  （接続の「接続時にタスク バーにアイコンを表示する」。切り替えるとすぐ出入りします。Wine `netman-xp-connections`）。どれも Windows 2000
-  と同じ既定です
-- 起動と終了の音（Windows 2000 の「Windows の起動」と「Windows の終了」。ログオフでも「Windows の終了」）、メッセージ
-  ボックスの音（Wine `message-beep-sound-scheme`、`winmm-expand-sound-paths`）、入力言語（Wine `win32u-external-input-languages`）、Linux のアプリのスタート メニュー、セッションの外からの
-  `yesterdesk-nt-wine`
+- Desktop, taskbar, Start menu (Programs, Administrative Tools, Settings, Search, Run, Shut Down), Quick Launch, folder windows, and My Computer.
+- Control Panel applets (Display, Mouse, Regional Options, System, Power Options and others):
+  - The applets run on Windows 2000's shell32 (Wine `rundll32-shell32-entry-points`).
+  - In Power Options, "モニタの電源を切る" (Turn off monitor) and "システム スタンバイ" (System standby) take effect on Linux, as in XP (Wine `kernelbase-win2k-console-session`, `dlls-power-options-to-linux`).
+- Settings that reach Linux:
+  - Date, time and time zone (Wine `dlls-date-time-to-linux`).
+  - Computer name ("プロパティ" (Properties) of "ネットワーク ID" (Network Identification) in "システムのプロパティ" (System Properties)). The setting changes the Linux hostname and asks for administrator permission (Wine `dlls-computer-name-to-linux`).
+  - Screen resolution.
+  - Mouse and keyboard.
+  - Power options.
+  - Volume: "ボリューム コントロール" (Volume Control) and "サウンドとマルチメディア" (Sounds and Multimedia) show and change the Linux volume and mute (Wine `dlls-sound-volume-to-linux`).
+- Mouse pointer designs: the 8 pointer schemes of Windows 2000. Selecting a scheme also changes the pointers of running programs immediately (Wine `user32-win7-pointer-scheme`).
+- Screen savers and their preview (Wine `winex11-external-screen-saver-setting`, `win32u-win7-other-process-children`):
+  - The session has the 10 screen savers that Windows 2000 Setup installs (3D Maze, 3D Pipes, 3D FlowerBox and others), taken from the media.
+  - Drawing of 3D Pipes uses Wine `opengl32-single-buffered-front-present`.
+- "デザイン" (Appearance) in "画面のプロパティ" (Display Properties):
+  - The tab offers the 36 color schemes of Windows 2000 (from Setup's `hivedef.inf`).
+  - The preview is drawn in the selected scheme (Wine `win32u-sys-colors-temp`).
+  - Applying a scheme also changes running programs, such as the taskbar and desktop, immediately (Wine `win32u-win7-reload-sys-colors`).
+  - The default "Windows スタンダード" (Windows Standard) scheme shows no language warning (Wine `win32u-enumerate-linked-charsets`).
+  - The font of the Japanese color schemes stays Tahoma (8 points) in `hivedef.inf`. Tahoma becomes a small, different typeface in Wine. The session therefore uses MS UI Gothic 9 points, the same as the Japanese default in the same `hivedef.inf`.
+  - Visual effects are the Windows 2000 default (menu bar that is not flat).
+- In "ファイル名を指定して実行" (Run), `control` and `control printers` open the Windows 2000 Control Panel and Printers folder, and `control desk.cpl` and similar commands open Windows 2000 applets (Wine `control-external-shell-folders`).
+- The following behave the same as in XP: minimize and maximize animation (Wine `user32-external-xp-caption-animation`), Briefcase (Wine `ntdll-external-xp-readonly-folders`), and not creating files with stream names (Wine `ntdll-external-xp-no-stream-files`).
+- Explanations of dialog controls: right-clicking a control and choosing "ヘルプ" (Help), or pressing F1, shows the explanation from the media's help files (`windows\help`) in a balloon (Wine `user32-winhlp32-context-popups`, the same as XP).
+- "ユーザーとパスワード" (Users and Passwords):
+  - The applet shows Linux users and groups (Administrators are administrators such as sudo users).
+  - Adding, deleting, full name and description, group membership and password setting reach Linux (the session asks for administrator permission).
+  - The applet uses the same mechanism as XP's "ユーザー アカウント" (User Accounts): the account provider of Wine `netapi32-local-accounts` and `session/account.c`.
+- The "ハードウェア" (Hardware) tab of Mouse and Keyboard: the tab shows the Linux mouse and keyboard as devices matched against the media's msmouse.inf, keyboard.inf and input.inf, and also opens their properties (General, Driver) (Wine `setupapi-input-devices`, the same as XP).
+- "ネットワークとダイヤルアップ接続" (Network and Dial-up Connections), reached from Control Panel, "設定" (Settings) in the Start menu, and "通信" (Communications) in Accessories:
+  - Linux Ethernet and wireless interfaces are listed as "ローカル エリア接続" (Local Area Connection) (Wine `setupapi-win2k-connection-name`).
+  - "状態" (Status) shows connection time, speed and byte counts (Wine `ndis-query-selected-stats`).
+  - The connections offer "無効にする" (Disable) and "有効にする" (Enable).
+  - "プロパティ" (Properties) shows Windows 2000's default components (Client for Microsoft Networks, File and Printer Sharing, TCP/IP, from the media's INF files).
+  - The TCP/IP IP address and DNS (Domain Name System) settings show the Linux values, and changes reach Linux (NetworkManager) (the same as XP: Wine `setupapi-reactos-network-adapters`, `setupapi-win7-network-components`, `setupapi-xp-network-adapters`, `netman-xp-connections`).
+  - Windows 2000's own policies (`NC_ShowSharedAccessUi`, `NC_NewConnectionWizard`) hide connection sharing and the creation of new (dial-up) connections.
+- Private Character Editor (Accessories), the editor for user-defined characters (EUDC):
+  - The editor can save drawn characters (`EUDC.TTE`), and the characters also appear inside text in other programs (Wine `gdi32-eudc`, `win32u-eudc-glyph-substitution`, and the PR's `gdi32-uniscribe-fallback-baseline`, `user32-mui-icons`, `uxtheme-v4-documentation`).
+  - The XP and Windows 7 sessions have the same.
+- Network drives:
+  - "ネットワーク ドライブの割り当て" (Map Network Drive), in the Windows 2000 dialog, connects Samba shares (the same `linuxnp.dll` and gvfs as XP, and Wine's `mpr-persistent-connections`, `mpr-external-connect-dialogs`, `credui-credential-control`, `mpr-network-browsing`).
+  - "切断" (Disconnect) in the drive's right-click menu removes a drive.
+  - The session reconnects "ログオン時に再接続する" (Reconnect at logon) drives at logon, and removes them while the other end does not respond (`netdrive-watch`).
+  - There is no list dialog for "ネットワーク ドライブの切断" (Disconnect Network Drive) in "ツール" (Tools). Windows 2000's mprui.dll has no function in a form that Wine can call.
+- My Network Places: the session places shortcuts to computers on the LAN that have shares (the same `network-places` as XP; Avahi).
+- Web view: Windows 2000's mshtml.dll renders the left pane of folder windows (description, related items, pie chart of drive capacity). Only w2k-explorer.exe loads the media's HTML engine; other programs have no mshtml.
+- Explorer bars: the media's Internet Explorer 6 shdocvw.dll provides "フォルダ" (Folders, the folder tree), "お気に入り" (Favorites) and "履歴" (History, with entries such as "今日" (Today)).
+- Search:
+  - Search covers file names and contained text, the search results folder, and computer search.
+  - The user starts it from "検索" (Search) in the Start menu, F3, or "検索" (Search) in a folder window.
+  - The class and menu registrations come from the registration data of the media's shell32.dll, browseui.dll and shdocvw.dll.
+  - Text search looks for the string in the raw file content, as on a real machine. It therefore does not find words in UTF-16 text or words split by tags in HTML.
+- File types:
+  - The session adds extensions that Wine does not register, from the registration data of the media's HIVECLS.INF and mshtml.dll.
+  - The session does not change associations already in the prefix. It replaces Wine's English type names with the Windows 2000 names.
+  - Among images, BMP opens in Paint, TIFF in Imaging, and GIF, JPEG and PNG in the Linux default application, the same as Web pages.
+  - Audio and video open in Windows Media Player.
+- The "効果" (Effects) tab of Display Properties (desktop icons, visual effects), and "アダプタ" (Adapter), "モニタ" (Monitor) and "トラブルシューティング" (Troubleshoot) under "詳細" (Advanced) of "設定" (Settings) (Windows 2000's plustab.dll, deskadp.dll, deskmon.dll, deskperf.dll).
+- "フォント サイズ" (Font size) under "詳細" (Advanced) of "設定" (Settings) in Display Properties:
+  - The choices are "小さいフォント" (Small Fonts) and "大きいフォント" (Large Fonts) (from the media's font.inf).
+  - Changing the size asks "既存のファイルを使いますか?" (Use the existing files?), as Windows 2000 does (Wine `setupapi-win2k-disk-prompts`).
+  - From the next logon, title bars, menus, fonts and system fonts (120 DPI (dots per inch) bitmap fonts) are the same as at 120 DPI on a real machine (Wine `win32u-external-xp-dpi`, `setupapi-addreg-view-flags`).
+- The size grip in the corner of scroll bars (same shape as Windows 2000). Dragging the grip resizes the window (Wine `win32u-scroll-corner-size-grip`).
+- AutoPlay:
+  - The session runs autorun.inf on CDs and disk images, as Windows 2000 does.
+  - There is no dialog.
+  - Shift skips it. It obeys the CD-ROM bit of NoDriveTypeAutoRun and the Autorun value of the Cdrom service.
+  - `autoplay.exe --watch` does this. Windows 2000's Explorer does not pick up AutoRun from Wine drives.
+- Sharing:
+  - The "共有" (Sharing) tab of folders and drives (Windows 2000's ntshrui.dll) creates and removes Samba shares (the same `linuxshare.dll` and `smb-share` as XP; Wine `netapi32-local-shares`, `hnetcfg-no-firewall-services`, `advapi32-effective-rights`).
+  - A new share grants Everyone read access, as in XP.
+- Notification area (all with the same defaults as Windows 2000):
+  - The volume icon of Windows 2000's stobject.dll: clicking it gives volume and mute, which reach the Linux volume (Wine `winmm-preferred-device-init`).
+  - The power icon: shown when there is a battery, or when "アイコンをタスク バーに常に表示する" (Always show icon on the taskbar) is on.
+  - The network connection icon: controlled by the connection's "接続時にタスク バーにアイコンを表示する" (Show icon in taskbar when connected). Toggling the option adds or removes the icon immediately (Wine `netman-xp-connections`).
+- Also working:
+  - Startup and shutdown sounds (Windows 2000's "Windows の起動" (Start Windows) and "Windows の終了" (Exit Windows); logoff also plays "Windows の終了").
+  - Message box sounds (Wine `message-beep-sound-scheme`, `winmm-expand-sound-paths`).
+  - Input languages (Wine `win32u-external-input-languages`).
+  - A Start menu of Linux applications.
+  - `yesterdesk-nt-wine` from outside the session.
 
-## ログオン画面とロック
+## Logon screen and lock
 
-どれも Windows 2000 の `msgina.dll` のダイアログ（テンプレート、バナーのビットマップ、文字列）と `winlogon.exe` の
-文字列を実行時に読んで、C で描きます（`greeter/w2kdialog.c`）。並べ方とフォントは、yuyukkuri さんが PR #14 で本物の
-Windows 2000 で測った規則（`greeter/w2kdialog.py`）を移したもので、ログオン、シャットダウン、お待ちください、
-Windows のセキュリティ、ログオフの各ダイアログは PR の Python の絵と 1 ピクセルまで同じです。
+All of these screens read Windows 2000's `msgina.dll` dialogs (templates, banner bitmaps, strings) and the strings of `winlogon.exe` at run time, and draw them in C (`greeter/w2kdialog.c`). The layout and fonts follow the rules that yuyukkuri measured on a real Windows 2000 in PR #14 (`greeter/w2kdialog.py`), ported to C. The logon, shutdown, please-wait, Windows Security and logoff dialogs are identical to the PR's Python rendering down to 1 pixel.
 
-- **ログオン画面**（`greeter/win2k-greeter.c`、`greeter/install.sh --win2k`）: 「Windows へログオン」のダイアログが
-  最初から出て、この画面から前回ログオンしたユーザーの名前が入り、パスワードの欄に入力できます。「オプション」で広がり、「シャットダウン」で
-  シャットダウン、再起動、スタンバイ（休止状態）を選べます。パスワードが違うと msgina のメッセージが出ます。
-  `/etc/yesterdesk-nt/win2k-greeter.json` の `"ctrl_alt_del": true` で、先に「Ctrl+Alt+Del キーを押してログオンしてください」
-  を出します（既定は出さない。DisableCAD の Windows 2000 と同じ）。
-- **起動と終了の画面**（`greeter/w2k-splash.c`）: 「お待ちください...」のダイアログで、帯が流れ、「個人設定を適用しています...」
-  「ログオフ スクリプトを実行しています...」「設定を保存しています...」「Windows をシャットダウンしています...」を出します。
-- **画面のロック**（`greeter/shell-lock.c --shell win2k`）: Win+L、スクリーン セーバー、スリープからの復帰で
-  「コンピュータのロック」、Ctrl+Alt+Del で「コンピュータのロックの解除」になります。パスワードは Linux のものです。
-- **Ctrl+Alt+Del**（`greeter/win2k-security.c`）: セッションの中では「Windows のセキュリティ」が出ます。
-  コンピュータのロック、ログオフ、シャットダウン（ログオフ、シャットダウン、再起動）、パスワードの変更（端末で `passwd`）、
-  タスク マネージャ（Windows 2000 のもの）。
-- **管理者の許可**（`greeter/permission-w2k.c`）: Windows 2000 にこのダイアログは無いので、msgina の帯と
-  Windows 2000 のクラシックの見た目で作った独自の配置です。
+- **Logon screen** (`greeter/win2k-greeter.c`, `greeter/install.sh --win2k`):
+  - The "Windows へログオン" (Log On to Windows) dialog appears from the start.
+  - The name of the user who last logged on from this screen is filled in, and the user can type in the password field.
+  - "オプション" (Options) expands the dialog, and "シャットダウン" (Shutdown) offers shutdown, restart and standby (hibernation).
+  - A wrong password shows msgina's message.
+  - With `"ctrl_alt_del": true` in `/etc/yesterdesk-nt/win2k-greeter.json`, the greeter first shows "Ctrl+Alt+Del キーを押してログオンしてください" (Press Ctrl+Alt+Del to log on). The default is not to show it (the same as Windows 2000 with DisableCAD).
+- **Startup and shutdown screens** (`greeter/w2k-splash.c`): the "お待ちください..." (Please wait...) dialog, with a moving band, shows "個人設定を適用しています..." (Applying your personal settings...), "ログオフ スクリプトを実行しています..." (Running logoff scripts...), "設定を保存しています..." (Saving your settings...) and "Windows をシャットダウンしています..." (Windows is shutting down...).
+- **Screen lock** (`greeter/shell-lock.c --shell win2k`): Win+L, the screen saver and resume from sleep show "コンピュータのロック" (Computer Locked). Ctrl+Alt+Del then shows "コンピュータのロックの解除" (Unlock Computer). The password is the Linux password.
+- **Ctrl+Alt+Del** (`greeter/win2k-security.c`): inside the session, Ctrl+Alt+Del shows "Windows のセキュリティ" (Windows Security). The dialog offers Lock Computer, Log Off, Shut Down (log off, shut down, restart), Change Password (`passwd` in a terminal) and Task Manager (the Windows 2000 one).
+- **Administrator permission** (`greeter/permission-w2k.c`): Windows 2000 has no such dialog. The project therefore uses its own layout, built from msgina's band and the Windows 2000 classic look.
 
-ロック中の 2 つのダイアログ（コンピュータのロック、ロックの解除）と許可のダイアログは、手元に Windows 2000 が無いので
-測っていません。msgina のテンプレートと PR の規則から推した配置です（ロックの解除はドメインと「オプション」を除いた
-畳んだ形）。英語のメディアは手元に無いので、英語の絵は確かめていません。
+The two dialogs shown while locked (Computer Locked, Unlock Computer) and the permission dialog have not been measured, because no Windows 2000 machine is available to the project. Their layout is inferred from msgina's templates and the PR's rules (Unlock Computer is the collapsed form without the domain and "オプション" (Options)). No English media is available to the project, so the English rendering has not been checked.
 
-## まだ無いもの
+## Not there yet
 
-- MIDI のファイル（`.mid`）の関連付け。Windows Media Player が使う Wine の DirectShow が MIDI を読めないので、登録していません
-- フォントのファイル（`.ttf` など）を開く画面（`fontview.exe`）
-- 画面のプロパティの「Web」タブ（shell32 の DeskHtmlExt）。登録すると Windows 2000 と同じく「背景」タブが shell32 のものに
-  替わりますが、その「背景」が出ないので登録していません
-- PR の文字の送り幅の Windows 2000 だけの違い（PR の `comctl32-propsheet-frame-own-context`、`user32-set-display-config`）と擬似の太字（`win32u-external-xp-simulated-bold`）。XP では Wine と同じ値で、
-  Windows 2000 だけの違いは手元に Windows 2000 が無く確かめられないので入れていません
+- The file association for MIDI files (`.mid`). Wine's DirectShow, which Windows Media Player uses, cannot read MIDI, so the session does not register the association.
+- The window that opens font files such as `.ttf` (`fontview.exe`).
+- The "Web" tab of Display Properties (shell32's DeskHtmlExt). Registering the tab replaces the "背景" (Background) tab with shell32's version, as in Windows 2000. That "背景" tab does not appear, so the session does not register DeskHtmlExt.
+- The PR's Windows-2000-only differences in character advance widths (the PR's `comctl32-propsheet-frame-own-context`, `user32-set-display-config`) and synthetic bold (`win32u-external-xp-simulated-bold`). XP uses the same values as Wine. The Windows-2000-only differences cannot be verified without a Windows 2000 machine, so the project has not included them.
 
-PR の X11 全体の改良と root で動く部分（Plymouth、音声の権限、設定の補助）は、この取り込みには含めていません。
+This import does not include the PR's improvements to X11 as a whole or the parts that run as root (Plymouth, audio permissions, settings helpers).

@@ -33,14 +33,14 @@ and probe programs in `tests/` that run on both Wine and real Windows. Name the 
 | `package/` | what YesterDesk's package takes ([README.md](README.md)) |
 | `tests/` | integration tests and probes |
 
-Most documents are in Japanese. Start with [docs/README.md](docs/README.md); [docs/design.md](docs/design.md) gives the reasons
-for the main decisions.
+All documents are in English: write new ones in English too, one fact per sentence, and keep them true. Start with
+[docs/README.md](docs/README.md), which lists them by topic; [docs/design.md](docs/design.md) gives the reasons for the main decisions.
 
 ## Working
 
 - Before a commit, run `.local/bin/w4w check-staged` in this folder (`w4w/build.sh` builds it): it refuses Microsoft files and other binaries.
 - Go: in `w4w/`, run `gofmt -l .`, `go vet ./...`, `go test ./...`, and `go vet ./...` with `GOARCH=386` and `GOARCH=arm64`. It is for Linux: elsewhere, set `GOOS=linux` to vet.
-- Wine patches: follow [docs/patches.md](docs/patches.md) ("書式" and "パッチを足すとき"). Add the file, a line at the end of `series` and a row in the table;
+- Wine patches: follow [docs/patches.md](docs/patches.md) (the last two sections). Add the file, a line at the end of `series` and a heading with its text in `docs/patches/FOLDER.md`;
   `go test ./internal/patchstate` checks that they agree. Do not rename or reorder other patches. A new Wine: [README.md](README.md).
 - Behavior that only the shells need is limited with `yesterdesk_nt_external_shell()`. Ordinary Wine applications must not change.
 - `scripts/setup.sh` installs packages and changes the login screen and other system settings. Do not run it, or tests that change accounts or

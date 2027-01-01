@@ -31,7 +31,7 @@ The Linux host wrote the journal only when it ended, in an `atexit`
 handler, which `exec` does not run: after a restart every change to the
 registry since the host had started was gone (a program that registered
 itself and asked for the restart found nothing of it). It writes it before
-the restart now, as the macOS host does (`tools/neo98_linux.cpp`).
+the restart now (`tools/neo98_linux.cpp`).
 
 Test: `tools/test_reboot_registry_host.py` (`tools/reboot_registry_fixture.c`
 writes a value, restarts with `EWX_REBOOT`, and reads it back after the

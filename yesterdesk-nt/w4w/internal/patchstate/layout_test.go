@@ -10,8 +10,8 @@ import (
 )
 
 // TestPatchLayout checks wine/patches of this checkout against its series
-// file and docs/patches.md: every patch is FOLDER/NAME.patch, is in the
-// series once and in the table under its folder's heading once, and no two
+// file and docs/patches: every patch is FOLDER/NAME.patch, is in the
+// series once and has one heading in docs/patches/FOLDER.md, and no two
 // patches share a name (the name is how a patch is referred to).
 func TestPatchLayout(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
@@ -78,40 +78,34 @@ func TestPatchLayout(t *testing.T) {
 		}
 	}
 
-	doc, err := os.ReadFile(filepath.Join(root, "docs", "patches.md"))
-	if err != nil {
-		t.Skip("no docs/patches.md beside this source")
+	docs, err := filepath.Glob(filepath.Join(root, "docs", "patches", "*.md"))
+	if err != nil || len(docs) == 0 {
+		t.Fatal("no docs/patches/*.md beside this source")
 	}
-	heading := regexp.MustCompile("^### `([^`]+)`")
-	row := regexp.MustCompile("^\\| `([^`]+)` \\|")
+	heading := regexp.MustCompile("(?m)^## `([^`]+)`$")
 	inDoc := map[string]bool{}
-	section := ""
-	for _, line := range strings.Split(string(doc), "\n") {
-		if strings.HasPrefix(line, "#") {
-			section = ""
-			if m := heading.FindStringSubmatch(line); m != nil {
-				section = m[1]
+	for _, path := range docs {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		section := strings.TrimSuffix(filepath.Base(path), ".md")
+		for _, m := range heading.FindAllStringSubmatch(string(doc), -1) {
+			name := m[1]
+			switch folder, known := folderOf[name]; {
+			case !known:
+				t.Errorf("docs/patches/%s.md lists %s, which is not a patch", section, name)
+			case folder != section:
+				t.Errorf("docs/patches/%s.md lists %s; the file is in %s", section, name, folder)
+			case inDoc[name]:
+				t.Errorf("docs/patches lists %s twice", name)
 			}
-			continue
+			inDoc[name] = true
 		}
-		m := row.FindStringSubmatch(line)
-		if m == nil || section == "" {
-			continue
-		}
-		name := m[1]
-		switch folder, known := folderOf[name]; {
-		case !known:
-			t.Errorf("docs/patches.md lists %s, which is not a patch", name)
-		case folder != section:
-			t.Errorf("docs/patches.md lists %s under %s; the file is in %s", name, section, folder)
-		case inDoc[name]:
-			t.Errorf("docs/patches.md lists %s twice", name)
-		}
-		inDoc[name] = true
 	}
 	for name, folder := range folderOf {
 		if !inDoc[name] {
-			t.Errorf("docs/patches.md does not list %s (%s)", name, folder)
+			t.Errorf("docs/patches/%s.md does not list %s", folder, name)
 		}
 	}
 }

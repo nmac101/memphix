@@ -30,8 +30,7 @@ the mouse:
 While the window holds the mouse, the Windows pointer is hidden and kept in
 the window. It goes back to the middle once it has gone a quarter of the way
 to an edge, so every step of the hand reaches the program and no movement
-ends at the edge of the window (`DosVmRecentreMouse`). On the Mac the
-title says that Ctrl+Option lets go of the mouse.
+ends at the edge of the window (`DosVmRecentreMouse`).
 
 The window lets go of the mouse in three cases:
 

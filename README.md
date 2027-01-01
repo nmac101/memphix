@@ -25,7 +25,6 @@ Install one or both: neither needs the other. `tools/` has what is for both: the
 
 This is for Windows 98; [yesterdesk-nt](yesterdesk-nt/docs/WINDOWS-VERSIONS.md) says what the others need.
 
-
 - A 64-bit x86 PC with Linux 5.11 or newer and X11: Debian 13, Ubuntu 24.04 or
   later for the package. 3D needs OpenGL 2.1 or Vulkan.
 - An image of the Windows 98 Second Edition CD that came with a PC (OEM), in
@@ -40,7 +39,7 @@ YesterDesk contains no Microsoft software. Setup takes it from your CD.
 On Debian or Ubuntu:
 
 ```sh
-sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
+sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev libgtk2.0-dev \
     cmake ninja-build python3-venv pkg-config zlib1g-dev patchelf \
     libvulkan-dev libshaderc-dev glslang-tools \
     libpipewire-0.3-dev libxcomposite-dev libxdamage-dev libx11-xcb-dev curl xz-utils \
@@ -63,6 +62,22 @@ image and the product key and installs Windows.
 [yesterdesk-9x/ARCHITECTURE.md](yesterdesk-9x/ARCHITECTURE.md) explains how the inside works, and
 [yesterdesk-9x/docs/KNOWN-GAPS.md](yesterdesk-9x/docs/KNOWN-GAPS.md) lists what Windows 98 does and YesterDesk does
 not do yet.
+
+## Finding your way in the source
+
+For developers and AI models. Every folder's documents say what is true now; read the one for the part you change.
+
+| To learn about | Read |
+| --- | --- |
+| Windows 98: how the engine and the desktop work | [yesterdesk-9x/ARCHITECTURE.md](yesterdesk-9x/ARCHITECTURE.md), then the list in [yesterdesk-9x/docs/README.md](yesterdesk-9x/docs/README.md) |
+| Windows 2000, XP, 7 and ReactOS | [yesterdesk-nt/AGENTS.md](yesterdesk-nt/AGENTS.md) (rules and folders), then [yesterdesk-nt/docs/README.md](yesterdesk-nt/docs/README.md) |
+| One of our patches for Wine | [yesterdesk-nt/docs/patches.md](yesterdesk-nt/docs/patches.md), then the file of the patch's folder in `yesterdesk-nt/docs/patches/`: each patch has a heading with its name |
+| Driving a session from a program (MCP) | [yesterdesk-shared/automation/AUTOMATION.md](yesterdesk-shared/automation/AUTOMATION.md) |
+| Windows Update for Linux packages | [yesterdesk-shared/windows-update/WINDOWS-UPDATE.md](yesterdesk-shared/windows-update/WINDOWS-UPDATE.md) |
+
+`yesterdesk-shared/` holds the code that both parts use: the window manager's core (`wm`), the look of Linux
+programs (`look`), disc images (`disc`), the tray menu (`tray`), file dialogs and screen sharing (`portal`),
+text-mode screens (`screen`), the session's helpers (`session`), and the two above.
 
 ## License
 

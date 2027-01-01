@@ -156,7 +156,7 @@ other schemes and their cursor files come with the Windows component
 
 The pointer shows the picture of the cursor in every host. In the window of
 the desktop, USER draws it into the frame, animated ones step by step; in
-the seamless view of the Linux and the macOS host, the host's own pointer
+the seamless view, the host's own pointer
 takes the picture of the cursor, and of an animated cursor the frame due
 now. A cursor the scheme replaced is never shown as the host's own pointer
 of the same kind.
@@ -200,12 +200,6 @@ trail there by the same rule without drawing it (`AdvanceHostTrail`,
   shows each picture as a small window of its own over everything, shaped
   to the cursor's opaque pixels and transparent to the mouse
   (`tools/host_seamless_linux.h`).
-- The macOS host shows each picture as a small borderless window over the
-  guest's windows, transparent to the mouse, with the Mac cursor the
-  pointer had there, as the pointer itself shows it (`Trail` in
-  `tools/host_seamless.mm`, `seamless_trail` in `tools/neo98_host.cpp`).
-  This is written after the X11 host and has not yet been built or seen on
-  a Mac.
 
 Before, the seamless view had no trail.
 
@@ -244,7 +238,7 @@ Windows 95 has the doubling alone and answers `FALSE` for
 `SPI_GETMOUSESPEED`.
 
 Neo98 applies this where the guest owns the motion: `mouse_event` without
-`MOUSEEVENTF_ABSOLUTE`, and the relative mode of the Linux and the macOS
+`MOUSEEVENTF_ABSOLUTE`, and the relative mode of the
 host, which a program gets that puts the pointer back to the middle again
 and again or that holds DirectInput's mouse exclusively: the pointer then
 moves by the hand's distance accelerated, while DirectInput's own data keep
@@ -500,8 +494,6 @@ moves the focus instead; `keydown=11`, `key=09`, `keyup=11` switch the page.
 - "Smooth edges of screen fonts": at 8 pixels, where two glyphs of Arial
   overlap, three pixels are a level lighter or darker than in Windows; the
   extents of such text were not measured.
-- Pointer trails in the seamless view of macOS are written but not yet
-  built or seen on a Mac (above).
 - Neo98 answers the actions 2000h to 2005h as Windows 98 does (above), but
   has no lock of the foreground behind `SPI_GETFOREGROUNDLOCKTIMEOUT`: a
   background process that calls `SetForegroundWindow` within the time after

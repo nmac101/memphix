@@ -1,138 +1,127 @@
-# ReactOS のシェル
+# The ReactOS shell
 
-XP の ISO が無くても試せるように、[ReactOS](https://reactos.org/) の `explorer.exe` とその周りの DLL を、XP のシェルの代わりに
-動かすセッションです。見た目は ReactOS の「クラシック」（Windows 2000 の「Windows スタンダード」の配色）です。
-XP のシェルと同じ Wine、同じ bridge（ウィンドウマネージャー、代理ウィンドウ、トレイ）、同じ supervisor で動きます。
+The ReactOS shell session runs the `explorer.exe` of [ReactOS](https://reactos.org/), and the DLLs around it, in place of the XP shell, so that users can try the project without an XP ISO. The look is ReactOS "Classic" (the "Windows Standard" color scheme of Windows 2000). The session runs on the same Wine, the same bridge (WM (window manager), proxy windows, tray) and the same supervisor as the XP shell.
 
 ```sh
-scripts/setup.sh --shell reactos --lang ja    # 英語なら --lang en
+scripts/setup.sh --shell reactos --lang ja    # for English, --lang en
 ```
 
-ログイン画面でセッション「**ReactOS Shell (Wine, X11)**」を選びます。XP のシェルも入れてあれば、両方のセッションが並びます。
+The user selects the session "**ReactOS Shell (Wine, X11)**" on the login screen. If the XP shell is also installed, both sessions are listed together.
 
-## 使う ReactOS のファイル
+## ReactOS files used
 
-`w4w extract-reactos` が、ReactOS の公式のリリース（GitHub の `0.4.16-release` の `ReactOS-0.4.16-i386.zip`）を取得し、
-SHA-256 を確かめて、ISO から次のものだけを `.local/assets-reactos` に取り出します。取得した zip は `.local/dl` に残ります。
-`--zip` で手元の zip も使えます。
+`w4w extract-reactos` downloads the official ReactOS release (`ReactOS-0.4.16-i386.zip` of `0.4.16-release` on GitHub), verifies its SHA-256, and extracts only the following from the ISO into `.local/assets-reactos`. The downloaded zip stays in `.local/dl`. `--zip` lets the user supply a local zip.
 
-| ファイル | 使い方 |
+| Files | Use |
 |---|---|
-| `explorer.exe` | `C:\ros\ros-explorer.exe` として置くシェル |
-| `shell32`、`browseui`、`shdocvw`、`shlwapi`、`comctl32`（5 と 6）、`zipfldr` | ros-explorer.exe だけが使う DLL |
-| `msgina` | 「シャットダウン」と「ログオフ」のダイアログ |
-| `tahoma`、`tahomabd`、`Marlett`、`DroidSansFallback` | ReactOS の自由なフォント（日本語の字は DroidSansFallback。.NET の WPF はこのフォントを探さないので、WPF のプログラムの日本語は□になる） |
-| `user32.dll` | カーソルだけを読み、X のカーソルテーマ `yesterdesk-nt-reactos` を作ります |
-| `Nebula.bmp` | ReactOS の既定の壁紙 |
-| `lautus`、`lunar`、`mizu` の `.msstyles` | 任意のテーマ（既定はクラシック） |
-| `calc`、`charmap`、`mspaint`、`wordpad`、`sndrec32`、`magnify`、`osk`、`sol`、`spider`、`winmine`、`cards.dll`、`inf/shortcuts.inf` | ReactOS 自身のアクセサリとゲーム。`C:\reactos\apps` に置き（Wine の WordPad はシステムのディレクトリにあるので別にします）、スタート メニューの項目を ReactOS のセットアップと同じく `shortcuts.inf` の名前で 1 回だけ作ります。フォルダは Linux のアプリと同じ（「アクセサリ」「ゲーム」） |
+| `explorer.exe` | The shell, placed as `C:\ros\ros-explorer.exe` |
+| `shell32`, `browseui`, `shdocvw`, `shlwapi`, `comctl32` (5 and 6), `zipfldr` | DLLs that only ros-explorer.exe uses |
+| `msgina` | The "シャットダウン" (Shut Down) and "ログオフ" (Log Off) dialogs |
+| `tahoma`, `tahomabd`, `Marlett`, `DroidSansFallback` | ReactOS's free fonts (see the note on DroidSansFallback below) |
+| `user32.dll` | Read only for the cursors; the project builds the X cursor theme `yesterdesk-nt-reactos` from it |
+| `Nebula.bmp` | ReactOS's default wallpaper |
+| `.msstyles` of `lautus`, `lunar`, `mizu` | Optional themes (the default is Classic) |
+| `calc`, `charmap`, `mspaint`, `wordpad`, `sndrec32`, `magnify`, `osk`, `sol`, `spider`, `winmine`, `cards.dll`, `inf/shortcuts.inf` | ReactOS's own accessories and games (see below) |
 
-32bit 版（i386）を使います。XP のシェルと同じ WoW64 の 32bit の経路で動き、64bit の ReactOS は毎晩のビルドしかないためです。
+- DroidSansFallback provides the Japanese glyphs. .NET's WPF does not search this font, so Japanese text in WPF programs shows as □.
+- The session places ReactOS's own accessories and games in `C:\reactos\apps`. They are kept separate because Wine's WordPad is in the system directory.
+- The session creates their Start menu items once only, under the names in `shortcuts.inf`, as ReactOS Setup does. The folders are the same as for Linux applications ("アクセサリ" (Accessories) and "ゲーム" (Games)).
 
-### ライセンス
+The project uses the 32-bit (i386) version. The 32-bit version runs on the same WoW64 32-bit path as the XP shell, and 64-bit ReactOS exists only as nightly builds.
 
-ReactOS は全体として GPL-2.0-or-later です。使う DLL のソースは大半が LGPL-2.1-or-later（Wine に由来するものを含みます）で、
-一部のファイルが GPL-2.0 です。フォントはそれぞれのライセンス（Bitstream Vera 系、GPL とフォントの例外、Apache-2.0）です。
-yesterdesk-nt は ReactOS のファイルを同梱せず、公式のリリースから取得して使うだけです。取り出したファイルを配るときは、
-GPL と LGPL に従い、対応するソース（`manifest.json` の `source`、ReactOS の `0.4.16-release` のタグ）を示してください。
+### License
 
-## prefix（`w4w reactos`）
+- ReactOS as a whole is GPL-2.0-or-later.
+- Most of the sources of the DLLs used are LGPL-2.1-or-later (including those derived from Wine), and some files are GPL-2.0.
+- The fonts have their own licenses (Bitstream Vera family, GPL with the font exception, Apache-2.0).
+- yesterdesk-nt does not bundle ReactOS files. It only obtains them from the official release and uses them.
+- Anyone who distributes the extracted files must follow the GPL and LGPL and point to the corresponding source (`source` in `manifest.json`, the `0.4.16-release` tag of ReactOS).
 
-`.local/prefix-reactos` は WoW64 の prefix で、XP の prefix と同じ考え方で作ります。
+## Wine prefix (`w4w reactos`)
 
-- ReactOS の DLL は `syswow64` に置きます（shell32 などは KnownDlls なので、exe の隣は探されません）。prefix 全体では
-  Wine の DLL のまま（DllOverrides の `builtin`）にし、`ros-explorer.exe` だけに AppDefaults で `native` を使わせます。
-  Common Controls 6 は `C:\ros\comctl32.dll` に置き、ros-explorer.exe だけがそれを使います（Wine のパッチ `ntdll-external-reactos-comctl32`。Windows 7 の
-  `ntdll-external-win7-comctl32` と同じ仕組み）。`winsxs` の Wine のアセンブリはそのままで、ほかのプログラムは Wine の Common Controls 6 を使います
-  （以前は Wine のファイルを置き換えていたため、ほかの 32bit のアプリでボタンやエディットが作られませんでした）。
-- ReactOS の explorer は、`HKLM\...\Winlogon` の `Shell` に自分のファイル名があるときだけシェルになります。`ros-explorer.exe` にします。
-- COM の登録などは、ReactOS の shell32、browseui、shdocvw 自身の `DllRegisterServer` に書かせます（32bit の view）。
-- フォルダの「開く」と「エクスプローラ」は ros-explorer.exe で開きます（ReactOS の hivecls.inf と同じ形）。
-- ファイルの種類の名前は、ReactOS の shell32 にあるものはそこから読ませ、prefix に入れていないプログラム（ReactOS のメモ帳、画像ビューア、
-  レジストリ エディタ）にあるものはレジストリに直接書きます。読めない名前があると、一覧は 1 行を描くたびにそのファイルを開き直します。
-- 日本語では、Tahoma などの UI のフォントに DroidSansFallback を FontLink でつなぎます。Wine はロケールの違う起動で
-  FontLink を作り直すので、prefix はそのロケールで作り、セッションの前の `stage` で入れ直します。
-  FontLink の届かない所（フォルダの窓のアドレス欄など）と Linux のアプリのために、`setup.sh` は日本語のとき `fonts-noto-cjk` も入れます。
-- 日本語では、スタートメニューの「スタートアップ」と「管理ツール」のフォルダを ReactOS と同じ日本語の名前にします（Wine は英語の名前で作ります）。
-  Wine は User Shell Folders の場所を使うので、名前を変えたフォルダをそのまま使います。
-- ReactOS の shell32 が desktop.ini を置くフォルダ（Music、Pictures、Favorites、スタートメニューなど）は、ReactOS と同じアイコンで出ます。
-  ReactOS は読み取り専用の印を付けますが、Wine はフォルダのその印を残さないので、代わりにシステム属性を付けます。
-- 見た目（作るときだけ）: テーマを切り（クラシック）、ReactOS の既定の配色（`win32ss/gdi/ntgdi/stockobj.c`）と寸法と
-  フォント（`boot/bootdata/hivedef.inf`）、壁紙 Nebula（塗りつぶし）、スタートメニューの「ログオフ」。
-  Wine の名前空間の「Internet」と「/」はデスクトップに出しません。「ヘルプとサポート」は出しません（Wine にヘルプが無いため）。
-- 「ファイル名を指定して実行」とアドレス欄の入力候補（`CLSID_ACListISF`、browseui）は、自前の `C:\ros\roscomplete.dll`
-  （`xp-explorer/helpers/roscomplete.c`）を通します。ReactOS 0.4.16 は、候補を読むスレッドの途中で一覧を作り直すので、入力中に
-  シェルが落ちることがありました。この DLL は browseui のオブジェクトへの呼び出しを 1 つずつ通します。
-- ReactOS 0.4.16 の shell32.dll の 1 バイトを直します（`w4w reactos` の `fixes`。リリースのファイルと SHA-256 が
-  一致するときだけ）。`CChangeNotifyServer::ShouldNotify` は「ドライブが増えた」（`SHCNE_DRIVEADD`）を全部の窓に送り、
-  `CDefView::OnChangeNotify` はそれを自分の項目として足すため、ドライブが増えると開いているフォルダの窓に「E:\」の項目が
-  出ていました。マスク `SHCNE_GLOBALEVENTS` からこのビットを外し、マイ コンピュータの窓とフォルダのツリーにだけ届けます。
-  取り出したファイル（`w4w extract-reactos`）はそのままで、prefix の `C:\ros\native` の写しを直します。
-- ファイルの種類: `.txt`、`.bat`、`.reg`、`.bmp`、`.png`、`.dll` など、Wine が登録しない拡張子を、ReactOS の `registry.inf` から
-  登録します（prefix にある拡張子は変えません）。画像はペイントで開きます（ReactOS の画像ビューア shimgvw.dll は取り出しません）。
-  フォルダの「開く」は ReactOS と同じくコマンドだけにし、Wine の `wine.inf` の `ddeexec` は消します（「Run」に入れた
-  フォルダが開きませんでした）。
-- `w4w reactos stage` は毎回のセッションの前に動き、Wine の更新で上書きされた DLL と登録を入れ直します。
+`.local/prefix-reactos` is a WoW64 Wine prefix (Wine configuration directory), built on the same approach as the XP prefix.
 
-## セッション
+- DLL placement:
+  - The ReactOS DLLs go in `syswow64` (shell32 and others are KnownDlls, so the directory next to the exe is not searched).
+  - The prefix as a whole stays on Wine's DLLs (`builtin` in DllOverrides). Only `ros-explorer.exe` uses `native`, through AppDefaults.
+  - Common Controls 6 goes in `C:\ros\comctl32.dll`, and only ros-explorer.exe uses it (Wine patch `ntdll-external-reactos-comctl32`; the same mechanism as `ntdll-external-win7-comctl32` for Windows 7).
+  - The Wine assembly in `winsxs` stays as it is, and other programs use Wine's Common Controls 6. An earlier version replaced the Wine files, so other 32-bit applications did not create their buttons and edit controls.
+- ReactOS's explorer becomes the shell only when `Shell` under `HKLM\...\Winlogon` holds its own file name. The prefix sets `Shell` to `ros-explorer.exe`.
+- The `DllRegisterServer` of ReactOS's own shell32, browseui and shdocvw writes the COM (Component Object Model) registrations and similar data (32-bit view).
+- The folder "開く" (Open) and "エクスプローラ" (Explore) verbs open with ros-explorer.exe (the same form as ReactOS's hivecls.inf).
+- File type names:
+  - Names that ReactOS's shell32 has are read from shell32.
+  - Names that belong to programs not put in the prefix (ReactOS's Notepad, image viewer, registry editor) are written directly to the registry.
+  - If a name cannot be read, the file list reopens that file every time it draws 1 row.
+- Japanese UI (user interface) fonts:
+  - In Japanese, the prefix links DroidSansFallback by FontLink to UI fonts such as Tahoma.
+  - Wine rebuilds FontLink when started under a different locale. The prefix is therefore created in that locale, and `stage` re-adds the links before each session.
+  - For places that FontLink does not reach (such as the address bar of folder windows) and for Linux applications, `setup.sh` also installs `fonts-noto-cjk` when the language is Japanese.
+- In Japanese, the prefix gives the Start menu folders "スタートアップ" (Startup) and "管理ツール" (Administrative Tools) the same Japanese names as ReactOS (Wine creates them with English names). Wine uses the locations in User Shell Folders, so it uses the renamed folders as they are.
+- Folders where ReactOS's shell32 places desktop.ini (Music, Pictures, Favorites, Start menu and others) show the same icons as in ReactOS. ReactOS marks such folders read-only, but Wine does not keep that mark on folders, so the prefix sets the system attribute instead.
+- Appearance (set only when the prefix is created):
+  - The theme is turned off (Classic).
+  - ReactOS's default color scheme (`win32ss/gdi/ntgdi/stockobj.c`), metrics and fonts (`boot/bootdata/hivedef.inf`).
+  - The Nebula wallpaper (filled).
+  - "ログオフ" (Log Off) in the Start menu.
+  - The "Internet" and "/" items of Wine's namespace are not shown on the desktop.
+  - "ヘルプとサポート" (Help and Support) is not shown, because Wine has no Help.
+- The input suggestions of "ファイル名を指定して実行" (Run) and the address bar (`CLSID_ACListISF`, browseui) go through the project's own `C:\ros\roscomplete.dll` (`xp-explorer/helpers/roscomplete.c`):
+  - ReactOS 0.4.16 rebuilds the list while the thread that reads the suggestions is still running, so the shell could crash while the user was typing.
+  - `roscomplete.dll` passes the calls to the browseui object through one at a time.
+- The prefix fixes 1 byte of ReactOS 0.4.16's shell32.dll (`fixes` of `w4w reactos`; only when the SHA-256 matches the release file):
+  - `CChangeNotifyServer::ShouldNotify` sends "a drive was added" (`SHCNE_DRIVEADD`) to every window.
+  - `CDefView::OnChangeNotify` adds the drive as one of its own items. An "E:\" item therefore appeared in open folder windows when a drive was added.
+  - The fix removes this bit from the mask `SHCNE_GLOBALEVENTS`, so that the notification reaches only My Computer windows and the folder tree.
+  - The extracted file (from `w4w extract-reactos`) stays unchanged. The fix is applied to the copy in `C:\ros\native` in the prefix.
+- File types:
+  - The prefix registers extensions that Wine does not register, such as `.txt`, `.bat`, `.reg`, `.bmp`, `.png` and `.dll`, from ReactOS's `registry.inf`. It does not change extensions already in the prefix.
+  - Images open in Paint (ReactOS's image viewer shimgvw.dll is not extracted).
+  - The folder "開く" (Open) verb has only a command, as in ReactOS. The prefix deletes the `ddeexec` from Wine's `wine.inf`, because a folder put in "Run" did not open.
+- `w4w reactos stage` runs before every session and restores the DLLs and registrations that a Wine update overwrote.
 
-session.json（`~/.config/yesterdesk-nt/reactos-session.json`）の `"shell": "reactos"` で、supervisor は次のように動きます。
+## Session
 
-- `C:\ros\ros-explorer.exe` を起動し、`w4w reactos stage` を使います。XP のようこそ画面は出しません。
-- `YESTERDESK_NT_FOLDER_SHELL` を設定します。ReactOS のシェルはコントロール パネル、検索、Win+E、ショートカットの「リンク先を開く」を
-  `explorer.exe` の起動で開きますが、この prefix の explorer.exe は Wine のデスクトップの管理です。パッチ `explorer-external-folder-shell` で、Wine の explorer は
-  そうした起動を ros-explorer.exe に渡します。
-- `YESTERDESK_NT_SWITCHER=reactos` を設定し、proxy は Alt+Tab の窓を ReactOS の形（`appswitch.c`）で描きます。
+With `"shell": "reactos"` in session.json (`~/.config/yesterdesk-nt/reactos-session.json`), the supervisor behaves as follows.
 
-bridge と XP 向けのパッチは、そのまま ReactOS のシェルにも効きます（タスクバーのボタン、Linux の窓の枠、Alt+Tab、
-Windows キーと Ctrl+Esc、通知領域、ログオフとシャットダウン）。
+- The supervisor starts `C:\ros\ros-explorer.exe` and uses `w4w reactos stage`. It does not show the XP welcome screen.
+- The supervisor sets `YESTERDESK_NT_FOLDER_SHELL`:
+  - The ReactOS shell opens Control Panel, Search, Win+E and a shortcut's "リンク先を開く" (Open target location) by launching `explorer.exe`.
+  - The explorer.exe of this prefix is Wine's desktop manager.
+  - With the patch `explorer-external-folder-shell`, Wine's explorer passes such launches to ros-explorer.exe.
+- The supervisor sets `YESTERDESK_NT_SWITCHER=reactos`, and the proxy draws the Alt+Tab window in the ReactOS style (`appswitch.c`).
 
-クイック起動は、タスクバーの右クリック →「Toolbars」→「Quick Launch」で出ます。prefix がクイック起動のフォルダ
-（`%APPDATA%\Microsoft\Internet Explorer\Quick Launch`）を作ります（無いと「Cannot create toolbar.」）。ただし ReactOS 0.4.16 の
-explorer はツールバーの配置を保存しないので（ReactOS 自身の制限。ツールバーのフォルダも保存しません）、セッションごとに出し直します。
+The bridge and the patches made for XP also apply to the ReactOS shell as they are (taskbar buttons, frames of Linux windows, Alt+Tab, the Windows key and Ctrl+Esc, notification area, logoff and shutdown).
 
-## テーマ（任意）
+The user shows Quick Launch by right-clicking the taskbar → "Toolbars" → "Quick Launch". The prefix creates the Quick Launch folder (`%APPDATA%\Microsoft\Internet Explorer\Quick Launch`); without the folder, ReactOS shows "Cannot create toolbar.". ReactOS 0.4.16's explorer does not save the toolbar layout (a limitation of ReactOS itself; it does not save toolbar folders either), so the user has to show Quick Launch again in each session.
 
-既定はクラシックですが、ReactOS の 3 つのテーマも選べます。`scripts/setup.sh --shell reactos --theme lautus`（`lunar`、`mizu`）、
-または `.local/bin/w4w reactos theme PREFIX lautus`。テーマは Wine の uxtheme が描きます（`prefix/theme-settings.c` の
-`msstyles` で当てます）。ReactOS のテーマのスタートボタンは負の余白を持つので、Wine のパッチ `uxtheme-negative-theme-margins` で余白の負の値を読めるようにしました。
+## Themes (optional)
 
-## ログイン画面（任意）
+The default is Classic, but the user can also select ReactOS's 3 themes: `scripts/setup.sh --shell reactos --theme lautus` (`lunar`, `mizu`), or `.local/bin/w4w reactos theme PREFIX lautus`. Wine's uxtheme draws the themes (applied with `msstyles` of `prefix/theme-settings.c`). The Start button of the ReactOS themes has negative margins, so the Wine patch `uxtheme-negative-theme-margins` makes negative margin values readable.
 
-`scripts/setup.sh --shell reactos --greeter` で、LightDM のログイン画面を ReactOS のもの（`greeter/reactos-greeter.c`）にします。
-ReactOS の msgina.dll のダイアログ（「Ctrl-Alt-Delete キーを押してください」→「ログオン」、「シャットダウン」）を、テンプレートの
-配置と文言（日本語と英語）、バナーの画像のまま、ReactOS の壁紙の上にクラシックの見た目で描きます（`greeter/rosdialog.c`）。
-認証は LightDM と PAM が行います。
+## Login screen (optional)
 
-- 「ようこそ」では Ctrl+Alt+Delete で「ログオン」に進みます。`/etc/yesterdesk-nt/reactos-greeter.json` の `"ctrl_alt_del": false` で、
-  最初から「ログオン」を出します。
-- 「ログオン」の利用者名は、この画面から前回ログオンした利用者です（Windows と同じ。LightDM の利用者の切り替えでは、切り替え先の利用者）。ログオン先はこのマシンの名前です。
-- 「シャットダウン」では、シャットダウンと再起動（できるならスリープ）を選べます。
-- 配置は 1024×768 の ReactOS 0.4.16 で測った位置と同じです（`tests/reactos_greeter.py`）。
-- 長い利用者名とパスワードは、入力欄の中で左へ送ります。ロック画面（同じ `greeter/rosdialog.c` で描く「コンピュータはロック中です」と
-  「コンピュータをアンロックする」）のコンピューター名と利用者名は、ダイアログの中で折り返し、欄に入りきらない分は「...」で切ります。
-- ログオン後と終わるときは、「お待ちください...」のダイアログで帯が流れ、「個人の設定を適用しています...」「Logging off...」
-  「設定を保存しています...」「シャットダウン中...」を出します（`greeter/ros-splash.c`）。文字は winlogon.exe、帯の動きは msgina と
-  同じです。`--greeter` なしでも出ます（session.json の `welcome_screen` で止められます）。
+`scripts/setup.sh --shell reactos --greeter` changes the LightDM login screen to the ReactOS one (`greeter/reactos-greeter.c`). The greeter draws the dialogs of ReactOS's msgina.dll ("Ctrl-Alt-Delete キーを押してください" (Press Ctrl-Alt-Delete) → "ログオン" (Log On), and "シャットダウン" (Shut Down)) over the ReactOS wallpaper with the Classic look (`greeter/rosdialog.c`). The greeter keeps the templates' layout and wording (Japanese and English) and the banner image. LightDM and PAM perform authentication.
 
-## XP のシェルとの違い・制限
+- On "ようこそ" (Welcome), Ctrl+Alt+Delete advances to "ログオン" (Log On). With `"ctrl_alt_del": false` in `/etc/yesterdesk-nt/reactos-greeter.json`, the greeter shows "ログオン" from the start.
+- The user name on "ログオン" is the user who last logged on from this screen (the same as Windows; when switching users in LightDM, the user being switched to). The logon target is the name of this machine.
+- "シャットダウン" (Shut Down) offers shutdown and restart (and sleep if possible).
+- The layout matches the positions measured on ReactOS 0.4.16 at 1024×768 (`tests/reactos_greeter.py`).
+- Long user names and passwords scroll left inside the input field. On the lock screen ("コンピュータはロック中です" (Computer is locked) and "コンピュータをアンロックする" (Unlock computer), drawn by the same `greeter/rosdialog.c`), the computer name and user name wrap inside the dialog, and text that does not fit the field is cut with "...".
+- After logon and at exit, the "お待ちください..." (Please wait...) dialog, with a moving band, shows "個人の設定を適用しています..." (Applying your personal settings...), "Logging off...", "設定を保存しています..." (Saving your settings...) and "シャットダウン中..." (Shutting down...) (`greeter/ros-splash.c`). The text comes from winlogon.exe, and the band moves the same way as in msgina. These screens appear even without `--greeter` (`welcome_screen` in session.json turns them off).
 
-- 見た目は ReactOS に近づけましたが、XP のシェルのように画素単位では合わせていません。とくに字は、ReactOS が太字を
-  標準の Tahoma から合成するのに対し、Wine は `tahomabd.ttf` を使うので、太字の幅が違います。
-- 「ヘルプとサポート」とプリンターの設定は Wine にその部品が無いので使えません。ネットワーク接続は ReactOS のものが Linux の
-  インターフェイスと NetworkManager につながります（[architecture.md](architecture.md)）。
-- コントロール パネルの「フォルダ オプション」は `rundll32.exe shell32.dll,Options_RunDLL 0` を起動します。Wine の shell32 にはその入口が
-  無いので、Wine の `rundll32-shell32-entry-points` が `C:\ros\ros-rundll32.exe`（`w4w reactos stage` が置く Wine の 32 ビットの rundll32 の複製。ReactOS の
-  shell の DLL を使います）で動かし直し、ReactOS のダイアログが開きます。「表示」タブの「詳細設定」の一覧は、ReactOS の
-  セットアップが書く項目（ISO の `registry.inf`）を `w4w reactos stage` が prefix に入れます。
-- XP と Windows 7 の部品のうち、Microsoft のメディアから取るもの（Jet 4.0 と DAO、MIDI の音色 `gm.dls`、Internet Explorer 6 の
-  ウィザード、Windows Media Player）は、ReactOS には同じものが無いので入りません。Wine 側の直し（ウィザードの題名、RichEdit、
-  MSXML、UNC のゾーンなど）は ReactOS のシェルにも効きます。
-- 自動再生と CD の AutoRun はありません（XP と Windows 2000 のシェルにはあります）。ReactOS 自身の動きを確かめてから合わせる、
-  今後の候補です。
-- フォルダの窓の「フォルダ」の一覧には、Wine の Unix のルート（`/`）も出ます（デスクトップには出しません）。
-- Linux のアプリは、`.desktop` に作業ディレクトリ（`Path`）が無いと prefix の `C:\windows` から始まります（XP のシェルと同じ）。
-- モニターが 2 台以上あると、デスクトップは主モニターだけを覆い、ほかのモニターは黒いままです。ReactOS の explorer が
-  複数モニターに対応していないためです（`CDesktopBrowser.cpp` の `MULTIMONITOR_SUPPORT` が無効）。
+## Differences from the XP shell and limitations
 
-試験は `tests/reactos_session.py`（[development.md](development.md)）です。
+- The look is close to ReactOS but is not matched pixel by pixel, as the XP shell is. Text differs in particular: ReactOS synthesizes bold from regular Tahoma, while Wine uses `tahomabd.ttf`, so the widths of bold text differ.
+- "ヘルプとサポート" (Help and Support) and printer settings cannot be used, because Wine lacks those components. ReactOS's network connections connect to the Linux interfaces and NetworkManager ([architecture/linux-settings.md](architecture/linux-settings.md)).
+- Control Panel's "フォルダ オプション" (Folder Options):
+  - The item launches `rundll32.exe shell32.dll,Options_RunDLL 0`. Wine's shell32 has no such entry point.
+  - Wine's `rundll32-shell32-entry-points` therefore reruns the command with `C:\ros\ros-rundll32.exe` (a copy of Wine's 32-bit rundll32, placed by `w4w reactos stage`, that uses the ReactOS shell DLLs), and the ReactOS dialog opens.
+  - For the "詳細設定" (Advanced settings) list on the "表示" (View) tab, `w4w reactos stage` puts into the prefix the entries that ReactOS Setup writes (the ISO's `registry.inf`).
+- Among the XP and Windows 7 components, those taken from Microsoft media (Jet 4.0 and DAO, the MIDI sound set `gm.dls`, the Internet Explorer 6 wizards, Windows Media Player) are not included, because ReactOS has no equivalent. Fixes on the Wine side (wizard titles, RichEdit, MSXML, UNC (Universal Naming Convention) zones and others) also apply to the ReactOS shell.
+- There is no AutoPlay and no CD AutoRun (the XP and Windows 2000 shells have them). Adding them after checking ReactOS's own behavior is a future candidate.
+- The "フォルダ" (Folders) list in folder windows also shows Wine's Unix root (`/`) (the desktop does not show it).
+- A Linux application whose `.desktop` file has no working directory (`Path`) starts in the prefix's `C:\windows` (the same as the XP shell).
+- With 2 or more monitors, the desktop covers only the primary monitor, and the other monitors stay black. The reason is that ReactOS's explorer does not support multiple monitors (`MULTIMONITOR_SUPPORT` in `CDesktopBrowser.cpp` is disabled).
+
+The test is `tests/reactos_session.py` ([testing.md](testing.md)).

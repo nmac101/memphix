@@ -181,17 +181,13 @@ ended with "Could not open drive C:". It also takes a copy whose names are
 not in capitals (`Windows/Explorer.exe`), which Linux tells apart from
 `WINDOWS/EXPLORER.EXE` (`tools/test_linux_setup.py`).
 
-Both setup assistants run it. The one of the Mac app only took drives with
-the marker of setup (`.neo98-setup.json`) before and said "No Windows 98
-installation found in" of every folder off a PC. "Use existing
-installation..." now takes a folder with EXPLORER.EXE, the two registry
+Setup runs it. "Use existing installation..." takes a folder with EXPLORER.EXE, the two registry
 files and VGAFIX.FON in its Windows folder, or the folder above the only one
 of that kind, and imports it. The import works on a copy, because the folder
-may be all that is left of the PC; on APFS the copy is a clone, which takes
-seconds and no space. It goes to the install location of the form, or to a
+may be all that is left of the PC. It goes to the install location of the form, or to a
 free `~/Neo98` or `~/Windows 98` when that location is the old drive itself or
 has a drive C: already. The same happens when such a folder is chosen as the
-machine folder in the settings (`tools/test_setup_assistant_host.py`).
+machine folder in the settings (`tools/test_linux_setup.py`).
 
 Such a copy may also spell its umlauts as a letter and a combining mark
 ([HOST-DRIVES.md](HOST-DRIVES.md), "Names on the disk").
@@ -219,7 +215,7 @@ driver. Microsoft Games stood before Microsoft Office in the same way.
 into the sidecars of the new drive. It looks, in this order,
 
 - at the disk itself, when the folder is a mounted FAT disk and the host finds
-  files by their short names: Linux does, macOS 27 does not;
+  files by their short names, as Linux does;
 - otherwise at what the files of the PC say. A shortcut holds the long and the
   short name of every folder on the way to its target. A path in SYSTEM.DAT,
   USER.DAT, an .INI file, a PIF, a batch file or the log of an installer gives

@@ -1,0 +1,157 @@
+# Windows' settings that change Linux
+
+## Configuring Linux from the Windows settings screens (`session/settings.c`)
+
+- The project makes shell settings go through Windows' own settings screens as much as possible. The XP shell uses the genuine Control Panel items extracted from the user's XP installation media (`settings` of `w4w extract`, and `w4w extras`), and Wine passes the changes to Linux. Wine receives the changes through the Windows API, so the mechanism also works for the settings screens of the ReactOS and Windows 7 shells.
+- Date and time (XP's timedate.cpl):
+  - Wine (patch `dlls-date-time-to-linux`) passes time changes (`SetLocalTime` and the like) and time zone changes (`SetTimeZoneInformation`, `SetDynamicTimeZoneInformation`) to `session/settings.c` in `YESTERDESK_NT_SETTINGS`, and systemd-timedated applies them.
+  - polkit asks for the administrator password through the session's agent (a screen with the XP look).
+  - A Unicode CLDR table (`session/windows-zones.h`) converts Windows time zone names to Linux names.
+  - Running Windows programs also notice the change of `/etc/localtime` and show times in the new time zone.
+- `prefix/tz-names.c` rewrites the names in the time zone list from Wine's English names to names in the language of the Wine prefix.
+  - The reason: the XP screen looks up the current time zone by that name.
+  - The map regions (MapID) come from the user's XP HIVESFT.INF. A time zone that XP does not have uses the MapID of the XP time zone with the same UTC offset.
+- Mouse and keyboard (XP's main.cpl, plus XP's devmgr.dll for the "Hardware" tab):
+  - Wine (patch `dlls-mouse-keyboard-to-linux`) passes pointer speed, "Enhance pointer precision", swapping of the left and right buttons, and the key repeat delay and interval to the settings helper. The helper uses libinput properties (xinput) and xset. The settings apply to Linux applications too.
+  - At logon, the project applies the values in the prefix registry in the same way.
+  - The schemes on the "Pointers" tab come from the "マウス ポインタ" (Mouse Pointers) component of XP's ACCESSOR.INF (scheme and cursor files). Selecting one also changes the pointer of running programs immediately (patch `user32-win7-pointer-scheme`).
+  - Windows 7 and Windows 2000 behave the same. ReactOS has ReactOS's single scheme "ReactOS Default", and a cursor chosen with "Browse" takes effect the same way.
+  - The "Hardware" tab shows the Linux mice and keyboards (`/proc/bus/input/devices`) as devices with the same hardware IDs as in Windows (patch `setupapi-input-devices`). A PS/2 mouse appears as "PS/2 互換マウス" (PS/2 Compatible Mouse), a USB mouse as "HID 準拠マウス" (HID-compliant mouse).
+  - Driver names and dates are read from the shell's own msmouse.inf, keyboard.inf and input.inf. The prefix keeps these files in `C:\windows\inf\yesterdesk-nt` and does not include them in Wine's own driver search.
+  - The class icons come from the shell's own setupapi.dll (`C:\xp\res` for XP, `C:\reactos\res` for ReactOS, `C:\w7\res` for Windows 7). The ReactOS and Windows 7 shells behave the same.
+- Differences of the "Hardware" tab from a real machine:
+  - Devices cannot be disabled ("Disable" is grayed).
+  - No driver is available to switch to with "Update Driver" or "Roll Back".
+  - After "Uninstall", XP and ReactOS recreate the device from the Linux device. In Windows 7 the class installer refuses "Uninstall".
+  - "Digital Signer" shows "デジタル署名されていません" (Not digitally signed).
+  - "Driver Details" shows "ドライバ ファイルが必要でないか…" (No driver files are required, or ...).
+  - "Resources" does not appear.
+  - In Windows 7, the Wine session counts as elevated, so there is no "Change settings" button, and the update and uninstall buttons are enabled from the start.
+- Power options (XP's powercfg.cpl and batmeter.dll):
+  - As in XP, the power settings are stored in the registry (patch `dlls-power-options-to-linux`). The first power schemes come from the user's HIVEDEF.INF and HIVESFT.INF.
+  - The session (`session/screen.c`) passes "Turn off monitor" and "System standby" of the selected scheme to idle-watch.
+  - X's DPMS turns the monitor off. Standby is `systemctl suspend` (hibernation is `hibernate`), and logind has the screen locked before it.
+  - On battery, the "Running on batteries" values apply. The decision is made when the power scheme changes and when the charger is plugged or unplugged (kernel uevent).
+  - Without a power scheme, `dpms` from `session.json` stays in effect and the system does not go to standby.
+  - Standby and hibernation appear on the screen only when Linux can do them (`/sys/power/state`; for hibernation, also swap).
+  - Standby in XP's "Turn off computer" is also requested from logind.
+- Sounds and Audio Devices (XP's mmsys.cpl and mmdriver.inf) and Volume Control (XP's sndvol32.exe):
+  - Wine plays sound through PulseAudio (also through PipeWire's pipewire-pulse), and maps device volume (`IAudioEndpointVolume`) to the volume and mute of PulseAudio sinks and sources (patch `dlls-sound-volume-to-linux`).
+  - In the XP and ReactOS shells, the winmm mixer master is also that volume, and the on-screen slider moves when the volume is changed elsewhere.
+  - As in XP, "Place volume icon in the taskbar" adds and removes the icon with a message to the `SystemTray_Main` window (xptray.exe) and with `systray.exe 4` (`xp-explorer/helpers/systray.c`), and the setting is kept in `Services` of HKCU's `Applets\SysTray`.
+  - Double-clicking the volume icon and "Adjust Audio Properties" open XP's Volume Control and Sounds and Audio Devices ("Adjust Power Properties" of the power icon also opens XP's Power Options).
+- Display Properties (XP's desk.cpl and themeui.dll):
+  - Display Properties runs in `C:\windows\rundll32.exe` whether opened from the desktop, the Control Panel, or `desk.cpl` in the Run dialog, and uses the XP Common Controls 6 next to it (`w4w extras` registers the "open" verb of .cpl files).
+  - The reason: with the rundll32 in system32, the screen got XP's Common Controls 5, and a Windows 95 style "Settings" page that XP does not have appeared additionally.
+  - The property sheet frame is the Common Controls 6 one regardless of the caller's activation context (patch `comctl32-propsheet-frame-own-context`).
+- "Settings" tab of Display Properties, resolution:
+  - Wine changes the resolution directly with XRandR (the X resize and rotate extension), and as in XP "この設定を保存しますか?" (Do you want to keep these settings?) can revert it.
+  - When a resolution is kept (`CDS_UPDATEREGISTRY`), Wine (patch `dlls-screen-resolution-to-linux`) notifies the settings helper, and the helper records the X outputs' modes, refresh rates and positions in `displays.json` in the session state directory.
+  - At the next logon, the session reapplies the record with `xrandr` before the Welcome screen (the same as XP booting in the saved mode).
+  - Before that, the session probes the outputs. The reason: when logon resets the X server, an output's EDID (monitor identification data) property is absent until a probe, and Wine, which does not probe, counted the monitor as one without EDID (Default_Monitor).
+- Display orientation:
+  - The record also contains the output orientation (`xrandr --rotate`).
+  - Wine applies "Orientation" in Windows 7's "Screen Resolution" as a CRTC rotation (patch `win32u-external-turned-monitors`).
+  - The display properties of XP, Windows 2000 and ReactOS have no orientation, so an orientation rotated on the Linux side is recorded at logoff (`settings display-logoff`; the mode stays the kept resolution).
+- Recorded outputs and reapplying:
+  - The record of an output that is not connected now is kept for the next time it is connected.
+  - An output that is not connected, or no longer has that mode, is left as it is.
+  - For an output without a record (a monitor connected for the first time), the X server mirrors it with the same mode as another output. When applying the recorded modes makes the sizes differ, the session places it to the right and extends the desktop (Windows has no state of partial overlap).
+  - So that the XP desktop returns to fill the screen after the screen is made smaller and then restored, the previous work area is discarded when the mode changes (the same as Windows).
+- Monitor hotplug during a session (X11):
+  - The supervisor receives the RandR notification, waits for 1 second of quiet, and then calls `settings display-hotplug`.
+  - A connected monitor is turned on (the X server only notifies and does not turn it on). It is placed at the first that applies of: the layout before it was unplugged, the record in `displays.json`, to the right of the other monitors.
+  - An unplugged monitor is turned off, the remaining ones are packed to the top left, and if the primary monitor is gone, a remaining one becomes primary. The last monitor is never turned off.
+  - The layout before unplugging is in `displays-before.json` in the IPC directory.
+  - As in Windows, windows on an unplugged monitor move to a remaining monitor (Wine windows by patch `win32u-external-unplugged-monitor-windows`, Linux windows by bridge-wm).
+  - Maximizing and initial placement of a Linux window follow the work area of the monitor that the window is on.
+  - The outer part of a maximized window's frame is not shown on the adjacent monitor (patch `win32u-external-maximized-on-one-monitor`; the same as Windows Vista and later).
+- Display changes made elsewhere:
+  - When the display changes through `xrandr`, the Linux display settings or monitor hotplug, Wine also notifies all windows as Windows does (patch `win32u-external-display-change-broadcast`), and the shell's taskbar and desktop follow.
+  - The new mode also becomes the saved setting, so a game restoring the screen returns to it (patch `win32u-external-host-modes-saved`).
+  - With 2 or more monitors, each monitor gets wallpaper drawn to its own size as in Windows (tiling continues across monitors), and windows stay on their monitors when the outputs are rearranged (patch `dlls-external-multi-monitor-desktop`).
+  - bridge-wm publishes a work area per monitor in `_GTK_WORKAREAS_D0`, and a taskbar shrinks only the work area of its own monitor. The reason: `_NET_WORKAREA` is a single one for the whole screen, so the height of the primary monitor's taskbar was also cut from the bottom of a shorter adjacent monitor.
+- DPI (dots per inch) under "Advanced":
+  - As in XP, the value goes into `LogPixels` in HKLM (the hardware profile) and takes effect at the next logon ("Yes" to "今すぐ再起動しますか?" (Do you want to restart your computer now?) restarts Linux; logging off and on also applies it).
+  - The list is built from `[Font Sizes]` in `C:\windows\inf\font.inf`, so `w4w extras` puts XP's font.inf and layout.inf there (`w4w extract` extracts them).
+  - In the XP and Windows 2000 shells, Wine also reads the HKLM value first, as Windows does (patch `win32u-external-xp-dpi`).
+  - Selecting "Large size": font.inf deletes the previous values (`setupapi-addreg-view-flags`), and sets the bitmap fonts of that size (8514*.fon and the like, which the extraction puts in Fonts) and the system fonts. If a file already exists, it asks "既存のファイルを使いますか?" (Do you want to use the existing file?) as Windows does (`setupapi-win2k-disk-prompts`).
+  - For extractions older than that, the project puts yesterdesk-nt's own font.inf, which has no files, and deletes only the per-user values (HKCU).
+  - `w4w display --dpi` writes to both HKCU and HKLM.
+  - As in Windows, window metrics are stored in twips of the DPI at which they were set. So after a DPI change, the title bar and menu heights, fonts and stock fonts are the same as on real XP and Windows 2000 machines at 96 and 120 DPI.
+- System Properties (XP's sysdm.cpl, and netid.dll for the "Computer Name" tab; the same tab of Windows 7 is in windows7.md):
+  - The computer name set with "Change" goes from `SetComputerNameExW` in Wine (patch `dlls-computer-name-to-linux`) to the settings helper, and systemd-hostnamed makes it the Linux host name (polkit asks for the administrator password).
+  - As in XP, the tab shows "変更は再起動後に有効" (Changes will take effect after restarting) for the new name until a restart (logging off and on).
+  - A name that Linux does not accept (`_` and the like) gives "コンピューター名が正しくありません" (The computer name is not valid).
+  - So that the new name can be resolved, `scripts/setup.sh` installs libnss-myhostname (without it, sudo says "unable to resolve host").
+  - "Computer description" is the Linux pretty host name (`/etc/machine-info`).
+  - The workgroup starts as WORKGROUP, the same as XP, and a change stays in the prefix registry.
+  - So that the tab and "Change" work as in XP, Wine runs the Workstation service and presents TCP/IP as bound to the adapters.
+- XP Network Connections (XP's netshell.dll and netcfgx.dll, plus SP3's 802.1X and wireless DLLs):
+  - The project opens XP's genuine "Network Connections" folder (also from `ncpa.cpl` in the Run dialog).
+  - The connection list consists of network adapter devices that Wine's setupapi (patches `setupapi-reactos-network-adapters`, `setupapi-win7-network-components`, `setupapi-xp-network-adapters`) creates in the session from Linux's Ethernet and wireless interfaces. The names are, as in XP, "ローカル エリア接続" (Local Area Connection) plus a number.
+  - In XP, the component that enumerates connections and reports their state is Wine's netman.dll in the "Network Connections" service, and the prefix registers its class in-process (patches 0326/0327/0334).
+  - netman sends the folder and the notification area the same notifications as the XP service (in the order measured on XP), so cable plugging and unplugging, address changes, renames, "Disable" and "Enable" show up immediately.
+  - "Disable" and "Enable" disconnect and connect the Linux interface with NetworkManager (`settings device` of the settings helper).
+  - The "Status" screen reads duration, speed and bytes sent and received from ndis.sys (patches 0335/0336).
+- XP Network Connections, "Properties" and TCP/IP:
+  - "Properties" consists of the XP components (`w4w xp-network` creates them from XP's network INF files) and XP's "Internet Protocol (TCP/IP) Properties".
+  - As in Windows, TCP/IP settings go from `Tcpip\Parameters\Interfaces\{GUID}` to the NetworkManager profile (automatic or manual IP address, subnet mask and default gateway, DNS servers, this connection's DNS suffix, metric).
+  - XP's TCP/IP answers a new address with "you must restart" when the TCP/IP driver (the Tcpip service) is not running or the DNS Client service (Dnscache) is absent. So Wine runs a TCP/IP driver that does nothing (patch `tcpip-driver`) and a DNS Client service (patch `dnsrslvr-dns-client-service`) inside the existing winedevice and svchost, and returns success to the notification to DHCP (patch `dhcpcsvc-notify-config-change`).
+  - polkit asks for the administrator password as the system's rules specify.
+- XP Network Connections, icon and files:
+  - "Show icon in notification area when connected" and "Notify me when this connection has limited or no connectivity" are kept in the connection's key.
+  - The connection icon in the notification area and the "Status" screen are those of netshell.dll, which XP's explorer loads (`ShellServiceObjectDelayLoad`).
+  - The files are the tray and connections groups of `w4w extract` (wzcsapi.dll is inside SP3.CAB), and `w4w extras` does the registration.
+- XP Network Connections, "Repair" does the following in the same order as XP:
+  - Renews the DHCP lease (reconnects the device with NetworkManager; patch `dhcpcsvc-repair-renew`).
+  - Flushes the ARP cache: polkit runs the root helper `yesterdesk-nt-network` (`session/network-root.c`) after the administrator password. `account-setup` (`session/account-setup.c`) installs the helper. Patch `iphlpapi-flush-ip-net-table`.
+  - Purges NetBT: Wine has no NetBIOS names, so there is nothing to do (patch `ndis-netbt-devices`).
+- "Create a new connection" (dial-up, VPN and PPPoE remote access connections) has nothing to connect to in Linux, so the project hides it with XP's own policy (`NC_NewConnectionWizard`).
+- "Open Network Connections" of the notification area helper and the Start menu also open this folder. In an old extraction without the files, they show, as before, the helper's window and the properties of `xp-explorer/helpers/netprops.c`.
+- "Internet Time" in date and time (XP, ReactOS, Windows 7):
+  - The Windows Time service (W32Time, w32time.dll) of Wine (patch `w32time-linux-ntp-service`) stands in for the Linux NTP (Network Time Protocol) client.
+  - At every logon, the service reads, through the settings helper (`settings ntp-status`), whether systemd-timedated is synchronizing, the systemd-timesyncd server, the last synchronization and the synchronization interval, and copies them to the registry (`Type` and `NtpServer` in `W32Time\Parameters`, and the server selected in `DateTime\Servers`). So the tab shows the Linux server and the last and next synchronization.
+  - Turning "Automatically synchronize" on or off turns Linux NTP on or off (`settings ntp`; polkit asks for the administrator password).
+  - "Update Now" restarts systemd-timesyncd to make it synchronize (`settings ntp-sync`).
+  - The XP and Windows 7 screens notify the service (configuration change; off stops the service and on starts it). The ReactOS screen only writes to the registry, so the service also watches the registry.
+  - If the setting is changed on the Linux side meanwhile, the Linux setting wins at the next start.
+  - Selecting another server is not passed to Linux, and the value reverts to the Linux server (the systemd-timesyncd server exists only in its configuration file).
+- Changing the time in "Date and Time" while synchronization is on:
+  - Linux (systemd-timedated) refuses, because synchronization would set the time back.
+  - So the settings helper (`settings time`) first turns off Linux synchronization and then sets the time (if setting the time fails, it turns synchronization back on).
+  - Wine (patch `ntdll-time-set-turns-sync-off`) sets the service's `Type` to NoSync, so "Internet Time" shows synchronization as off from the next time it is opened.
+  - polkit asks for the password 2 times, for turning synchronization off and for setting the time (because they are separate actions).
+- Power options (advanced settings of Windows 7's powercfg.cpl):
+  - As in Windows 7, power plans are in the registry under `Control\Power` (patch `powrprof-power-plans`).
+  - In a Windows 7 session, instead of the XP power settings, `session/screen.c` maps "Turn off display" of the active plan to DPMS, and "Sleep" (or, if absent, "Hibernate") to logind suspend or hibernation. As in XP, the current power source decides whether the plugged-in or battery value applies.
+  - `session/screen.c` watches the prefix's system.reg, so a change takes effect after about 30 seconds.
+  - idle-watch also watches the screen saver wait time, the same as for XP.
+- ReactOS shell:
+  - The ReactOS shell uses the settings screens from the ReactOS ISO (GPL) (`settings` of `w4w extract-reactos`: date and time, mouse and keyboard, power options, Sounds and Audio Devices and Volume Control, display, system). The Wine changes above apply to them unchanged.
+  - The administrator password screen has the ReactOS look (`greeter/permission-classic.c`; the pictures of ReactOS's credui.dll and Tahoma).
+  - The initial power scheme values come from ReactOS's registry.inf in the prefix's language (names that ReactOS has not translated are in English; `w4w reactos`).
+  - The ReactOS Volume Control shows nothing until the user selects controls in "Properties" under "Options", so the project sets it to show the master volume, as XP does.
+  - The taskbar volume and power icons are ReactOS's stobject.dll (patch `dlls-reactos-tray-icons`). A click opens the volume slider, a double click opens Volume Control or Power Options, and "Place volume icon in the taskbar" in Sounds adds and removes the icon.
+  - ReactOS System Properties reads and writes the computer name in `NV Hostname` and the description in the registry's `srvcomment`, so Wine (patch `dlls-reactos-computer-name-to-linux`) keeps those values in step with the Linux host name and pretty host name.
+  - As in ReactOS, the resolution list on the display "Settings" tab shows only modes with the current refresh rate.
+- ReactOS shell Network Connections (ReactOS's netshell.dll, netcfgx.dll, ncpa.cpl):
+  - Wine has no network adapter devices. So in a ReactOS session, Wine's setupapi (patch `setupapi-reactos-network-adapters`), when it enumerates the adapter class, writes to the registry the devices and connection keys for Linux's Ethernet and wireless interfaces, in the same form as the Windows class installer. `settings adapters` of the settings helper outputs each interface's number, name, udev model name, and NetworkManager profile with its IPv4 settings.
+  - Connection names are, as in ReactOS, "Network Connection" plus a number. The status screen (speed and bytes sent and received) is also ReactOS's.
+  - As in Windows, TCP/IP settings are in `Tcpip\Parameters\Interfaces\{GUID}`. When ReactOS's "Internet Protocol (TCP/IP) Properties" rewrites them, Wine sees the change (after waiting 1 second) and passes it to that profile with `settings ipv4-set` (automatic or manual address, mask and gateway, DNS servers, this connection's DNS suffix, metric).
+  - GetAdaptersInfo answers whether DHCP is used from these settings (patch `iphlpapi-dhcp-enabled-from-tcpip-parameters`).
+  - The prefix (`w4w reactos`) makes the ReactOS explorer use ReactOS's netcfgx.dll, and adds the class of the TCP/IP screen, the TCP/IP item (its name comes from nettcpip.inf), and the `SearchList` that ReactOS setup writes (without it, the ReactOS TCP/IP screen crashes on saving).
+  - The folder opens from "Network Connections" in the Control Panel.
+- Things not yet connected to Linux:
+  - ReactOS Network Connections: "Disable", "Repair" and "Configure"; interfaces without a profile (changes are not passed on); checking the TCP/IP item of interfaces added after connecting.
+  - The server selected in "Internet Time".
+  - Power options: "When I press the power button", "Prompt for password when computer resumes from standby" (returning from standby locks according to the session's `lock_on_suspend`), and the time for "hibernate after standby" under "Hibernate".
+  - Sound: choosing the default devices for "Voice recording" and "MIDI"; "Speaker Settings".
+  - Volume Control balance (the left/right ratio of the Linux volume is kept as it is).
+  - Display "Advanced": the "Adapter" and "Monitor" tabs (refresh rate selection).
+  - System Properties: the workgroup (not passed to Samba's `workgroup`); "Hardware Profiles" (it says the registry is corrupted); "Driver Signing" and "Windows Update" (nothing opens); "Device Manager" (XP's mmc.exe is absent); "Startup and Recovery" (there is no boot.ini, so the XP screen stays grayed).
+  - Network connection properties: checking items, "Install", "Uninstall", "Configure".
+  - XP Network Connections: "Set up a home or small office network", "Change Windows Firewall settings" and "Network Troubleshooter" (XP's hnetwiz.dll, firewall.cpl and Help and Support Center are absent).
+  - TCP/IP: "Alternate Configuration", "WINS", "Options", and the DNS settings that apply to all connections (suffix search, DNS registration).
+  - The "Wireless Networks" tab of wireless connections.
+  - IPv6.

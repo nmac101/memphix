@@ -1,0 +1,248 @@
+# Testing
+
+Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID = process ID, DPI = dots per inch. Each top-level bullet is one test (or one group of tests).
+
+- `tests/wm_integration.py`: tests the WM alone (Alt+Tab, focus, minimizing, passing the Windows key through, modal dialogs, clicks from the taskbar to a window).
+  - The test works with either WM.
+- `tests/wm_wishes.py WM`: checks whether the WM honors the requests that Linux windows make (fixed size, splash screens, on-screen keyboards, tray icons and so on).
+  - The rules are the same as those of the Windows 98 WM (`../yesterdesk-shared/wm`; the unit test is `test_engine.c`).
+- `tests/automation.py`: drives Notepad, file dialogs, folders and GTK programs with `yesterdesk-mcp`, and also checks the permission prompt and the input lock.
+  - Run the test inside an XP session.
+  - The test needs xdotool and python3-gi.
+- `tests/wm_steps.py`: gives the WM frames, commands, icons, maximizing and stacking order one after another, and compares the state after each step with `tests/wm_steps.txt`.
+  - `tests/wm_steps.txt` is the record from the time when the Python WM and `wm.c` behaved the same.
+  - Run the test on a new Xvfb.
+  - When you change the WM's behavior, verify the change and then rewrite the record with `--record`.
+- `tests/wm_random.py`: gives two WMs (for example `wm.c` before and after a change) the same random clicks, window shows and minimizes, and state changes, and compares the stacking order, active window and focus after each step.
+  - The test starts Xvfb itself.
+  - Usage: `tests/wm_random.py OLD_WM NEW_WM [seed] [steps]`.
+- `tests/wm_monitors.py`: tests the WM alone with two monitors (maximizing on each monitor, passing Win+Shift+arrow through).
+  - The test runs on Xvfb without Wine.
+- `tests/input_method_wake.py`: checks whether the WM sends the message that wakes an old fcitx5 after the focus changes.
+  - The test runs on Xvfb and uses neither Wine nor fcitx5.
+- `tests/nc-activate-flash.c [count]` and `tests/nc-activate-flash.py [seconds]`: check that the classic frame does not appear on screen while windows switch or titles change (`user32-external-whole-frames`).
+  - Run the C program inside a session.
+  - Run the Python script at the same time on the same screen (PASS/FAIL).
+- `tests/os-edition.c`: reports the edition that the prefix answers with: the product type and suite mask of `GetVersionEx`, and the answers of `IsOS` (`shcore-isos-editions`; XP Professional means PASS).
+- `tests/wizard-title.c`: checks the window titles of a PSH_PROPTITLE wizard and of pages without a title (`comctl32-wizard-proptitle`; PASS/FAIL).
+- `tests/richedit-face.c [riched20]`: checks EM_GETCHARFORMAT on an empty RichEdit, and EM_SETCHARFORMAT with an empty face name (`riched20-empty-face-name`).
+  - Arial, the same as XP, means PASS.
+  - The test also runs on XP.
+- `tests/richedit-lines.c`: checks RichEdit line spacing and the line-break positions of Japanese text (`riched20-line-spacing`, `riched20-cjk-line-breaks`).
+  - The test also writes the results to `richedit-lines.txt`.
+  - The test assumes MS Gothic and 96 DPI.
+  - The test also runs on XP.
+- `tests/context-help.c [--hold seconds]`: tests the pop-up balloons that explain controls (`user32-winhlp32-context-popups`): showing them with F1, "?" and right-click, their position, and closing them with Esc and a click.
+  - The test needs `windows\help\windows.hlp`.
+  - The test moves the keyboard and mouse, so do not do anything else while it runs.
+  - The test also runs on XP.
+- `tests/msxml-load-dispatch.c`: tests `load` with a DOMDocument passed as VT_DISPATCH (`msxml3-load-dispatch`).
+  - The test also runs on XP.
+  - Exit code 0 means PASS.
+- `tests/msxml-dtd-defaults.c`: checks whether `getAttribute`, `getAttributeNode` and `getQualifiedItem` return attributes whose default values the DTD declares (`msxml3-dtd-default-attributes`; PASS/FAIL for each item).
+- `tests/thumbnail-surrogate.c IMAGE...`: asks the Windows 7 thumbnail cache (thumbcache.dll) for thumbnails of all the given images at the same time (`combase-rpcss-cross-process-calls-one-surrogate`).
+  - The surrogate process dllhost.exe creates the thumbnails.
+  - The test checks that no thumbnail is black and that at most one new dllhost.exe appears (PASS/FAIL).
+  - Run the test in a Windows 7 prefix as 64bit (`MINGW_CC=x86_64-w64-mingw32-gcc`).
+- `tests/theme-documentation.c THEME`: reports the answer of `GetThemeDocumentationProperty` for each property name (`uxtheme-v4-documentation`).
+  - For the Windows 7 Aero.msstyles, the answers match the reference machine: ThemeName "Aero", DisplayName "Aero style", ToolTip "Aero Visual Style", author "MSX", and 0x80070648 for every other name.
+  - The test also runs on Windows.
+- `tests/sheet-button-pressed.c`: checks when the property sheet callback receives `PSCB_BUTTONPRESSED` (`comctl32-win7-sheet-button-pressed`).
+  - For Apply and OK, the callback must receive it between `PSN_KILLACTIVE` and `PSN_APPLY`.
+  - For Cancel, the callback must receive it between `PSN_QUERYCANCEL` and `PSN_RESET`.
+  - This behavior is the same as on the reference Windows 7 machine (PASS/FAIL).
+  - On Wine, the behavior exists only in Windows 7 shell sessions.
+  - The test also runs on Windows.
+- `tests/preview-temp.c`: tests `DrawMenuBarTemp` and `DrawCaptionTempW` without a window (the way "ウィンドウの色とデザイン" (Window Color and Appearance) draws its preview), and `LoadImageW` of system icons and cursors without `LR_SHARED` (`dlls-win7-window-color-preview`).
+  - This behavior is the same as on the reference Windows 7 machine.
+  - Run the test in a Windows 7 session (PASS/FAIL).
+- `tests/install-application.c OUTPUT`: writes out the values that `InstallApplication` returns for an extension and a class that have no published package (`advapi32-installapplication`).
+  - The test also runs on Windows.
+  - Both values are 2147746148.
+- `tests/classes-root.c [OUTPUT]`: writes out how reading, enumeration, writing and deletion under `HKEY_CLASSES_ROOT` behave for keys that exist in the user hive, in `HKLM`, or in both, and whether COM finds the user's classes (`kernelbase-user-classes-root`, `combase-ole32-user-classes`).
+  - The test also runs on Windows.
+  - The result is correct if it equals the output of Windows XP run as administrator, except for 0x80070005 in the COM lines. 0x80070005 is Wine's error code for a missing DLL; Windows returns 0x8007007e.
+  - On elevated Windows 7, COM does not see the user's classes.
+- `tests/raster-charset.c [OUTPUT [FONT]]`: creates the raster font "Terminal" with various sizes and character sets, and writes out the size and character set of the font that gets selected (`win32u-external-oem-raster-fonts`).
+  - The test also runs on Windows.
+  - On Wine, pass `app932.fon` as the second argument.
+  - The result is correct if the lines with the name Terminal, character set 255 and heights 6 to 22 are the same as on XP.
+- `tests/control-chars.c [OUTPUT]`: writes out the width, per-character positions and drawn columns of strings that contain CR, LF and TAB (`gdi32-external-blank-controls`).
+  - The test also runs on Windows.
+  - The result is correct if the CR, LF and TAB lines are the same except for the `ansi` value.
+- `tests/link-blocks.c [OUTPUT]`: writes out how a shortcut's extra data blocks survive adding, saving, loading and changing the target (`shell32-shell-link-data-blocks`).
+  - The test also runs on Windows.
+  - Differences in blocks 3, 5, 9 and b are normal, because Windows adds those blocks itself.
+- `tests/graph-callback.c FILE [OUTPUT]`: writes out which filters quartz selects, creates and keeps in the graph when it opens a video (`quartz-reuse-spare-filters`).
+  - The test also runs on Windows.
+  - The result is correct if, for a compressed AVI, the Video Renderer in the graph has the same number as the one created first.
+- `tests/dsa.c [6]`: writes out the return value of `DSA_DeleteItem` and the array size after each item deletion (`comctl32-dsa-deleteitem`).
+  - The test also runs on Windows.
+  - With the argument `6`, the test runs with Common Controls 6.
+  - The result is correct if it equals the XP output except for the `same` and `moved` difference.
+- `tests/drawcaptiontemp-return.c OUTPUT`: writes out the return value of `DrawCaptionTempW` for each flag and each width (`win32u-drawcaptiontemp-return`).
+  - The test also runs on Windows.
+  - The function returns TRUE from a width of text width + 22.
+- `tests/noactivate-click.c OUTPUT SECONDS`: writes out `GetForegroundWindow` while the mouse button is held on a window that answers `MA_NOACTIVATE` (`win32u-external-win2k-inactive-press`).
+  - Click the left half and the right half of the window by hand.
+  - The right half also uses `SetCapture`.
+  - On Windows 2000 the result is always NULL.
+- `tests/open-folders.c`: checks that folder windows appear when a program opens folders with `ShellExecute` (paths, `::{…}` names, `explore`, ID lists).
+  - Run the test in the sessions of 4 shells, after closing the folder windows.
+- `tests/shown-file-system.c`: checks that programs still see C: as NTFS, while the names that the shell's Properties shows are the Linux ones (arguments: `C:\ ext4 Z:\dev\shm tmpfs`).
+- `tests/ncm-frames.c`: checks that when `SPI_SETNONCLIENTMETRICS` makes the title bar taller, the frames of open windows change and the client area sizes do not change (`win32u-refit-frames`).
+  - The open windows are: a window that does not pass `WM_SETTINGCHANGE` to DefWindowProc, a window that does pass it, and a window of a child process.
+  - This behavior is the same as on the reference Windows 7, XP and Windows 2000.
+  - The test runs in any shell session.
+  - At the end the test restores the original height (PASS/FAIL).
+- `tests/desktop-listview.c`: checks that ordinal 2000 of user32 returns TRUE and that the desktop list view is transparent (`CLR_NONE`, `LVS_EX_TRANSPARENTBKGND`) (`user32-ordinal-2000`).
+  - This behavior is the same as on the reference Windows 7 machine.
+  - Run the test in a session that has a desktop (PASS/FAIL).
+- `tests/foreign-child.c`: checks that what a child window of another process (the screen saver preview) draws appears on screen, and stays after a `WS_CLIPCHILDREN` parent repaints (`win32u-win7-other-process-children`).
+  - This behavior is the same as on the reference Windows 7 machine.
+  - Run the test in a Windows 7 session (PASS/FAIL).
+- `tests/replace-attributes.c`: lists the attributes and timestamps of a file swapped in with `ReplaceFile` (`kernelbase-replacefile-keep-attributes`).
+  - On the reference Windows 7 machine, the attributes of the original file remain.
+- `tests/registry-values-by-name.c`: checks that reading values by name gives the same answers when values are fetched in one batch and when they are fetched one at a time (`ntdll-external-registry-values-by-name`).
+  - Run `tests/registry-values-list.sh WINE registry-values-by-name.exe` in the environment of a shell session.
+- `tests/thread-token.c`: checks that Wine answers correctly whether a thread has a token (`ntdll-server-external-no-token-known`).
+  - The cases are: the calling thread, another thread, another process, and a token received from a pipe peer (PASS/FAIL).
+- `tests/console-clipboard.c`: reports which keys the text pasted into a console turns into, and the copied contents (`conhost-external-paste-scroll-find`).
+  - Run `console-clipboard.exe OUTPUT_FILE` in a console window.
+  - Compare the results with those from Windows.
+- `tests/console-find-scroll.c`: reports how the window, selection and title move with the console's "Scroll" and "Find", and the dialog dimensions (`conhost-external-paste-scroll-find`).
+  - Run it the same way as `tests/console-clipboard.c` (in a console window, and compare with Windows).
+- `tests/scheme-cursors.c`: changes the pointer scheme (`HKCU\Control Panel\Cursors`) and sends `SPI_SETCURSORS`, then checks that `LoadCursor(NULL, IDC_ARROW)` and `IDC_WAIT` of running programs keep the same handles but show the new images, and that restoring the scheme brings back the original images (`user32-win7-pointer-scheme`).
+  - This behavior is the same as on the reference Windows 7 machine.
+  - The test restores the values.
+  - Run the test in a Windows 7 session (PASS/FAIL).
+- `tests/expand-paths.c`: checks that `GetDriveTypeW` returns the same type for a volume GUID path as for `C:\`, and that `ExtractIconExW` and `PrivateExtractIconsW` return icons for file names that still contain `%SystemRoot%` (`kernelbase-drivetype-volume-guid`, `user32-expand-icon-file-names`).
+  - This behavior is the same as on the reference Windows 7 machine.
+  - The test runs anywhere.
+  - The test also writes to the file given as an argument (PASS/FAIL).
+- `tests/listview-positions.c`: checks that list view item positions set with `LVM_SETITEMPOSITION` before the first paint stay the same after painting (`comctl32-listview-early-positions`).
+  - This behavior is the same as on the reference Windows 7 machine (PASS/FAIL).
+  - The test also runs on Windows.
+- `tests/text-line-feed.c`: checks that DrawText with DT_SINGLELINE neither draws newline characters (CR, LF) nor counts them in the width (`user32-win7-single-line-line-feed`).
+  - Run the test in a Windows 7 session (PASS/FAIL for each font and item).
+- `tests/unc-zone.c`: tests the security zone of UNC paths (`urlmon-unc-intranet`).
+  - The test also runs on XP.
+  - Exit code 0 means PASS.
+- `tests/stretch-centres.c`: checks that StretchBlt of a DIB takes, for both enlarging and shrinking, the source pixel under the center of each destination pixel (`win32u-external-transparent-blt-mapping`).
+  - The horizontal and vertical sizes are: from 16 to 12, 20, 22, 24 and 28, and from 32 to 20, 24 and 40.
+  - This behavior is the same as on real Windows 2000, XP and 7 machines.
+  - Run the test in XP, Windows 7 and Windows 2000 sessions (PASS/FAIL).
+- `tests/size-grip.c [win2k|xp|win7]`: checks that the stripes of the DrawFrameControl size grip (4 to 48 pixels) and the hit testing of the scroll bar corner match the real machines (`win32u-scroll-corner-size-grip`).
+  - The hit testing cases are: resizable windows, non-resizable windows, maximized windows, child windows, and a left-side scroll bar.
+  - Run the test in XP, Windows 7 and Windows 2000 sessions (PASS/FAIL).
+- `tests/setupapi-delreg.c`: checks that DelReg lines of an INF delete values regardless of their flags (`setupapi-addreg-view-flags`).
+  - In Windows 2000 and XP sessions, the test also checks that setupapi skips, without asking, a file that is missing from the source, if the owner window is hidden (`setupapi-win2k-disk-prompts`). This check uses the A version of the default callback (PASS/FAIL).
+- `tests/stock-fonts-dpi.c`: checks that the LOGFONT and drawn size of the stock fonts (Terminal, FixedSys, System, MS UI Gothic) in Japanese Windows 2000 and XP sessions match the real machines at 96 and 120 DPI (`win32u-external-xp-dpi`).
+  - Run the test after changing the font size and rebooting (PASS/FAIL).
+- `tests/caption-button-widths.c`: checks that SM_CXSIZE, SM_CXSMSIZE and iCaptionWidth match the real machines in XP and Windows 7 sessions with visual styles enabled (`user32-themed-caption-button-widths`).
+  - On XP the values are 25, 17, 25 at 96 DPI, and 31, 21, 31 at 120 DPI.
+  - On Windows 7, even when the button widths are set to 21, 12 and 50, the values are 35, 20 and 35, which come from the caption height and the style's close button image (iSmCaptionWidth is the saved value).
+  - The test restores the metrics (the caption width with the saved value).
+  - The test is linked for Windows 7, so it does not add the padding to the frame (PASS/FAIL).
+- `tests/title-bar-info.c`: checks that the rectangles of the title bar, states and buttons that `WM_GETTITLEBARINFOEX` and `GetTitleBarInfo` return in a Windows 7 session (96 DPI, default metrics) match the real machine (`user32-win7-title-bar-info`).
+  - The test covers both Windows 7 Basic and Classic (PASS/FAIL).
+- `tests/tool-window-caption.c`: checks that the hit testing of a tool window's close button, the hit testing of its caption, and its square corners match the real machines in XP (Luna) and Windows 7 (Windows 7 Basic) sessions at 96 DPI with default metrics (`user32-themed-caption-button-widths`; PASS/FAIL).
+- `tests/frame-hit-test.c`: checks that the hit-test maps (every pixel) of 8 kinds of windows and the `GetTitleBarInfo` title bar match the real machines in XP (Luna Blue) and Windows 7 (Windows 7 Basic) sessions at 96 DPI with default metrics (`uxtheme-themed-frame-hit-test`; PASS/FAIL).
+  - The test takes about 1 minute.
+- `tests/frame-metrics.c`: checks, in any session (96 DPI, default metrics), the frame metrics that programs read (SM_CXFRAME, SM_CXPADDEDBORDER, the frame values of `NONCLIENTMETRICS`) and the thickness of window frames (`win32u-uxtheme-win7-metrics-as-given`).
+  - On Windows 7, the test checks that a build for version 4.0 (`frame-metrics4-test.exe`) and a build for version 6.1 (`frame-metrics6-test.exe`) get the same values as the real machine, under both Basic and Classic (PASS/FAIL).
+- `tests/propsheet-actctx.c`: creates a PSP_USEFUSIONCONTEXT page inside its activation context (`comctl32-propsheet-fusion-context`; PASS/FAIL).
+- `tests/gs-base.c [count]`: checks that system calls still work after a null selector is loaded into %gs (`ntdll-gsbase-restored`).
+  - The test is meaningful on a CPU without FSGSBASE (PASS/FAIL).
+- `tests/wallpaper-style.c [X Y]`: changes only the wallpaper position, as Display Properties does, and reads screen pixels to see whether the screen changed immediately (`win32u-external-shell-wallpaper-change`).
+  - Run the test in an XP session with a wallpaper smaller than the screen (PASS/FAIL).
+- `tests/jet.c [FILE.mdb]`: creates an .mdb with XP's Jet 4.0 and MDAC (ADOX and ADO), writes to it and reads it back.
+  - The test is 32bit.
+  - `--read FILE` counts the rows of an existing table.
+  - Exit code 0 means PASS.
+- `tests/midi-synth.c [--hold N]`: plays chords, GS instruments, drums and SysEx through the software synthesizer (`winmm-drivers32-midi` and `swsynth.dll`) and the MIDI Mapper (PASS/FAIL for each item).
+  - The test also runs on XP.
+  - In a Windows 7 session, also test it as 64bit (`MINGW_CC=x86_64-w64-mingw32-gcc`).
+- `tests/hung-window.c MODE [seconds] [title]`: a program that stops responding, for the given number of seconds or forever.
+  - The ways it stops responding are: immediately, on a click, on a key press, during a drag, with a menu held open, when asked to close, and while showing a modal dialog.
+  - Use it to test the taskbar, Alt+Tab, the ghost window and "End Program" (see the section on programs that do not respond in [architecture/windows.md](architecture/windows.md)).
+- `tests/alt-tab.c`: windows that test the proxy's Alt+Tab rules (modal dialogs, hidden owners, tool windows) in a running session.
+  - The top of the file says which windows appear in the list.
+- `tests/wine_restore.py`: checks that a Wine window that was minimized from Win32 and then restored is shown again (pass `WINE` and `WINEPREFIX`).
+- `tests/win7_sounds.py ASSETS`: checks that the Windows 7 extraction (the output of `w4w extract-win7`) has the event sounds that the session and MessageBeep play (`.Current` in `registry-sounds.reg` and the files in `media/`).
+- `tests/win7_cursors.py ASSETS`: checks that the Windows 7 extraction has the 12 pointer schemes that "マウスのプロパティ" (Mouse Properties) lists (`Control Panel\Cursors\Schemes` in `registry-cursors.reg`) and the files in `cursors/` that the schemes point to.
+- `tests/path-valid-char.c`: writes out the answers of `PathIsValidCharA` and `PathIsValidCharW` for characters 0 to 126 and for 127, 128, 200, 255, 256 and 65535, with class 0 and with all bits (`kernelbase-PathIsValidChar-letters`).
+  - The test also runs on Windows.
+  - The result is correct if it equals the Windows 8.1 output.
+- `tests/bridge_integration.py`: tests the WM, the proxy and the XP shell.
+- `tests/native_frames.py`: tests the XP frames (Luna and Classic) of Linux windows.
+- `tests/xterm_redraw.py`, `tests/wm_latency.py`: test redrawing and latency.
+- `tests/tray_host.py`: tests the tray bridge (StatusNotifierItem and XEmbed, including libappindicator's object path registration, and the PID and Id used to match icons with notifications).
+- `tests/tray_takeover.py`: checks that a new tray takes over the watcher and the registered items from the tray of an ended session, and yields to the tray of a session that is still running.
+- `tests/notifications.py`: tests the notification bridge (libnotify's `org.freedesktop.Notifications`: markup, application icons and notification images, sender PID, actions, timeout, `CloseNotification`, `*.notify` commands).
+- `tests/linux_apps.py`: tests the Start menu of Linux applications.
+- `tests/update_media.py`: checks that when a new version uses additional files from the ISO and the ISO is no longer at its previous location, `setup.sh` stops without changing anything, and an update from the settings tool also returns the source to the original version.
+  - The test uses a temporary repository.
+  - The test always makes sudo fail.
+- `tests/account_setup.py`: tests installing and removing the root helper program and the polkit action.
+- `tests/recovery_integration.py CONFIG.json`: tests the blue screen when the shell crashes, and recovery with F8.
+- `../yesterdesk-shared/screen/test_stop_screen.py`: tests the text and colors of each version's blue screen, the keys and F8, and when the blue screen appears or does not appear in a Windows 98 session.
+- `tests/reactos_session.py CONFIG.json`: tests a ReactOS shell session: the taskbar and desktop, folders opened by `explorer.exe` (`explorer-external-folder-shell`), and log off (`user32-external-session-request`).
+- `tests/greeter_session.py`: tests the session that the login screen starts: the one belonging to the shell of that screen.
+- `tests/reactos_greeter.py ASSETS [OUTDIR]`: tests the ReactOS login screen.
+  - The test covers the layout (English and Japanese), long names on the lock screen (nothing is drawn outside frames and fields), and the startup and log off screens (`greeter/ros-splash.c`).
+  - The test also covers keyboard, mouse, password and shutdown in the greeter (`greeter/reactos-greeter.c`) run with Xvfb and a stand-in for LightDM (`YESTERDESK_NT_GREETER_FAKE`).
+  - ASSETS is what `w4w extract-reactos` extracted.
+- `tests/win7_greeter.py ASSETS [OUTDIR]`: tests the Windows 7 logon screen.
+  - The test covers the layout (`greeter/w7logon.c`, measured values at 1024x768 and 1280x800) and the startup and log off screens (`greeter/w7-splash.c`).
+  - The test also covers the greeter (`greeter/win7-greeter.c`) run with Xvfb and a stand-in for LightDM: the user list (including scrolling when there are many users), keyboard, mouse, password, Switch User and the shutdown menu.
+  - ASSETS is what `w4w extract-win7` extracted.
+- `tests/shell_lock.py WIN7_ASSETS REACTOS_ASSETS`: tests the pictures of each state of the Windows 7 and ReactOS lock screens (`greeter/shell-lock.c`) without X, and the exit codes when files or the PAM configuration are missing.
+- `tests/greeter_layout.py ASSETS`, `tests/cursor_theme.py ASSETS`: test the layout of the Welcome screen (96, 120 and 144 DPI) and the cursors (32 and 64).
+- `python3 tests/look_theme.py`: tests the theme for Linux programs (`session/look-theme.cpp` and `../yesterdesk-shared/look`).
+  - The test writes GTK 2, 3 and 4 themes from a made-up `look.txt` and `look.raw`, and checks that broken input is rejected.
+  - If the GTK 3 Python bindings are present, the test checks that the CSS has no errors.
+  - The test needs g++ and the development files of gdk-pixbuf and xcb.
+- `xvfb-run -a python3 tests/xsettings.py`: tests the session's XSETTINGS (cursor theme, font, control theme).
+  - If the GTK 3 Python bindings are present, the test checks that XSETTINGS takes priority over settings.ini.
+  - The test builds `session/xsettings.c` into a library on the spot and calls it with ctypes (`tests/c_build.py`). This needs gcc, pkg-config and development files.
+  - `tests/screen_guard.py` (`screen.c`), `tests/logoff.py` (`logoff.c`) and `tests/dpi_settings.py` (`dpi.c`) build their C sources the same way.
+- `tests/font_parser.py`, `tests/workarea.py`, `tests/dpi_settings.py`, `tests/box64_wine.py`: unit tests.
+- `cd w4w && go test ./...`: unit tests of `w4w`. The tests do not use Wine; they check the arguments and .reg files that a fake `wine` (`internal/testkit`) received. The tests cover:
+  - the per-language values of the registry profile (`internal/registry`)
+  - detection of the language of extracted files (`internal/media`)
+  - the font settings of a new prefix and `w4w display` (`internal/create`, `internal/display`)
+  - the byte patches of ReactOS DLLs and the initial values of the settings screens (`internal/reactos`; tests that use the release files are skipped if neither `.local/assets-reactos` nor `W4W_REACTOS_ASSETS` exists)
+  - the Windows 7 interface proxies (`internal/win7`)
+  - patch application, and disagreements between `series` in `wine/patches`, the files, and the table in `docs/patches.md` (`internal/patchstate`)
+  - share permissions (`internal/sharerights`)
+  - the record of unchanged files (`internal/samefile`), among others
+- `tests/xp_language.py [ja=ASSETS] [en=ASSETS] [de=ASSETS]`: checks that `w4w media` correctly determines the language of extracted files.
+  - The test is skipped if there are no ASSETS.
+- `tests/extraction_integration.py [ASSETS]`: extracts from an installed Windows directory with `w4w extract` (skipped if there is no ASSETS).
+- Unit tests of the parts that came from LunaticOS:
+  - The tests are `tests/removable.py`, `tests/iso_mount.py`, `tests/smb_connect.py`, `tests/smb_share.py`, `tests/netdrive_watch.py`, `tests/network_places.py`, `tests/samba_setup.py`, `tests/account*.py`, `tests/polkit_agent.py`, `tests/permission_prompt.py ASSETS...`, `tests/permission_drive.py ASSETS`, `tests/screen_guard.py`, `tests/logind_watch.py`, `tests/brightness.py`, `tests/logoff.py`, `tests/posix_acl.py`, `tests/wine_dacl.py`, `tests/dacl_backup.py`, `tests/keyboard.py`, `tests/shell_verbs.py`, `tests/settings_helper.py` and `tests/wifi_connect.py`.
+  - `tests/permission_prompt.py` and `tests/permission_drive.py` test the administrator password screen `greeter/permission.c`. `tests/permission_prompt.py` tests the drawn content for each of the XP, ReactOS and Windows 7 extraction directories. `tests/permission_drive.py` tests the input and the exchange with the polkit helper program. Both run without X.
+  - `tests/wifi_connect.py` tests connecting and disconnecting wireless networks from the notification area of XP and Windows 2000 (`settings wifi-connect` and so on), with a fake nmcli.
+  - `shell-verbs` is the right-click menu items of the ReactOS and Windows 7 shells.
+  - The tests run without Wine or root, with fake commands and a constructed prefix.
+  - `tests/idle_watch.py BINARY` tests `session/idle-watch.c` on Xvfb. `tests/tray_host.py`, `tests/tray_takeover.py` and `tests/notifications.py` run inside `dbus-run-session`.
+  - The tests of the C programs (`removable`, `network-places`, `netdrive-watch`, `polkit-agent`, `logind-watch`, `brightness`, `linux-apps-watch`, `iso-mount`, `shell-verbs`, `network-shortcuts`, `smb-connect`, `smb-share`, `account`, `yesterdesk-nt-account`, `account-setup`, `samba-setup`) run the programs built in `.local/bridge` against stand-ins for UDisks2, Avahi, polkitd, logind and others on a private D-Bus.
+- `tests/disc_audio.py`: tests the music of CD images (`disc-audio` and `disc-data` of `../yesterdesk-shared/disc`).
+  - The test covers .cue and .nrg, the TOC (table of contents) of discs with data and of audio-only discs, playback, position, pause, volume, raw sectors, eject and .cda.
+  - The test uses, instead of libpulse-simple, a library that writes out the sound it receives.
+  - The test needs gcc and the libpulse development files.
+- `tests/linux_desktop.py`: runs `session/linux-desktop.cpp` with Xvfb, a private D-Bus and a program that stands in for Wine.
+  - The test covers file dialogs (including added items), message boxes, screen sharing, the sound theme, media playback keys, and programs started at login.
+- `../yesterdesk-shared/portal/test_gtk_module.py`: runs GTK 3 programs (and GTK 2 programs if the headers are present) that create their own file dialogs, against a stand-in portal on Xvfb and a private D-Bus.
+  - The test covers cancel, multiple files, file types, folder and name, overwrite, reuse, a dialog that disappears partway, and added items.
+- `tests/file_acl.py`, `tests/netbrowse.c`, `tests/netdrive.c`, `tests/netshare.c`, `tests/print-*.c`, `tests/cups-calls.c`: probes for access rights, networking and printers.
+  - Some of them need an XP session and a Samba server with fixed shares and passwords, or a CUPS queue (the top of each file says what it needs).
+  - Run the ones that change access rights in a container or a virtual machine.
+- `tests/computer-name.c`: compares the names that XP's "コンピュータ名" (Computer Name) tab validates (`NetValidateName`, `I_NetNameValidate`, `DnsNameCompareEx_W`) and the workgroup against the answers measured on XP SP3 (`dlls-computer-name-to-linux`).
+  - The test also passes on XP.
+- `tests/list-view-classes.c`: checks that "Open" in a program that has a list view shows the file list.
+  - The test checks that it works whichever of the list view and the dialog is created first (`user32-external-win7-control-class-version`).
+  - The result is correct if there is no FAIL.
+- `tests/*.c`: probes of public APIs.
+  - Run the same program on Wine and on real XP and compare the numbers (for DPI: `dpi-metrics.c`, `char-widths-dpi.c`, `caption-glyph-dpi.c`, `text-bits-dpi.c`).

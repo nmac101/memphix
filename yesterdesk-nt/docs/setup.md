@@ -1,180 +1,184 @@
-# セットアップの詳細
+# Setup details
 
-セットアップの本体は `scripts/setup.sh` です。オプションの一覧は `scripts/setup.sh --help` にあります。
+The main setup program is `scripts/setup.sh`. `scripts/setup.sh --help` lists its options.
 
-- [YesterDesk のパッケージ](#yesterdesk-のパッケージ)
-- [マシンに加える変更](#マシンに加える変更)
-- [`setup.sh` の処理の流れ](#setupsh-の処理の流れ)
-- [その他のオプション](#その他のオプション)
-- [設定ファイル](#設定ファイル)
-- [ファイルのアクセス権（XP）](#ファイルのアクセス権xp)
-- [XP の日本語版と英語版](#xp-の日本語版と英語版)
+Abbreviations used in this file: prefix = Wine prefix (the term "Wine prefix" is used below).
+
+- [The YesterDesk package](#the-yesterdesk-package)
+- [Changes made to the machine](#changes-made-to-the-machine)
+- [How `setup.sh` works](#how-setupsh-works)
+- [Other options](#other-options)
+- [Configuration files](#configuration-files)
+- [File access rights (XP)](#file-access-rights-xp)
+- [Japanese and English editions of XP](#japanese-and-english-editions-of-xp)
 - [ntsync](#ntsync)
-- [ARM64 のマシン](#arm64-のマシン)
+- [ARM64 machines](#arm64-machines)
 
-## YesterDesk のパッケージ
+## The YesterDesk package
 
-パッケージでは、`scripts/setup.sh` の代わりに、普段ログインするユーザーで `yesterdesk-nt-setup` を実行します（`sudo` は使いません）。
+With the package, run `yesterdesk-nt-setup` instead of `scripts/setup.sh`, as the user you normally log in as (do not use `sudo`).
 
 ```sh
 yesterdesk-nt-setup --shell reactos
 yesterdesk-nt-setup --shell xp --media /path/to/xp.iso
 ```
 
-- システムは変えません。パッケージの導入や `sudo` を使う設定を飛ばし、そのユーザーのシェルのファイルと prefix だけを作ります。下の「マシンに加える変更」は、`setup.sh` を直接実行したときのものです。
-- `package/sync.sh` が、プログラムと Wine をユーザーのコピーに写します（`yesterdesk-nt-setup` とログインのたびに、変わったときだけ）。`setup.sh` は、その印の `.yesterdesk-nt-packaged` でパッケージのコピーだと知ります。
-- 使えないもの: `--greeter`、「ユーザー アカウント」からの変更、フォルダーの共有（Samba）、ネットワーク接続の「修復」。
+- `yesterdesk-nt-setup` does not change the system. It skips package installation and the settings that use `sudo`, and creates only that user's shell files and Wine prefix. The section "Changes made to the machine" below applies when you run `setup.sh` directly.
+- `package/sync.sh` copies the programs and Wine into the user's copy (at `yesterdesk-nt-setup` and at every login, only when they have changed). `setup.sh` recognizes a package copy by its marker file `.yesterdesk-nt-packaged`.
+- Not available with the package: `--greeter`, changes from "ユーザー アカウント" (User Accounts), folder sharing (Samba), and "修復" (Repair) of network connections.
 
-| 場所 | 内容 |
+| Location | Contents |
 |---|---|
-| `~/.local/share/yesterdesk-nt/checkout` | プログラムのコピー。`.local/` に、ISO から取り出したファイル、Wine、prefix |
-| `~/.config/yesterdesk-nt` | 設定ファイル（[下](#設定ファイル)） |
-| `~/.local/state/yesterdesk-nt` | ログ |
+| `~/.local/share/yesterdesk-nt/checkout` | Copy of the programs. `.local/` holds the files extracted from the ISO, Wine, and the Wine prefix |
+| `~/.config/yesterdesk-nt` | Configuration files ([below](#configuration-files)) |
+| `~/.local/state/yesterdesk-nt` | Logs |
 
-## マシンに加える変更
+## Changes made to the machine
 
-`setup.sh` は、パッケージの追加のほかに次の変更を行います。
+Besides adding packages, `setup.sh` makes the following changes.
 
-| 対象 | 変更内容 |
+| Target | Change |
 |---|---|
-| ログイン画面 | `--greeter` を付けると LightDM に切り替わります。ログイン画面が無い環境では、付けなくても LightDM をインストールします |
-| セッション | `/usr/share/xsessions` などに各シェルのセッションを登録します |
-| Samba（XP） | 共有用に `/etc/samba/smb.conf` を変更します（下記） |
-| ユーザーアカウント（XP、7） | Windows の画面から Linux のアカウントを変更するための補助プログラムを追加します |
-| プリンタ | CUPS を有効にします。プリンタが無い場合は、PDF を作成するプリンタ「PDF」を追加します |
-| 仮想マシンの画面 | 一部の仮想グラフィックカードで、X の描画方法を変更します（下記） |
-| 言語 | シェルの言語のロケール（`ja_JP.UTF-8` または `en_US.UTF-8`）を生成します |
+| Login screen | With `--greeter`, switches to LightDM. If the system has no login screen, installs LightDM even without `--greeter` |
+| Sessions | Registers a session for each shell in `/usr/share/xsessions` and similar places |
+| Samba (XP) | Changes `/etc/samba/smb.conf` for sharing (see below) |
+| User accounts (XP, 7) | Adds helper programs that change Linux accounts from Windows screens |
+| Printers | Enables CUPS. If there is no printer, adds a printer named "PDF" that creates PDFs |
+| Virtual machine display | On some virtual graphics cards, changes how X draws (see below) |
+| Language | Generates the locale of the shell's language (`ja_JP.UTF-8` or `en_US.UTF-8`) |
 
 ### Samba
 
-- `smbd` と `nmbd` の自動起動をオフにします（Samba を新しくインストールした場合）。共有フォルダがある間だけ、セッションが起動します。
-- `smb.conf` の `[homes]`、`[printers]`、`[print$]` を無効にします。変更前のファイルは `smb.conf.yesterdesk-nt-orig` に残ります。
-- 共有へのアクセスには、ログインできない専用アカウント `yesterdesk-nt-net` を使います。
-- 自分のユーザーを、共有に必要なグループ（Debian 系は `sambashare`、Fedora は `usershares`）に追加します。
-- `smbd` と `nmbd` を自分のユーザーで起動・停止できるようにします（`/etc/polkit-1/rules.d/50-yesterdesk-nt-samba.rules`）。
-- Fedora では、SELinux の `samba_enable_home_dirs` を有効にします。
-- Arch Linux には `smb.conf` が無いため、共有は使えません。
+- `setup.sh` turns off automatic startup of `smbd` and `nmbd` (if Samba was newly installed). The session starts them only while there are shared folders.
+- `setup.sh` disables `[homes]`, `[printers]` and `[print$]` in `smb.conf`. The file from before the change remains as `smb.conf.yesterdesk-nt-orig`.
+- Access to shares uses a dedicated account, `yesterdesk-nt-net`, that cannot log in.
+- `setup.sh` adds your user to the group that sharing needs (`sambashare` on Debian-based systems, `usershares` on Fedora).
+- `setup.sh` lets your user start and stop `smbd` and `nmbd` (`/etc/polkit-1/rules.d/50-yesterdesk-nt-samba.rules`).
+- On Fedora, `setup.sh` enables the SELinux boolean `samba_enable_home_dirs`.
+- Arch Linux has no `smb.conf`, so sharing is not available there.
 
-### 管理者用の補助プログラム
+### Helper programs for the administrator
 
-| ファイル | 用途 |
+| File | Purpose |
 |---|---|
-| `/usr/local/libexec/yesterdesk-nt-account` | ユーザーアカウントの変更 |
-| `/usr/share/polkit-1/actions/org.yesterdesk-nt.*.policy` | 補助プログラムを実行するための認証の設定 |
+| `/usr/local/libexec/yesterdesk-nt-account` | Changing user accounts |
+| `/usr/share/polkit-1/actions/org.yesterdesk-nt.*.policy` | Authentication settings for running the helper program |
 
-管理者のパスワードが必要です。
+An administrator password is required.
 
-「ユーザーアカウント」で作成したアカウントは共有フォルダ用です。ログイン画面には表示されません。
+Accounts created in "ユーザーアカウント" (User Accounts) are for shared folders. They do not appear on the login screen.
 
-### プリンタ
+### Printers
 
-自分のユーザーを、プリンタを管理するグループ（Debian 系は `lpadmin`、Arch Linux と Fedora は `sys`）に追加します。
+`setup.sh` adds your user to the group that manages printers (`lpadmin` on Debian-based systems, `sys` on Arch Linux and Fedora).
 
-プリンタの追加には、Linux の「プリンタの設定」（`system-config-printer`）を使ってください。Windows のドライバーでは印刷できないため、XP の「プリンタの追加」は表示されません。
+To add a printer, use Linux's "プリンタの設定" (Printer Settings) tool (`system-config-printer`). Windows drivers cannot print, so XP's "プリンタの追加" (Add Printer) is not shown.
 
-### 仮想マシンの画面
+### Virtual machine display
 
-対象は、QEMU の標準 VGA、Hyper-V、VirtualBox の VBoxVGA・VBoxSVGA です。ウィンドウを動かすときの負荷を減らすため、X の ShadowFB を有効にします（`/etc/X11/xorg.conf.d/20-yesterdesk-nt-shadowfb.conf`）。
+This change applies to QEMU standard VGA, Hyper-V, and VirtualBox VBoxVGA and VBoxSVGA. To reduce the load of moving windows, `setup.sh` enables X's ShadowFB (`/etc/X11/xorg.conf.d/20-yesterdesk-nt-shadowfb.conf`).
 
-このマシンのすべての X セッションに影響します。変更したくない場合は `--no-shadowfb` を付けてください。
+The change affects every X session on this machine. If you do not want the change, pass `--no-shadowfb`.
 
-## `setup.sh` の処理の流れ
+## How `setup.sh` works
 
-1. 必要なパッケージをインストールします。
-2. Wine を用意します（`.local/wine-install`）。
-3. bridge（ウィンドウマネージャーなど、Linux とつなぐプログラム）を用意します（`.local/bridge`）。
-4. ISO から必要なファイルを取り出します（`.local/assets*`）。
-5. シェルのテンプレート（`.local/shells/<シェル>`）と、全シェル共通の Wine プレフィックス（`.local/shared`）を作ります。
-6. 設定ファイルを書き、セッションを登録します。
-7. 指定に応じて、ログイン画面を追加します。
+1. Installs the required packages.
+2. Provides Wine (`.local/wine-install`).
+3. Provides the bridge (the programs that connect to Linux, such as the window manager) (`.local/bridge`).
+4. Extracts the needed files from the ISO (`.local/assets*`).
+5. Creates the shell template (`.local/shells/<shell>`) and the Wine prefix shared by all shells (`.local/shared`).
+6. Writes the configuration file and registers the session.
+7. Adds the login screen, if requested.
 
-作成したファイルは、システムに登録するものを除いて、すべて yesterdesk-nt のフォルダの `.local` に保存されます。
+All created files are stored in `.local` inside the yesterdesk-nt folder, except the files registered with the system.
 
-Wine と bridge は、次のように用意します。
+`setup.sh` provides Wine and the bridge as follows.
 
-| 環境 | Wine | bridge |
+| Environment | Wine | bridge |
 |---|---|---|
-| リリース（x86_64） | ダウンロード | ダウンロード |
-| リリース（Debian 12） | ビルド | ビルド |
-| リリース（ARM64） | ダウンロード（x86-64 用） | ダウンロード |
-| master | ビルド（4 コアで約 1 時間半） | ビルド |
+| Release (x86_64) | Download | Download |
+| Release (Debian 12) | Build | Build |
+| Release (ARM64) | Download (the x86-64 one) | Download |
+| master | Build (about 1.5 hours on 4 cores) | Build |
 
-- ダウンロードしたファイルは、リリースの SHA256SUMS で検証します。
-- ビルドする場合は、コンパイラなど約 1.7 GB のパッケージも追加します。
-- ビルドのログは `.local/wine-build.log` です。
+- Downloaded files are verified against the release's SHA256SUMS.
+- When building, `setup.sh` also adds about 1.7 GB of packages, such as a compiler.
+- The build log is `.local/wine-build.log`.
 
-### 作成されるファイルとセッション
+### Files and sessions that setup creates
 
-| シェル | テンプレート | 設定ファイル（`~/.config/yesterdesk-nt/`） | セッション名 |
+| Shell | Template | Configuration file (`~/.config/yesterdesk-nt/`) | Session name |
 |---|---|---|---|
 | Windows XP | `.local/shells/xp` | `session.json` | XP Shell |
 | Windows 2000 | `.local/shells/win2k` | `win2k-session.json` | Windows 2000 Shell |
 | Windows 7 | `.local/shells/win7` | `win7-session.json` | Windows 7 Shell |
 | ReactOS | `.local/shells/reactos` | `reactos-session.json` | ReactOS Shell |
 
-セッション名の後ろに「(Wine, X11)」が付きます。
+Each session name is followed by "(Wine, X11)".
 
-シェルごとに環境が分かれていたバージョンから統合するとき、1 MB 以上のファイルはコピーせず、元の環境と同じファイルを共有します（ハードリンク。Btrfs と XFS では reflink）。元の環境を削除しても、統合後の環境には影響しません。`.local` とは別のディスクに元の環境がある場合はコピーするため、その分の空き容量が必要です。
+When `setup.sh` merges a version that had a separate environment for each shell, it does not copy files of 1 MB or more; it shares the identical file with the original environment (hard link; reflink on Btrfs and XFS). Deleting the original environment does not affect the merged environment. If the original environment is on a different disk from `.local`, `setup.sh` copies the files, so you need that much free space.
 
-シェルを切り替えると、次回ログイン時に、共通の Wine プレフィックスの中でシェルに関わる部分だけを入れ替えます。
+When you switch shells, the next login replaces only the shell-related parts inside the shared Wine prefix.
 
-## その他のオプション
+## Other options
 
-| オプション | 説明 |
+| Option | Description |
 |---|---|
-| `--wine-install DIR` | 別のマシンでビルドした Wine を使う |
-| `--build-wine` | リリースでも Wine をビルドする |
-| `--jobs N` | ビルドの並列数（既定は CPU の数） |
-| `--no-shadowfb` | 仮想マシンの画面設定を変更しない |
-| `--box64-libs DIR` | ARM64 で、ダウンロードするライブラリの代わりに使う x86-64 のライブラリの場所 |
+| `--wine-install DIR` | Use a Wine built on another machine |
+| `--build-wine` | Build Wine even for a release |
+| `--jobs N` | Number of parallel build jobs (default: number of CPUs) |
+| `--no-shadowfb` | Do not change the virtual machine display setting |
+| `--box64-libs DIR` | On ARM64, location of x86-64 libraries to use instead of the downloaded ones |
 
-## 設定ファイル
+## Configuration files
 
-XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほかのシェルは[上の表](#作成されるファイルとセッション)のファイルです。変更は次回ログイン時に反映されます。
+The XP configuration file is `~/.config/yesterdesk-nt/session.json`. The other shells use the files in [the table above](#files-and-sessions-that-setup-creates). Changes take effect at the next login.
 
-### 表示と入力
+### Display and input
 
-| キー | 既定 | 説明 |
+| Key | Default | Description |
 |---|---|---|
-| `locale` | シェルの言語 | ロケール（`ja_JP.UTF-8` など）。Windows 7 は、メディアの言語か、英語のメディアなら任意のロケールのときだけ起動します（合わないときは、ログとブルー スクリーンに、使えるロケールが出ます） |
-| `input_method` | 日本語は `fcitx5` | 日本語入力。項目を消すと起動しません |
-| `linux_font` | 日本語は `MS UI Gothic`、ほかは Windows のメッセージの字体（XP は Tahoma、7 は Segoe UI） | Linux アプリのフォント。`null` で変更しない |
-| `cursor_theme` | `yesterdesk-nt-xp` | カーソルのテーマ。`null` で変更しない |
-| `welcome_screen` | `true` | ログイン中とログアウト中に「ようこそ」などの画面を表示する |
-| `composite` | `true` | ウィンドウを動かした跡が黒くなるのを防ぐ |
-| `tear_free` | 自動 | ティアリングを防ぐ。仮想マシンでは自動でオフ |
-| `window_snap`（Windows 7） | `true` | ウィンドウを画面の端に寄せて並べる（下記） |
+| `locale` | Shell's language | Locale (`ja_JP.UTF-8` and so on). See the note on Windows 7 below |
+| `input_method` | `fcitx5` for Japanese | Japanese input. If you remove the entry, no input method starts |
+| `linux_font` | `MS UI Gothic` for Japanese; otherwise the Windows message font (Tahoma on XP, Segoe UI on 7) | Font of Linux applications. `null` means do not change it |
+| `cursor_theme` | `yesterdesk-nt-xp` | Cursor theme. `null` means do not change it |
+| `welcome_screen` | `true` | Show screens such as "ようこそ" (Welcome) during login and logout |
+| `composite` | `true` | Prevents black trails after windows move |
+| `tear_free` | Automatic | Prevents tearing. Automatically off in virtual machines |
+| `window_snap` (Windows 7) | `true` | Arrange windows by snapping them to the screen edges (see below) |
 
-### モニターと電源
+- `locale` on Windows 7: Windows 7 starts only with the language of the installation media, or, for English media, with any locale. If the locale does not match, the log and the blue screen show the usable locales.
 
-| キー | 既定 | 説明 |
+### Monitor and power
+
+| Key | Default | Description |
 |---|---|---|
-| `dpms` | `0` | モニターの電源を切るまでの秒数。`0` で切らない。Windows 側の電源設定がある場合はそちらを優先 |
-| `screen_saver` | `true` | XP のスクリーンセーバーを使う |
-| `lock_screen` | `true` | XP のデザインのロック画面を使う（`--greeter` が必要） |
-| `lock_on_suspend` | `true` | スリープ前にロックする |
-| `shutdown_command`、`reboot_command` | `systemctl` を使用 | シャットダウンと再起動で実行するコマンド |
+| `dpms` | `0` | Seconds until the monitor is powered off. `0` means never. A power setting on the Windows side takes priority if there is one |
+| `screen_saver` | `true` | Use XP's screen saver |
+| `lock_screen` | `true` | Use a lock screen with the XP design (needs `--greeter`) |
+| `lock_on_suspend` | `true` | Lock before suspending |
+| `shutdown_command`, `reboot_command` | Use `systemctl` | Commands run for shut down and restart |
 
-### Linux との連携
+### Linux integration
 
-| キー | 既定 | 説明 |
+| Key | Default | Description |
 |---|---|---|
-| `linux_menu` | `true` | スタートメニューに Linux アプリを表示する |
-| `removable` | `true` | USB メモリとメモリーカードを自動でマウントする（`udisks2` が必要） |
-| `network_places` | `true` | LAN の、共有のあるコンピュータをマイ ネットワークに表示する（XP と Windows 2000。`avahi-daemon` が必要） |
-| `permission_prompt` | `true` | 管理者のパスワードの確認画面を表示する。`false` にすると、パスワードが必要な操作はすべて拒否されます |
-| `huge_pages` | `true` | `false` でメモリの使用量を少し減らす |
+| `linux_menu` | `true` | Show Linux applications in the Start menu |
+| `removable` | `true` | Mount USB sticks and memory cards automatically (needs `udisks2`) |
+| `network_places` | `true` | Show LAN computers that have shares in My Network Places (XP and Windows 2000; needs `avahi-daemon`) |
+| `permission_prompt` | `true` | Show the administrator password prompt. With `false`, every operation that needs a password is refused |
+| `huge_pages` | `true` | `false` reduces memory use slightly |
 
-### `setup.sh` が書き込む項目
+### Entries that `setup.sh` writes
 
-| キー | 説明 |
+| Key | Description |
 |---|---|
-| `shell` | シェルの種類。`xp`、`win2k`、`win7`、`reactos` |
-| `wine`、`prefix`、`template` | Wine、共通のプレフィックス、シェルのテンプレートの絶対パス。`template` が無い場合は、`prefix` をそのシェル専用として使います |
+| `shell` | Kind of shell: `xp`, `win2k`, `win7` or `reactos` |
+| `wine`, `prefix`, `template` | Absolute paths of Wine, the shared Wine prefix, and the shell template. Without `template`, `prefix` is used as a prefix dedicated to that shell |
 
-### 細かい指定ができる項目
+### Entries with detailed options
 
-`true` の代わりに、次のように書けます。
+Instead of `true`, you can write the following.
 
 ```json
 {
@@ -183,27 +187,27 @@ XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほ�
 }
 ```
 
-- `removable`: `forget_autoplay` を `true` にすると、自動再生の「常に選択した動作を実行する」をログインのたびにリセットします。
-- `network_places`: `limit` は最大数（既定は 30）、`grace` は見つからなくなったコンピュータを残す秒数（既定は 60）です。
+- `removable`: setting `forget_autoplay` to `true` resets AutoPlay's "常に選択した動作を実行する" (Always do the selected action) at every login.
+- `network_places`: `limit` is the maximum number of entries (default 30). `grace` is the number of seconds to keep a computer that is no longer found (default 60).
 
-### ウィンドウのスナップ（Windows 7）
+### Window snapping (Windows 7)
 
-Windows 7 のシェルでは、Windows 7 と同じ操作を使えます。ほかのシェルには、元の Windows と同じくありません。
+The Windows 7 shell supports the same operations as Windows 7. The other shells do not have them, just as the original Windows versions do not.
 
-| 操作 | 動作 |
+| Operation | Action |
 |---|---|
-| Win+← / Win+→、画面の左右の端へドラッグ | 左右半分に表示 |
-| Win+↑、画面の上端へドラッグ | 最大化 |
-| Win+↓ | 元のサイズに戻す、最小化 |
-| Win+Shift+↑ | 縦方向だけ最大化 |
-| Win+Shift+← / Win+Shift+→ | 隣のモニターへ移動 |
-| Win+Home、ウィンドウを振る | ほかのウィンドウを最小化 |
+| Win+← / Win+→, or drag to the left or right screen edge | Show on the left or right half |
+| Win+↑, or drag to the top screen edge | Maximize |
+| Win+↓ | Restore to the original size, minimize |
+| Win+Shift+↑ | Maximize vertically only |
+| Win+Shift+← / Win+Shift+→ | Move to the adjacent monitor |
+| Win+Home, or shake a window | Minimize the other windows |
 
-## ファイルのアクセス権（XP）
+## File access rights (XP)
 
-XP でファイルやフォルダのアクセス権を変更すると、Linux のアクセス権（POSIX ACL とモード）も変わります。「共有」タブや「このフォルダをプライベートにする」などが該当します。反対に、Linux の `chmod` などで変更した内容は、XP の表示にも反映されます。
+When you change the access rights of a file or folder in XP, the Linux access rights (POSIX ACL (access control list) and mode) change too. This applies to, for example, the "共有" (Sharing) tab and "このフォルダをプライベートにする" (Make this folder private). In the other direction, changes made on Linux with `chmod` and similar commands also appear in XP.
 
-Windows 側のアクセス権は、次のコマンドで保存・復元できます。
+You can save and restore the Windows-side access rights with the following commands.
 
 ```sh
 .local/bin/w4w dacl-backup save ~/dacl-backup.json
@@ -212,31 +216,31 @@ Windows 側のアクセス権は、次のコマンドで保存・復元できま
 
 ### `ea_inode`
 
-`setup.sh` が `ea_inode` の警告を表示することがあります。ext4 でこの機能が無効だと、長いアクセス権の情報を保存しきれない場合があります。影響するのは共有フォルダの細かいアクセス権だけで、ほかの機能は問題なく動きます。
+`setup.sh` may show a warning about `ea_inode`. If ext4 has this feature disabled, long access rights information may not be stored completely. This affects only the fine-grained access rights of shared folders; all other functions work normally.
 
-有効にする手順です。**先にバックアップを取り、アンマウントした状態で実行してください**（ルートのファイルシステムの場合は、ライブ環境から）。
+The steps to enable the feature are below. **Make a backup first, and run the steps with the file system unmounted** (for the root file system, from a live environment).
 
 ```sh
-findmnt -T ~                                        # ホームフォルダのデバイスを調べる
-sudo dumpe2fs -h /dev/デバイス | grep ea_inode      # 表示されれば有効
-sudo tune2fs -O ea_inode /dev/デバイス
-sudo e2fsck -f /dev/デバイス
+findmnt -T ~                                        # find the device of the home folder
+sudo dumpe2fs -h /dev/DEVICE | grep ea_inode        # if a line is shown, the feature is enabled
+sudo tune2fs -O ea_inode /dev/DEVICE
+sudo e2fsck -f /dev/DEVICE
 ```
 
-## XP の日本語版と英語版
+## Japanese and English editions of XP
 
-ISO の言語に合わせて、次の内容が変わります。
+The following items change with the language of the ISO.
 
-| 項目 | 日本語版 | 英語版 |
+| Item | Japanese edition | English edition |
 |---|---|---|
-| ロケール | `ja_JP.UTF-8` | `en_US.UTF-8` |
-| 日本語入力 | fcitx5 | なし |
-| Linux アプリのフォント | MS UI Gothic | Tahoma |
+| Locale | `ja_JP.UTF-8` | `en_US.UTF-8` |
+| Japanese input | fcitx5 | None |
+| Font of Linux applications | MS UI Gothic | Tahoma |
 
-- ほかの言語の XP は英語版と同じ設定になります。動作は確認していません。
-- 1 台のマシンで両方の言語を使うことは想定していません。
+- XP in any other language gets the same settings as the English edition. This has not been tested.
+- Using both languages on one machine is not a supported use.
 
-言語を変えるときは、ログアウトしてテキストコンソールで次のように実行します。
+To change the language, log out and run the following on a text console.
 
 ```sh
 cd /path/to/yesterdesk-nt
@@ -245,35 +249,35 @@ mv .local/shells/xp .local/shells/xp-old
 scripts/setup.sh --shell xp --media /path/to/another-language-XP.iso --greeter
 ```
 
-問題なく動いたら、`-old` の付いたフォルダは削除できます。ReactOS の場合は、`.local/shells/reactos` を移動してから `--lang` を付けて実行します。
+Once everything works, you can delete the folders with the `-old` suffix. For ReactOS, move `.local/shells/reactos` away and then run `setup.sh` with `--lang`.
 
 ## ntsync
 
-スレッドの同期が多い Windows アプリ（ゲームなど）を高速化する Linux の機能です。普段の操作の速さは変わりません。Linux 6.14 以降で使えます。
+ntsync is a Linux feature that speeds up Windows applications that do a lot of thread synchronization (such as games). It does not change the speed of everyday operations. It is available on Linux 6.14 and later.
 
 ```sh
-sudo modprobe ntsync                                      # 今すぐ有効にする
-echo ntsync | sudo tee /etc/modules-load.d/ntsync.conf    # 次回起動時からも有効にする
+sudo modprobe ntsync                                      # enable now
+echo ntsync | sudo tee /etc/modules-load.d/ntsync.conf    # also enable from the next boot
 ```
 
-実行後、ログインし直すと有効になります。やめる場合は `/etc/modules-load.d/ntsync.conf` を削除して再起動します。
+After running the commands, log in again to make ntsync take effect. To stop using it, delete `/etc/modules-load.d/ntsync.conf` and reboot.
 
-## ARM64 のマシン
+## ARM64 machines
 
 > [!NOTE]
-> 実験的な機能です。
+> This is an experimental feature.
 
-x86-64 用の Wine を [Box64](https://github.com/ptitSeb/box64) で動かします。次の環境で動作を確認しています。
+The x86-64 Wine runs under [Box64](https://github.com/ptitSeb/box64). It has been tested in the following environment.
 
-| 環境 | Box64 | シェル |
+| Environment | Box64 | Shells |
 |---|---|---|
-| Debian 13（Apple M6 の Mac の仮想マシン）、`setup.sh` | 0.4.4 | ReactOS（日本語）、日本語版の XP、日本語版の Windows 7 |
+| Debian 13 (virtual machine on an Apple M6 Mac), `setup.sh` | 0.4.4 | ReactOS (Japanese), Japanese XP, Japanese Windows 7 |
 
-FEX では 32 ビットのシェルが動きませんでした。
+With FEX, the 32-bit shells did not run.
 
-### リリースから
+### From a release
 
-1. Box64 0.3.6 以降をインストールします。Debian 13 のパッケージ（0.3.4）は古く、Wine を動かせません。Debian では次のようにビルドします（[ほかの環境](https://github.com/ptitSeb/box64/blob/main/docs/COMPILE.md)）。
+1. Install Box64 0.3.6 or later. The Debian 13 package (0.3.4) is too old to run Wine. On Debian, build Box64 as follows ([other environments](https://github.com/ptitSeb/box64/blob/main/docs/COMPILE.md)).
 
    ```sh
    sudo apt install git build-essential cmake python3
@@ -285,22 +289,22 @@ FEX では 32 ビットのシェルが動きませんでした。
    sudo make -C build install
    ```
 
-   `box64-xim.patch` は、日本語入力で変換中の文字を入力欄に表示するための修正です。当てなくても、確定した文字は入力できます。
+   `box64-xim.patch` is a fix that shows text being composed with Japanese input in the input field. Without the patch, you can still enter committed text.
 
-2. `setup.sh` を実行します。Wine が必要とする x86-64 のライブラリ（Debian 13 の `libunwind8` と `libgcc-s1`）は、`setup.sh` が `.local/box64-libs` にダウンロードします。
+2. Run `setup.sh`. `setup.sh` downloads the x86-64 libraries that Wine needs (`libunwind8` and `libgcc-s1` of Debian 13) into `.local/box64-libs`.
 
-### 自分でビルドした Wine を使う
+### Using a Wine you built yourself
 
-1. x86-64 の Debian 13 で `./wine/build.sh` を実行します。
-2. できた `.local/wine-install` を ARM64 のマシンにコピーします。
-3. ライブラリをダウンロードし、Box64 で動かすためのフォルダを作ります。
+1. Run `./wine/build.sh` on x86-64 Debian 13.
+2. Copy the resulting `.local/wine-install` to the ARM64 machine.
+3. Download the libraries and create a folder for running Wine under Box64.
 
    ```sh
    scripts/box64-libs.sh .local/box64-libs
    scripts/box64-wine.sh /path/to/wine-install .local/wine-box64 --libs .local/box64-libs
    ```
 
-4. `setup.sh` に `--wine-install .local/wine-box64` を付けて実行します。手作業でセットアップする場合は、[development.md](development.md) の「手作業での導入」を見てください。
+4. Run `setup.sh` with `--wine-install .local/wine-box64`. If you set up manually, see "Manual installation" in [development.md](development.md).
 
-- `.local/wine-box64/bin/wine` を、Wine 本体へのリンクに置き換えないでください。x86-64 の Wine を直接実行しようとして失敗します。
-- シェルの起動は 30 秒待ち、CPU を使っている間はさらに待ちます（合わせて 5 分まで）。それでも間に合わない場合は、設定ファイルに `"readiness_timeout": 90` のように最初の秒数を追加してください。
+- Do not replace `.local/wine-box64/bin/wine` with a link to Wine itself. That makes the system try to run the x86-64 Wine directly, which fails.
+- Shell startup waits 30 seconds, and waits longer while the shell is using the CPU (up to 5 minutes in total). If that is still not enough, add the initial number of seconds to the configuration file, for example `"readiness_timeout": 90`.

@@ -7,7 +7,7 @@ input, "on the spot"). The function in the structure is wrapped instead; one
 that is already wrapped, because the structure is used again, is kept.
 
 For Box64 v0.4.4 (its main branch of 2026-12-28 has the same code). See
-docs/setup.md, "ARM64 のマシン".
+docs/setup.md, "ARM64 machines".
 
 diff --git a/src/wrapped/wrappedlibx11.c b/src/wrapped/wrappedlibx11.c
 index 502cd85..dd5ba73 100644

@@ -1,19 +1,18 @@
-# オリジナル機能
+# Original features
 
-yesterdesk-nt は XP の見た目と動きをそのまま再現するのが基本ですが、Windows には無い機能が 1 つあります。
+yesterdesk-nt basically reproduces the look and behavior of Windows XP exactly. It has one feature that Windows does not have.
 
-## 「ファイル名を指定して実行」から Linux のコマンド
+## Running Linux commands from the "Run" dialog
 
-Win+R に `firefox` や `gedit ~/memo.txt` のように打つと、Linux のプログラムが起動します。設定は要らず、どのシェルでも使えます。
+If you type a command such as `firefox` or `gedit ~/memo.txt` into the Win+R "Run" dialog, the Linux program starts. The feature needs no configuration and works in every shell.
 
-- **同じ名前なら Windows が先です。** Windows のプログラム、登録（App Paths）、ファイルのどれも無い名前だけを、Linux の `PATH` から探します。
-  どちらにも無ければ、いつものエラーが出ます。`PATH` に無い Flatpak のアプリも、`.desktop` ファイルの名前の最後の部分
-  （`org.example.App` なら `app`）で起動できます。
-- **画面を出さないコマンドは端末で開きます。** `ls` や `top` などです。結果を読めるように、終わっても Enter を押すまで端末を閉じません
-  （引数なしの `bash` などのシェルと、`htop` のように端末用のアプリとして登録されたものは、すぐに閉じます）。端末で開くかどうかは、`.desktop`
-  ファイルの `Terminal`、無ければ使っているライブラリで決めます。分からないものは端末で開きます。
-- 引数はそのままプログラムに渡し、`~/` だけをホーム フォルダーに置き換えます。`|`、`>`、`*`、`$HOME` などシェルの書き方は使えません。
-  使うときは `sh -c "..."` と打ちます。
+- **A Windows target wins when the name is the same.** The feature searches the Linux `PATH` only for a name that matches no Windows program, no registration (App Paths) and no file. If the name is found in neither place, the usual error appears.
+- A Flatpak application that is not in `PATH` can also be started by the last part of its `.desktop` file name (`app` for `org.example.App`).
+- **A command that shows no window opens in a terminal.** Examples are `ls` and `top`.
+  - The terminal stays open after the command ends until you press Enter, so that you can read the result.
+  - The terminal closes immediately for a shell such as `bash` with no arguments, and for a program registered as a terminal application, such as `htop`.
+  - The `Terminal` key of the `.desktop` file decides whether to open a terminal. If there is no such key, the libraries that the program uses decide. A program that cannot be classified opens in a terminal.
+- The feature passes arguments to the program unchanged. The only replacement is `~/`, which becomes the home folder.
+- Shell syntax such as `|`, `>`, `*` and `$HOME` does not work. To use shell syntax, type `sh -c "..."`.
 
-仕組み: `linuxrun.dll`（`xp-explorer/helpers/linuxrun.c`）が ShellExecute のフック（`IShellExecuteHook`）として、シェルのプロセスの中だけで
-働きます。詳しくは [architecture.md](architecture.md) にあります。
+How it works: `linuxrun.dll` (`xp-explorer/helpers/linuxrun.c`) acts as a ShellExecute hook (`IShellExecuteHook`) and runs only inside the shell's process. See [architecture.md](architecture.md) for details.

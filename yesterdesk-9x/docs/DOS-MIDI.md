@@ -15,9 +15,8 @@ bring them along: take them from a module you own.
 
 ## Set it up
 
-1. **Copy the files** into `C:\WINDOWS\SYSTEM`. Drive C: is an ordinary folder:
-   - Mac: `Neo98/C/WINDOWS/SYSTEM` in your home folder
-   - Linux: `~/.local/share/neo98/Machines/Windows98/WINDOWS/SYSTEM`
+1. **Copy the files** into `C:\WINDOWS\SYSTEM`. Drive C: is an ordinary folder, and this is
+   `~/.local/share/neo98/Machines/Windows98/WINDOWS/SYSTEM`.
 
    If you chose another place in the setup assistant, it is the same folder
    there.

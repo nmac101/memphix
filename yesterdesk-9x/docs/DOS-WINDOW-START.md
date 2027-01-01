@@ -67,7 +67,7 @@ windows of programs started by WinExec, ShellExecute and CreateProcess):
   (Z:\COMMAND.COM) and PATH ended with its drive Z:, so `mount` worked in
   a batch file or a program's "DOS shell".
 - **Drives that come later.** A drive mounted while a DOS window is open (a
-  folder the Mac's Finder mounts as D:, a folder of the host's menu) is
+  disc or stick of the host, a folder of the host's menu) is
   there in that window from its next frame on, as in a DOS box of Windows
   98. A letter the window has already stays as it is, also when the host
   puts another folder behind it (a program may run from it): only windows

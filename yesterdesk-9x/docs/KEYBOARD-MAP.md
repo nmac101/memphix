@@ -28,9 +28,8 @@ host. The host decides once, when the machine starts
 
 1. `NEO98_KEYMAP=DE`, `US`, `ES` (Spain), `LA` (Latin America) or `NO` (Norway),
    when a person sets it. Another value is reported and ignored.
-2. The layout of the session the host has its window in, as SDL keeps it: on
-   Linux the XKB keymap of the X11 session with its active group,
-   on macOS the current input source. The host reads what four keys give
+2. The layout of the session the host has its window in, as SDL keeps it:
+   the XKB keymap of the X11 session with its active group. The host reads what four keys give
    without a modifier, the keys right of T, right of 0, right of L and left of
    Backspace:
    z, sharp s and o umlaut is German (also the Austrian layout, which has the

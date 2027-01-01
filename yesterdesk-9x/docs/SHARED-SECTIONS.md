@@ -27,8 +27,8 @@ it processes have different images at one address, so the name of the module and
 the section, the size and the linker's time stamp name it, for a program its
 path too, and the block knows for each process where that process sees it. All
 sections of an image keep one distance between their guest addresses and the
-bytes in the host, because the processor on Apple silicon can share only whole
-pages of 16 KB.
+bytes in the host, because a host with pages of 16 KB can share only
+whole ones.
 
 Neo98 used to leave the section of a moved DLL private. nView of an NVIDIA
 driver comes into every process through a hook and keeps the state of a shared

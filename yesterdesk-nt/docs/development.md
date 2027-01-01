@@ -1,202 +1,123 @@
-# 開発
+# Development
 
-使うだけなら、`scripts/setup.sh` で足ります（[setup.md](setup.md)）。この文書は、パッチや bridge を変えて試すときの手順です。
+If you only want to use the project, `scripts/setup.sh` is enough ([setup.md](setup.md)). This document gives the steps for changing the patches or the bridge and trying the changes.
 
-## リポジトリの構成
+Abbreviations used in this file: WM = window manager, prefix = Wine prefix, DPI = dots per inch.
 
-| 場所 | 中身 |
-|---|---|
-| `wine/` | 基にする Wine（`upstream.env`）、パッチ（`patches/` と `series`）、ビルド（`build.sh`） |
-| `bridge-wm/` | X11 の WM（`wm.c`）、Win32 の代理（`proxy.c`）、トレイの仲介（`tray.c`）、調査用の道具（`inspect.c`） |
-| `session/` | セッションの起動と見張り（`supervisor.c`。画面のロックなどは `screen.c`）、Linux のアプリの通知（`notify.c`）、常駐する C の見張り（`*.c`。`bridge-wm/build.sh` がビルド）、Linux のアプリのスタートメニュー（`linux-apps.c`）、セッションの外から使う `yesterdesk-nt-wine`（`wine.c`。Wine の環境は supervisor と同じ `shells.c`）、セッションの登録 |
-| `w4w/` | Go で書いた道具の `w4w`（`w4w/build.sh` が `.local/bin/w4w` にビルド）: ISO から必要なファイルだけを取り出す（`w4w extract` など）、XP の言語の判断（`w4w media`）、prefix の作成（`w4w create`）、更新（`w4w stage`）、見た目と DPI（`w4w display`）、レジストリの設定（registry profile）、パッチの適用（`w4w patch-state`）、手で使う道具（保存された DACL の保存と復元の `w4w dacl-backup`、パスの権限の表示の `w4w show-rights`、前からある共有の権限の直しの `w4w share-rights`）。詳しくは [w4w/README.md](../w4w/README.md) |
-| `prefix/` | prefix の中で動かす補助プログラム（`theme-settings.c` など。`bridge-wm/build.sh` がビルド）と、XP の prefix の DLL の組み合わせの切り替え（`profile.sh`） |
-| `greeter/` | LightDM の XP のようこそ画面、ログオン・ログオフの画面、XP のカーソル |
-| `scripts/` | まとめて入れる（`setup.sh`）、開発用の chroot（`debian.sh`）、ARM64 で Box64 を通す Wine（`box64-wine.sh`）と、それに要る x86-64 のライブラリ（`box64-libs.sh`） |
-| `tests/` | 統合試験と、Wine と実際の XP の両方で動かす公開 API のプローブ（C） |
-| `xp-explorer/helpers/` | XP のシェルの補助プログラム: 通知領域（`xptray.c`）、自動再生（`autoplay.c`）、「ファイル名を指定して実行」の Linux のコマンド（`linuxrun.c`）、ReactOS の入力候補（`roscomplete.c`）、ネットワーク プロバイダー（`linuxnp.c`）、共有とアカウントのプロバイダー（`linuxshare.c`、`linuxaccounts.c`）、「ユーザー アカウント」の入口（`linuxusers.c`） |
-| `resources/` | 自前のアイコン（.iso のアイコンなど） |
-| `package/` | YesterDesk のパッケージに入れるものを作る（`build.sh`）。[README.md](../README.md) を参照 |
-| `localres/`, `.local/` | ISO、取り出したファイル、prefix、ビルド、ログ、画面。**Git の管理外です** |
+## Repository layout
 
-## コミット前の検査
+- `wine/`: the base Wine (`upstream.env`), the patches (`patches/` and `series`) and the build script (`build.sh`).
+- `bridge-wm/`: the X11 WM (`wm.c`), the Win32 proxy (`proxy.c`), the tray bridge (`tray.c`) and an investigation tool (`inspect.c`).
+- `session/`: session startup and supervision.
+  - `supervisor.c` supervises the session; `screen.c` handles screen locking and similar functions.
+  - `notify.c` handles notifications from Linux applications.
+  - The resident C watchers are `*.c`; `bridge-wm/build.sh` builds them.
+  - `linux-apps.c` builds the Start menu of Linux applications.
+  - `wine.c` is `yesterdesk-nt-wine`, which you use from outside the session. Its Wine environment comes from the same `shells.c` that the supervisor uses.
+  - The folder also contains the session registration.
+- `w4w/`: `w4w`, a tool written in Go (`w4w/build.sh` builds it to `.local/bin/w4w`). [w4w/README.md](../w4w/README.md) has the details. `w4w` does the following:
+  - extracts only the needed files from an ISO (`w4w extract` and so on)
+  - determines the language of XP (`w4w media`)
+  - creates a prefix (`w4w create`)
+  - updates a prefix (`w4w stage`)
+  - sets the appearance and DPI (`w4w display`)
+  - applies registry settings (registry profile)
+  - applies patches (`w4w patch-state`)
+  - provides tools that you run by hand: saving and restoring saved DACLs (discretionary access control lists) with `w4w dacl-backup`, showing the permissions of a path with `w4w show-rights`, and fixing the permissions of existing shares with `w4w share-rights`
+- `prefix/`: helper programs that run inside the prefix (`theme-settings.c` and so on; `bridge-wm/build.sh` builds them), and the switching of the DLL combination of the XP prefix (`profile.sh`).
+- `greeter/`: the XP Welcome screen for LightDM, the logon and log off screens, and the XP cursors.
+- `scripts/`: the all-in-one installer (`setup.sh`), the development chroot (`debian.sh`), Wine run through Box64 on ARM64 (`box64-wine.sh`) and the x86-64 libraries that Box64 Wine needs (`box64-libs.sh`).
+- `tests/`: integration tests, and public API probes (C) that run on both Wine and real XP.
+- `xp-explorer/helpers/`: helper programs of the XP shell:
+  - notification area (`xptray.c`)
+  - AutoPlay (`autoplay.c`)
+  - Linux commands in "ファイル名を指定して実行" (Run) (`linuxrun.c`)
+  - input suggestions for ReactOS (`roscomplete.c`)
+  - network provider (`linuxnp.c`)
+  - providers for sharing and accounts (`linuxshare.c`, `linuxaccounts.c`)
+  - the entry point of "ユーザー アカウント" (User Accounts) (`linuxusers.c`)
+- `resources/`: the project's own icons (the .iso icon and so on).
+- `package/`: builds what goes into the YesterDesk package (`build.sh`). See [README.md](../README.md).
+- `localres/`, `.local/`: ISOs, extracted files, prefixes, builds, logs and screenshots. **Git does not track these folders.**
+
+## Checks before a commit
 
 ```sh
-.local/bin/w4w check-staged   # このフォルダーで
+.local/bin/w4w check-staged   # run in this folder
 ```
 
-検査は、`localres/`・`.local/` のファイル、PE、レジストリのハイブ、字体、NUL を含む
-バイナリを拒否します（`git add -f` したものも）。例外は `resources/` のアイコン（.ico）だけです。
+The check rejects files in `localres/` and `.local/`, PE (Portable Executable) files, registry hives, fonts, and binaries that contain NUL. The check also rejects such files added with `git add -f`. The only exception is the icons (.ico) in `resources/`.
 
-## chroot での開発環境
+## Development environment in a chroot
 
-ホストで git、sudo、debootstrap が使え、15 GB 以上の空きが要ります。chroot は `.local/debian` に作られ、中の `/work` がこのフォルダーです。
+The host needs git, sudo and debootstrap, and at least 15 GB of free space. The chroot is created in `.local/debian`. Inside the chroot, `/work` is this folder.
 
 ```sh
 scripts/debian.sh init
 scripts/debian.sh run /bin/bash
 ```
 
-chroot の中で次のように作ります。
+Build as follows inside the chroot.
 
 ```sh
 cd /work
-./wine/build.sh > .local/wine-build.log 2>&1    # Wine の取得、パッチ、ビルド
-# 進み具合を見るなら: .local/bin/w4w progress .local/wine-build.log Wine -- ./wine/build.sh
-./bridge-wm/build.sh                            # .local/bridge（proxy.exe、linux-launch.exe など）
-./tests/build.sh                                # プローブ
-./w4w/build.sh                                  # .local/bin/w4w（Go の道具）
+./wine/build.sh > .local/wine-build.log 2>&1    # fetch Wine, apply patches, build
+# to watch progress: .local/bin/w4w progress .local/wine-build.log Wine -- ./wine/build.sh
+./bridge-wm/build.sh                            # .local/bridge (proxy.exe, linux-launch.exe, etc.)
+./tests/build.sh                                # probes
+./w4w/build.sh                                  # .local/bin/w4w (the Go tool)
 .local/bin/w4w extract localres/WindowsXPSP3.iso .local/assets
 Xvfb :95 -screen 0 1280x800x24 -nolisten tcp > .local/xvfb.log 2>&1 &
 export DISPLAY=:95 WINE=/work/.local/wine-install/bin/wine
 .local/bin/w4w create .local/assets .local/prefix-dev --home /home/builder --wine "$WINE"
 ```
 
-- `wine/build.sh` は `WINE_SOURCE`、`WINE_BUILD`、`WINE_INSTALL`、`JOBS` で場所と並列数を変えられます。
-  Wine は新しい WoW64 の方式（`--enable-archs=i386,x86_64`）でビルドするので、i386 のライブラリは要りません。
-- パッチを変えたら、**新しいソースとビルドディレクトリで configure から**ビルドして確かめてください。使い回したビルド
-  ディレクトリでは古いオブジェクトが残り、漏れ（ヘッダーの登録など）に気づけません。
-- `w4w/` を変えたら、リリースで配る 386 と arm64 でもコンパイルできるか確かめてください（`cd w4w && GOARCH=386 go vet ./...`、`GOARCH=arm64` も）。`gofmt -l .` と `go test ./...` も実行してください。
-- `w4w extract` と `w4w create` は、出力先がすでにあると止まります。やり直すときは別の名前で作ってください。
+- You can change the locations and the parallel job count of `wine/build.sh` with `WINE_SOURCE`, `WINE_BUILD`, `WINE_INSTALL` and `JOBS`.
+- Wine is built with the new WoW64 (Windows 32-bit on Windows 64-bit) mode (`--enable-archs=i386,x86_64`), so i386 libraries are not needed.
+- After you change a patch, **build and verify from configure with a new source directory and a new build directory**. A reused build directory keeps old objects, so you will not notice omissions (such as a header registration).
+- After you change `w4w/`, check that it also compiles for 386 and arm64, which the releases distribute (`cd w4w && GOARCH=386 go vet ./...`, and also with `GOARCH=arm64`). Also run `gofmt -l .` and `go test ./...`.
+- `w4w extract` and `w4w create` stop if the output destination already exists. To redo a step, create the output under another name.
 
-## パッチ
-
-```sh
-.local/bin/w4w patch-state SOURCE wine/patches --apply   # 未改変の Wine 11.0 に全部当たるか
-```
-
-一覧、フォルダーの分け方、書式、足し方、opt-in の判定は [patches.md](patches.md) にあります。`.local/wine-upstream` を直接変えたものを成果物にせず、
-必ずパッチにしてください。
-
-## 試験
-
-| 試験 | 内容 |
-|---|---|
-| `tests/wm_integration.py` | WM 単体（Alt+Tab、フォーカス、最小化、Windows キーの受け渡し、モーダルのダイアログ、タスクバーから窓へのクリック）。どちらの WM にも使えます |
-| `tests/wm_wishes.py WM` | Linux の窓が頼むこと（固定の大きさ、スプラッシュ、画面キーボード、トレイのアイコンなど）を WM が守るか。98 の WM と同じ規則です（`../yesterdesk-shared/wm`、単体の試験は `test_engine.c`） |
-| `tests/automation.py` | `yesterdesk-mcp` でメモ帳、ファイルのダイアログ、フォルダ、GTK のプログラムを操作し、許可の質問と入力のロックも確かめます。XP のセッションの中で動かします（xdotool と python3-gi が必要） |
-| `tests/wm_steps.py` | WM に枠、コマンド、アイコン、最大化、重なり順を順に与え、1 歩ごとの状態を `tests/wm_steps.txt` と比べます（Python 版の WM と `wm.c` が同じだったときの記録。新しい Xvfb で動かします）。WM の動きを変えたときは、確かめてから `--record` で書き直します |
-| `tests/wm_random.py` | 2 つの WM（変更前と変更後の `wm.c` など）に同じ乱数のクリック、窓の表示と最小化、状態の変更を与え、1 歩ごとの重なり順、アクティブな窓、フォーカスを比べます。Xvfb は自分で起動します。`tests/wm_random.py 変更前の WM 変更後の WM [種] [歩数]` |
-| `tests/wm_monitors.py` | モニター 2 台での WM 単体（それぞれのモニターでの最大化、Win+Shift+矢印の受け渡し）。Wine なし、Xvfb で動かします |
-| `tests/input_method_wake.py` | フォーカスが変わった後、WM が古い fcitx5 を起こすメッセージを送るか。Wine も fcitx5 も使わず、Xvfb で動かします |
-| `tests/nc-activate-flash.c [回数]` と `tests/nc-activate-flash.py [秒]` | 窓の切り替えや題名の変更の間に、クラシックの枠が画面に出ないか（`user32-external-whole-frames`）。前者をセッションの中で、後者を同じ画面で並べて動かします（PASS/FAIL） |
-| `tests/os-edition.c` | prefix が答える版: `GetVersionEx` の製品の種類とスイートのマスク、`IsOS` の答え（`shcore-isos-editions`。XP Professional なら PASS） |
-| `tests/wizard-title.c` | PSH_PROPTITLE のウィザードと題の無いページの窓の題（`comctl32-wizard-proptitle`。PASS/FAIL） |
-| `tests/richedit-face.c [riched20]` | 空の RichEdit の EM_GETCHARFORMAT と、空の書体名の EM_SETCHARFORMAT（`riched20-empty-face-name`。XP と同じく Arial なら PASS。XP でも動きます） |
-| `tests/richedit-lines.c` | RichEdit の行間と、日本語の折り返し位置（`riched20-line-spacing`、`riched20-cjk-line-breaks`）。結果は `richedit-lines.txt` にも書く。MS Gothic と 96 DPI が前提。XP でも動きます |
-| `tests/context-help.c [--hold 秒]` | 部品の説明の吹き出し（`user32-winhlp32-context-popups`）: F1・「?」・右クリックでの表示、位置、Esc とクリックで閉じること。`windows\help\windows.hlp` が必要。キーとマウスを動かすので、ほかの操作をしない。XP でも動きます |
-| `tests/msxml-load-dispatch.c` | DOMDocument を VT_DISPATCH で渡した `load`（`msxml3-load-dispatch`。XP でも動きます。終了コード 0 で PASS） |
-| `tests/msxml-dtd-defaults.c` | DTD が既定値を宣言する属性を、`getAttribute`・`getAttributeNode`・`getQualifiedItem` で取れるか（`msxml3-dtd-default-attributes`。項目ごとに PASS/FAIL） |
-| `tests/thumbnail-surrogate.c 画像...` | Windows 7 のサムネイルのキャッシュ（thumbcache.dll）に、渡した画像の縮小版を同時に求める（`combase-rpcss-cross-process-calls-one-surrogate`。代理プロセスの dllhost.exe で作られる）。それぞれ黒くないか、新しい dllhost.exe が 1 つ以下か（PASS/FAIL）。Windows 7 の prefix で、64bit（`MINGW_CC=x86_64-w64-mingw32-gcc`）で動かします |
-| `tests/theme-documentation.c テーマ` | `GetThemeDocumentationProperty` の名前ごとの答え（`uxtheme-v4-documentation`）。Windows 7 の Aero.msstyles では参照機と同じく ThemeName「Aero」、DisplayName「Aero style」、ToolTip「Aero Visual Style」、author「MSX」で、ほかは 0x80070648。Windows でも動きます |
-| `tests/sheet-button-pressed.c` | プロパティ シートのコールバックが `PSCB_BUTTONPRESSED` を、適用と OK では `PSN_KILLACTIVE` と `PSN_APPLY` の間に、キャンセルでは `PSN_QUERYCANCEL` と `PSN_RESET` の間に受けるか（`comctl32-win7-sheet-button-pressed`。参照機の Windows 7 と同じ。PASS/FAIL）。Wine では Windows 7 のシェルのセッションだけ。Windows でも動きます |
-| `tests/preview-temp.c` | 窓の無い `DrawMenuBarTemp` と `DrawCaptionTempW`（「ウィンドウの色とデザイン」のプレビューの描き方）と、`LR_SHARED` 無しのシステムのアイコンとカーソルの `LoadImageW`（`dlls-win7-window-color-preview`。参照機の Windows 7 と同じ。Windows 7 のセッションで。PASS/FAIL） |
-| `tests/install-application.c 出力先` | `InstallApplication` が、配布の無い拡張子とクラスに返す値を書き出す（`advapi32-installapplication`。Windows でも動きます。どちらも 2147746148） |
-| `tests/classes-root.c [出力先]` | `HKEY_CLASSES_ROOT` で、利用者と `HKLM` の片方・両方にあるキーの読み取り、一覧、書き込み、削除がどうなるかと、COM が利用者のクラスを見つけるかを書き出す（`kernelbase-user-classes-root`・`combase-ole32-user-classes`。Windows でも動きます。管理者で動かした Windows XP と、COM の行の 0x80070005（DLL が無いときの Wine の番号。Windows は 0x8007007e）を除いて同じなら正常。昇格した Windows 7 では、COM に利用者のクラスが見えない） |
-| `tests/raster-charset.c [出力先 [フォント]]` | ラスター フォント「Terminal」を、大きさと文字セットを変えて作り、選ばれたフォントの大きさと文字セットを書き出す（`win32u-external-oem-raster-fonts`。Windows でも動きます。Wine では 2 番目の引数に `app932.fon` を渡します。名前が Terminal で文字セットが 255、高さ 6〜22 の行が XP と同じなら正常） |
-| `tests/control-chars.c [出力先]` | CR・LF・TAB を含む文字列の幅、文字ごとの位置、描かれた列を書き出す（`gdi32-external-blank-controls`。Windows でも動きます。CR・LF・TAB の行が、`ansi` の値を除いて同じなら正常） |
-| `tests/link-blocks.c [出力先]` | ショートカットの追加データのブロックが、追加・保存・読み込み・対象の変更でどう残るかを書き出す（`shell32-shell-link-data-blocks`。Windows でも動きます。Windows が自分で足すブロック 3・5・9・b は、違っても正常） |
-| `tests/graph-callback.c ファイル [出力先]` | 動画を開くとき、quartz がどのフィルターを選び、作り、グラフに残すかを書き出す（`quartz-reuse-spare-filters`。Windows でも動きます。圧縮した AVI で、グラフの Video Renderer が最初に作られたものと同じ番号なら正常） |
-| `tests/dsa.c [6]` | `DSA_DeleteItem` の戻り値と、項目を消すごとの配列の大きさを書き出す（`comctl32-dsa-deleteitem`。Windows でも動きます。`6` を付けるとコモン コントロール 6 で動きます。`same` と `moved` の違いを除いて XP の出力と同じなら正常） |
-| `tests/drawcaptiontemp-return.c 出力先` | `DrawCaptionTempW` の戻り値を、フラグごとと幅ごとに書き出す（`win32u-drawcaptiontemp-return`。Windows でも動きます。文字幅 + 22 から TRUE） |
-| `tests/noactivate-click.c 出力先 秒数` | `MA_NOACTIVATE` と答える窓を押している間の `GetForegroundWindow` を書き出す（`win32u-external-win2k-inactive-press`。窓の左半分と右半分を手でクリックします。右は `SetCapture` 付き。Windows 2000 では常に NULL） |
-| `tests/open-folders.c` | プログラムが `ShellExecute` で開くフォルダーの窓が出る（パス、`::{…}` の名前、`explore`、ID リスト。4 シェルのセッションで、フォルダーの窓を閉じてから動かす） |
-| `tests/shown-file-system.c` | プログラムには C: が NTFS のまま見え、シェルのプロパティに出す名前は Linux のもの（引数: `C:\ ext4 Z:\dev\shm tmpfs`） |
-| `tests/ncm-frames.c` | `SPI_SETNONCLIENTMETRICS` でタイトル バーを高くしたとき、開いている窓（`WM_SETTINGCHANGE` を DefWindowProc に渡さない窓、渡す窓、子プロセスの窓）の枠が変わり、クライアント領域の大きさが変わらないか（`win32u-refit-frames`。参照機の Windows 7、XP、Windows 2000 と同じ。どのシェルのセッションでも。終わりに元の高さに戻す。PASS/FAIL） |
-| `tests/desktop-listview.c` | user32 の序数 2000 が TRUE を返し、デスクトップのリスト ビューが透明（`CLR_NONE`、`LVS_EX_TRANSPARENTBKGND`）か（`user32-ordinal-2000`。参照機の Windows 7 と同じ。デスクトップのあるセッションで。PASS/FAIL） |
-| `tests/foreign-child.c` | ほかのプロセスの子の窓（スクリーン セーバーのプレビュー）が描いたものが画面に出て、`WS_CLIPCHILDREN` の親が描き直しても残るか（`win32u-win7-other-process-children`。参照機の Windows 7 と同じ。Windows 7 のセッションで。PASS/FAIL） |
-| `tests/replace-attributes.c` | `ReplaceFile` で入れ替えたファイルの属性と日時の一覧（`kernelbase-replacefile-keep-attributes`。参照機の Windows 7 では元のファイルの属性が残る） |
-| `tests/registry-values-by-name.c` | 値を名前で読む答えが、まとめて受け取る場合と 1 つずつの場合で同じか（`ntdll-external-registry-values-by-name`。シェルのセッションの環境で `tests/registry-values-list.sh WINE registry-values-by-name.exe`） |
-| `tests/thread-token.c` | スレッドのトークンの有無を正しく答えるか。自分、別のスレッド、別のプロセス、パイプの相手から受け取る場合（`ntdll-server-external-no-token-known`。PASS/FAIL） |
-| `tests/console-clipboard.c` | コンソールに貼り付けた文字がどのキーになるかと、コピーした中身（`conhost-external-paste-scroll-find`。コンソールの窓で `console-clipboard.exe 出力ファイル`。結果を Windows のものと比べる） |
-| `tests/console-find-scroll.c` | コンソールの「スクロール」「検索」で、窓・選択・題名がどう動くかと、ダイアログの寸法（`conhost-external-paste-scroll-find`。同上） |
-| `tests/scheme-cursors.c` | ポインターの配色（`HKCU\Control Panel\Cursors`）を変えて `SPI_SETCURSORS` を送ると、起動中のプログラムの `LoadCursor(NULL, IDC_ARROW)` と `IDC_WAIT` が同じハンドルのまま新しい絵になり、戻すと元の絵になるか（`user32-win7-pointer-scheme`。参照機の Windows 7 と同じ。値は元に戻す。Windows 7 のセッションで。PASS/FAIL） |
-| `tests/expand-paths.c` | `GetDriveTypeW` がボリュームの GUID のパスでも `C:\` と同じ種類を返し、`ExtractIconExW` と `PrivateExtractIconsW` が `%SystemRoot%` のままのファイル名でアイコンを返すか（`kernelbase-drivetype-volume-guid`、`user32-expand-icon-file-names`。参照機の Windows 7 と同じ。どこでも。引数のファイルにも書く。PASS/FAIL） |
-| `tests/listview-positions.c` | 最初に描く前に `LVM_SETITEMPOSITION` で置いたリスト ビューの項目の位置が、描いた後も同じか（`comctl32-listview-early-positions`。参照機の Windows 7 と同じ。PASS/FAIL）。Windows でも動きます |
-| `tests/text-line-feed.c` | DT_SINGLELINE の DrawText が改行文字（CR・LF）を描かず幅にも数えないか（`user32-win7-single-line-line-feed`。Windows 7 のセッションで。フォントと項目ごとに PASS/FAIL） |
-| `tests/unc-zone.c` | UNC のパスのセキュリティ ゾーン（`urlmon-unc-intranet`。XP でも動きます。終了コード 0 で PASS） |
-| `tests/stretch-centres.c` | DIB の StretchBlt が、拡大でも縮小でも各画素の中心の下の元の画素を取るか（`win32u-external-transparent-blt-mapping`。16 から 12・20・22・24・28、32 から 20・24・40 の縦横。Windows 2000・XP・7 の実機と同じ。XP・Windows 7・Windows 2000 のセッションで。PASS/FAIL） |
-| `tests/size-grip.c [win2k\|xp\|win7]` | DrawFrameControl のサイズ グリップ（4〜48 ピクセル）の帯と、スクロール バーの角の当たり判定（大きさを変えられる窓・変えられない窓・最大化した窓・子の窓・左のスクロール バー）が実機と同じか（`win32u-scroll-corner-size-grip`。XP・Windows 7・Windows 2000 のセッションで。PASS/FAIL） |
-| `tests/setupapi-delreg.c` | INF の DelReg の行がフラグによらず値を消すか（`setupapi-addreg-view-flags`）。Windows 2000 と XP のセッションでは、元に無いファイルを、持ち主が隠れていれば聞かずに飛ばすか（`setupapi-win2k-disk-prompts`。A 版の既定のコールバックで。PASS/FAIL） |
-| `tests/stock-fonts-dpi.c` | 日本語の Windows 2000 と XP のセッションのストック フォント（Terminal・FixedSys・System・MS UI Gothic）の LOGFONT と描く大きさが、96 と 120 DPI で実機と同じか（`win32u-external-xp-dpi`。フォント サイズを変えて再起動した後に。PASS/FAIL） |
-| `tests/caption-button-widths.c` | ビジュアル スタイルが有効な XP と Windows 7 のセッションで、SM_CXSIZE・SM_CXSMSIZE・iCaptionWidth が実機と同じか（`user32-themed-caption-button-widths`）。XP は 96 DPI で 25・17・25、120 DPI で 31・21・31。Windows 7 はボタンの幅を 21・12・50 にしても、キャプションの高さとスタイルの閉じるボタンの画像から 35・20・35（iSmCaptionWidth は保存した値）。寸法は元に戻します（キャプションの幅は保存した値で。Windows 7 向けにリンクするので、パディングを枠に足しません。PASS/FAIL） |
-| `tests/title-bar-info.c` | Windows 7 のセッション（96 DPI、既定の寸法）で、`WM_GETTITLEBARINFOEX` と `GetTitleBarInfo` のタイトル バー・状態・ボタンの四角が実機と同じか（`user32-win7-title-bar-info`。Windows 7 ベーシックとクラシックの両方。PASS/FAIL） |
-| `tests/tool-window-caption.c` | XP（Luna）と Windows 7（Windows 7 ベーシック）のセッション（96 DPI、既定の寸法）で、ツール ウィンドウの閉じるボタンの当たり判定、キャプションの当たり判定、四角い角が実機と同じか（`user32-themed-caption-button-widths`。PASS/FAIL） |
-| `tests/frame-hit-test.c` | XP（Luna ブルー）と Windows 7（Windows 7 ベーシック）のセッション（96 DPI、既定の寸法）で、8 種類の窓の当たり判定の地図（全部の画素）と `GetTitleBarInfo` のタイトル バーが実機と同じか（`uxtheme-themed-frame-hit-test`。PASS/FAIL。1 分ほどかかる） |
-| `tests/frame-metrics.c` | どのセッションでも（96 DPI、既定の寸法）、プログラムの読む枠の寸法（SM_CXFRAME、SM_CXPADDEDBORDER、`NONCLIENTMETRICS` の枠）と窓の枠の太さ。Windows 7 では 4.0 向け（`frame-metrics4-test.exe`）と 6.1 向け（`frame-metrics6-test.exe`）で実機と同じ値か、ベーシックとクラシックで（`win32u-uxtheme-win7-metrics-as-given`。PASS/FAIL） |
-| `tests/propsheet-actctx.c` | PSP_USEFUSIONCONTEXT のページを、その activation context の中で作る（`comctl32-propsheet-fusion-context`。PASS/FAIL） |
-| `tests/gs-base.c [回数]` | %gs に null のセレクタを読み込んだ後もシステム コールが動く（`ntdll-gsbase-restored`。FSGSBASE の無い CPU で意味があります。PASS/FAIL） |
-| `tests/wallpaper-style.c [X Y]` | 画面のプロパティと同じく壁紙の位置だけを変え、画面の画素ですぐ変わったかを見る（`win32u-external-shell-wallpaper-change`。XP のセッションで、画面より小さい壁紙のとき。PASS/FAIL） |
-| `tests/jet.c [FILE.mdb]` | XP の Jet 4.0 と MDAC（ADOX と ADO）で .mdb を作り、書いて読み戻す（32bit。`--read FILE` で既存の表の行を数えます。終了コード 0 で PASS） |
-| `tests/midi-synth.c [--hold N]` | ソフト シンセ（`winmm-drivers32-midi` と `swsynth.dll`）と MIDI マッパーで和音、GS の音色、ドラム、SysEx を鳴らす（項目ごとに PASS/FAIL。XP でも動きます。Windows 7 のセッションでは 64bit（`MINGW_CC=x86_64-w64-mingw32-gcc`）でも試します） |
-| `tests/hung-window.c MODE [秒] [題名]` | 応答しなくなるプログラム（すぐ、クリックで、キーで、ドラッグ中、メニューを開いたまま、閉じるよう頼まれたとき、モーダルのダイアログを出して）を、指定の秒数かずっと。タスクバー、Alt+Tab、ゴーストの窓、「プログラムの終了」を試します（[architecture.md](architecture.md) の「応答しないプログラム」） |
-| `tests/alt-tab.c` | 動いているセッションで、proxy の Alt+Tab の決まり（モーダルのダイアログ、隠れた持ち主、ツール ウィンドウ）を試す窓。どれが一覧に出るかは先頭に書いてあります |
-| `tests/wine_restore.py` | Win32 から最小化して元に戻した Wine の窓が、もう一度表示される（`WINE` と `WINEPREFIX` を渡します） |
-| `tests/win7_sounds.py ASSETS` | Windows 7 の取り出し（`w4w extract-win7` の出力）に、セッションと MessageBeep が鳴らすイベントの音（`registry-sounds.reg` の `.Current` と `media/` のファイル）がある |
-| `tests/win7_cursors.py ASSETS` | Windows 7 の取り出しに、「マウスのプロパティ」が並べる 12 のポインターの配色（`registry-cursors.reg` の `Control Panel\Cursors\Schemes`）と、それが指す `cursors/` のファイルがある |
-| `tests/path-valid-char.c` | `PathIsValidCharA`・`PathIsValidCharW` の答えを、文字 0〜126 と 127・128・200・255・256・65535 について、クラス 0 と全部のビットで書き出す（`kernelbase-PathIsValidChar-letters`。Windows でも動きます。Windows 8.1 の出力と同じなら正常） |
-| `tests/bridge_integration.py` | WM と proxy と XP のシェル |
-| `tests/native_frames.py` | Linux のウィンドウの XP の枠（Luna とクラシック） |
-| `tests/xterm_redraw.py`, `tests/wm_latency.py` | 再描画と遅れ |
-| `tests/tray_host.py` | トレイの仲介（StatusNotifierItem と XEmbed。libappindicator のオブジェクト パスの登録、通知と対応させる PID と Id も） |
-| `tests/tray_takeover.py` | 終わったセッションの tray から watcher と登録済みの項目を引き継ぐこと、まだ動いているセッションの tray には譲ること |
-| `tests/notifications.py` | 通知の仲介（libnotify の `org.freedesktop.Notifications`: markup、アプリのアイコンと通知の画像、送り主の PID、操作、timeout、`CloseNotification`、`*.notify` のコマンド） |
-| `tests/linux_apps.py` | Linux のアプリのスタートメニュー |
-| `tests/update_media.py` | 新しいバージョンが ISO のファイルを追加で使うのに、ISO が前回の場所に無いとき、`setup.sh` が何も変えずに止まり、設定ツールからの更新ではソースも元のバージョンに戻る（仮のリポジトリ。sudo は必ず失敗させる） |
-| `tests/account_setup.py` | root の補助プログラムと polkit のアクションの導入と削除 |
-| `tests/recovery_integration.py CONFIG.json` | シェルが落ちたときのブルー スクリーンと、F8 の復旧 |
-| `../yesterdesk-shared/screen/test_stop_screen.py` | 各バージョンのブルー スクリーンの文と色、キーと F8、Windows 98 のセッションで出るときと出ないとき |
-| `tests/reactos_session.py CONFIG.json` | ReactOS のシェルのセッション: タスクバーとデスクトップ、`explorer.exe` で開くフォルダ（`explorer-external-folder-shell`）、ログオフ（`user32-external-session-request`） |
-| `tests/greeter_session.py` | ログイン画面が始めるセッション: 画面のシェルのもの |
-| `tests/reactos_greeter.py ASSETS [OUTDIR]` | ReactOS のログイン画面の配置（英語と日本語）、ロック画面の長い名前（枠と欄の外に描かないこと）、起動・ログオフの画面（`greeter/ros-splash.c`）と、Xvfb と LightDM の代わり（`YESTERDESK_NT_GREETER_FAKE`）で動かしたグリーター（`greeter/reactos-greeter.c`）のキーボード・マウス・パスワード・シャットダウン。ASSETS は `w4w extract-reactos` が取り出したもの |
-| `tests/win7_greeter.py ASSETS [OUTDIR]` | Windows 7 のログオン画面の配置（`greeter/w7logon.c`、1024x768 と 1280x800 の実測値）、起動・ログオフの画面（`greeter/w7-splash.c`）、Xvfb と LightDM の代わりで動かしたグリーター（`greeter/win7-greeter.c`）の利用者の一覧（多いときのスクロールも）・キーボード・マウス・パスワード・ユーザーの切り替え・シャットダウンのメニュー。ASSETS は `w4w extract-win7` が取り出したもの |
-| `tests/shell_lock.py WIN7_ASSETS REACTOS_ASSETS` | Windows 7 と ReactOS のロック画面（`greeter/shell-lock.c`）の各状態の絵（X なし）と、ファイルや PAM の設定がないときの終了コード |
-| `tests/greeter_layout.py ASSETS`, `tests/cursor_theme.py ASSETS` | ようこそ画面の配置（96・120・144 DPI）、カーソル（32 と 64） |
-| `python3 tests/look_theme.py` | Linux のプログラムのテーマ（`session/look-theme.cpp` と `../yesterdesk-shared/look`）。作り物の `look.txt` と `look.raw` から GTK 2、3、4 のテーマを書き、壊れた入力を断ること。GTK 3 の Python バインディングがあれば、CSS に誤りがないこと。g++ と gdk-pixbuf、xcb の開発用のファイルが要ります |
-| `xvfb-run -a python3 tests/xsettings.py` | セッションの XSETTINGS（カーソルテーマ、フォント、コントロールのテーマ）。GTK 3 の Python バインディングがあれば、settings.ini より XSETTINGS が優先されること。`session/xsettings.c` をその場でライブラリにビルドして ctypes で呼びます（`tests/c_build.py`。gcc、pkg-config と開発用のファイルが要ります）。`tests/screen_guard.py`（`screen.c`）、`tests/logoff.py`（`logoff.c`）、`tests/dpi_settings.py`（`dpi.c`）も同じです |
-| `tests/font_parser.py`, `tests/workarea.py`, `tests/dpi_settings.py`, `tests/box64_wine.py` | 単体の試験 |
-| `cd w4w && go test ./...` | `w4w` の単体の試験。Wine は使わず、偽の `wine`（`internal/testkit`）が受けた引数と .reg を確かめます: registry profile の言語ごとの値（`internal/registry`）、取り出したファイルの言語の判断（`internal/media`）、新しい prefix のフォントの設定と `w4w display`（`internal/create`、`internal/display`）、ReactOS の DLL のバイトの直しと設定画面の初めの値（`internal/reactos`。リリースのファイルを使う試験は `.local/assets-reactos` か `W4W_REACTOS_ASSETS` が無ければ飛ばします）、Windows 7 のインターフェイスのプロキシ（`internal/win7`）、パッチの適用と、`wine/patches` の `series`・ファイル・`docs/patches.md` の表の食い違い（`internal/patchstate`）、共有の権限（`internal/sharerights`）、変わっていないファイルの記録（`internal/samefile`）など |
-| `tests/xp_language.py [ja=ASSETS] [en=ASSETS] [de=ASSETS]` | 取り出したファイルの言語を `w4w media` が正しく判断するか。ASSETS が無ければ飛ばします |
-| `tests/extraction_integration.py [ASSETS]` | `w4w extract` でインストール済みの Windows ディレクトリから取り出す（ASSETS が無ければ飛ばします） |
-| `tests/removable.py`, `tests/iso_mount.py`, `tests/smb_connect.py`, `tests/smb_share.py`, `tests/netdrive_watch.py`, `tests/network_places.py`, `tests/samba_setup.py`, `tests/account*.py`, `tests/polkit_agent.py`, `tests/permission_prompt.py ASSETS...` と `tests/permission_drive.py ASSETS`（管理者のパスワードの画面 `greeter/permission.c`。前者は描く内容を XP・ReactOS・Windows 7 の展開先ごとに、後者は入力と polkit の補助プログラムとのやり取りを、どちらも X なしで）, `tests/screen_guard.py`, `tests/logind_watch.py`, `tests/brightness.py`, `tests/logoff.py`, `tests/posix_acl.py`, `tests/wine_dacl.py`, `tests/dacl_backup.py`, `tests/keyboard.py`, `tests/shell_verbs.py`, `tests/settings_helper.py`, `tests/wifi_connect.py`（XP と Windows 2000 の通知領域の無線ネットワークの接続・切断。`settings wifi-connect` など。にせの nmcli で） | LunaticOS から入った部分の単体の試験（`shell-verbs` は ReactOS と Windows 7 のシェルの右クリックの項目）。Wine も root も使わず、偽のコマンドと作った prefix で動きます（`tests/idle_watch.py BINARY` は Xvfb で `session/idle-watch.c` を、`tests/tray_host.py` と `tests/tray_takeover.py` と `tests/notifications.py` は `dbus-run-session` の中で）。C のプログラム（`removable`、`network-places`、`netdrive-watch`、`polkit-agent`、`logind-watch`、`brightness`、`linux-apps-watch`、`iso-mount`、`shell-verbs`、`network-shortcuts`、`smb-connect`、`smb-share`、`account`、`yesterdesk-nt-account`、`account-setup`、`samba-setup`）の試験は、`.local/bridge` にビルドしたものを、私用の D-Bus に立てた UDisks2、Avahi、polkitd、logind の代役などに対して動かします |
-| `tests/disc_audio.py` | CD のイメージの音楽（`../yesterdesk-shared/disc` の `disc-audio` と `disc-data`）: .cue と .nrg、データのあるものと音楽だけのものの TOC、再生、位置、一時停止、音量、生のセクタ、取り出し、.cda。libpulse-simple の代わりに、届いた音を書くライブラリを使います。gcc と libpulse の開発用のファイルが要ります |
-| `tests/linux_desktop.py` | `session/linux-desktop.cpp` を、Xvfb と私用の D-Bus と Wine の代わりのプログラムで動かします: ファイルのダイアログ、メッセージ ボックス、画面の共有、サウンド テーマ、再生キー、ログインのときに起動するプログラム |
-| `tests/file_acl.py`, `tests/netbrowse.c`, `tests/netdrive.c`, `tests/netshare.c`, `tests/print-*.c`, `tests/cups-calls.c` | アクセス権、ネットワーク、プリンタのプローブ。XP のセッションと、決まった共有とパスワードの Samba のサーバーや CUPS のキューが要るものがあります（それぞれの先頭に書いてあります）。アクセス権を変えるものは、コンテナか仮想マシンで動かします |
-| `tests/computer-name.c` | XP の「コンピュータ名」タブが確かめる名前（`NetValidateName`、`I_NetNameValidate`、`DnsNameCompareEx_W`）とワークグループを、XP SP3 で測った答えと比べます（`dlls-computer-name-to-linux`）。XP でも PASS になります |
-| `tests/list-view-classes.c` | リスト ビューを持つプログラムの「開く」に一覧が出ること。リスト ビューとダイアログの、どちらを先に作っても動くこと（`user32-external-win7-control-class-version`。FAIL が無ければ正常） |
-| `tests/*.c` | 公開 API のプローブ。同じものを Wine と実際の XP で動かして数値を比べます（DPI は `dpi-metrics.c`、`char-widths-dpi.c`、`caption-glyph-dpi.c`、`text-bits-dpi.c`） |
-
-## 手作業での導入
-
-`setup.sh` を使わずに入れるときは、Wine、bridge、取り出したファイル、prefix を上と同じに作り、`~/.config/yesterdesk-nt/session.json` を
-書いてください（キーは [setup.md](setup.md#設定ファイル)）。
+## Patches
 
 ```sh
-./session/install.sh                         # /usr/local/bin/xp-shell-session と xsessions の登録
-./greeter/install.sh /absolute/path/assets   # 任意: ようこそ画面
+.local/bin/w4w patch-state SOURCE wine/patches --apply   # do all patches apply to unmodified Wine 11.0?
 ```
 
-`session/install.sh` が入れる起動用のスクリプトはこのチェックアウトを指すので、チェックアウトを移したら入れ直してください。
+[patches.md](patches.md) has the list of patches, the folder organization, the format, how to add a patch, and how opt-in is determined. Do not ship direct changes to `.local/wine-upstream` as a deliverable; always turn the changes into patches.
 
-## 既存の環境を更新する
+## Manual installation
 
-1. セッションを止め、wineserver が終わったことを確かめます。
-2. Wine の install を入れ替えます。
-3. `.local/bin/w4w stage --wine "$WINE" "$WINEPREFIX"` を実行します。wine.inf の更新を見て wineboot、XP の COM の再登録、
-   registry profile の適用、XP の DLL の配置を行います。セッションの起動時にも自動で動きます。
-   wineboot による prefix の更新は 1 回だけです。更新のあいだ `.update-timestamp` は `disable:w4w-update` になり（Wine が自分で更新を始めません）、
-   終わってから wine.inf の時刻が入ります。途中で止まった更新は、次の stage がやり直します（`w4w/internal/shellprefix` の `UpdateWine`）。
-4. `bridge-wm/build.sh` で bridge を作り直し、セッションを起動し直します。
+To install without `setup.sh`, create Wine, the bridge, the extracted files and the prefix as above, and write `~/.config/yesterdesk-nt/session.json` (the keys are in [setup.md](setup.md#configuration-files)).
 
-見た目と DPI は、セッションを止めてから `.local/bin/w4w display --theme luna|classic --menu xp|classic --dpi N` で変えます（`--theme` は XP のテーマと同じく壁紙も変えます。classic はなし、luna は Bliss）。N は XP と
-同じく 96（通常）、120（大きいサイズ）、またはカスタムの 19〜480 です。セッションは同じ DPI を Linux のアプリにも渡します
-（`Xft.dpi`、fontconfig、カーソルの大きさ、192 以上では GTK の `GDK_SCALE`。`session/dpi.c`）。ようこそ画面の DPI は
-`/etc/yesterdesk-nt/greeter.json` の `"dpi"` で決めます（XP でもマシン全体の設定です）。
+```sh
+./session/install.sh                         # /usr/local/bin/xp-shell-session and the xsessions registration
+./greeter/install.sh /absolute/path/assets   # optional: Welcome screen
+```
 
-## 既存の XP のハイブから取り込む
+The startup script that `session/install.sh` installs points to this checkout. If you move the checkout, run `session/install.sh` again.
 
-ハイブは読み取り専用で読んで変換します（`w4w hive-to-reg`。hivex は使いません）。名前空間の CLSID と NLS の限られた値だけを扱い、サービス、ドライバ、
-ログオン、製品情報は移しません。
+## Updating an existing installation
+
+1. Stop the session and make sure that wineserver has exited.
+2. Replace the Wine install.
+3. Run `.local/bin/w4w stage --wine "$WINE" "$WINEPREFIX"`.
+   - `w4w stage` detects a wine.inf update and then runs wineboot, re-registers XP's COM (Component Object Model) classes, applies the registry profile and places the XP DLLs.
+   - `w4w stage` also runs automatically at session startup.
+   - The prefix update by wineboot happens only once. During the update, `.update-timestamp` contains `disable:w4w-update`, so Wine does not start an update by itself. After the update finishes, the wine.inf timestamp is written there.
+   - If an update stops partway, the next stage redoes it (`UpdateWine` in `w4w/internal/shellprefix`).
+4. Rebuild the bridge with `bridge-wm/build.sh` and restart the session.
+
+To change the appearance and DPI, stop the session and then run `.local/bin/w4w display --theme luna|classic --menu xp|classic --dpi N`.
+
+- `--theme` also changes the wallpaper, as XP themes do. `classic` has no wallpaper; `luna` has Bliss.
+- N is the same as on XP: 96 (normal), 120 (large size), or a custom value from 19 to 480.
+- The session passes the same DPI to Linux applications (`Xft.dpi`, fontconfig, cursor size, and GTK's `GDK_SCALE` at 192 or more; `session/dpi.c`).
+- The DPI of the Welcome screen is set by `"dpi"` in `/etc/yesterdesk-nt/greeter.json`. It is a machine-wide setting, as on XP.
+
+## Importing from existing XP hives
+
+`w4w hive-to-reg` reads hives read-only and converts them; it does not use hivex. It handles only namespace CLSIDs and a limited set of NLS (National Language Support) values. It does not migrate services, drivers, logon settings or product information.
 
 ```sh
 .local/bin/w4w hive-to-reg --software .../SOFTWARE --system .../SYSTEM --output .local/shell-hive.reg

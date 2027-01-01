@@ -72,7 +72,7 @@ address but the machine's own, so a program set up by hand works with any
 address and any gateway, and with any name server of 10.0.2.x or a real one
 of the internet. TCP and UDP go out through sockets of the host; ICMP echo
 is answered by the router for its own addresses and goes out where the host
-allows a ping socket (macOS does; Linux where `net.ipv4.ping_group_range`
+allows a ping socket (where `net.ipv4.ping_group_range`
 lets the user). Connections do not come in, and there is no IPv6.
 
 ## Programs

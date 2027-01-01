@@ -1,110 +1,124 @@
-# 設計の要点
+# Key points of the design
 
-yesterdesk-nt の主な判断とその理由を、話題ごとにまとめたものです。
+This document collects, by topic, the main decisions of yesterdesk-nt and their reasons.
 
-## 守っていること
+## Rules we keep
 
-- **Windows 由来のバイナリは変えません。** XP の explorer.exe や DLL は ISO から取り出したまま使い、違いは Wine（パッチ）と、
-  その周りの自作の部品（WM、proxy、セッション）で吸収します。
-- **Microsoft のバイナリを逆アセンブルしません。** 挙動は、公開 API の呼び出しの記録（Wine の `+relay` など）、公開文書、
-  実際の XP の上で動かす自作のプローブ（`tests/` の C のプログラム）で調べます。
-- **流出した Windows のソースコードを使いません。** 決まりの全体は [AGENTS.md](../AGENTS.md) にあります。
-- **Microsoft のファイルはリポジトリに入れません。** XP の画素や文字列も入れず、測った規則と数値だけを置きます。
-  文字列や画像は、利用者の ISO から実行時に読みます。
-- **普通の Wine のアプリの挙動は変えません。** XP のシェルのための変更は opt-in（`YESTERDESK_NT_EXTERNAL_SHELL`）に限ります
-  （[patches.md](patches.md)）。
+- **We do not modify binaries that come from Windows.** XP's explorer.exe and DLLs are used exactly as extracted from the ISO. Differences are absorbed by Wine (patches) and by our own components around it (WM (window manager), proxy, session).
+- **We do not disassemble Microsoft binaries.** We investigate behavior with recordings of public API calls (Wine's `+relay` and similar), public documentation, and our own probes that run on real XP (C programs in `tests/`).
+- **We do not use leaked Windows source code.** The complete rules are in [AGENTS.md](../AGENTS.md).
+- **We do not put Microsoft files in the repository.** We do not include XP pixels or strings either; we include only measured rules and numbers. Strings and images are read at run time from the user's ISO.
+- **We do not change the behavior of ordinary Wine apps.** Changes for the XP shell are limited to opt-in (`YESTERDESK_NT_EXTERNAL_SHELL`) ([patches.md](patches.md)).
 
-## どの部品を XP のものにするか
+## Which components come from XP
 
-| 部品 | 使うもの | 理由 |
-|---|---|---|
-| explorer.exe | XP | タスクバー、スタートメニュー、デスクトップの本体です |
-| shell32、browseui、shdocvw、shlwapi | XP | Wine の browseui は XP の explorer が使う機能（序数 107 など）が未実装で、同じ世代の組で使う必要があります |
-| browselc、shdoclc、linkinfo、msgina、mydocs | XP（資源・一部の機能） | 日本語のメニューと文字、ショートカット、ログオフ・終了のダイアログ、アイコン |
-| comctl32 | XP の v6（XP のシェルのプロセスだけ） | Wine の comctl32 では XP の explorer の toolbar が動きません。ボタンなどは Wine のテーマ付きの実装を別名で使います（パッチ `comctl32-external-start-button`・`comctl32-external-themed-shell-controls`） |
-| uxtheme | Wine | 利用者の Luna のテーマファイルを Wine の uxtheme で描きます。XP のテーマのサービスは入れません |
-| user32.dll（データとして） | XP（アイコンだけ） | アプリの既定のアイコンやメッセージ ボックスのアイコンを XP のものにします。`C:\xp\res\user32-xp.dll` に置いて資源だけを読みます（パッチ `user32-external-xp-system-icons`。カーソルもここから取り出しています） |
-| kernel32、ntdll、user32、gdi32 など | Wine | Linux の上で動かす基盤です |
-| mshtml | XP の（Internet Explorer 6）を iexplore.exe、wmplayer.exe、rundll32.exe と XP の explorer で。ほかでは無効 | Gecko は使いません。環境変数ではなくレジストリで無効にします（環境変数はプログラムごとの設定に勝つため）。rundll32.exe と XP の explorer では urlmon、wininet、mlang は Wine のままです（IE のものは探す道に無く、IE の urlmon には Wine の DLL が呼ぶものがありません）。XP のウィザード（ネットワーク プレースの追加、写真の印刷）がこれを使います |
-| mscoree | Wine（prefix を作るときと更新するときだけ無効） | .NET 5 以降は自分のランタイムを持ちますが、Wine はその DLL を mscoree を通して読みます。登録のときに Wine Mono の導入を求めるので、`w4w` が prefix を作る間と更新する間は止めます。.NET 10 は Windows 7 以降を求めるので、XP・2000・ReactOS の prefix では、導入のプログラムと使うプログラムの Windows の版を winecfg で Windows 10 にします。.NET Framework のプログラムは Wine Mono が無ければ動きません |
+### explorer.exe: XP
 
-XP の DLL を使うのは **xp-explorer.exe のプロセスだけ**です（AppDefaults）。セッション全体を XP の DLL にすると、
-Wine 自身の管理のプロセスや復旧の経路まで XP の DLL に頼ることになるためです。
+explorer.exe is the taskbar, the Start menu and the desktop itself.
 
-## Wine の prefix
+### shell32, browseui, shdocvw, shlwapi: XP
 
-- 入れたアプリ、デスクトップ、ドキュメントはどのシェルでも同じであるべきなので、全シェルのセッションを一つの prefix
-  （`.local/shared`）で動かします。シェルごとの prefix（`.local/shells`）はひな形で、その中ではセッションを動かしません。
-  シェルを替えるログインで、二つのひな形の違うところだけを入れ替えます（`w4w shared`、[architecture.md](architecture.md)）。
-  Windows の版も、シェルのプログラムにだけそのシェルのものを答えます（パッチ `ntdll-program-windows-version`）。
-- XP のシェルのための専用のひな形を作ります。COM の登録やレジストリの値は、必要と確かめたものだけを自分で書き
-  （`w4w/internal/registry` の registry profile）、実際の XP のレジストリを丸ごと移すことはしません。
-- Wine は自分の版が変わると prefix を更新して登録を書き戻すので、`w4w stage` が更新の印を見て、XP の DLL と登録を
-  入れ直します。
-- prefix は 64-bit（WoW64）です。XP の DLL は `syswow64` に置き、XP のシェルのための登録は 32-bit の側にだけ書きます。
+Wine's browseui does not implement features that XP's explorer uses (ordinal 107 and others), and these DLLs must be used as a set of the same generation.
 
-## ほかのシェル（ReactOS、Windows 7）
+### browselc, shdoclc, linkinfo, msgina, mydocs: XP (resources and some functions)
 
-XP のシェルと同じ Wine、bridge、supervisor で、ほかの Windows 系のシェルも動かせるようにしています。シェルごとに専用の
-ひな形の prefix を作り、そのシェルの DLL はそのシェルのプロセスにだけ使わせます（XP と同じ「Override の隔離」）。
+They provide the Japanese menus and text, shortcuts, the logoff and shutdown dialogs, and icons.
 
-- **ReactOS**（[reactos.md](reactos.md)）: 自由なソフトウェアなので公式のリリースから取得します。登録は ReactOS の DLL 自身の
-  `DllRegisterServer` に書かせます。
-- **Windows 7**（[windows7.md](windows7.md)、実験的）: 64bit のシェルを使います（prefix が WoW64 なので、64bit のまま動かせます）。
-  登録は、XP のように 1 つずつ確かめて手で書くには多すぎる（DirectUI、プロパティ システム、既知のフォルダなど）ので、
-  **使うファイルの部品のマニフェスト**（WinSxS）が登録するものを入れます。インストール済みの Windows のレジストリは移しません。
-  Windows 7 のためだけの Wine の挙動は `YESTERDESK_NT_SHELL=win7` のときだけ効かせ、XP と ReactOS のシェルには影響させません。
-  例外として、アプリのファイルのダイアログを Windows 7 の形にするため、ダイアログが読み込む DLL（shell32 など 10 個）は
-  アプリにも使わせます。Wine 自身のプログラムは Wine の DLL のままで、うまく動かないアプリも Wine の DLL に戻せます
-  （[windows7.md](windows7.md) の「どのプログラムが Windows 7 の DLL を使うか」）。
+### comctl32: XP's v6 (only in the XP shell processes)
 
-## Linux のアプリとの統合（bridge）
+XP explorer's toolbar does not work with Wine's comctl32. Buttons and similar controls use Wine's themed implementation under another name (patches `comctl32-external-start-button` and `comctl32-external-themed-shell-controls`).
 
-- **WM は枠を描きません。** Linux の窓の XP の枠は、proxy.exe が作る Win32 の窓に Wine が描きます。XP の見た目を自分で
-  まねて描くのではなく、Wine と利用者のテーマで本物の XP の枠を描くためです（[architecture.md](architecture.md)）。
-- **XP のタスクバーは Linux の窓を Win32 の窓として扱います。** そのために、proxy が窓ごとに代理の窓を持ちます。
-- **WM と proxy はイベントでだけ動きます。** 以前は周期的に確かめていて、枠の追従が遅れていました。X のイベントと
-  inotify、Win32 の WinEvent で起きるようにして、遅れを約 11 ms にしました。
-- WM は C です（`bridge-wm/wm.c`、libxcb）。
-- **枠と Linux の窓は WM が一緒に動かします。** proxy を通すと、ドラッグの 1 歩ごとに、枠が先に動いて空いた部分が
-  黒く見えました。どちらかが動く要求を受けた WM が、同じ処理の中でもう一方も動かします。
-- **Wine の窓の中身は X サーバーに覚えさせます（Composite）。** 下の窓が見えたとき、その窓のプロセスが描き直すまで
-  黒く見えないようにするためです。Linux の窓の枠は、動いている間だけ同じようにします（大きさを変えるたびに画像を作り直すと、
-  大きさの変更が数倍遅くなるため）。影や透明のための compositing manager は使いません。
-- **画面はモニターの更新に合わせて出します（`bridge-wm/frames.c`）。** X が表示中の画面に直接描くと、動く窓の縁が途中で
-  ずれるためです（ティアリング）。窓の見た目は変えず、`_NET_WM_CM_Sn` も名乗りません。仮想マシンでは CPU の負担が増えるので
-  使いません（`tear_free`）。picom 12.5 は、Wine が短い間だけ作る窓で状態を見失い、デスクトップが黒いままになりました。
-- **仮想マシンでは X がメモリーに描くようにします（ShadowFB）。** GPU の無い仮想マシンでは、窓を動かすたびに X が
-  仮想のグラフィックカードのメモリーから読み戻し、これが遅いためです（`scripts/setup.sh`）。
+### uxtheme: Wine
 
-## 日本語入力
+Wine's uxtheme draws the user's Luna theme file. The XP theme service is not installed.
 
-- fcitx5 と Mozc を使います。Wine とは XIM、GTK と Qt とはそれぞれの入力モジュールでつながります。
-- 起動と環境変数は supervisor が管理し、im-config は使いません。ほかのセッションに影響しないようにするためです。
-- 入力モードは、fcitx5 のアイコンを XP の通知領域に出して示します。
-- 変換中の文字は、XP の IME と同じく入力欄の中に出します（XIM の on-the-spot）。fcitx5 は XIM の利用者に on-the-spot を
-  `~/.config/fcitx5/conf/xim.conf` の `UseOnTheSpot=True` のときだけ出すので、supervisor が（利用者が決めていなければ）書きます。
-  Wine はキャレットの行の下端を fcitx5 に渡し、候補の窓はその下に出ます（パッチ `winex11-external-xim-spot`）。xterm などは今までどおり over-the-spot です。
-- fcitx5 の 5.1.13 より前（Debian 13 は 5.1.12）は、届いた要求を次の通信まで置き去りにすることがあり、フォーカスを受けた Wine の
-  アプリが `XCreateIC` で固まりました。WM が、フォーカスの変化の 0.15 秒後と 1 秒後に、意味の無いメッセージを送って起こします。
+### user32.dll (as data): XP (icons only)
 
-## ログイン画面
+The default app icons and message box icons become XP's. The file is placed at `C:\xp\res\user32-xp.dll` and only its resources are read (patch `user32-external-xp-system-icons`; the cursors are also extracted from it).
 
-- greeter は自作です（C、cairo、Pango、GDK-Pixbuf）。XP の logonui.exe と msgina.dll は動かさず、資源（画像と文字列）だけを読みます。
-  パスワードを扱う場所で Microsoft のコードを動かさないためです。
-- 文字は GDI の置き方をまねて描き、配置は実際の XP の画面で測った数値に合わせています。
+### kernel32, ntdll, user32, gdi32 and others: Wine
+
+These are the base that makes things run on Linux.
+
+### mshtml: XP's (Internet Explorer 6) in iexplore.exe, wmplayer.exe, rundll32.exe and XP's explorer; disabled elsewhere
+
+- Gecko is not used.
+- mshtml is disabled through the registry, not through an environment variable, because an environment variable overrides the per-program settings.
+- In rundll32.exe and XP's explorer, urlmon, wininet and mlang remain Wine's (IE's versions are not on the search path, and IE's urlmon lacks things that Wine's DLLs call).
+- XP wizards (Add Network Place, photo printing) use this mshtml.
+
+### mscoree: Wine (disabled only while a prefix is created or updated)
+
+- .NET 5 and later have their own runtime, but Wine loads its DLL through mscoree.
+- At registration, Wine asks to install Wine Mono, so `w4w` disables mscoree while it creates or updates a prefix.
+- .NET 10 requires Windows 7 or later. So in the XP, 2000 and ReactOS prefixes, set the Windows version of the installer and of the program that uses .NET 10 to Windows 10 in winecfg.
+- .NET Framework programs do not run without Wine Mono.
+
+### Scope of the XP DLLs
+
+**Only the xp-explorer.exe process** uses the XP DLLs (AppDefaults). If the whole session used the XP DLLs, even Wine's own management processes and the recovery path would depend on the XP DLLs.
+
+## Wine prefix
+
+- Installed apps, the desktop and documents should be the same in every shell. Therefore the sessions of all shells run in one prefix (`.local/shared`).
+  - The per-shell prefixes (`.local/shells`) are templates; no session runs in them.
+  - At a login that switches shells, only the differences between the two templates are swapped (`w4w shared`, [architecture.md](architecture.md)).
+  - The Windows version of a given shell is also reported only to that shell's programs (patch `ntdll-program-windows-version`).
+- A dedicated template is made for the XP shell. We write ourselves only the COM (Component Object Model) registrations and registry values that we have confirmed to be necessary (registry profile in `w4w/internal/registry`). We do not copy the registry of a real XP wholesale.
+- When Wine's version changes, Wine updates the prefix and writes the registrations back. Therefore `w4w stage` checks the update mark and installs the XP DLLs and registrations again.
+- The prefix is 64-bit (WoW64). The XP DLLs are placed in `syswow64`, and the registrations for the XP shell are written only to the 32-bit side.
+
+## Other shells (ReactOS, Windows 7)
+
+The same Wine, bridge and supervisor as for the XP shell can also run other Windows-family shells. Each shell gets a dedicated template prefix, and only that shell's processes use that shell's DLLs (the same "override isolation" as for XP).
+
+- **ReactOS** ([reactos.md](reactos.md)): ReactOS is free software, so it is downloaded from an official release. The registrations are written by the `DllRegisterServer` of ReactOS's own DLLs.
+- **Windows 7** ([windows7.md](windows7.md), experimental):
+  - The 64bit shell is used (the prefix is WoW64, so it can run as 64bit).
+  - The registrations (DirectUI, property system, known folders and others) are too many to verify one by one and write by hand as for XP. Therefore we install what the **component manifests (WinSxS) of the files used** register. We do not copy the registry of an installed Windows.
+  - Wine behavior that is only for Windows 7 takes effect only when `YESTERDESK_NT_SHELL=win7`, so that it does not affect the XP and ReactOS shells.
+  - As an exception, so that apps get file dialogs in the Windows 7 form, apps also use the DLLs that the dialog loads (10 DLLs such as shell32). Wine's own programs keep Wine's DLLs, and an app that does not work well can be switched back to Wine's DLLs (see "どのプログラムが Windows 7 の DLL を使うか" (Which programs use the Windows 7 DLLs) in [windows7.md](windows7.md)).
+
+## Integration with Linux apps (bridge)
+
+- **The WM does not draw frames.** Wine draws the XP frame of a Linux window on a Win32 window that proxy.exe creates. The reason is to draw a real XP frame with Wine and the user's theme instead of imitating the XP look ourselves ([architecture.md](architecture.md)).
+- **The XP taskbar treats Linux windows as Win32 windows.** For this, the proxy holds a proxy window for each Linux window.
+- **The WM and the proxy run only on events.** Earlier they checked periodically, and the frame lagged behind. They now wake on X events, inotify and Win32 WinEvent, which brought the delay to about 11 ms.
+- The WM is written in C (`bridge-wm/wm.c`, libxcb).
+- **The WM moves the frame and the Linux window together.** When the movement went through the proxy, at each step of a drag the frame moved first and the vacated area looked black. The WM receives the request to move one of the two and moves the other in the same processing.
+- **The X server is made to remember the contents of Wine windows (Composite).** This prevents a lower window from looking black, when it is exposed, until its process redraws it. The frames of Linux windows get the same treatment only while they move (recreating the image at every size change would make resizing several times slower). No compositing manager for shadows or transparency is used.
+- **The screen is presented in step with the monitor refresh (`bridge-wm/frames.c`).**
+  - If X draws directly on the displayed screen, the edges of moving windows shift partway (tearing).
+  - This does not change the look of windows, and `_NET_WM_CM_Sn` is not claimed.
+  - It is not used on a virtual machine because it increases the CPU load there (`tear_free`).
+  - picom 12.5 lost track of state because of windows that Wine creates only briefly, and the desktop stayed black.
+- **On a virtual machine, X is made to draw in memory (ShadowFB).** On a virtual machine without a GPU, X reads back from the virtual graphics card's memory every time a window moves, and this is slow (`scripts/setup.sh`).
+
+## Japanese input
+
+- fcitx5 and Mozc are used. fcitx5 connects to Wine through XIM (X Input Method), and to GTK and Qt through their respective input modules.
+- The supervisor manages startup and environment variables, and im-config is not used. This avoids affecting other sessions.
+- The input mode is indicated by showing the fcitx5 icon in the XP notification area.
+- As with XP's IME (Input Method Editor), text being composed appears inside the input field (XIM on-the-spot).
+  - fcitx5 offers on-the-spot to XIM users only when `~/.config/fcitx5/conf/xim.conf` has `UseOnTheSpot=True`, so the supervisor writes it (unless the user has decided otherwise).
+  - Wine passes the bottom edge of the caret line to fcitx5, and the candidate window appears below it (patch `winex11-external-xim-spot`).
+  - xterm and similar programs stay over-the-spot as before.
+- fcitx5 earlier than 5.1.13 (Debian 13 has 5.1.12) can leave an arrived request unprocessed until the next communication, and a Wine app that received focus froze in `XCreateIC`. The WM wakes fcitx5 by sending a meaningless message 0.15 seconds and 1 second after a focus change.
+
+## Login screen
+
+- The greeter is our own (C, cairo, Pango, GDK-Pixbuf). It does not run XP's logonui.exe or msgina.dll and only reads their resources (images and strings). The reason is to avoid running Microsoft code where passwords are handled.
+- Text is drawn imitating GDI's placement, and the layout matches numbers measured on real XP screens.
 
 ## DPI
 
-- XP と同じく `LogPixels` 1 つで決めます。XP には DPI の仮想化が無く、どのアプリも自分で大きく描くので、Wine の画像の拡大
-  （ぼける）を止め、XP のシェルのプロセスを system DPI aware にしています（パッチ `win32u-external-xp-dpi`）。
-- アイコンやカーソルの大きさなど、XP が独自の規則を持つものは、実際の XP を 96〜216 DPI にして測りました。
-- Linux のアプリには同じ DPI を `Xft.dpi` などで渡します。
+- As in XP, one value, `LogPixels`, decides the DPI (dots per inch). XP has no DPI virtualization and every app draws itself larger, so we stop Wine's image scaling (which blurs) and make the XP shell processes system DPI aware (patch `win32u-external-xp-dpi`).
+- Things for which XP has its own rules, such as icon and cursor sizes, were measured on a real XP set to 96 to 216 DPI.
+- Linux apps receive the same DPI through `Xft.dpi` and others.
 
-## 実際の XP との比べ方
+## How we compare with real XP
 
-- 参照用に本物の XP（日本語版 SP3 と英語版 SP3）の VM を使い、公開 API の値と画面の画素を比べます。
-- 測るのは寸法、色、規則などの数値だけで、XP の画素そのものはリポジトリに入れません。
-- 試験は `tests/` にあり、同じプローブを実際の XP と Wine の両方で動かして結果を比べます（[development.md](development.md)）。
-- コントロールやメッセージ ボックスは、同じ窓を実際の XP と XP のセッションの両方に出して画素で比べ、Wine の側を XP に合わせています
-  （パッチ `win32u-external-xp-bitmap-metrics`、`win32u-external-xp-menu-bar` から `user32-external-xp-message-boxes` までの 5 本。Windows 7 は `winex11-external-win7-shadow-rounding` から `win32u-external-win7-linked-fonts` までの 7 本）。
+- A VM (virtual machine) with real XP (Japanese SP3 and English SP3) is used as the reference. We compare public API values and screen pixels.
+- We measure only numbers such as dimensions, colors and rules; XP's pixels themselves are not put in the repository.
+- The tests are in `tests/`. The same probe runs on both real XP and Wine, and the results are compared ([testing.md](testing.md)).
+- For controls and message boxes, the same window is shown on both real XP and the XP session, the pixels are compared, and the Wine side is made to match XP (patch `win32u-external-xp-bitmap-metrics`; the 5 patches from `win32u-external-xp-menu-bar` to `user32-external-xp-message-boxes`; for Windows 7, the 7 patches from `winex11-external-win7-shadow-rounding` to `win32u-external-win7-linked-fonts`).

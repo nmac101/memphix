@@ -59,9 +59,8 @@ except for an instrument of the extra file, which plays at once: HINDI.MID of
 the AWE64 CD names the bank after the program.
 
 Tests: `tools/test_included_soundfont.py` (the download),
-`tools/test_soundfont.py` (the player, damaged files, two threads),
-`tools/test_soundfont_host.py` (menu, settings and sound of the Mac app) and
-`tools/test_linux_soundfont.py` (the same under Linux, and MS-DOS
+`tools/test_soundfont.py` (the player, damaged files, two threads) and
+`tools/test_linux_soundfont.py` (menu, settings and sound, and MS-DOS
 programs). All use the small generated file of `tools/soundfont_fixture.py`.
 
 ## Timing

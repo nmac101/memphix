@@ -252,7 +252,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - The test needs gcc and the libpulse development files.
 - `tests/linux_desktop.py`: runs `session/linux-desktop.cpp` with Xvfb, a private D-Bus and a program that stands in for Wine.
   - The test covers file dialogs (including added items), message boxes, screen sharing, the sound theme, media playback keys, a program that keeps the screen saver away, and programs started at login.
-- `../yesterdesk-shared/portal/test_gtk_module.py`: runs GTK 3 programs (and GTK 2 programs if the headers are present) that create their own file dialogs, against a stand-in portal on Xvfb and a private D-Bus.
+- `../yesterdesk-shared/portal/test_gtk_module.py`: runs GTK 3 programs (and GTK 2 programs if the headers are present) that create their own file dialogs, against a stand-in portal on Xvfb and a private D-Bus. Where Python has GTK 4, it also checks the arrow of its menus and the window types of its menus and tips.
   - The test covers cancel, multiple files, file types, folder and name, overwrite, reuse, a dialog that disappears partway, and added items.
 - `tests/file_acl.py`, `tests/netbrowse.c`, `tests/netdrive.c`, `tests/netshare.c`, `tests/print-*.c`, `tests/cups-calls.c`: probes for access rights, networking and printers.
   - Some of them need an XP session and a Samba server with fixed shares and passwords, or a CUPS queue (the top of each file says what it needs).

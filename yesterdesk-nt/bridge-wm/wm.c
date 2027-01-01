@@ -3933,6 +3933,7 @@ static void handle_event(xcb_generic_event_t *ev)
     {
         xcb_property_notify_event_t *e = (void *)ev;
         struct client *c = find_client(e->window);
+        tip_named(e->window, e->atom);
         if (!c) break;
         if (e->atom == A._NET_WM_ICON || e->atom == XCB_ATOM_WM_HINTS) c->icon_dirty = 1;
         refresh(c, e->atom ? e->atom : (xcb_atom_t)-1);

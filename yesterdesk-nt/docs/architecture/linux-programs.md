@@ -58,7 +58,9 @@ This is a resident program that the supervisor starts after the desktop appears.
 
 `session/linux-environment` sets the environment variables (`GTK_USE_PORTAL`, `YesterDesk-NT` added to `XDG_CURRENT_DESKTOP`, PATH) before the supervisor. The portal configuration is `package/yesterdesk-nt.portal` and `package/yesterdesk-nt-portals.conf`. The WM is what stops middle-button paste (`../yesterdesk-shared/wm`).
 
-`GTK_PATH` and `GTK_MODULES` load a module (`../yesterdesk-shared/portal/gtk_module.c`) that gives the Windows file dialogs to GTK 3 and GTK 2 programs that make the dialog themselves. They are also passed to programs that D-Bus starts. GTK 4 has no modules, so such GTK 4 programs keep GTK's dialog.
+`GTK_PATH` and `GTK_MODULES` load a module (`../yesterdesk-shared/portal/gtk_module.c`) that gives the Windows file dialogs to GTK 3 and GTK 2 programs that make the dialog themselves. They are also passed to programs that D-Bus starts. GTK 4 loads no such modules, so GTK 4 programs that make the dialog themselves keep GTK's dialog.
+
+GTK 4 does load input methods from `GTK_PATH`. `../yesterdesk-shared/portal/gtk4_module.c` uses this: it takes the arrow from GTK 4's menus, because GTK keeps an empty strip of 12 pixels for it between a button and its menu.
 
 ## Look of Linux programs (`session/look.c`, `session/look-theme.cpp`)
 

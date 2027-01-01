@@ -24,8 +24,9 @@
 
 /* GTK 4 calls each of its popups a menu. In our theme only its tips leave pixels
  * to what is under them, and so name no opaque region. The others name theirs
- * with their first frame, after they are shown.
- * shortcut: a fixed wait, the frame's sync counter if a slow computer needs more */
+ * with their first frame, after they are shown: tip_named() takes back what one
+ * that is later than this got. Programs with portal/gtk4_module.c say
+ * which is which, and do not come here. */
 static struct { xcb_window_t window; int64_t until; } popup;
 
 /* shortcut: one tip at a time, as programs show them; a list if two ever need shadows */
@@ -189,19 +190,32 @@ void tip_shown(xcb_window_t w)
     if (wm_has(w, wm_atom._NET_WM_WINDOW_TYPE, type)) take(w);
     else if (wm_has(w, wm_atom._NET_WM_WINDOW_TYPE, menu) && present(w, gtk4))
     {
+        xcb_change_window_attributes(wm_conn, w, XCB_CW_EVENT_MASK, (uint32_t[]){XCB_EVENT_MASK_PROPERTY_CHANGE});
         popup.window = w;
         popup.until = now_ms() + FIRST_FRAME;
     }
 }
 
-int tips_wait(int wait)
+static xcb_atom_t opaque_region(void)
 {
     static xcb_atom_t opaque;
+    if (!opaque) opaque = atom("_NET_WM_OPAQUE_REGION");
+    return opaque;
+}
+
+void tip_named(xcb_window_t w, xcb_atom_t property)
+{
+    if (!w || w != tip.window || property != opaque_region()) return;
+    if (tip.cut) xcb_shape_mask(wm_conn, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, w, 0, 0, XCB_NONE);
+    tip_gone(w);
+}
+
+int tips_wait(int wait)
+{
     if (!popup.window) return wait;
     int64_t left = popup.until - now_ms();
     if (left > 0) return wait < 0 || left < wait ? (int)left : wait;
-    if (!opaque) opaque = atom("_NET_WM_OPAQUE_REGION");
-    if (!present(popup.window, opaque)) take(popup.window);
+    if (!present(popup.window, opaque_region())) take(popup.window);
     popup.window = 0;
     return wait;
 }

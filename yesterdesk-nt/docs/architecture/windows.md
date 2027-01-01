@@ -153,6 +153,7 @@ Each entry below gives the file, the writer and the reader, and the contents. TA
 
 - The WM makes the tips of Linux programs look like the tips of Windows: it cuts the corner pixels that the theme leaves out, and it puts a shadow under the tip.
 - It knows a tip by the window type `_NET_WM_WINDOW_TYPE_TOOLTIP`. GTK 4 gives all its popups the type of a menu. Of these, a tip is the one that still has no `_NET_WM_OPAQUE_REGION` 100 ms after it is shown, because only the tips of our theme have transparent corners.
+- A popup that names its opaque region later loses the cut corners and the shadow again. Programs that load `../yesterdesk-shared/portal/gtk4_module.c` give their menus the type `_NET_WM_WINDOW_TYPE_POPUP_MENU` and their tips the type `_NET_WM_WINDOW_TYPE_TOOLTIP` before they are shown, so the WM does not have to guess. Flatpak programs do not load it. In Windows XP their GTK 4 tips get no shadow, because tips without transparent corners look like menus to the WM.
 - `session/look.c` reads from Windows whether shadows are on. `session/look-theme.cpp` takes the corners from the theme's picture of a tip. It puts both on the root window, in the property `_YESTERDESK_NT_TIP`.
 - Wine does the same for the tips of Windows programs (patch `winex11-external-drop-shadow`).
 - Test: `tests/wm_tips.py`.

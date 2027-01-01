@@ -21,9 +21,11 @@ try:
     time.sleep(1)
     root.change_property(atom('_YESTERDESK_NT_TIP'), Xatom.CARDINAL, 32, [1, 1, 2, 1])
 
-    def show(kind, x=100, y=100):
+    def show(kind, x=100, y=100, **more):
         w = root.create_window(x, y, 60, 20, 0, X.CopyFromParent, background_pixel=0x0000ff, override_redirect=1)
         w.change_property(atom('_NET_WM_WINDOW_TYPE'), Xatom.ATOM, 32, [atom('_NET_WM_WINDOW_TYPE_' + kind)])
+        for name, value in more.items():
+            w.change_property(atom(name), Xatom.CARDINAL, 32, value)
         w.map()
         d.sync()
         time.sleep(.3)
@@ -46,8 +48,18 @@ try:
     d.sync()
     time.sleep(.3)
     assert dot(282, 112) == 0xffffff and dot(240, 122) == 0xffffff, 'and away with it'
-    show('POPUP_MENU')
+    menu = show('POPUP_MENU')
     assert dot(100, 100) == 0xff and dot(162, 112) == 0xffffff, 'nothing else is touched'
+    menu.unmap()
+    gtk4 = show('MENU', _NET_WM_USER_TIME_WINDOW=[1])
+    assert dot(100, 100) == 0xffffff and dot(162, 112) < 0xffffff, 'a tip of GTK 4'
+    gtk4.change_property(atom('_NET_WM_OPAQUE_REGION'), Xatom.CARDINAL, 32, [0, 0, 60, 20])
+    d.sync()
+    time.sleep(.3)
+    assert dot(100, 100) == 0xff and dot(162, 112) == 0xffffff, 'which was a slow menu after all'
+    gtk4.unmap()
+    show('MENU', _NET_WM_USER_TIME_WINDOW=[1], _NET_WM_OPAQUE_REGION=[0, 0, 60, 20])
+    assert dot(100, 100) == 0xff and dot(162, 112) == 0xffffff, 'a menu of GTK 4'
     edge = show('TOOLTIP', -10, 285)
     assert edge.get_geometry().width == 60 and dot(52, 295) < 0xffffff, 'at the edge of the screen'
     root.change_property(atom('_YESTERDESK_NT_TIP'), Xatom.CARDINAL, 32, [0, 0])

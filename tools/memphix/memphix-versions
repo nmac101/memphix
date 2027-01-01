@@ -6,6 +6,7 @@
     memphix-versions --use VERSION         from the next login on
     memphix-versions --install VERSION [ISO]
     memphix-versions --session VERSION     the session itself, for the login screen
+    memphix-versions --offer               the window, when --session did not find its version
 
 VERSION is memphix (Windows 98), win2k, xp, win7 or reactos."""
 import configparser
@@ -84,7 +85,7 @@ def install(version, disc=None):
 def session(version):
     memphix = [str(HERE / 'memphix-session'), '--login']
     if not installed(version):
-        os.execv(memphix[0], memphix)
+        os.execve(memphix[0], memphix, {**os.environ, 'MEMPHIX_OFFER': version})
     began = time.monotonic()
     child = subprocess.Popen([PROGRAMS / 'win4wine-session', VERSIONS[version][1]])
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
@@ -99,13 +100,13 @@ def session(version):
 class Window:
     """The choice, with the controls of Windows 98."""
 
-    def __init__(self, Gio, GLib):
+    def __init__(self, Gio, GLib, offered=None):
         self.Gio, self.GLib = Gio, GLib
         self.bus, self.loop = Gio.bus_get_sync(Gio.BusType.SESSION), GLib.MainLoop()
-        self.now = chosen()
-        self.pick, self.setup, self.window, self.reason, self.steps = self.now, None, None, '', 0
+        self.now = 'memphix' if offered else chosen()
+        self.pick, self.setup, self.window, self.reason, self.steps = offered or self.now, None, None, '', 0
         self.bus.signal_subscribe(None, self.name(), 'Event', None, None, Gio.DBusSignalFlags.NONE, self.event)
-        radios = '\n'.join(f'radio "{self.label(version)}" name={version} value={int(version == self.now)}' for version in VERSIONS)
+        radios = '\n'.join(f'radio "{self.label(version)}" name={version} value={int(version == self.pick)}' for version in VERSIONS)
         self.window = self.call('Open', '(s)', f'''window "Windows Versions"
 text "Choose the version of Windows that starts when you log in." width=300
 group "Version"
@@ -220,14 +221,18 @@ end''')[0]
 
 
 def main():
-    words = sys.argv[1:]
+    words, offered = sys.argv[1:], None
+    if words == ['--offer']:
+        words, offered = [], os.environ.get('MEMPHIX_OFFER')
+        if offered not in VERSIONS:
+            return 0
     if not words:
         try:
             from gi.repository import Gio, GLib
         except ImportError:
             sys.exit('memphix-versions needs python3-gi')
         if os.environ.get('XDG_CURRENT_DESKTOP') == 'Memphix':
-            Window(Gio, GLib).loop.run()
+            Window(Gio, GLib, offered).loop.run()
             return 0
         use('memphix')
         Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(

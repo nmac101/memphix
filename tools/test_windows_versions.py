@@ -24,11 +24,11 @@ with tempfile.TemporaryDirectory() as folder:
         environment = {'HOME': str(home), 'PATH': os.environ['PATH']}
         return subprocess.run([here / 'memphix-versions', *words], env=environment, capture_output=True, text=True, timeout=20)
 
-    program(here / 'memphix-session', 'echo Windows 98 "$@"\n')
+    program(here / 'memphix-session', 'echo Windows 98 "$@" $MEMPHIX_OFFER\n')
     dmrc = home / '.dmrc'
     dmrc.write_text('[Desktop]\nLanguage=de_DE.utf8\nSession=xfce\n')
     assert run('--use', 'xp').returncode and 'Session=xfce' in dmrc.read_text()      # not installed
-    assert run('--session', 'xp').stdout == 'Windows 98 --login\n'
+    assert run('--session', 'xp').stdout == 'Windows 98 --login xp\n'
     (config / 'session.json').write_text('{}')
     assert not run('--use', 'xp').returncode
     assert dmrc.read_text().split() == ['[Desktop]', 'Language=de_DE.utf8', 'Session=memphix-xp']

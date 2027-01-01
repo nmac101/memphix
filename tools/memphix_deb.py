@@ -73,8 +73,11 @@ def main():
         for shell, title, desktop in (('win2k', 'Windows 2000', 'Windows2000-Shell'), ('xp', 'Windows XP', 'XP-Shell'),
                                         ('win7', 'Windows 7', 'Windows7-Shell'), ('reactos', 'ReactOS', 'ReactOS-Shell')):
             (root / f'usr/share/xsessions/memphix-{shell}.desktop').write_text(
-                f'[Desktop Entry]\nName={title} (Memphix)\nComment=Windows 98 starts instead until {title} is installed in Windows Versions\n'
+                f'[Desktop Entry]\nName={title} (Memphix)\nComment={title} as the desktop. Until it is installed, Windows 98 starts and offers that\n'
                 f'Exec=/opt/memphix/usr/share/memphix/memphix-versions --session {shell}\nType=Application\nDesktopNames={desktop}\n')
+        (root / 'etc/xdg/autostart').mkdir(parents=True)
+        (root / 'etc/xdg/autostart/memphix-offer.desktop').write_text(
+            '[Desktop Entry]\nName=Windows Versions\nExec=/opt/memphix/usr/share/memphix/memphix-versions --offer\nType=Application\nOnlyShowIn=Memphix;\nNoDisplay=true\n')
         for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),
@@ -109,7 +112,7 @@ def main():
             ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
             ' the window manager. Windows 2000, XP, 7 and ReactOS can be added (win4wine).\n'
             ' Contains no Windows files: Setup asks for your own CD image.\n')
-        (control / 'conffiles').write_text('/etc/pam.d/memphix-dm\n/etc/pam.d/memphix-dm-guest\n/etc/pam.d/win4wine-lock\n')
+        (control / 'conffiles').write_text('/etc/pam.d/memphix-dm\n/etc/pam.d/memphix-dm-guest\n/etc/pam.d/win4wine-lock\n/etc/xdg/autostart/memphix-offer.desktop\n')
         for script, text in SCRIPTS.items():
             (control / script).write_text('#!/bin/sh\nset -e\n' + text)
             (control / script).chmod(0o755)

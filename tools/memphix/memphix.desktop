@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Memphix
+Name=Windows 98 (Memphix)
 Comment=Windows 98 as the desktop, for Windows and Linux programs
 Exec=/opt/memphix/usr/share/memphix/memphix-session --login
 Type=Application

@@ -31,8 +31,9 @@ memphix-versions --use win2k                   # memphix is Windows 98
 
 ## How it works
 
-- The choice is `Session=` in `~/.dmrc`, where `memphix-dm` and LightDM look. The sessions are
-  `/usr/share/xsessions/memphix-*.desktop`. One that is not installed for this user starts Windows 98,
+- The choice is `Session=` in `~/.dmrc`, where `memphix-dm` and LightDM look. Each has an entry
+  of its own in a login screen that lets its user choose, such as LightDM (`/usr/share/xsessions/memphix*.desktop`).
+  The entry of one that is not installed for this user starts Windows 98 with the window Windows Versions,
   and one that fails in its first 30 seconds makes Windows 98 start the next time.
 - Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
   `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).

@@ -86,8 +86,11 @@ enum AH_DesktopOp {
        Of the file dialog id (tools/host_dialog_linux.h), by the LINUX.EXE that
        shows it. ASK: parent 0 is for the title, AH_DIALOG flags, the owner in
        hwnd, w filters of which h is on; 1 for the folder; 2 for the name; 3 and
-       on for a filter, its patterns in the bytes of pixels. FILE: text is one
-       chosen. END: flags 1 chosen, 0 cancelled; parent the filter.
+       on for a filter, its patterns in the bytes of pixels. AH_DIALOG_CONTROL and
+       on is for a control that the program adds, of min_w in part 0: h is what is on,
+       min_w its rows or 0 for a check box, in the bytes of pixels w of them, from the
+       one asked for in w. FILE: text is one chosen; or, with a parent, control
+       parent - 1 is set to w. END: flags 1 chosen, 0 cancelled; parent the filter.
        With AH_DIALOG_MESSAGE it is a message box: w its type, part 1
        the text in the bytes of pixels; END has its answer in parent. */
     AH_DESK_READY=32, AH_DESK_NEXT, AH_DESK_RUN, AH_DESK_PROXY, AH_DESK_CLOSE, AH_DESK_TRAY_CLICK, AH_DESK_MENU_PICK, AH_DESK_OPEN,
@@ -121,7 +124,7 @@ enum AH_GuiFlags { AH_GUI_DISABLED=1, AH_GUI_DEFAULT=2, AH_GUI_CANCEL=4, AH_GUI_
 enum AH_GuiChange { AH_GUI_SET_LABEL=1, AH_GUI_SET_VALUE, AH_GUI_SET_ENABLED, AH_GUI_SET_ITEMS };
 enum AH_RowKind { AH_ROWS_LISTVIEW=1, AH_ROWS_TREE, AH_ROWS_TABS, AH_ROWS_TOOLBAR, AH_ROWS_LISTBOX, AH_ROWS_COMBO, AH_ROWS_STATUS };
 enum AH_RowFlags { AH_ROW_SELECTED=1, AH_ROW_DISABLED=2, AH_ROW_CLOSED=4 };
-enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8 };
+enum AH_DialogFlags { AH_DIALOG_SAVE=1, AH_DIALOG_FOLDER=2, AH_DIALOG_SEVERAL=4, AH_DIALOG_MESSAGE=8, AH_DIALOG_CONTROL=0x1000 };
 /* Of a window: FIXED has one size; DIALOG no button in the taskbar; BARE no
    frame; PLACED chose x and y itself; SIZED and MOVED ask for w,h and x,y. */
 enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_DESK_DISABLED=8, AH_DESK_CHECKED=16, AH_DESK_SUBMENU=32,

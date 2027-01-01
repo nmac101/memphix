@@ -8,6 +8,7 @@
 #include "guest_win32.h"
 #include "../../src/host_devices_abi.h"
 #include "../../../yesterdesk-shared/wm/place.h"
+#include "../../../yesterdesk-shared/portal/dialog_controls.h"
 enum { WAKE=0x401, TRAY_EVENT=0x402, DRAG=0x403 };
 typedef struct { U id; H hwnd,icon; U drag,plain; I limits[8]; } PROXY;
 typedef struct { U used; TRAY data; } ICON;
@@ -384,11 +385,31 @@ static I __stdcall browse_start(H hwnd,U msg,I lp,I data)
 }
 /* 0, or why the host does not take the file. */
 static U chose(U id,S path){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_FILE;out.id=id;copy(out.text,path,sizeof out.text);return exchange(&out)?0:1;}
+/* What the program adds to it (dialog_controls.h). */
+static void ask_controls(U id,U count)
+{
+    static char texts[32768];U at=0,i;
+    for(i=0;i<count&&i<CONTROLS&&at+2400<sizeof texts;++i)
+    {
+        U got=0;
+        controls[i].label=texts+at;
+        do
+        {
+            memset(&in,0,sizeof in);in.op=AH_DESK_DIALOG_ASK;in.id=id;in.parent=AH_DIALOG_CONTROL+i;in.w=(I)got;
+            if(!exchange(&in))return;
+            if(!got){copy(texts+at,in.text,260);while(texts[at++]){}controls[i].active=in.h;controls[i].rows=in.min_w?texts+at:0;}
+            S row=(char*)in.pixels;
+            for(I n=0;n<in.w&&at+1100<sizeof texts;++n,++got){copy(texts+at,row,1000);while(texts[at++]){}while(*row++){}}
+        }while(in.w&&got<(U)in.min_w&&at+1100<sizeof texts);
+        texts[at++]=0;control_count=i+1;
+    }
+}
 static void file_dialog(U id)
 {
     static char title[260],folder[260],files[32768],filter[32768],path[520],extension[16];
     U flags,count,index,at=0,okay=0;H owner;
     if(!ask(id,0))return;
+    U added=(U)in.min_w;
     copy(title,in.text,sizeof title);flags=in.flags;owner=IsWindow((H)in.hwnd)?(H)in.hwnd:0;count=(U)in.w;index=(U)in.h;
     if(flags&AH_DIALOG_MESSAGE)
     {
@@ -414,14 +435,17 @@ static void file_dialog(U id)
         }
         if(!at){copy(filter,"All Files (*.*)",32);copy(filter+16,"*.*",8);index=0;}
         if(ask(id,2))copy(files,in.text,260);
+        ask_controls(id,added);
         for(U i=0;files[i];++i)if(files[i]=='.')copy(extension,files+i+1,sizeof extension);
         for(;;)
         {
             OPENFILE f={sizeof f,owner,instance,filter,0,0,index+1,files,sizeof files,0,0,folder,title[0]?title:0,
                         0x80000|0x4|0x8|0x800|(flags&AH_DIALOG_SAVE?0x2:0x1000|(flags&AH_DIALOG_SEVERAL?0x200:0)),0,0,extension[0]?extension:0,0,0,0};
+            if(control_count&&(f.instance=controls_template())){f.flags|=CONTROL_FLAGS;f.hook=controls_hook;}
             okay=(U)(flags&AH_DIALOG_SAVE?GetSaveFileNameA(&f):GetOpenFileNameA(&f));
             if(!okay)break;
             index=f.index?f.index-1:0;
+            for(U i=0;i<control_count;++i){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_FILE;out.id=id;out.parent=i+1;out.w=controls[i].active;exchange(&out);}
             /* Of several the first is their folder. */
             S one=files;while(*one)++one;
             if(!(flags&AH_DIALOG_SEVERAL)||!one[1]){okay=!chose(id,files);}

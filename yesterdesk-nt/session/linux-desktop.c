@@ -17,10 +17,13 @@
  *   pick: the choices; NUMBER is not used
  *   sounds: keys of HKEY_CURRENT_USER; the answer is their Linux files, "" for none
  *   the others: NUMBER is the filter to start with; then the folder as a Linux path,
- *   the name, and for each filter its name and its patterns ("*.txt;*.doc")
+ *   the name, how many controls the program adds, for each what is on, its label and
+ *   "check", or "list" and its rows with "" after them; and for each filter its name
+ *   and its patterns ("*.txt;*.doc")
  *
  * The answer on the standard output, ended in the same way: a number (the button, the
- * choice or the filter), then the Linux paths that were chosen. Nothing: cancelled.
+ * choice or the filter), for open and save what is on in each control, then the Linux
+ * paths that were chosen. Nothing: cancelled.
  *
  * The owner is the window of proxy.exe that has the title bar of the Linux window:
  * Windows keeps it from input as long as the dialog is there, as any owner.
@@ -37,6 +40,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "linux-desktop.h"
+#include "../../yesterdesk-shared/portal/dialog_controls.h"
 
 /* Japanese, or the English that every other language gets (session/linux-launch.c). */
 #define T(english, japanese) (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE ? L##japanese : L##english)
@@ -187,6 +191,36 @@ static DWORD cannot_write(const WCHAR *path)
     return 0;
 }
 
+/* What the program adds to its dialog. */
+static void read_controls(void)
+{
+    static WCHAR rows[FILES];
+    WCHAR *at = rows, *text;
+    const char *count = next(), *active, *kind;
+    int i;
+
+    for (i = 0; count && i < atoi(count) && (active = next()); ++i)
+    {
+        WCHAR *label = next_wide();
+        BOOL list = (kind = next()) && !strcmp(kind, "list"), shown = i < CONTROLS;
+
+        if (shown)
+        {
+            controls[i].active = atoi(active);
+            controls[i].label = label;
+            controls[i].rows = list ? at : NULL;
+            control_count = i + 1;
+        }
+        while (list && *(text = next_wide()))
+            if (shown && at + wcslen(text) + 2 < rows + FILES)
+            {
+                wcscpy(at, text);
+                at += wcslen(text) + 1;
+            }
+        if (list && shown && at + 1 < rows + FILES) *at++ = 0;
+    }
+}
+
 static void files(HWND owner, const WCHAR *title, unsigned index, BOOL save, BOOL several)
 {
     static WCHAR names[FILES], folder[MAX_PATH], path[MAX_PATH * 2], filter[FILES], extension[16];
@@ -197,6 +231,7 @@ static void files(HWND owner, const WCHAR *title, unsigned index, BOOL save, BOO
     dos_path(next(), folder, MAX_PATH);
     text = next_wide();
     if (wcslen(text) < MAX_PATH) wcscpy(names, text);
+    read_controls();
     dot = wcsrchr(names, '.');
     if (dot && wcslen(dot) < ARRAYSIZE(extension)) wcscpy(extension, dot + 1);
     while (left)
@@ -219,6 +254,11 @@ static void files(HWND owner, const WCHAR *title, unsigned index, BOOL save, BOO
                  (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST) | (several ? OFN_ALLOWMULTISELECT : 0);
     for (;;)
     {
+        if (control_count && (info.hInstance = controls_template()))
+        {
+            info.Flags |= CONTROL_FLAGS;
+            info.lpfnHook = (LPOFNHOOKPROC)(void *)controls_hook;
+        }
         if (!(save ? GetSaveFileNameW(&info) : GetOpenFileNameW(&info))) return;
         if (!save || !(error = cannot_write(names))) break;
         /* As Windows says it, in its language. */
@@ -230,6 +270,13 @@ static void files(HWND owner, const WCHAR *title, unsigned index, BOOL save, BOO
         why = NULL;
     }
     answer_number(info.nFilterIndex ? info.nFilterIndex - 1 : 0);
+    for (int i = 0; i < (int)control_count; ++i)
+    {
+        char number[16];
+
+        wsprintfA(number, "%d", controls[i].active);
+        answer(number);
+    }
     /* Of several the first is their folder. */
     name = names + wcslen(names) + 1;
     if (!several || !*name)

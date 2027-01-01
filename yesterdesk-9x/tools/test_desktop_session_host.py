@@ -625,6 +625,10 @@ def run(home, machines):
         assert answer.startswith('(uint32 0,') and f"file://{home}/Papers/one.txt'" in answer and "'Text'" in answer, answer
         answer = dialog('SaveFile', "{'current_name': <'fresh.txt'>}", [lambda: key('Return')])
         assert f"file://{home}/Papers/fresh.txt'" in answer, answer
+        # What a program adds to its dialog is the last that Tab gets to before "Look in".
+        answer = dialog('OpenFile', "{'choices': <[('e', 'Encoding', [('u', 'UTF-8'), ('l', 'Latin')], 'u')]>}",
+                        [write('one.txt'), *[lambda: key('Tab')] * 4, lambda: key('Down'), lambda: key('Return')])
+        assert answer.startswith('(uint32 0,') and "('e', 'l')" in answer, answer
         assert dialog('OpenFile', '{}', [lambda: key('Escape')]).startswith('(uint32 1,'), 'a cancelled dialog'
         # A program that waits for its dialog hears no button and no wheel, and everything again after it.
         with open(home / 'heard', 'w') as told:

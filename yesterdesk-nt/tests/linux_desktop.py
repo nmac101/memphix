@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """session/linux-desktop.cpp (.local/bridge/linux-desktop) as Linux programs see it: file
-dialogs, a message box, screen sharing that is cancelled, the sound theme, a key and the programs
-of a login. A program in Wine's place notes what it is asked and answers. Needs Xvfb, dbus-daemon,
-xdotool and PyGObject:
+dialogs and what a program adds to them, a message box, screen sharing that is cancelled, the
+sound theme, a key and the programs of a login. A program in Wine's place notes what it is asked
+and answers. Needs Xvfb, dbus-daemon, xdotool and PyGObject:
     python3 tests/linux_desktop.py"""
 import json
 import os
@@ -19,7 +19,7 @@ import json, sys
 asked = [text.decode() for text in sys.stdin.buffer.read().split(b'\\0')[:-1]] if sys.argv[2] == '--dialog' else sys.argv[3:]
 with open({log!r}, 'a') as log:
     log.write(json.dumps(asked) + '\\n')
-answers = {{'several': ['1', '/tmp/a b.txt', '/tmp/c.txt'], 'save': [], 'message': ['6'], 'pick': [], 'PlayPause': ['1'],
+answers = {{'several': ['1', '/tmp/a b.txt', '/tmp/c.txt'], 'save': [], 'open': ['1', '1', '0', '/tmp/c.txt'], 'message': ['6'], 'pick': [], 'PlayPause': ['1'],
            'sounds': [{wave!r}] + [''] * (len(asked) - 5)}}
 sys.stdout.write(''.join(text + '\\0' for text in answers.get(asked[0], [])))
 '''
@@ -67,6 +67,9 @@ def main():
             assert results['current_filter'][0] == 'Pictures'
             code, results = file('SaveFile', current_name=GLib.Variant('s', 'new.txt'))
             assert code == 1 and results['uris'] == []
+            choices = GLib.Variant('a(ssa(ss)s)', [('e', 'Encoding', [('u', 'UTF-8'), ('l', 'Latin')], 'u'), ('r', 'Read only', [], 'true')])
+            code, results = file('OpenFile', choices=choices)
+            assert code == 0 and results['uris'] == ['file:///tmp/c.txt'] and results['choices'] == [('e', 'l'), ('r', 'false')], results
             assert call('org.yesterdesk.MessageBox', 'Show', GLib.Variant('(ssuu)', ('Título', '日本', 0x24, 42))) == (6,)
             share = 'org.freedesktop.impl.portal.ScreenCast'
             assert call(share, 'CreateSession', GLib.Variant('(oosa{sv})', ('/a', '/s', 'x', {})))[0] == 0
@@ -76,8 +79,9 @@ def main():
             subprocess.run(['xdotool', 'key', code], env=env, check=True)
             until(lambda: '"PlayPause"' in log.read_text())
             asked = {line[0]: line for line in map(json.loads, log.read_text().splitlines())}
-            assert asked['several'] == ['several', '42', '0', 'Abrir ação', '/tmp', '', 'All', '*.*', 'Pictures', '*.png;*.gif'], asked
-            assert asked['save'][4:] == ['/tmp', 'new.txt'], asked
+            assert asked['several'] == ['several', '42', '0', 'Abrir ação', '/tmp', '', '0', 'All', '*.*', 'Pictures', '*.png;*.gif'], asked
+            assert asked['save'][4:] == ['/tmp', 'new.txt', '0'], asked
+            assert asked['open'][5:] == ['', '2', '0', 'Encoding', 'list', 'UTF-8', 'Latin', '', '1', 'Read only', 'check'], asked
             assert asked['message'] == ['message', '42', '36', 'Título', '日本'], asked
             assert asked['pick'][4:] == ['Entire screen'], asked
             sounds = home / 'data/sounds/YesterDesk-NT/stereo'

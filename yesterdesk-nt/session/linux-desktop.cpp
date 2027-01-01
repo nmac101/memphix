@@ -77,7 +77,13 @@ class Shown : public LinuxDialog::Dialogs
             if (asked.flags & Box) texts.push_back(asked.text);
             else
             {
-                texts.insert(texts.end(), {asked.folder, asked.name});
+                texts.insert(texts.end(), {asked.folder, asked.name, std::to_string(asked.controls.size())});
+                for (const Control &control : asked.controls)
+                {
+                    texts.insert(texts.end(), {std::to_string(control.active), control.label, control.rows.empty() ? "check" : "list"});
+                    for (const auto &[row, text] : control.rows) texts.push_back(text);
+                    if (!control.rows.empty()) texts.push_back("");
+                }
                 for (GVariant *filter : asked.filters)
                 {
                     const char *name = "";
@@ -88,7 +94,11 @@ class Shown : public LinuxDialog::Dialogs
             windows({"--dialog"}, texts, [this, id](std::vector<std::string> answer) {
                 const auto at = open.find(id);
                 if (at == open.end()) return;
-                if (!answer.empty()) at->second.chosen.assign(answer.begin() + 1, answer.end());
+                // The controls of Open and Save As come before the files.
+                size_t files = 1;
+                if (answer.size() > 1 && !(at->second.flags & (Folder | Box)))
+                    for (Control &control : at->second.controls) if (files < answer.size()) control.active = atoi(answer[files++].c_str());
+                if (!answer.empty()) at->second.chosen.assign(answer.begin() + files, answer.end());
                 End(id, answer.empty() ? 1 : 0, answer.empty() ? 0 : unsigned(strtoul(answer[0].c_str(), nullptr, 10)));
             });
             return true;

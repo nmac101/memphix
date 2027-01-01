@@ -82,6 +82,41 @@ inline std::string Patterns(GVariant *filter, size_t most = 1000)
     g_variant_unref(rules);
     return out.empty() ? "*.*" : out;
 }
+// What a program adds to its dialog (the portal's "choices"), for dialog_controls.h.
+struct Control
+{
+    std::string id, proposed, label;
+    std::vector<std::pair<std::string, std::string>> rows; // none for a check box
+    int active = 0;                                        // the row, or 1 for a check
+    std::string Answer() const
+    {
+        if (rows.empty()) return active ? "true" : "false";
+        return active < 0 || size_t(active) >= rows.size() ? proposed : rows[size_t(active)].first;
+    }
+};
+inline std::vector<Control> Controls(GVariant *options)
+{
+    std::vector<Control> out;
+    GVariant *choices = g_variant_lookup_value(options, "choices", G_VARIANT_TYPE("a(ssa(ss)s)"));
+    if (!choices) return out;
+    for (gsize i = 0; i < g_variant_n_children(choices); ++i)
+    {
+        const char *id = "", *label = "", *proposed = "", *row = "", *text = ""; GVariantIter *rows = nullptr;
+        g_variant_get_child(choices, i, "(&s&sa(ss)&s)", &id, &label, &rows, &proposed);
+        Control one{id, proposed, label, {}, 0};
+        while (g_variant_iter_next(rows, "(&s&s)", &row, &text)) one.rows.emplace_back(row, *text ? text : " ");
+        g_variant_iter_free(rows);
+        if (one.rows.empty()) one.active = !strcmp(proposed, "true");
+        else if (*proposed)
+        {
+            one.active = -1;
+            for (size_t n = 0; n < one.rows.size(); ++n) if (one.rows[n].first == proposed) one.active = int(n);
+        }
+        out.push_back(one);
+    }
+    g_variant_unref(choices);
+    return out;
+}
 class Dialogs
 {
   protected:
@@ -92,6 +127,7 @@ class Dialogs
         std::string title, folder, name, text;
         unsigned type = 0, flags = 0, owner = 0, filter = 0;
         std::vector<GVariant *> filters;
+        std::vector<Control> controls;
         std::vector<std::string> chosen;
         std::function<void(unsigned, const std::string &)> done; // YesterDesk itself asks
     };
@@ -146,6 +182,7 @@ class Dialogs
         }
         if (current && asked.filters.empty()) asked.filters.push_back(current);
         else if (current) g_variant_unref(current);
+        asked.controls = Controls(options);
         Begin(std::move(asked));
     }
 
@@ -222,18 +259,11 @@ class Dialogs
                 if (gchar *uri = g_filename_to_uri(file.c_str(), nullptr, nullptr)) { g_variant_builder_add(&uris, "s", uri); g_free(uri); }
             if (filter < asked.filters.size()) g_variant_builder_add(&results, "{sv}", "current_filter", asked.filters[filter]);
             g_variant_builder_add(&results, "{sv}", "writable", g_variant_new_boolean(TRUE));
-            // The extra questions of a program keep the answer it proposes.
-            if (GVariant *choices = g_variant_lookup_value(asked.options, "choices", G_VARIANT_TYPE("a(ssa(ss)s)")))
+            if (!asked.controls.empty())
             {
                 GVariantBuilder answers; g_variant_builder_init(&answers, G_VARIANT_TYPE("a(ss)"));
-                for (gsize i = 0; i < g_variant_n_children(choices); ++i)
-                {
-                    const char *key = "", *answer = "";
-                    g_variant_get_child(choices, i, "(&s&s@a(ss)&s)", &key, nullptr, nullptr, &answer);
-                    g_variant_builder_add(&answers, "(ss)", key, answer);
-                }
+                for (const Control &one : asked.controls) g_variant_builder_add(&answers, "(ss)", one.id.c_str(), one.Answer().c_str());
                 g_variant_builder_add(&results, "{sv}", "choices", g_variant_builder_end(&answers));
-                g_variant_unref(choices);
             }
         }
         g_variant_builder_add(&results, "{sv}", "uris", g_variant_builder_end(&uris));

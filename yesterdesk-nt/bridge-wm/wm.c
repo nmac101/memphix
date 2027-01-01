@@ -850,7 +850,7 @@ static enum kind window_kind(xcb_window_t w, int *show_desktop)
     }
     free(r);
     if (!strcmp(cls, "dv2controlhost")) return KIND_POPUP;
-    if (!strcmp(cls, "yesterdesk-ntproxy")) return KIND_PROXY;
+    if (!strcmp(cls, "yesterdeskntproxy")) return KIND_PROXY;
     /* A top-level WorkerW is not the desktop: XP's Show Desktop moves the
      * desktop's icons into one and raises it over the minimized windows,
      * just below the taskbar (measured on the reference XP machine). */
@@ -4452,7 +4452,7 @@ static void handle_event(xcb_generic_event_t *ev)
                 if (length - start >= (int)sizeof(cls)) cls[0] = 0;
             }
             free(r);
-            if (!strcmp(cls, "yesterdesk-ntstartbutton") || !strcmp(cls, "desktop user picture"))
+            if (!strcmp(cls, "yesterdeskntstartbutton") || !strcmp(cls, "desktop user picture"))
             {
                 GROW(overlays, overlay_count, overlay_capacity);
                 overlays[overlay_count++] = e->window;

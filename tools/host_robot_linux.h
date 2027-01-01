@@ -87,9 +87,10 @@ inline gboolean Tick(gpointer)
     {
         // Slower near both ends.
         const double part = std::min(1.0, double(passed) / Glide), eased = part * part * (3 - 2 * part);
+        const int was_x = at_x, was_y = at_y;
         at_x = from_x + int((to_x - from_x) * eased); at_y = from_y + int((to_y - from_y) * eased);
         XWarpPointer(display, 0, DefaultRootWindow(display), 0, 0, 0, 0, at_x, at_y);
-        if (moved) moved();
+        if (moved && (at_x != was_x || at_y != was_y)) moved(); // without a step the X server sees no input
         Place();
         if (part < 1) return G_SOURCE_CONTINUE;
         began = g_get_monotonic_time();

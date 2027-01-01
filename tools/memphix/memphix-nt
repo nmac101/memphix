@@ -6,10 +6,10 @@
     memphix-nt --install VERSION [ISO]    the setup without its screen
 
 VERSION is win2k, xp, win7 or reactos."""
+import ctypes
 import curses
 import os
 from pathlib import Path
-import re
 import select
 import shutil
 import signal
@@ -191,12 +191,18 @@ class Setup:
 
 def screen(version):
     """Setup over the whole screen, where no window manager runs yet."""
-    size = re.search(r'current (\d+) x (\d+)', subprocess.run(['xrandr'], capture_output=True, text=True).stdout)
-    wide, high = (int(size[1]), int(size[2])) if size else (800, 600)
-    font = min(wide / 80 / .61, high / 25 / 1.2)
+    x11 = ctypes.CDLL('libX11.so.6')
+    x11.XOpenDisplay.restype, x11.XGetDefault.restype = ctypes.c_void_p, ctypes.c_char_p
+    display = ctypes.c_void_p(x11.XOpenDisplay(None))
+    if not display:
+        sys.exit('memphix-nt needs an X display')
+    wide, high, real = x11.XDisplayWidth(display, 0), x11.XDisplayHeight(display, 0), x11.XDisplayHeightMM(display, 0)
+    # The size of a letter is in points, for which Xft takes these dots per inch.
+    dots = float(x11.XGetDefault(display, b'Xft', b'dpi') or (high * 25.4 / real if real else 96))
+    font = int(min(wide / 80 / .61, high / 25 / 1.25))
     left, top = (int(max(0, full - part) / 2) for full, part in ((wide, 80 * .602 * font), (high, 25 * 1.17 * font)))
     subprocess.run(['xsetroot', '-solid', '#0000a8'])
-    subprocess.run(['xterm', '-fa', 'Monospace', '-fs', '10', '-xrm', f'*VT100.faceName: Monospace:pixelsize={int(font)}', '-geometry', f'80x25+{left}+{top}',
+    subprocess.run(['xterm', '-fa', 'Monospace', '-fs', f'{font * 72 / dots:.2f}', '-geometry', f'80x25+{left}+{top}',
                     '-bw', '0', '-b', '0', '+sb', '-bg', '#0000a8', '-fg', 'white', '-xrm', '*VT100.color4: #0000a8', '-xrm', '*VT100.color7: #a8a8a8',
                     '-e', sys.executable, os.path.abspath(__file__), '--setup', version])
 

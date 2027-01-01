@@ -325,20 +325,13 @@ public:
         of_linux=true;
         floppy_of=this;Volume::Wake=[](char letter){return letter=='A'&&floppy_of->WakeFloppy();};
     }
-    static bool IsImage(const std::string &path)
-    {
-        const char *name=HostCdImage::Extension(path);
-        return HostCdImage::IsImage(path)||!strcasecmp(name,".img")||!strcasecmp(name,".ima")||!strcasecmp(name,".flp")||!strcasecmp(name,".vfd");
-    }
+    static bool IsImage(const std::string &path) { return DiscImage::IsMedium(path); }
     // Puts an image in the drive of its kind, for the one that was there. What
     // is wrong with it, else "".
     std::string Insert(const std::string &file,X86::Application &app,char &letter)
     {
-        // By what is in it: an .img is either.
-        char mark[5]={};std::error_code none;const auto size=std::filesystem::file_size(file,none);
-        if(std::ifstream input(file,std::ios::binary);input.seekg(32769))input.read(mark,5);
-        const bool cd=!memcmp(mark,"CD001",5)||HostCdImage::IsImage(file);
-        if(!cd&&(none||size<163840||size>2949120||size%512))return "This is not the image of a CD or a floppy.";
+        const auto kind=DiscImage::KindOf(file);const bool cd=kind==DiscImage::Cd;
+        if(!kind)return "This is not the image of a CD or a floppy.";
         const unsigned id=cd?CdImage:FloppyImage;
         if(attached.count(id)&&Detach(id,app))return "A program is still using the disk in the drive.";
         Image image{file,""};std::shared_ptr<Volume::Backend> volume;std::shared_ptr<CdAudio::Disc> disc;std::string at=file;

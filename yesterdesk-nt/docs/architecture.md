@@ -305,6 +305,19 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 ディスク イメージのマウント、シリアル ポートがあります。絵は yesterdesk-9x と同じ `yesterdesk-shared/tray/art.h` です。
 LLM が操作している間は、点滅する点の付いたロボットになります（登録メッセージ `YesterDeskBusy`）。
 
+## LLM による操作（`session/automation.cpp`）
+
+MCP サーバー `yesterdesk-mcp` から、このセッションのプログラムを操作できます。使い方と決まりは yesterdesk-9x と同じで、
+[`yesterdesk-shared/automation/AUTOMATION.md`](../../yesterdesk-shared/automation/AUTOMATION.md) にあります。
+
+- `yd-automation`（`session/automation.cpp`）が D-Bus の `io.github.nmac101.YesterDesk` で答えます。supervisor が起動し、ログオフまで動きます。
+  許可の質問の決まり、入力のロック、ロボットのポインタは `yesterdesk-shared/automation` の共通のコードです。共通のコードは GPL なので、別のプログラムにしています。
+- `automation.exe`（`session/automation.c`）は Wine の側です。窓、文字、コントロールを調べて操作し、許可の質問、吹き出し、音を出します。
+  操作の間だけ動きます。64 ビットの prefix では `automation64.exe` が先に動き、32 ビットのプログラムの窓は `automation.exe` が調べます。
+- リスト、ツリー、メニューの項目は、そのプログラムの中からしか読めません。そこで `automation.dll`（`session/automation-hook.c`）を窓のスレッドのフックで入れます。
+  Wine はフックを外した後も、そのプログラムが終わるまで DLL を読み込んだままにします。
+- Windows 7 のフォルダはファイルを自分で描くので、読み上げ用の名前（MSAA）だけを答えます。
+
 ## セッション（`session/supervisor.c`）
 
 - 起動の順: XP のログオン画面 → WM → tray → notify → fcitx5 → prefix の更新（`w4w stage`）→ proxy → XP のシェル。

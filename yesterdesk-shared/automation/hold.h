@@ -15,6 +15,8 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/Xfixes.h>
+#include <X11/extensions/scrnsaver.h>
+#include <X11/extensions/shape.h> // for robot.h
 #undef Status
 #include <X11/keysym.h>
 #include <cstring>

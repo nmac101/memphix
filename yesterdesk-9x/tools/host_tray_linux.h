@@ -6,32 +6,14 @@
 #pragma once
 #include "host_gtk_linux.h"
 #include "../../yesterdesk-shared/automation/robot.h"
+#include "../../yesterdesk-shared/tray/art.h"
 #include <gio/gio.h>
 namespace LinuxTray
 {
 inline GDBusConnection *bus = nullptr;
 inline bool shown = false;
 inline constexpr const char *ItemPath = "/StatusNotifierItem", *ItemInterface = "org.kde.StatusNotifierItem", *MenuPath = "/MenuBar";
-// Windows 98 with a penguin in it, in its 16 colours.
-inline constexpr const char *Art[16] = {
-    "LLLLLLLLLLLLLLLK",
-    "LBBBBBBBBBBLLLDK",
-    "LBBBBBBBBBBLKLDK",
-    "LTTTTTKKKTTTTTDK",
-    "LTTTTKKKKKTTTTDK",
-    "LTTTTKWKWKTTTTDK",
-    "LTTTTKYYYKTTTTDK",
-    "LTTTKKWYWKKTTTDK",
-    "LTTTKWWWWWKTTTDK",
-    "LTTKKWWWWWKKTTDK",
-    "LTTKKWWWWWKKTTDK",
-    "LTTKKWWWWWKKTTDK",
-    "LTTTYYKWKYYTTTDK",
-    "LTTYYYYTYYYYTTDK",
-    "LDDDDDDDDDDDDDDK",
-    "KKKKKKKKKKKKKKKK"};
-// A program drives the session (host_automation_linux.h): the icon is its robot, and this flashes over the corner.
-inline constexpr const char *Dot[8] = {"  KKKK  ", " KRRRRK ", "KRWWRRRK", "KRWRRRRK", "KRRRRRRK", "KRRRRRRK", " KRRRRK ", "  KKKK  "};
+// A program drives the session (yesterdesk-shared/automation): the icon is its robot, and a dot flashes over the corner.
 inline bool busy = false, dot = false;
 inline GVariant *Icon()
 {
@@ -42,9 +24,8 @@ inline GVariant *Icon()
         for (int i = 0; i < 256 * scale * scale; ++i)
         {
             const int x = i % (16 * scale) / scale, y = i / (16 * scale) / scale;
-            const char over = dot && x > 7 && y > 7 ? Dot[y - 8][x - 8] : ' ';
-            const char c = over != ' ' ? over : busy ? LinuxRobot::Face[y][x] : Art[y][x];
-            const unsigned colour = c == 'T' ? 0x008080 : c == 'Y' ? 0xffff00 : LinuxRobot::Colour(c);
+            const char c = yd_icon(x, y, busy, dot);
+            const unsigned colour = yd_colour(c);
             for (int shift : {16, 8, 0}) { if (shift == 16) bytes += c == '.' ? '\0' : '\xff'; bytes += char(colour >> shift); }
         }
         g_variant_builder_add(&sizes, "(ii@ay)", 16 * scale, 16 * scale, g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, bytes.data(), bytes.size(), 1));

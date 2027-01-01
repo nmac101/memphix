@@ -297,7 +297,7 @@ arch_packages() {
         git ca-certificates xz
         # Wine's libraries (these packages have their headers too)
         libunwind libxfixes
-        libx11 libxext libxrender libxrandr libxi libxcursor libxinerama libxcomposite
+        libx11 libxext libxrender libxrandr libxi libxcursor libxinerama libxcomposite libxss libxtst
         # (libpulse: Wine plays through PipeWire or PulseAudio and sets the system volume)
         freetype2 fontconfig gnutls libglvnd alsa-lib libpulse dbus systemd-libs libcups
         # (GStreamer: Windows Media decoding, e.g. the sounds of Windows 7's games)
@@ -364,7 +364,7 @@ fedora_packages() {
         git ca-certificates
         # Wine's libraries
         # (pulseaudio-libs: Wine plays through PipeWire or PulseAudio and sets the system volume)
-        libX11 libXext libXrender libXrandr libXi libXcursor libXinerama libXcomposite libXfixes
+        libX11 libXext libXrender libXrandr libXi libXcursor libXinerama libXcomposite libXfixes libXScrnSaver libXtst
         freetype fontconfig gnutls libglvnd-glx libglvnd-egl alsa-lib pulseaudio-libs
         dbus-libs systemd-libs cups-libs libunwind
         # (GStreamer: Windows Media decoding, e.g. the sounds of Windows 7's games)
@@ -455,7 +455,7 @@ build_packages() {
         # where an empty program links so; its other way is the likely cause of the failed link here)
         fedora_install gcc gcc-c++ glibc-static make flex bison pkgconf-pkg-config gettext mingw32-gcc mingw64-gcc \
             libX11-devel libXext-devel libXrender-devel libXrandr-devel libXi-devel libXcursor-devel \
-            libXinerama-devel libXcomposite-devel \
+            libXinerama-devel libXcomposite-devel libXScrnSaver-devel \
             freetype-devel fontconfig-devel gnutls-devel libglvnd-devel alsa-lib-devel pulseaudio-libs-devel \
             dbus-devel systemd-devel cups-devel gstreamer1-devel gstreamer1-plugins-base-devel \
             libxcb-devel glib2-devel gdk-pixbuf2-devel pango-devel cairo-devel pipewire-devel libXdamage-devel gcc-c++
@@ -465,7 +465,7 @@ build_packages() {
         # e.g. Windows 7's card games)
         debian_install build-essential flex bison pkg-config gettext gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
             libx11-dev libxext-dev libxrender-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
-            libxcomposite-dev libfreetype-dev libfontconfig-dev libgnutls28-dev libgl-dev libasound2-dev \
+            libxcomposite-dev libxss-dev libfreetype-dev libfontconfig-dev libgnutls28-dev libgl-dev libasound2-dev \
             libpulse-dev libdbus-1-dev libudev-dev libcups2-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libxcb1-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-shape0-dev libxcb-xtest0-dev \
@@ -486,7 +486,7 @@ else
         git ca-certificates
         # Wine's libraries (libcups2 is libcups2t64 on Debian 13: debian_install)
         # (libpulse0: Wine plays through PipeWire or PulseAudio and sets the system volume)
-        libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libxinerama1 libxcomposite1 libxfixes3
+        libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libxinerama1 libxcomposite1 libxfixes3 libxss1 libxtst6
         libfreetype6 libfontconfig1 libgnutls30 libgl1 libegl1 libasound2 libpulse0 libdbus-1-3 libudev1 libcups2
         libunwind8
         # (GStreamer: Windows Media decoding, e.g. the sounds of Windows 7's games)

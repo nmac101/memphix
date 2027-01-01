@@ -15,9 +15,9 @@ sys.path.insert(0, str(PART_9X / 'tools'))
 import yesterdesk_qt_style
 
 DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6', 'libxext6', 'libxrandr2',
-           'libxcursor1', 'libxi6', 'libxfixes3', 'libxcomposite1', 'libxdamage1', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
+           'libxcursor1', 'libxi6', 'libxfixes3', 'libxss1', 'libxtst6', 'libxcomposite1', 'libxdamage1', 'libpulse0', 'libasound2t64', 'libgl1', 'libudev1', 'libxkbcommon0', 'libvulkan1', 'zlib1g',
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3')
-DEPENDS_9X = ('libxss1', 'libxtst6', 'libx11-xcb1')
+DEPENDS_9X = ('libx11-xcb1',)
 # Its Wine, its window manager and what makes its files.
 DEPENDS_NT = ('libsdl2-2.0-0', 'libfreetype6', 'libfontconfig1', 'libgnutls30t64', 'libunwind8', 'libxrender1', 'libxinerama1', 'libegl1', 'libcups2t64', 'libdbus-1-3',
               'libxcb-composite0', 'libxcb-damage0', 'libxcb-shape0', 'libxcb-xtest0', 'libxcb-randr0', 'libxcb-present0', 'libxcb-render0', 'libxcb-xfixes0', 'librsvg2-common',
@@ -30,8 +30,7 @@ RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils')
 RECOMMENDS_NT = ('gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-ugly', 'gstreamer1.0-libav', 'gvfs-backends', 'gvfs-fuse', 'cups-client')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
 # is a decision about its network), and what yesterdesk-mcp needs.
-SUGGESTS = ('network-manager-gnome', 'blueman')
-SUGGESTS_9X = (*SUGGESTS, 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
+SUGGESTS = ('network-manager-gnome', 'blueman', 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
 UDEV = '''if command -v udevadm >/dev/null && [ -d /run/udev ]; then
     ! command -v systemd-hwdb >/dev/null || systemd-hwdb update || true
     udevadm control --reload || true
@@ -125,7 +124,7 @@ def files_nt(root):
 
 
 PACKAGES = {
-    '9x': (files_9x, DEPENDS + DEPENDS_9X, RECOMMENDS + RECOMMENDS_9X, SUGGESTS_9X, SCRIPTS_9X,
+    '9x': (files_9x, DEPENDS + DEPENDS_9X, RECOMMENDS + RECOMMENDS_9X, SUGGESTS, SCRIPTS_9X,
            'Windows 98 as the X11 desktop, for Windows and Linux programs\n'
            ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
            ' the window manager. yesterdesk-nt has other versions of Windows.\n'),

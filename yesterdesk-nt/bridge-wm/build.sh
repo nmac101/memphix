@@ -328,6 +328,21 @@ job compile taskbar-pin.exe "$root/session/taskbar-pin.c" -lole32 -lshell32
 i686-w64-mingw32-windres -I "$root/session" "$root/session/tray.rc" -O coff -o "$work/tray.res"
 job compile yesterdesk-tray.exe -std=gnu11 "$root/session/tray.c" "$work/tray.res" \
     -mwindows -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -ladvapi32
+# The session for yesterdesk-mcp: what is in the windows (session/automation.c), of each
+# kind, as a hook reaches only programs of its own, and the Linux side.
+for bits in "" 64; do
+    arch=i686
+    [[ -z $bits ]] || arch=x86_64
+    $arch-w64-mingw32-windres -I "$root/session" "$root/session/automation.rc" -O coff -o "$work/automation$bits.res"
+    MINGW_CC=$arch-w64-mingw32-gcc job compile "automation$bits.exe" "$root/session/automation.c" "$work/automation$bits.res" \
+        -mwindows -luser32 -lgdi32 -lshell32 -lshlwapi -ladvapi32 -lwinmm -lole32
+    MINGW_CC=$arch-w64-mingw32-gcc job compile "automation$bits.dll" -shared "$root/session/automation-hook.c" -Wl,--kill-at -static-libgcc \
+        -luser32 -lgdi32 -loleacc -lole32 -loleaut32 -luuid
+done
+# shellcheck disable=SC2046
+job native yd-automation session/automation.cpp -x c++ -std=gnu++17 "$root/session/automation.cpp" \
+    $(pkg-config --cflags --libs gio-unix-2.0 x11 xext xi xfixes xscrnsaver) -lstdc++
+install -m 755 "$root/../yesterdesk-shared/automation/yesterdesk-mcp" "$root/.local/bridge/"
 # XP's logon and log off sounds (session/supervisor.c).
 job compile playsound.exe "$root/session/playsound.c" -mwindows -lwinmm -lshell32
 # XP Explorer's helpers (xp-explorer/helpers), for the session too: the

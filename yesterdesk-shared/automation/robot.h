@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The pointer, moved by a program that drives the session
-// (host_automation_linux.h) to where it clicks and types, with a robot at its
+// (session.h) to where it clicks and types, with a robot at its
 // corner meanwhile. The robot is a picture only: clicks go through it.
 #pragma once
 #include "hold.h"
+#include "../tray/art.h"
 #include <X11/Xlib.h>
-#include <X11/extensions/shape.h>
 #include <algorithm>
 #include <functional>
 #include <glib.h>
@@ -14,33 +14,11 @@
 
 namespace LinuxRobot
 {
-// Drawn for YesterDesk, in the 16 colours of Windows; '.' is see-through.
-inline constexpr const char *Face[16] = {
-    ".......KK.......",
-    "......KRRK......",
-    ".......KK.......",
-    "..KKKKKKKKKKKK..",
-    "..KWWWWWWWWWDK..",
-    "..KWLLLLLLLLDK..",
-    ".KKWLCCLLCCLDKK.",
-    "KLKWLCBLLCBLDKLK",
-    "KLKWLBBLLBBLDKLK",
-    ".KKWLLLLLLLLDKK.",
-    "..KWLKKKKKKLDK..",
-    "..KWLKWWWWKLDK..",
-    "..KWLKKKKKKLDK..",
-    "..KDDDDDDDDDDK..",
-    "..KKKKKKKKKKKK..",
-    "................"};
 constexpr int Tip = 12, Wide = Tip + 20, High = Tip + 4; // the window, and where the point of the pointer is in it
 constexpr unsigned Step = 16, Glide = 300, Click = 100, Follow = 40; // milliseconds
-inline unsigned Colour(char c)
-{
-    return c == 'W' ? 0xffffff : c == 'L' ? 0xc0c0c0 : c == 'D' ? 0x808080 : c == 'R' ? 0xff0000 : c == 'C' ? 0x00ffff : c == 'B' ? 0x000080 : 0;
-}
 inline char Pixel(int x, int y, bool click)
 {
-    if (x >= Wide - 16 && y < 16) return Face[y][x - (Wide - 16)];
+    if (x >= Wide - 16 && y < 16) return yd_robot[y][x - (Wide - 16)];
     // A click: a line to the left, one up and one between them, a little off the point.
     const int left = Tip - x, up = Tip - y;
     const auto line = [](int away) { return away > 4 && away <= 10; };
@@ -67,7 +45,7 @@ inline void Draw(int now)
         for (int x = 0; x < Wide; ++x)
             if (const char c = Pixel(x, y, now); c != '.')
             {
-                XSetForeground(display, gc, Colour(c)); XDrawPoint(display, picture, gc, x, y);
+                XSetForeground(display, gc, yd_colour(c)); XDrawPoint(display, picture, gc, x, y);
                 cut[count++] = {short(x), short(y), 1, 1};
             }
     XSetWindowBackgroundPixmap(display, window, picture);

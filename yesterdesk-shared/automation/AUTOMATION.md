@@ -2,7 +2,8 @@
 
 `yesterdesk-mcp` is an [MCP](https://modelcontextprotocol.io) server: with it an AI
 model, or any MCP client, reads and uses the programs of a running YesterDesk
-session. Programs of Windows and Linux work alike. It posts messages to the
+session, of Windows 98 (yesterdesk-9x) or of Windows 2000, XP, 7 and ReactOS
+(yesterdesk-nt). Programs of Windows and Linux work alike. It posts messages to the
 controls instead of moving the mouse.
 
 ```sh
@@ -10,6 +11,8 @@ sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core
 claude mcp add yesterdesk -- /opt/yesterdesk/usr/share/yesterdesk/yesterdesk-mcp
 # a session on another computer
 claude mcp add yesterdesk -- ssh COMPUTER /opt/yesterdesk/usr/share/yesterdesk/yesterdesk-mcp
+# the package yesterdesk-nt alone has the same file
+claude mcp add yesterdesk -- /opt/yesterdesk-nt/bridge/yesterdesk-mcp
 ```
 
 It finds the session by itself; with several, `DISPLAY` says which. Without the
@@ -54,7 +57,7 @@ ten minutes.
 - At the start a balloon at the icon of YesterDesk says for fifteen seconds that a
   language model uses the computer.
 - At the end, whichever it is, another says that the computer is free, with
-  `NOTIFY.WAV`.
+  the Notify sound of Windows.
 
 When somebody is using the computer, `open_session` asks first, in a window: *A
 large language model is requesting permission to use this computer*, with **Allow**
@@ -81,7 +84,7 @@ While it is used, the icon of YesterDesk in the tray is a robot with a red dot t
 flashes, and the mouse pointer has that robot at its corner. They rest when there
 was no call for half a minute. When they rest, the pointer is the user's. It slides to each control that the server
 clicks or types into, those of Linux programs too, and to the very row or icon; a
-click there has three short lines and the click sound of Explorer (`START.WAV`). The
+click there has three short lines and the click sound of Explorer. The
 click itself goes to the control, not through the mouse, so it also works when
 another window is in the way. The robot can be in a screenshot. None of these is in
 the lists of windows, and no click hits the balloon.
@@ -95,15 +98,22 @@ the lists of windows, and no click hits the balloon.
 - The menus of Explorer are a toolbar: `click` its row, then use `key`.
 - A Linux program needs AT-SPI. GTK and Qt programs have it; one that was started
   before the server, such as Firefox, may have to be started again.
+- In yesterdesk-nt the folders of Windows 7 draw their files themselves: what they
+  tell a screen reader is listed as texts, and there are no rows for `icon`.
 - `key` without a control goes where the focus is, like any typing.
 
 ## Inside
 
-`tools/host_automation_linux.h` answers on the session bus, as
-`io.github.nmac101.YesterDesk`, from what USER knows. Its method `Permit` asks the user
-and `Do` refuses until that said yes. Rows of lists are asked for by
-`LINUX.EXE`, as only the program that has the control knows them. The bus
-belongs to the user: whoever can use it can already type into the session through
-X11. Nothing listens on a network.
+`session.h` has the rules above for both desktops and answers on the session bus, as
+`io.github.nmac101.YesterDesk`. Its method `Open` asks the user, and `Do` refuses
+until that said yes. `hold.h` locks the mouse and the keyboard, and `robot.h` moves
+the robot. The bus belongs to the user: whoever can use it can already type into the
+session through X11. Nothing listens on a network.
 
-`python3 tools/test_automation_host.py FOLDER_WITH_WINDOWS98` tests it.
+- yesterdesk-9x: `tools/host_automation_linux.h` asks USER in the emulator. Rows of
+  lists are asked for by `LINUX.EXE`, as only the program that has the control knows
+  them. `python3 tools/test_automation_host.py FOLDER_WITH_WINDOWS98` tests it.
+- yesterdesk-nt: `session/automation.cpp` is the Linux side (`yd-automation`), and
+  `session/automation.c` the one under Wine (`automation.exe`), which runs only while
+  somebody has a session. `session/automation-hook.c` reads rows and menus inside the
+  program that has them. `python3 tests/automation.py` in a session tests it.

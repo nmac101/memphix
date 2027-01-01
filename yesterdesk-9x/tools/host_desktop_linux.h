@@ -1972,15 +1972,8 @@ private:
             return !Run(app);
         };
         LinuxAutomation::ask = [this](const AH_Desktop &record) { Send(record); return agent != 0; };
-        LinuxAutomation::idle = [this] {
-            static XScreenSaverInfo *info = XScreenSaverAllocInfo();
-            return info && XScreenSaverQueryInfo(display, DefaultRootWindow(display), info) ? unsigned(info->idle) : 0u;
-        };
         LinuxAutomation::on_screen = [this](int &x, int &y) { x += area.x; y += area.y; };
-        LinuxRobot::display = display;
-        LinuxRobot::moved = [] { LinuxAutomation::typed = g_get_monotonic_time(); }; // the user did not
-        LinuxRobot::sound = [this] { AH_Desktop beep{}; beep.op = AH_DESK_BEEP; beep.id = 1; Send(beep); };
-        LinuxAutomation::Serve();
+        LinuxAutomation::Start(display);
         name = g_bus_own_name(G_BUS_TYPE_SESSION, WatcherInterface, G_BUS_NAME_OWNER_FLAGS_NONE,
             [](GDBusConnection *connection, const char *, gpointer data) { static_cast<Desktop *>(data)->Serve(connection); },
             [](GDBusConnection *, const char *, gpointer data) {

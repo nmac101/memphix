@@ -971,6 +971,20 @@ static void start_tray_icon(void)
     g_free(program);
 }
 
+/* What yesterdesk-mcp asks (session/automation.cpp). It lives until the log off,
+ * and with it the computers that the user has allowed. */
+static void start_automation(void)
+{
+    static Proc *running;
+    char *program = bridge("yd-automation");
+    if (is_executable(program) && (!running || proc_poll(running))) {
+        char **command = strv_new(program, S.wine, NULL);
+        running = spawn(command, "automation");
+        g_strfreev(command);
+    }
+    g_free(program);
+}
+
 /* Once the shell is up: the network drives to be reconnected at logon, as
  * Windows 2000 restores them (the XP shell's xptray.exe does it there). */
 static void reconnect_drives(void)
@@ -2120,7 +2134,7 @@ static void run(void)
                 start_guard();
                 start_removable();
                 /* One at a time, while the desktop is already usable */
-                Due tasks[] = { { 2, start_tray_icon }, { 3, start_linux_desktop }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
+                Due tasks[] = { { 2, start_tray_icon }, { 3, start_automation }, { 4, start_linux_desktop }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
                                 { 10, start_drive_watch }, { 11, start_autorun },
                                 { 12, start_shares }, { 15, start_network_places } };
                 later(tasks, G_N_ELEMENTS(tasks));

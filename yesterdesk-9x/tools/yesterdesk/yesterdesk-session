@@ -71,7 +71,7 @@ YESTERDESK_LOOK=$here/gtk.css
 export YESTERDESK_LOOK YESTERDESK_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
 # The one of YesterDesk over it (tools/yesterdesk_qt_style.py). Each Qt skips the file of the other.
 if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=YesterDesk QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi
-# tools/yesterdesk/gtk_module.c, for dragged pictures.
+# yesterdesk-shared/portal/gtk_module.c, for dragged pictures.
 export YESTERDESK_GTK_MODULE="${YESTERDESK_GTK_MODULE:-$here/libyesterdesk-gtk.so}"
 export YESTERDESK_CAST="${YESTERDESK_CAST:-$here/yesterdesk-cast}"
 # shortcut: a kdeglobals of the user in ~/.config comes before this one; when

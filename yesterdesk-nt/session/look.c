@@ -138,7 +138,7 @@ static BOOL write_look(void)
 {
     WCHAR path[MAX_PATH + 16];
     NONCLIENTMETRICSW metrics = { .cbSize = sizeof(metrics) };
-    BOOL flat = FALSE, gradient = TRUE, ok = TRUE;
+    BOOL flat = FALSE, gradient = TRUE, shadows = FALSE, ok = TRUE;
 
     swprintf(path, ARRAYSIZE(path), L"%ls\\look.txt", folder);
     FILE *text = _wfopen(path, L"wb");
@@ -152,6 +152,7 @@ static BOOL write_look(void)
     }
     SystemParametersInfoW(SPI_GETFLATMENU, 0, &flat, 0);
     SystemParametersInfoW(SPI_GETGRADIENTCAPTIONS, 0, &gradient, 0);
+    SystemParametersInfoW(SPI_GETDROPSHADOW, 0, &shadows, 0);
     for (int i = 0; i <= COLOR_MENUBAR; i++)
     {
         /* Without gradients Windows draws a caption in one colour. */
@@ -159,7 +160,7 @@ static BOOL write_look(void)
                                        : !gradient && i == COLOR_GRADIENTINACTIVECAPTION ? COLOR_INACTIVECAPTION : i);
         fprintf(text, "color %d %02x%02x%02x\n", i, GetRValue(c), GetGValue(c), GetBValue(c));
     }
-    fprintf(text, "flat %d\ndpi %u\nbar %d\n", flat, GetDpiForSystem(), GetSystemMetrics(SM_CYCAPTION) - 1);
+    fprintf(text, "dropshadow %d\nflat %d\ndpi %u\nbar %d\n", shadows, flat, GetDpiForSystem(), GetSystemMetrics(SM_CYCAPTION) - 1);
     if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0))
     {
         font(text, "message", &metrics.lfMessageFont);

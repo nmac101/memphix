@@ -21,7 +21,25 @@ static std::string read(const fs::path &file)
     return out;
 }
 
-static bool tell(const std::string &text)
+// What bridge-wm/tips.c does to the tips of Linux programs.
+static std::vector<uint32_t> Tip(const Parts &parts, bool shadows)
+{
+    const char *shell = g_getenv("YESTERDESK_NT_SHELL");
+    std::vector<uint32_t> out{shadows, shell && !strcmp(shell, "win7")};
+    const auto found = parts.find("TOOLTIP-1-1");
+    if (found == parts.end()) return out;
+    const Part &part = found->second;
+    for (int y = 0; y < part.height / 2; y++)
+    {
+        uint32_t cut = 0;
+        while (int(cut) < part.width / 2 && uint8_t(part.dots[(size_t(y) * part.width + cut) * 4 + 3]) < 128) cut++;
+        if (!cut) break;
+        out.push_back(cut);
+    }
+    return out;
+}
+
+static bool tell(const std::string &text, const std::vector<uint32_t> &tip)
 {
     int number = 0;
     xcb_connection_t *c = xcb_connect(nullptr, &number);
@@ -34,6 +52,9 @@ static bool tell(const std::string &text)
     bool told = false;
     if (!xcb_connection_has_error(c))
     {
+        xcb_screen_iterator_t screens = xcb_setup_roots_iterator(xcb_get_setup(c));
+        for (int i = 0; i < number && screens.rem > 1; i++) xcb_screen_next(&screens);
+        xcb_change_property(c, XCB_PROP_MODE_REPLACE, screens.data->root, atom("_YESTERDESK_NT_TIP"), XCB_ATOM_CARDINAL, 32, uint32_t(tip.size()), tip.data());
         const xcb_atom_t look = atom("_YESTERDESK_NT_LOOK"), utf8 = atom("UTF8_STRING");
         xcb_get_selection_owner_reply_t *r = xcb_get_selection_owner_reply(c, xcb_get_selection_owner(c, atom("_XSETTINGS_S" + std::to_string(number))), nullptr);
         if (r && r->owner)
@@ -58,7 +79,7 @@ int main()
     Style style{{}, read(here / "themed.css"), read(here / "themed.gtkrc"), {}};
     Scheme scheme;
     size_t at = 0;
-    int dpi = 96, flat = 0, bar = 0;
+    int dpi = 96, flat = 0, bar = 0, shadows = 0;
     const char *chosen = g_getenv("YESTERDESK_NT_LINUX_FONT"); // in place of that of the scheme
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);)
@@ -77,7 +98,7 @@ int main()
             if (also) style.colors += define;
         }
         else if (sscanf(line.c_str(), "dpi %d", &dpi) == 1) dpi = std::clamp(dpi, 48, 960);
-        else if (sscanf(line.c_str(), "flat %d", &flat) == 1 || sscanf(line.c_str(), "bar %d", &bar) == 1) continue;
+        else if (sscanf(line.c_str(), "flat %d", &flat) == 1 || sscanf(line.c_str(), "bar %d", &bar) == 1 || sscanf(line.c_str(), "dropshadow %d", &shadows) == 1) continue;
         else if (sscanf(line.c_str(), "shadow %x", &color) == 1)
         {
             char css[100];
@@ -122,6 +143,7 @@ int main()
         fs::remove(look / "name", error);
         if (!Write(scheme, themes, sheet, look, "", style.parts.empty() ? nullptr : &style) || !Put(look / "name", name)) { fprintf(stderr, "look-theme: the theme was not written\n"); return 1; }
     }
-    if (chosen && !*chosen) return tell(name) ? 0 : 1;
-    return tell(name + "\n" + scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()) ? 0 : 1;
+    const std::vector<uint32_t> tip = Tip(style.parts, shadows);
+    if (chosen && !*chosen) return tell(name, tip) ? 0 : 1;
+    return tell(name + "\n" + scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points(), tip) ? 0 : 1;
 }

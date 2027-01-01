@@ -76,11 +76,11 @@ shared() {
 # The X11 WM (wm.c), a native program: gcc and libxcb's headers. Not
 # -Werror: a compiler newer than the one it was written with may warn, and
 # the session has no other WM. A new inode: the running WM keeps its own.
-if ! command -v gcc >/dev/null || ! pkg-config --exists xcb xcb-randr; then
-    printf 'The WM (bridge-wm/wm.c) needs gcc and libxcb'"'"'s headers (libxcb1-dev and libxcb-randr0-dev, or libxcb)\n' >&2
+if ! command -v gcc >/dev/null || ! pkg-config --exists xcb xcb-randr xcb-shape; then
+    printf 'The WM (bridge-wm/wm.c) needs gcc and libxcb'"'"'s headers (libxcb1-dev, libxcb-randr0-dev and libxcb-shape0-dev, or libxcb)\n' >&2
     exit 1
 fi
-job native wm bridge-wm/wm.c "$root/bridge-wm/wm.c" "$root/../yesterdesk-shared/wm/engine.c" -lxcb -lxcb-randr -lm
+job native wm bridge-wm/wm.c "$root/bridge-wm/wm.c" "$root/bridge-wm/tips.c" "$root/../yesterdesk-shared/wm/engine.c" -lxcb -lxcb-randr -lxcb-shape -lm
 # The tray bridge (tray.c): Linux tray icons in the notification area. Also
 # needed by the session; not -Werror, as the WM.
 tray_libs="gio-2.0 gio-unix-2.0 gdk-pixbuf-2.0 xcb xcb-composite xcb-damage xcb-shape xcb-xtest"

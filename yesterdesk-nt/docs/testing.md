@@ -16,6 +16,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
 - `tests/wm_random.py`: gives two WMs (for example `wm.c` before and after a change) the same random clicks, window shows and minimizes, and state changes, and compares the stacking order, active window and focus after each step.
   - The test starts Xvfb itself.
   - Usage: `tests/wm_random.py OLD_WM NEW_WM [seed] [steps]`.
+- `tests/wm_tips.py`: tests the corners and the shadow of Linux tips with the WM alone. Usage: `tests/wm_tips.py WM` on an empty X display.
 - `tests/wm_monitors.py`: tests the WM alone with two monitors (maximizing on each monitor, passing Win+Shift+arrow through).
   - The test runs on Xvfb without Wine.
 - `tests/input_method_wake.py`: checks whether the WM sends the message that wakes an old fcitx5 after the focus changes.

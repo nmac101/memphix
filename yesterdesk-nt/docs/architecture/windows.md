@@ -149,6 +149,14 @@ Each entry below gives the file, the writer and the reader, and the contents. TA
   - The proxy frame has the same size as the window, and the taskbar button, the Alt+Tab entry and Win+D work as usual.
   - The WM does not change `Gtk/DecorationLayout`, so applications draw their own buttons unchanged.
 
+## Tips of Linux programs (`bridge-wm/tips.c`)
+
+- The WM makes the tips of Linux programs look like the tips of Windows: it cuts the corner pixels that the theme leaves out, and it puts a shadow under the tip.
+- It knows a tip by the window type `_NET_WM_WINDOW_TYPE_TOOLTIP`. GTK 4 gives its tips the type of a menu, so they keep square corners and get no shadow.
+- `session/look.c` reads from Windows whether shadows are on. `session/look-theme.cpp` takes the corners from the theme's picture of a tip. It puts both on the root window, in the property `_YESTERDESK_NT_TIP`.
+- Wine does the same for the tips of Windows programs (patch `winex11-external-drop-shadow`).
+- Test: `tests/wm_tips.py`.
+
 ## Programs that stop responding (`bridge-wm/hung.c`)
 
 This mechanism was taken from LunaticOS.

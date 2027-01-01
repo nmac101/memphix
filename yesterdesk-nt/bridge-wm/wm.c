@@ -30,6 +30,7 @@
 #include <xcb/xcbext.h>
 #include <xcb/randr.h>
 #include "../../yesterdesk-shared/wm/engine.h"
+#include "tips.h"
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -3742,6 +3743,7 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->override_redirect) unmanaged_add(e->window);
         if (e->override_redirect)
         {
+            tip_shown(e->window);
             xcb_get_property_reply_t *r =
                 wm_property(e->window, A._YESTERDESK_NT_LOCK, XCB_GET_PROPERTY_TYPE_ANY, 1);
             if (r && r->type != XCB_ATOM_NONE) lock_window = e->window;
@@ -3840,6 +3842,7 @@ static void handle_event(xcb_generic_event_t *ev)
     {
         xcb_destroy_notify_event_t *e = (void *)ev;
         list_remove(overlays, &overlay_count, e->window);
+        tip_gone(e->window);
         ghost_gone(e->window);
         if (lock_window && e->window == lock_window) lock_gone();
         unmanage(e->window);
@@ -3851,6 +3854,7 @@ static void handle_event(xcb_generic_event_t *ev)
         xcb_unmap_notify_event_t *e = (void *)ev;
         struct client *c;
         list_remove(unmanaged, &unmanaged_count, e->window);
+        tip_gone(e->window);
         if (lock_window && e->window == lock_window) lock_gone();
         c = find_client(e->window);
         /* From before the WM showed the client again: its own unmap, when the
@@ -4063,6 +4067,7 @@ static void handle_event(xcb_generic_event_t *ev)
     {
         xcb_configure_notify_event_t *e = (void *)ev;
         struct client *c;
+        tip_moved(e->window, e->x, e->y, e->width, e->height);
         if (e->window == root)
         {
             screen_changed();

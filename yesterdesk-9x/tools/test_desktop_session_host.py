@@ -680,6 +680,21 @@ def run(home, machines):
         mover.kill()
         mover.wait()
         until('it is gone', lambda: not window('yesterdesk-mover'))
+        # A program that no longer answers when it is closed gets "End Program" of Windows itself: 2 Cancel, 3 End Task.
+        stuck = subprocess.Popen([sys.executable, '-c', MODAL.replace('yesterdesk-', 'yesterdesk-stuck-')], env=env, stderr=log)
+        until('a program', lambda: window('yesterdesk-stuck-modal'))
+        time.sleep(1)
+        stuck.send_signal(signal.SIGSTOP)
+        asking = lambda: output('xdotool', 'search', '--onlyvisible', '--name', '^Program Cannot Respond$').split()
+        for answer in ('Escape', 'alt+e'):
+            assert stuck.poll() is None and not asking()
+            output('wmctrl', '-c', 'yesterdesk-stuck-modal')
+            until('End Program', asking)
+            time.sleep(1)
+            key(answer)
+            until('it is answered', lambda: not asking())
+        stuck.wait(10)
+        until('its windows are gone', lambda: not window('yesterdesk-stuck-owner'))
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))

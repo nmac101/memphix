@@ -578,6 +578,7 @@ static void receive(void)
         else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent,in.flags&1,in.flags&2);
         else if(in.op==AH_DESK_NOTICE)show_notice();
         else if(in.op==AH_DESK_COLOR)set_color();
+        else if(in.op==AH_DESK_HUNG)start_own(" /end ",in.id,AH_DESK_END_TASK);
         else if(in.op==AH_DESK_FILE_DIALOG)start_own(" /dialog ",in.id,AH_DESK_DIALOG_END);
         else if(in.op==AH_DESK_GUI_START)start_own(" /window ",in.id,AH_DESK_GUI_END);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);
@@ -675,12 +676,13 @@ void mainCRTStartup(void)
     GetModuleFileNameA(0,own,sizeof own);
     for(S at=own;*at;++at)if(*at==92)leaf=at+1; /* a backslash */
     const I copied=!same(leaf,"LINUX.EXE");
-    for(U window=0;window<2;++window)
+    for(U kind=0;kind<3;++kind)
     {
-        S shown=window?"/window ":"/dialog ";
+        S shown=kind==2?"/end ":kind?"/window ":"/dialog ";
         U n=0;while(shown[n]&&name[n]==shown[n])++n;
         if(shown[n])continue;
-        (window?toolkit_window:file_dialog)((U)number_of(name+n));
+        if(kind==2)tell(AH_DESK_END_TASK,(U)number_of(name+n),1);
+        else (kind?toolkit_window:file_dialog)((U)number_of(name+n));
         ExitProcess(0);
     }
     if(*name||copied)

@@ -250,6 +250,7 @@ unsigned Application::KernelPipesApi(ApiName name, const unsigned *a)
                     AH_Desktop record{};
                     app.Read(a[2], &record, sizeof record);
                     if (record.version != AH_VERSION || !memchr(record.text, 0, sizeof record.text)) return 87;
+                    if (record.op == AH_DESK_END_TASK && record.flags) record.parent = app.EndTaskDialog(record.id);
                     error = HostDevices::desktop->Exchange(record);
                     if (!error) { app.Store(a[4], &record, sizeof record); written = sizeof record; }
                 }

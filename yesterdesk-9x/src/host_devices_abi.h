@@ -75,6 +75,8 @@ enum AH_DesktopOp {
     AH_DESK_GUI_START,
     /* The system colour id, named text in the registry, becomes parent; flags 1 ends the list. */
     AH_DESK_COLOR,
+    /* The Linux program of the window id, here its proxy, did not close nor answer. */
+    AH_DESK_HUNG,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.
@@ -108,7 +110,10 @@ enum AH_DesktopOp {
        ITEM: flags the number of a row. OPENED: hwnd. CHANGED: the new value.
        NEXT: a change, flags what, or flags 0; it fails once the window is closed.
        END: the user closed it, parent the button or 0. */
-    AH_DESK_GUI_PART, AH_DESK_GUI_ITEM, AH_DESK_GUI_OPENED, AH_DESK_GUI_CHANGED, AH_DESK_GUI_NEXT, AH_DESK_GUI_END };
+    AH_DESK_GUI_PART, AH_DESK_GUI_ITEM, AH_DESK_GUI_OPENED, AH_DESK_GUI_CHANGED, AH_DESK_GUI_NEXT, AH_DESK_GUI_END,
+    /* Flags 1: Windows asks about the program of the proxy id with its own "End
+       Program", whose answer the host gets in parent (3 End Task). 0: it could not. */
+    AH_DESK_END_TASK };
 enum AH_GuiKind { AH_GUI_WINDOW=1, AH_GUI_ROW, AH_GUI_COLUMN, AH_GUI_GROUP, AH_GUI_TEXT, AH_GUI_ICON, AH_GUI_LINE, AH_GUI_BUTTON, AH_GUI_CHECK,
     AH_GUI_RADIO, AH_GUI_EDIT, AH_GUI_LIST, AH_GUI_COMBO, AH_GUI_SLIDER, AH_GUI_PROGRESS, AH_GUI_KINDS };
 enum AH_GuiFlags { AH_GUI_DISABLED=1, AH_GUI_DEFAULT=2, AH_GUI_CANCEL=4, AH_GUI_STAYS=8, AH_GUI_PASSWORD=16, AH_GUI_READONLY=32,

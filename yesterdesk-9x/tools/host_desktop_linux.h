@@ -285,6 +285,8 @@ class Desktop final : public HostDevices::Desktop
         std::string title;
         AH_Desktop icon{};
         unsigned proxy = 0;
+        unsigned pinged = 0;                 // when, with the wish to close it; until the answer
+        bool hung = false;                   // the user is asked whether it ends
         wm_wish wish{};
         int x = 0, y = 0, w = 1, h = 1;      // of the client itself, X11 screen
         int in_x = 0, in_y = 0;              // and where it is in the frame
@@ -361,6 +363,13 @@ class Desktop final : public HostDevices::Desktop
         c.title = Title(id);
         c.icon = {}; Icon(c.icon, WindowIcon(id));
         wm_read(id, c.x, c.y, &c.wish);
+    }
+    // The user closes it. One that does not even answer is ended, if the user wants (Pump).
+    static void Close(unsigned id, Client &c)
+    {
+        if (!wm_close(id) || c.pinged || !wm_has(id, wm_atom.WM_PROTOCOLS, wm_atom._NET_WM_PING)) return;
+        wm_tell(id, wm_atom._NET_WM_PING, CurrentTime);
+        c.pinged = std::max(1u, unsigned(SDL_GetTicks()));
     }
     void SendWindow(unsigned id, Client &c, bool icon, unsigned flags = 0)
     {
@@ -856,6 +865,11 @@ private:
         const auto at = clients.find(unsigned(event.window));
         const auto *pane = windows.Of(event.window);
         const Atom type = event.message_type; const long *data = event.data.l;
+        if (type == wm_atom.WM_PROTOCOLS && event.window == root && Atom(data[0]) == wm_atom._NET_WM_PING)
+        {
+            if (const auto answers = clients.find(unsigned(data[2])); answers != clients.end() && !answers->second.hung) answers->second.pinged = 0;
+            return;
+        }
         const unsigned proxy = at != clients.end() ? at->second.proxy : pane && !pane->foreign ? pane->hwnd : 0;
         if (type == wm_atom._NET_WM_STATE)
         {
@@ -898,7 +912,7 @@ private:
             if (proxy) X86::Application::RequestForeground(proxy);
         }
         else if (type == wm_atom._NET_CLOSE_WINDOW && pane) Command(proxy, 0xf060); // SC_CLOSE
-        else if (type == wm_atom._NET_CLOSE_WINDOW) wm_close(at->first);
+        else if (type == wm_atom._NET_CLOSE_WINDOW) Close(at->first, at->second);
         else if (type == wm_atom.WM_CHANGE_STATE && data[0] == IconicState) Command(proxy, 0xf020);
         else if (type == wm_atom._NET_WM_MOVERESIZE && at != clients.end())
         {
@@ -2108,7 +2122,7 @@ private:
         if (agent && !User::IsWindow(agent))
         {
             agent = 0; queue.clear(); volume.Forget(); dialogs.EndAll(); LinuxWindow::windows.EndAll(); LinuxAutomation::RowsEnd(false); LinuxAutomation::Permitted("error: Windows is starting again");
-            for (auto &[id, c] : clients) c.proxy = 0, c.sent = c.shown = false;
+            for (auto &[id, c] : clients) c.proxy = c.pinged = 0, c.hung = c.sent = c.shown = false;
         }
         Quiet quiet(display);
         bool news = false;
@@ -2128,6 +2142,9 @@ private:
             const bool icon = memcmp(&c.icon, &before.icon, sizeof c.icon);
             if (icon || c.title != before.title || memcmp(&c.wish, &before.wish, sizeof c.wish)) SendWindow(id, c, icon);
         }
+        for (auto &[id, c] : clients)
+            if (c.pinged && !c.hung && c.proxy && SDL_GetTicks() - c.pinged >= WM_PATIENCE)
+            { c.hung = true; AH_Desktop ask{}; ask.op = AH_DESK_HUNG; ask.id = c.proxy; Send(ask); }
         older.Pump();
         Area(Screen());
         Layout();
@@ -2254,10 +2271,23 @@ private:
                        g_variant_new("(isvu)", int(asked.id), "clicked", g_variant_new_int32(0), 0u));
             return 0;
         }
+        if (asked.op == AH_DESK_END_TASK)
+        {
+            for (auto &[id, c] : clients)
+                if (c.proxy == asked.id)
+                {
+                    c.hung = false; c.pinged = 0;
+                    if (asked.parent != 3) return 0;
+                    // One whose process is not known, as on another computer, loses its windows.
+                    if (wm_pid(id)) wm_kill(id, 0); else XKillClient(display, id);
+                    return 0;
+                }
+            return 0;
+        }
         const auto at = clients.find(asked.id);
         if (at == clients.end()) return 0; // it closed meanwhile
         if (asked.op == AH_DESK_PROXY) { at->second.proxy = asked.hwnd; X86::Application::RequestForeground(asked.hwnd); }
-        else if (asked.op == AH_DESK_CLOSE) wm_close(asked.id);
+        else if (asked.op == AH_DESK_CLOSE) Close(asked.id, at->second);
         else return 87;
         return 0;
     }

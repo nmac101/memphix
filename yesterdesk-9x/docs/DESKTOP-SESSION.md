@@ -70,7 +70,8 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   the active window minimizes it, the next one restores it. Cascade, Tile and Minimize All
   include it. Full screen covers everything, windows that are always on top too, until another window is in front. A terminal
   grows by whole letters. A dialog larger than
-  the screen is made to fit, and stays in front of the window that waits for it.
+  the screen is made to fit, and stays in front of the window that waits for it. A program
+  that no longer answers when it is closed gets "End Task" of Windows.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Icons of
   the older XEmbed kind are there too; their menu is the program's own.

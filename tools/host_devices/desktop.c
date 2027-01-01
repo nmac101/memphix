@@ -188,7 +188,7 @@ static void show_menu(U id,I x,I y)
     H root=menus[0].menu;tracking=1;
     /* The foreground first, so a click elsewhere closes the menu. */
     SetForegroundWindow(agent);
-    const U picked=(U)TrackPopupMenu(root,0x100|0x20|2,x,y,0,agent,0);
+    const U picked=(U)TrackPopupMenu(root,0x100|0x20|8|2,x,y,0,agent,0); /* up and to the left, away from the corner */
     PostMessageA(agent,0,0,0);DestroyMenu(root);menu_count=0;tracking=0;
     if(picked&&picked<=command_count)
     {memset(&out,0,sizeof out);out.op=AH_DESK_MENU_PICK;out.id=commands[picked-1];out.parent=id;exchange(&out);}

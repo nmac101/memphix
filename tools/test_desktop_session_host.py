@@ -666,6 +666,15 @@ def run(home, machines):
         until('it covers all of the screen again', lambda: covers(f'{width}x{height}'))
         time.sleep(2)
         assert not (home / 'whole').exists() and read(home / 'log').count(b'display mode') == modes, 'Windows changed its resolution'
+        # Nor does the taskbar come over one that was over the taskbar before.
+        for change in ('remove,fullscreen', 'add,above', 'add,fullscreen'):
+            output('wmctrl', '-r', 'memphix-whole', '-b', change)
+            time.sleep(1)
+        until('it covers the screen once more', lambda: covers(f'{width}x{height}'))
+
+        def at(y):
+            return output('xdotool', 'mousemove', '600', str(y), 'getmouselocation', '--shell').split('WINDOW=')[1]
+        assert at(int(height) - 10) == at(300), 'the taskbar is over a full-screen program'
         whole.terminate()
         whole.wait()
         # The middle button pastes nothing, but the program still gets the click.

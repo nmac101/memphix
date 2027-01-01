@@ -65,7 +65,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Windows.** A Linux window sits in a real window of Windows, with its title
   bar, system menu, borders and taskbar button. A click on the taskbar button of
   the active window minimizes it, the next one restores it. Cascade, Tile and Minimize All
-  include it. Full screen covers everything until another window is in front.
+  include it. Full screen covers everything, windows that are always on top too, until another window is in front.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Icons of
   the older XEmbed kind are there too; their menu is the program's own.

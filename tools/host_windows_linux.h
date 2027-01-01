@@ -375,7 +375,8 @@ class Screen
             if (name == "MemphixProxy" && !Frame(hwnd)) continue;
             if (name == "MemphixProxy" && Whole(hwnd))
             {
-                // It has the screen for itself (Desktop::Follow).
+                // It has the screen for itself (Desktop::Follow), over the taskbar and all that stays on top.
+                stack.insert(stack.begin(), Frame(hwnd));
                 if (const auto p = panes.find(hwnd); p != panes.end()) p->second.visible.clear(), p->second.place = {}, seen.push_back(hwnd);
                 continue;
             }

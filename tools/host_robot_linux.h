@@ -3,6 +3,7 @@
 // (host_automation_linux.h) to where it clicks and types, with a robot at its
 // corner meanwhile. The robot is a picture only: clicks go through it.
 #pragma once
+#include "host_hold_linux.h"
 #include <X11/Xlib.h>
 #include <X11/extensions/shape.h>
 #include <algorithm>
@@ -79,7 +80,7 @@ inline void Look()
     Window root, child; int x, y; unsigned keys;
     XQueryPointer(display, DefaultRootWindow(display), &root, &child, &at_x, &at_y, &x, &y, &keys);
 }
-inline void Place() { XMoveWindow(display, window, at_x - Tip, at_y - Tip); XRaiseWindow(display, window); XFlush(display); }
+inline void Place() { XMoveWindow(display, window, at_x - Tip, at_y - Tip); XRaiseWindow(display, window); XFlush(display); LinuxHold::At(at_x, at_y); }
 inline gboolean Tick(gpointer)
 {
     const unsigned passed = unsigned((g_get_monotonic_time() - began) / 1000);
@@ -121,9 +122,11 @@ inline void Show()
     XShapeCombineRectangles(display, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
     frame = -1; Draw(0);
     XMapRaised(display, window); XFlush(display);
-    // Whoever takes the mouse has the robot along.
+    // A program that moves the pointer, such as a game, has the robot along.
     follow = g_timeout_add(Follow, [](gpointer) -> gboolean {
         const int x = at_x, y = at_y;
+        LinuxHold::Read(); // what the user's mouse did is undone first
+        if (!window) return G_SOURCE_CONTINUE; // that was Esc
         if (!timer) if (Look(); x != at_x || y != at_y) Place();
         return G_SOURCE_CONTINUE; }, nullptr);
 }

@@ -27,6 +27,9 @@ w = Gtk.Window(title="Test of GTK"); b = Gtk.Box(); w.add(b); e = Gtk.Entry(); b
 p = Gtk.Button(label="Press"); b.add(p); p.connect("clicked", lambda *_: p.set_label("Got " + e.get_text()))
 l = Gtk.ListBox(); b.add(l); [l.add(Gtk.Label(label=t)) for t in ("first", "second")]
 l.connect("row-selected", lambda _, r: r and w.set_title("Test of GTK row %d" % r.get_index()))
+c = Gtk.ComboBoxText(); b.add(c); [c.append_text(t) for t in ("one", "two", "three")]; c.connect("changed", lambda _: w.set_title("Test of GTK took " + c.get_active_text()))
+m = Gtk.MenuBar(); f = Gtk.MenuItem(label="Tools"); m.add(f); s = Gtk.Menu(); f.set_submenu(s); i = Gtk.MenuItem(label="Do it"); s.add(i); b.add(m)
+i.connect("activate", lambda _: w.set_title("Test of GTK did it"))
 w.show_all(); w.connect("destroy", Gtk.main_quit); Gtk.main()
 '''
 
@@ -144,8 +147,18 @@ def main(refuse):
         until('^caf\u00e9\nsecond$', lambda: call('read_text', element=edit))
         call('type_text', element=edit, text='!', append=True)
         until('second!$', lambda: call('read_text', element=edit))
+        # Nobody else types or clicks meanwhile; each try gets a ding.
+        refused = lambda: (home / 'log').read_text(errors='replace').count('a key or a button was refused')
+        for tries, what in enumerate((('key', 'x'), ('click', 1), ('key', 'super+r')), 1):
+            x11(*what)
+            time.sleep(.3)
+            assert refused() >= tries, what
+        assert call('read_text', element=edit).endswith('second!') and '"Run"' not in call('windows')
         assert 'no menu item' in call('menu', fails=True, window=note, path='File|Nothing')
+        assert '#32768' not in call('windows'), 'the menu it opened is closed again'
         call('menu', window=note, path='File|Exit')
+        top = int(re.search(rf'\[{note}\] .* at \d+,(\d+) ', call('windows'))[1])
+        assert int(place()[1][2:]) > top + 50, f'the item was clicked in the open menu: {place()}'
         asks = until(r'\[(\w+)\] #32770 "Notepad"', lambda: call('windows'))
         assert 'waits for an answer' in call('type_text', fails=True, element=edit, text='x')
         call('click', element=until(r'\[(\w+)\] Button "&No"', lambda: call('inspect', element=asks)))
@@ -168,6 +181,11 @@ def main(refuse):
         call('select', element=tabs, index=2)
         until('row 2 "Appearance".* selected', lambda: call('inspect', element=tabs))
         scheme = until(r'\[(\w+)\] ComboBox "[^"]+"', lambda: call('inspect', element=page))
+        x, y, wide, high = map(int, re.search(rf'\[{scheme}\] .* at (\d+),(\d+) size (\d+)x(\d+)', call('inspect', element=page)).groups())
+        call('select', element=scheme, index=3)
+        until(r'row 3 "[^"]+" selected', lambda: call('inspect', element=scheme))
+        assert int(place()[1][2:]) > y + high, f'the row was clicked in the open list: {place()}'
+        assert 'ComboLBox' not in call('windows') and 'no such row' in call('select', fails=True, element=scheme, index=999)
         call('select', element=scheme, index=0)
         until(r'row 0 "[^"]+" selected', lambda: call('inspect', element=scheme))
         assert 'no such row' in call('click', fails=True, element=scheme, row=9999)
@@ -199,7 +217,10 @@ def main(refuse):
         call('close', window=calc)
 
         # Memphix's own dialog, from the menu of its icon.
-        x11('mousemove', 935, 756, 'click', 3, 'sleep', 1, 'key', 'v', 'sleep', 1, 'key', 'Return')
+        tray = until(r'\[(\w+)\] TrayNotifyWnd', lambda: call('inspect', element=re.search(r'\[(\w+)\] Shell_TrayWnd', call('windows'))[1]))
+        x, y = map(int, re.search(rf'\[{tray}\] .* at (\d+),(\d+) ', call('inspect', element=tray)).groups())
+        call('click', element=tray, x=935 - x, y=756 - y, kind='right')
+        call('menu', window=until(r'\[(\w+)\] #32768', lambda: call('windows')), path='View|Frame Rate Limit...')
         limit = until(r'\[(\w+)\] \S+ "Frame Rate Limit"', lambda: call('windows'))
         tick = until(r'\[(\w+)\] Button "&Use monitor limit', lambda: call('inspect', element=limit))
         slider = until(r'\[(\w+)\] msctls_trackbar32', lambda: call('inspect', element=limit))
@@ -262,6 +283,11 @@ def main(refuse):
         call('select', element=until(r'\[(L\d+)\] list', lambda: call('inspect', element=gtk)), index=1)
         until('MemphixProxy "Test of GTK row 1"', lambda: call('windows'))
         assert place() != before, 'the pointer went to the row'
+        tree = call('inspect', element=gtk)
+        call('menu', window=gtk, path='Tools|Do it')
+        until('MemphixProxy "Test of GTK did it"', lambda: call('windows'))
+        call('select', element=re.search(r'\[(L\d+)\] combo', tree)[1], index=2)
+        until('MemphixProxy "Test of GTK took three"', lambda: call('windows'))
         call('close', window=proxy)
         gone(proxy)
 
@@ -292,8 +318,8 @@ def main(refuse):
         left, top = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', spot).group(1)) + 12 for axis in 'XY')
         assert abs(left - 500) < 6 and top > 740, (left, top)
         assert place() == [b'x:%d' % left, b'y:%d' % top], (place(), left, top)
-        x11('mousemove', 300, 300, 'sleep', .3)
-        assert 'Absolute upper-left X:  288' in subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True), 'the robot stays with the pointer'
+        x11('mousemove_relative', '--', 60, -90, 'sleep', .3)
+        assert place() == [b'x:%d' % left, b'y:%d' % top], f'nobody else moves the pointer: {place()}'
         assert base64.b64decode(call('screenshot', width=100, height=50))[16:24] == b'\0\0\0\x64\0\0\0\x32'
         # Icons by name, an address bar in one call, and the menu of a right click with a submenu that Explorer draws.
         folder = call('run', program='C:\\')
@@ -334,13 +360,32 @@ def main(refuse):
         until(r'\d', told, 3)
         until('^1$', lambda: str(sounds()), 3)
         assert 'open_session first' in call('windows', fails=True)
-        # ...and when the one who opened it goes without a word.
+        before = place()
+        x11('mousemove_relative', '--', 60, -90, 'sleep', .3)
+        assert place() != before, 'the pointer is free again'
+        # ...when the user presses Esc, and then the user decides about another one...
         call('open_session')
+        until(r'\d', robot, 3)
+        call('key', keys='escape')
+        assert 'Shell_TrayWnd' in call('windows'), 'its own Esc ends nothing'
+        time.sleep(2)
+        x11('key', 'Escape')
+        assert 'pressed Esc' in call('windows', fails=True)
+        assert not robot() and x11('search', '--onlyvisible', '--name', 'The large language model was stopped')
+        until('^2$', lambda: str(sounds()), 3)
+        again = threading.Thread(target=lambda: got.append(call('open_session')))
+        again.start()
+        prompt = until(r'(\d+)', lambda: x11('search', '--onlyvisible', '--name', '^Permission Request$'), 5)
+        time.sleep(.5)
+        x11('mousemove', '--window', prompt, 139, 117, 'click', 1)
+        again.join(10)
+        assert got[-1].startswith('ok'), got
+        # ...and when the one who opened it goes without a word.
         until(r'\d', robot, 3)
         mcp.kill()
         mcp.wait(10)
         until('no robot', lambda: robot() or 'no robot', 3)
-        until('^2$', lambda: str(sounds()), 3)
+        until('^3$', lambda: str(sounds()), 3)
         assert 'Shell_TrayWnd' in other('open_session')
         print('automation: ok')
     finally:

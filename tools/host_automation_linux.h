@@ -60,19 +60,21 @@ inline void Answer(GDBusMethodInvocation *invocation, const std::string &text)
     g_dbus_method_invocation_return_value(invocation, g_variant_new("(s)", Coded(text, "UTF-8", "WINDOWS-1252").c_str()));
 }
 // Whoever sits at the computer is told. The robot and the dot rest half a minute after the last call.
-constexpr char Notice[] = "A large language model is using this computer. Please do not use your mouse or keyboard until it is finished.";
+constexpr char Notice[] = "A large language model is using this computer, and your mouse and keyboard are locked until it is finished. To stop it and use the computer yourself, press ESC.";
 inline guint notice = 0;
 inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if (on) strcpy(record.text, Notice); return ask && ask(record); }
+constexpr char Taken[] = "The large language model was stopped. You can now use your mouse and keyboard.";
 constexpr char Done[] = "The large language model has finished using this computer. You can now use your mouse and keyboard.";
 inline void Unused()
 {
     if (!notice) return;
-    notice = 0; Tell(false); LinuxTray::Busy(false); LinuxRobot::Hide();
+    notice = 0; Tell(false); LinuxTray::Busy(false); LinuxHold::Release(); LinuxRobot::Hide();
 }
 inline void Used()
 {
     if (notice) g_source_remove(notice);
     LinuxTray::Busy(true); LinuxRobot::Show();
+    if (LinuxRobot::display) LinuxHold::Hold(DisplayString(LinuxRobot::display), LinuxRobot::at_x, LinuxRobot::at_y);
     notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { Unused(); return G_SOURCE_REMOVE; }, nullptr);
 }
 // A caller opens a session before it uses the computer and closes it at the end.
@@ -82,9 +84,11 @@ inline std::function<unsigned()> idle; // milliseconds without input; the host s
 constexpr gint64 Away = 120 * G_USEC_PER_SEC, Refusal = 600 * G_USEC_PER_SEC;
 constexpr unsigned Unanswered = 60, Forgotten = 600; // seconds
 constexpr char Refused[] = "error: the user of this computer did not allow it. Do not try again now; tell whoever gave you the task.";
+constexpr char Stopped[] = "error: the user pressed Esc to take the computer back, which ended the session. Stop now, and tell whoever gave you the task. Open a new session only if they ask for it.";
 constexpr char Starting[] = "error: Windows is still starting";
 inline GDBusMethodInvocation *asking = nullptr; // waits for the user's answer
-inline gint64 refused_until = 0, typed = 0;
+inline gint64 refused_until = 0, stopped_until = 0, typed = 0, keys = 0;
+inline std::string stopped; // whose session the user ended
 inline std::string owner; // who has the session or asks for it, by its name on the bus
 inline bool opened = false;
 inline guint watch = 0, unanswered = 0, forgotten = 0;
@@ -99,12 +103,12 @@ inline bool Question(bool on)
     windows.Close(std::exchange(question, 0));
     if (on) question = windows.Open("window 'Permission Request' quiet\nrow\nicon question\ncolumn\n"
         "text 'A large language model is requesting permission to use this computer. It can see the screen and work with your programs.' width=292\n"
-        "text 'While it does, please do not use your mouse or keyboard.'\ntext 'Do you want to allow this?'\nend\nend\nrow center\n"
+        "text 'Your mouse and keyboard will be locked. To stop it, press ESC.'\ntext 'Do you want to allow this?'\nend\nend\nrow center\n"
         "button '&Allow' name=allow\nbutton '&Disallow' name=no default cancel\nend\n",
         [](const std::string &name, const std::string &, bool closed) { if (closed) { question = 0; Decided(name == "allow"); } }, error);
     return question;
 }
-inline void Close()
+inline void Close(const char *farewell = Done)
 {
     for (guint *timer : {&unanswered, &forgotten}) if (*timer) g_source_remove(std::exchange(*timer, 0));
     if (watch) g_bus_unwatch_name(std::exchange(watch, 0));
@@ -113,7 +117,7 @@ inline void Close()
     if (notice) g_source_remove(notice);
     Unused();
     if (!ask) return;
-    AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, Done); ask(record);
+    AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, farewell); ask(record);
     record = {}; record.op = AH_DESK_BEEP; record.id = 2; ask(record);
 }
 inline void Call()
@@ -122,8 +126,16 @@ inline void Call()
     forgotten = g_timeout_add_seconds(Forgotten, [](gpointer) -> gboolean { forgotten = 0; Close(); return G_SOURCE_REMOVE; }, nullptr);
     Used();
 }
+inline void Escape(bool program)
+{
+    // Its own Esc, from the server's `key` or for a menu it opened.
+    if (!opened || (program && g_get_monotonic_time() - keys < 2 * G_USEC_PER_SEC)) return;
+    stopped = owner; stopped_until = g_get_monotonic_time() + Refusal;
+    Close(Taken);
+}
 inline const char *Begin()
 {
+    LinuxHold::escape = Escape; LinuxHold::refused = [] { AH_Desktop beep{}; beep.op = AH_DESK_BEEP; fprintf(stderr, "NEO98 HOST a key or a button was refused\n"); if (ask) ask(beep); }; stopped.clear();
     if (!Tell(true)) { Close(); return Starting; }
     opened = true; Call();
     return "ok";
@@ -137,7 +149,7 @@ inline void Decided(bool yes)
 {
     if (!asking) return;
     if (unanswered) g_source_remove(std::exchange(unanswered, 0));
-    if (!yes) refused_until = g_get_monotonic_time() + Refusal;
+    if (yes) stopped_until = 0; else refused_until = g_get_monotonic_time() + Refusal;
     Permitted(yes ? Begin() : Refused);
 }
 // Somebody uses it: input in the last two minutes that is not of the caller.
@@ -174,7 +186,7 @@ inline void Open(GDBusMethodInvocation *invocation)
     owner = Sender(invocation);
     watch = g_bus_watch_name_on_connection(g_dbus_method_invocation_get_connection(invocation), owner.c_str(), G_BUS_NAME_WATCHER_FLAGS_NONE, nullptr,
         [](GDBusConnection *, const char *, gpointer) { if (asking) { Question(false); Permitted("error: gone"); } else Close(); }, nullptr, nullptr);
-    if (local || !InUse(now)) return Answer(invocation, Begin());
+    if (now >= stopped_until && (local || !InUse(now))) return Answer(invocation, Begin());
     if (!Question(true)) { Close(); return Answer(invocation, Starting); }
     asking = invocation;
     unanswered = g_timeout_add_seconds(Unanswered, [](gpointer) -> gboolean {
@@ -185,6 +197,7 @@ inline void Open(GDBusMethodInvocation *invocation)
 inline bool Allowed(GDBusMethodInvocation *invocation)
 {
     if (opened && owner == Sender(invocation)) { Call(); return true; }
+    if (!stopped.empty() && stopped == Sender(invocation)) { Answer(invocation, Stopped); return false; }
     Answer(invocation, "error: no session is open. Call open_session first, and close_session when the whole task is done.");
     return false;
 }
@@ -242,7 +255,7 @@ inline void Tree(std::string &out, unsigned h, unsigned depth)
 }
 inline void Post(unsigned h, unsigned message, unsigned wp = 0, unsigned lp = 0) { User::PostMessage(h, message, wp, lp); }
 inline std::function<void(int &, int &)> on_screen; // from the picture of Windows to the screen; the host sets it
-// Chooses an item; with `where`, only tells its place in the open menu.
+// Chooses an item; with `where`, only tells its place in the open menu or the menu bar.
 inline std::string Pick(unsigned h, const std::string &path, bool where = false)
 {
     unsigned menu = OpenMenu(h);
@@ -259,9 +272,12 @@ inline std::string Pick(unsigned h, const std::string &path, bool where = false)
         if (bar != std::string::npos) { menu = User::GetSubMenu(menu, at); from = bar + 1; continue; }
         if (where)
         {
-            const unsigned window = User::PopupWindowForMenu(menu); Gdi::RECT r{};
+            unsigned window = User::PopupWindowForMenu(menu); Gdi::RECT r{};
+            const bool strip = !window && menu == User::GetMenu(h);
+            if (strip) window = h;
             if (!window || !User::MenuItemRect(window, menu, at, &r)) return "error: that menu is not open";
             int x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            if (strip && User::PointWindow(0, 0, x, y, 0, nullptr, nullptr, 0) != h) return "error: that menu is covered";
             if (on_screen) on_screen(x, y);
             return std::to_string(x) + " " + std::to_string(y);
         }
@@ -428,10 +444,11 @@ inline void Serve()
             if (!strcmp(method, "Open")) return Open(invocation);
             if (!Allowed(invocation)) return;
             if (!strcmp(method, "Close")) { Close(); return Answer(invocation, "ok"); }
-            if (!strcmp(method, "Permit")) // asked before each tool; true: it presses keys of the real keyboard
+            if (!strcmp(method, "Permit")) // asked before each tool; true: it presses a real key or button now, and asks again afterwards
             {
                 gboolean types = FALSE; g_variant_get(arguments, "(b)", &types);
-                if (types) typed = g_get_monotonic_time();
+                if (types) typed = keys = g_get_monotonic_time();
+                LinuxHold::Lock(!types);
                 return Answer(invocation, "ok");
             }
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
@@ -454,7 +471,7 @@ inline void Serve()
                         if (spot.w > 0 && User::ClientScreenRect(h, &r))
                             to_x = std::clamp(r.left + spot.x + spot.w / 2, r.left, std::max(r.left, r.right - 1)), to_y = std::clamp(r.top + spot.y + spot.h / 2, r.top, std::max(r.top, r.bottom - 1));
                         if (on_screen) on_screen(to_x, to_y);
-                        LinuxRobot::Go(to_x, to_y, true, [=] { List(invocation, h, a, b != 0); });
+                        LinuxRobot::Go(to_x, to_y, true, [=] { if (!opened) Answer(invocation, Stopped); else List(invocation, h, a, b != 0); });
                     };
                     if (!ask(record)) RowsEnd(false);
                     return;
@@ -470,7 +487,7 @@ inline void Serve()
                         return Answer(invocation, Do(action, h, a, b, said));
                 }
                 return LinuxRobot::Go(x, y, click, [=] {
-                    if (point) Answer(invocation, "ok"); else if (select) List(invocation, h, a, b != 0); else Answer(invocation, Do(action, h, a, b, said)); });
+                    if (!opened) Answer(invocation, Stopped); else if (point) Answer(invocation, "ok"); else if (select) List(invocation, h, a, b != 0); else Answer(invocation, Do(action, h, a, b, said)); });
             }
             if (!select && action != "rows") return Answer(invocation, Do(action, h, a, b, said));
             List(invocation, h, select ? a : -1);

@@ -25,8 +25,8 @@ last two packages it still drives the programs of Windows.
 | `read_text`, `type_text` | the text of a control; `type_text` clicks into it first, and with `enter` presses Enter, as for an address bar |
 | `icon` | an icon of the desktop or of a folder's window by its name: `select`, `open`, `menu` (right click), `rename`, `delete` |
 | `click` | a button, a row, or a place inside a control |
-| `menu` | an item by its path, `File\|Save As`; also of an open menu |
-| `select` | a row of a list, tree, drop-down list or tab control |
+| `menu` | an item by its path, `File\|Save As`; also of an open menu. It opens, and the item is marked before it is clicked |
+| `select` | a row of a list, tree, drop-down list or tab control; a drop-down list opens, and the row is marked before it is clicked |
 | `key` | a key to a control, or a chord on the real keyboard |
 | `focus`, `close`, `run` | windows and programs; `run` with `command` takes a whole command line as it is |
 | `screenshot` | the screen, or a part of it |
@@ -60,9 +60,16 @@ focus, so typing does not answer it.
 - Disallow, Escape and the close button hold for ten minutes, whoever is there.
 - Without an answer in a minute the window goes, and the call fails.
 
+While the robot is at the pointer, the mouse and the keyboard are locked: only the
+model moves the pointer, and a key or a click of the user does nothing but ding. (A
+menu of a Linux program that is open still hears them.) The **Esc** key takes the
+computer back: the session ends at once, a click on its way is not made, and the
+model's next call tells it to stop and to tell whoever gave it the task. For ten
+minutes after that every new session is asked about, also from this computer, until one is allowed.
+
 While it is used, the icon of Memphix in the tray is a robot with a red dot that
 flashes, and the mouse pointer has that robot at its corner. They rest when there
-was no call for half a minute. The pointer slides to each control that the server
+was no call for half a minute. When they rest, the pointer is the user's. It slides to each control that the server
 clicks or types into, those of Linux programs too, and to the very row or icon; a
 click there has three short lines and the click sound of Explorer (`START.WAV`). The
 click itself goes to the control, not through the mouse, so it also works when

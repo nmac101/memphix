@@ -4,8 +4,8 @@
  *
  * Reads the desktop entries of the XDG data directories (freedesktop.org Desktop
  * Entry Specification) and keeps one shortcut per shown application in the
- * prefix's common Programs folder, sorted into XP-like folders by category and
- * named "NAME (Linux)". Each shortcut starts the program through
+ * prefix's common Programs folder, in the folder where Windows has its own
+ * programs of that kind, under its plain name. Each shortcut starts the program through
  * linux-launch.exe, under a name of its own (apps\<desktop file ID>.exe, a hard
  * link): XP's Start menu counts the uses of a program by the executable its
  * shortcut runs, so with one launcher for all, every application would count as
@@ -14,10 +14,6 @@
  * C:\xp\linux-apps\state.json. --remove takes them all out. The session runs it
  * through .local/bridge/linux-apps-watch (session/linux-apps-watch.c), which
  * runs it again after every change to the application directories.
- *
- * yesterdesk-nt's own settings window (session/setup-window.c) comes with them, into
- * the Settings folder: C:\xp\linux-apps\yesterdesk-nt-settings.exe, and beside it
- * "setup-tool", through which it asks w4w setup-tool.
  *
  * relaunch.tsv, beside state.json, gives the proxy (bridge-wm/proxy.c) the
  * application a Linux window belongs to (Windows 7's jump lists and pinning).
@@ -45,30 +41,41 @@
 #define SHELL_FOLDERS "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders"
 #define STATE "drive_c/xp/linux-apps"
 #define WINDOWS_STATE "C:\\xp\\linux-apps"
-#define SETTINGS "yesterdesk-nt-settings.exe"
 
 static const int ICON_SIZES[] = { 16, 32, 48 };
 
-/* XDG main categories to Start menu folders, as on XP where one exists
- * (Japanese, other languages, Japanese in Windows 7). Windows 7 keeps its own
- * folders under their English names, which desktop.ini translates (`w4w
- * win7`). The first category of an entry that is listed here decides;
- * TerminalEmulator goes with XP's command prompt. */
-static const char *const FOLDERS[][4] = {
-    { "TerminalEmulator", "アクセサリ", "Accessories", "Accessories" },
-    { "AudioVideo", "アクセサリ\\エンターテイメント", "Accessories\\Entertainment", "Accessories\\エンターテイメント" },
-    { "Audio", "アクセサリ\\エンターテイメント", "Accessories\\Entertainment", "Accessories\\エンターテイメント" },
-    { "Video", "アクセサリ\\エンターテイメント", "Accessories\\Entertainment", "Accessories\\エンターテイメント" },
-    { "Development", "開発", "Development", "開発" },
-    { "Education", "教育", "Education", "教育" },
-    { "Game", "ゲーム", "Games", "Games" },
-    { "Graphics", "グラフィックス", "Graphics", "グラフィックス" },
-    { "Network", "インターネット", "Internet", "インターネット" },
-    { "Office", "オフィス", "Office", "オフィス" },
-    { "Science", "科学", "Science", "科学" },
-    { "Settings", "設定", "Settings", "設定" },
-    { "System", "アクセサリ\\システム ツール", "Accessories\\System Tools", "Accessories\\System Tools" },
-    { "Utility", "アクセサリ", "Accessories", "Accessories" },
+/* The folders of Programs in which Windows keeps its own programs of a kind:
+ * where its shortcut to SHORTCUT is, in any language (find_places); these names,
+ * in Japanese or English, when that is not there. */
+enum place { PROGRAMS, ACCESSORIES, GAMES, COMMUNICATIONS, ENTERTAINMENT, SYSTEM_TOOLS, PLACES };
+static const struct {
+    const char *shortcut, *japanese, *english;
+} WINDOWS_PLACES[PLACES] = {
+    [ACCESSORIES] = { "\\calc.exe", "アクセサリ", "Accessories" },
+    [GAMES] = { "\\sol.exe", "ゲーム", "Games" },
+    [COMMUNICATIONS] = { "\\hypertrm.exe", "通信", "Communications" },
+    [ENTERTAINMENT] = { "\\sndrec32.exe", "エンターテイメント", "Entertainment" },
+    [SYSTEM_TOOLS] = { "\\charmap.exe", "システム ツール", "System Tools" },
+};
+static char *FOLDERS[PLACES]; /* relative to Programs */
+
+/* The first of these categories that an entry has decides. Large programs are
+ * in Programs itself, like Internet Explorer and Word. */
+static const struct {
+    const char *category;
+    enum place place;
+} KINDS[] = {
+    { "TerminalEmulator", ACCESSORIES }, /* beside the Command Prompt */
+    { "Game", GAMES },
+    { "WebBrowser", PROGRAMS }, { "Email", PROGRAMS }, { "Office", PROGRAMS }, { "Development", PROGRAMS },
+    { "Education", PROGRAMS }, { "Science", PROGRAMS },
+    { "FileManager", ACCESSORIES }, /* beside Windows Explorer */
+    { "InstantMessaging", COMMUNICATIONS }, { "Chat", COMMUNICATIONS }, { "IRCClient", COMMUNICATIONS },
+    { "Telephony", COMMUNICATIONS }, { "VideoConference", COMMUNICATIONS }, { "Dialup", COMMUNICATIONS },
+    { "AudioVideo", ENTERTAINMENT }, { "Audio", ENTERTAINMENT }, { "Video", ENTERTAINMENT },
+    { "Network", COMMUNICATIONS },
+    { "System", SYSTEM_TOOLS }, { "Settings", SYSTEM_TOOLS },
+    { "Graphics", ACCESSORIES }, { "Utility", ACCESSORIES },
 };
 
 /* Desktop entries ------------------------------------------------------------ */
@@ -399,15 +406,17 @@ static char **command(GHashTable *entry, const char *path)
 
 static bool WIN7;
 
-static const char *folder(GHashTable *entry, bool japanese)
+static const char *folder(GHashTable *entry)
 {
     char **categories = strings(entry, "Categories");
-    const char *result = "";
-    for (size_t i = 0; i < G_N_ELEMENTS(FOLDERS) && !*result; i++)
-        if (g_strv_contains((const char *const *)categories, FOLDERS[i][0]))
-            result = FOLDERS[i][japanese ? (WIN7 ? 3 : 1) : 2];
+    enum place place = PROGRAMS;
+    for (size_t i = 0; i < G_N_ELEMENTS(KINDS); i++)
+        if (g_strv_contains((const char *const *)categories, KINDS[i].category)) {
+            place = KINDS[i].place;
+            break;
+        }
     g_strfreev(categories);
-    return result;
+    return FOLDERS[place];
 }
 
 typedef struct {
@@ -911,7 +920,6 @@ static char *windows_path_in(const char *prefix, const char *path)
 typedef struct {
     char *link, *launcher, *arguments, *directory, *description, *icon, *source, *hash;
     gint64 mtime;
-    bool own; /* launcher is a program of yesterdesk-nt's in the state folder itself */
 } Item;
 
 static void item_free(Item *item)
@@ -997,11 +1005,106 @@ static char *launcher_name(const char *file_id)
 
 static bool JAPANESE;
 
-/* file ID -> Item for the current desktop entries. */
-static GHashTable *wanted(void)
+/* DIRECTORY\NAME as one key, in lower case. */
+static char *menu_key(const char *directory, const char *name)
+{
+    char *joined = *directory ? g_strdup_printf("%s\\%s", directory, name) : g_strdup(name);
+    char *key = g_utf8_strdown(joined, -1);
+    g_free(joined);
+    return key;
+}
+
+/* A shortcut's bytes in lower case, or NULL. */
+static char *shortcut_data(const char *path, gsize *length)
+{
+    char *data;
+    if (!g_file_get_contents(path, &data, length, NULL))
+        return NULL;
+    for (gsize i = 0; i < *length; i++)
+        data[i] = g_ascii_tolower(data[i]);
+    return data;
+}
+
+/* A shortcut has the path of its program in the code page too. */
+static bool leads_to(const char *data, gsize length, const char *text)
+{
+    return memmem(data, length, text, strlen(text)) != NULL;
+}
+
+static bool is_ours(const char *path)
+{
+    gsize length;
+    char *data = shortcut_data(path, &length);
+    bool ours = data && leads_to(data, length, "\\xp\\linux-apps\\");
+    g_free(data);
+    return ours;
+}
+
+/* The shortcuts in PATH, the folder RELATIVE of Programs, that are not ours:
+ * their names into USED, and the folders of Windows' own programs. */
+static void scan_menu(const char *path, const char *relative, GHashTable *used)
+{
+    DIR *d = opendir(path);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        char *full = g_build_filename(path, e->d_name, NULL);
+        size_t n = strlen(e->d_name);
+        struct stat st;
+        if (lstat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
+            char *inner = *relative ? g_strdup_printf("%s\\%s", relative, e->d_name) : g_strdup(e->d_name);
+            scan_menu(full, inner, used);
+            g_free(inner);
+        } else if (n > 4 && !g_ascii_strcasecmp(e->d_name + n - 4, ".lnk")) {
+            gsize length = 0;
+            char *data = shortcut_data(full, &length);
+            if (!data || !leads_to(data, length, "\\xp\\linux-apps\\")) {
+                char *name = g_strndup(e->d_name, n - 4);
+                g_hash_table_add(used, menu_key(relative, name));
+                g_free(name);
+                for (int i = ACCESSORIES; data && i < PLACES; i++)
+                    if (!FOLDERS[i] && leads_to(data, length, WINDOWS_PLACES[i].shortcut))
+                        FOLDERS[i] = g_strdup(relative);
+            }
+            g_free(data);
+        }
+        g_free(full);
+    }
+    if (d)
+        closedir(d);
+}
+
+/* The names of the places that scan_menu did not find. Windows 7 has its folders
+ * under their English names, which desktop.ini translates, and what was in
+ * Communications and Entertainment in Accessories itself. */
+static void find_places(void)
+{
+    for (int i = PROGRAMS; i < PLACES; i++) {
+        if (FOLDERS[i])
+            continue;
+        const char *name = JAPANESE && !WIN7 ? WINDOWS_PLACES[i].japanese : WINDOWS_PLACES[i].english;
+        if (i == PROGRAMS)
+            FOLDERS[i] = g_strdup("");
+        else if (i == ACCESSORIES || i == GAMES)
+            FOLDERS[i] = g_strdup(name);
+        else if (WIN7 && i != SYSTEM_TOOLS)
+            FOLDERS[i] = g_strdup(FOLDERS[ACCESSORIES]);
+        else
+            FOLDERS[i] = g_strdup_printf("%s%s%s", FOLDERS[ACCESSORIES], *FOLDERS[ACCESSORIES] ? "\\" : "", name);
+    }
+}
+
+/* file ID -> Item for the current desktop entries, beside the other shortcuts
+ * of the Programs folders MENUS (common and the user's; either may be NULL). */
+static GHashTable *wanted(char *const menus[2])
 {
     GHashTable *result = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)item_free);
     GHashTable *found = entries(), *used = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    for (int i = 0; i < 2; i++)
+        if (menus[i])
+            scan_menu(menus[i], "", used);
+    find_places();
     GPtrArray *ids = sorted_keys(found);
     for (guint i = 0; i < ids->len; i++) {
         const char *file_id = ids->pdata[i];
@@ -1015,19 +1118,14 @@ static GHashTable *wanted(void)
             g_free(name);
             continue;
         }
-        const char *directory = folder(f->entry, JAPANESE);
-        char *link = g_strdup_printf("%s (Linux)", name);
-        for (int number = 2;; number++) {
-            char *lower = g_utf8_strdown(link, -1), *key = g_strdup_printf("%s\x01%s", directory, lower);
-            g_free(lower);
-            if (!g_hash_table_contains(used, key)) {
-                g_hash_table_add(used, key);
-                break;
-            }
+        const char *directory = folder(f->entry);
+        char *link = g_strdup(name), *key;
+        for (int number = 2; g_hash_table_contains(used, key = menu_key(directory, link)); number++) {
             g_free(key);
             g_free(link);
-            link = g_strdup_printf("%s (Linux %d)", name, number);
+            link = g_strdup_printf("%s (%d)", name, number);
         }
+        g_hash_table_add(used, key);
         Item *item = g_new0(Item, 1);
         item->link = *directory ? g_strdup_printf("%s\\%s.lnk", directory, link) : g_strdup_printf("%s.lnk", link);
         item->launcher = launcher_name(file_id);
@@ -1063,20 +1161,28 @@ static GHashTable *wanted(void)
 }
 
 typedef struct {
-    char *prefix, *wine, *programs, *windows_programs, *state_dir, *state_file;
+    char *prefix, *wine, *programs, *windows_programs, *user_programs, *state_dir, *state_file;
 } Menu;
 
-/* The common Programs folder the prefix registers (Windows 2000's profile has it in
- * Documents and Settings, by the media's language); Wine's default otherwise. */
-static char *common_programs(const char *prefix)
+/* The Programs folder that the prefix registers as VALUE in HIVE (Windows 2000's
+ * profile has it in Documents and Settings, by the media's language), or NULL. */
+static char *programs_folder(const char *prefix, const char *hive, const char *value)
 {
-    char *file = g_build_filename(prefix, "system.reg", NULL);
+    char *file = g_build_filename(prefix, hive, NULL);
     GPtrArray *keys = reg_read(file, SHELL_FOLDERS, false);
-    const RegValue *v = keys ? reg_find(keys, SHELL_FOLDERS, "Common Programs") : NULL;
+    const RegValue *v = keys ? reg_find(keys, SHELL_FOLDERS, value) : NULL;
     char *path = v && v->type == REG_STRING_V && g_ascii_strncasecmp(v->string, "C:\\", 3) == 0 &&
-                 !strstr(v->string, "..") ? g_strdup(v->string) : g_strdup(WINDOWS_PROGRAMS);
+                 !strstr(v->string, "..") ? g_strdup(v->string) : NULL;
     reg_keys_free(keys);
     g_free(file);
+    return path;
+}
+
+/* C:\... in PREFIX as a path of Linux. */
+static char *linux_path(const char *prefix, const char *windows)
+{
+    char *relative = replace_chars(windows + 3, "\\", '/'), *path = g_build_filename(prefix, "drive_c", relative, NULL);
+    g_free(relative);
     return path;
 }
 
@@ -1356,9 +1462,6 @@ static bool install_program(const char *target, const char *data, gsize length)
     return ok;
 }
 
-/* yesterdesk-nt's settings window into the state folder and, as one more entry, into
- * LINKS; without the menu (NULL) only the program, which the session's daily
- * check opens. */
 /* "desktop-entry" and "run-command" beside the launcher: its --desktop starts
  * .desktop files with the one, its --run commands with the other. */
 static void add_opener(const Menu *m)
@@ -1377,41 +1480,6 @@ static void add_opener(const Menu *m)
         g_free(quoted);
     }
     g_free(self);
-}
-
-static void add_settings(const Menu *m, GHashTable *links)
-{
-    char *source = g_build_filename(checkout_root(), ".local/bridge/" SETTINGS, NULL), *data = NULL;
-    gsize length = 0;
-    if (g_file_get_contents(source, &data, &length, NULL)) {
-        char *target = g_build_filename(m->state_dir, SETTINGS, NULL);
-        char *tool = g_build_filename(m->state_dir, "setup-tool", NULL);
-        char *w4w = g_build_filename(checkout_root(), ".local/bin/w4w", NULL), *quoted = g_shell_quote(w4w);
-        char *script = g_strdup_printf("#!/bin/sh\nexec %s setup-tool \"$@\"\n", quoted);
-        if (install_program(target, data, length) && install_program(tool, script, strlen(script)) && links) {
-            Item *item = g_new0(Item, 1);
-            const char *folder = "Settings", *name = JAPANESE ? "yesterdesk-nt の設定" : "yesterdesk-nt Settings";
-            for (size_t i = 0; i < G_N_ELEMENTS(FOLDERS); i++)
-                if (!strcmp(FOLDERS[i][0], "Settings"))
-                    folder = FOLDERS[i][JAPANESE ? (WIN7 ? 3 : 1) : 2];
-            item->link = g_strdup_printf("%s\\%s.lnk", folder, name);
-            item->launcher = g_strdup(SETTINGS);
-            item->arguments = g_strdup("");
-            item->directory = g_strdup("");
-            item->description = g_strdup(JAPANESE ? "yesterdesk-nt の更新と、シェルの切り替え" : "Update yesterdesk-nt and switch shells");
-            item->icon = g_strdup("");
-            item->source = g_strdup("");
-            item->own = true;
-            g_hash_table_insert(links, g_strdup("yesterdesk-nt-settings"), item);
-        }
-        g_free(script);
-        g_free(quoted);
-        g_free(w4w);
-        g_free(tool);
-        g_free(target);
-        g_free(data);
-    }
-    g_free(source);
 }
 
 static int compare_length_descending(const void *a, const void *b)
@@ -1541,8 +1609,14 @@ static void sync_menu(const Menu *m, bool remove, int *written, int *removed)
                *folders = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     load(m, old, hashes, folders);
     GHashTable *new = remove ? g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)item_free)
-                             : wanted();
-    add_settings(m, remove ? NULL : new);
+                             : wanted((char *const[]){ m->programs, m->user_programs });
+    /* yesterdesk-nt's settings window, which was here once; its entry goes below, as an application's. */
+    static const char *const gone[] = { "yesterdesk-nt-settings.exe", "setup-tool" };
+    for (size_t i = 0; i < G_N_ELEMENTS(gone); i++) {
+        char *path = g_build_filename(m->state_dir, gone[i], NULL);
+        unlink(path);
+        g_free(path);
+    }
     if (!remove)
         add_opener(m);
     GHashTable *launchers = g_hash_table_new(g_str_hash, g_str_equal);
@@ -1551,8 +1625,7 @@ static void sync_menu(const Menu *m, bool remove, int *written, int *removed)
     g_hash_table_iter_init(&it, new);
     while (g_hash_table_iter_next(&it, &key, &value)) {
         Item *item = value;
-        if (!item->own)
-            g_hash_table_add(launchers, item->launcher);
+        g_hash_table_add(launchers, item->launcher);
         char *json = item_json(item, false);
         item->hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, json, -1);
         g_free(json);
@@ -1568,7 +1641,15 @@ static void sync_menu(const Menu *m, bool remove, int *written, int *removed)
             (*removed)++;
         if (!now || strcmp(now->link, value)) {
             char *path = link_path(m, value);
-            unlink(path);
+            /* A Windows program's installer may have put its own in the place. */
+            if (is_ours(path)) {
+                unlink(path);
+                /* And its folder, which `w4w shared` may have brought, when that was the last in it. */
+                char *slash;
+                while ((slash = strrchr(path, '/')) && (*slash = 0, strlen(path) > strlen(m->programs)) &&
+                       rmdir(path) == 0)
+                    ;
+            }
             g_free(path);
             if (!now) {
                 char *icon = g_strdup_printf("%s/%s.ico", icons, (char *)key);
@@ -1620,9 +1701,8 @@ static void sync_menu(const Menu *m, bool remove, int *written, int *removed)
         g_strfreev(parts);
         char *icon = g_strdup_printf("%s/%s.ico", icons, file_id);
         char *location = make_icon(item->icon, icon) ? windows_path_in(m->prefix, icon) : g_strdup("");
-        g_string_append_printf(lines, "%s\\%s\t%s\\%s%s\t%s\t%s\t%s\t%s\n", m->windows_programs, item->link,
-                               WINDOWS_STATE, item->own ? "" : "apps\\", item->launcher, item->arguments, item->directory, location,
-                               item->description);
+        g_string_append_printf(lines, "%s\\%s\t%s\\apps\\%s\t%s\t%s\t%s\t%s\n", m->windows_programs, item->link,
+                               WINDOWS_STATE, item->launcher, item->arguments, item->directory, location, item->description);
         g_free(location);
         g_free(icon);
         g_hash_table_add(pending, (char *)file_id);
@@ -1656,7 +1736,7 @@ static void sync_menu(const Menu *m, bool remove, int *written, int *removed)
 
 static void print_wanted(void)
 {
-    GHashTable *items = wanted();
+    GHashTable *items = wanted((char *const[]){ NULL, NULL });
     GPtrArray *ids = sorted_keys(items);
     GString *out = g_string_new("{");
     for (guint i = 0; i < ids->len; i++) {
@@ -2066,10 +2146,10 @@ int main(int argc, char **argv)
         fputs("Expected a dedicated shell prefix\n", stderr);
         return 1;
     }
-    Menu m = { real, (char *)wine, NULL, common_programs(real), g_build_filename(real, STATE, NULL), NULL };
-    char *relative = replace_chars(m.windows_programs + 3, "\\", '/');
-    m.programs = g_build_filename(real, "drive_c", relative, NULL);
-    g_free(relative);
+    char *user = programs_folder(real, "user.reg", "Programs"), *common = programs_folder(real, "system.reg", "Common Programs");
+    Menu m = { .prefix = real, .wine = (char *)wine, .windows_programs = common ? common : g_strdup(WINDOWS_PROGRAMS),
+               .user_programs = user ? linux_path(real, user) : NULL, .state_dir = g_build_filename(real, STATE, NULL) };
+    m.programs = linux_path(real, m.windows_programs);
     m.state_file = g_build_filename(m.state_dir, "state.json", NULL);
     int written, removed;
     sync_menu(&m, remove, &written, &removed);

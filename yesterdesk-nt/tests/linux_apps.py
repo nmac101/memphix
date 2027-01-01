@@ -219,13 +219,13 @@ def check_offline(base):
     links = {k: v['link'] for k, v in wanted.items()}
     terminal = 'x-terminal-emulator' if shutil.which('x-terminal-emulator') else 'xterm'
     expected = {
-        'editor.desktop': 'アクセサリ\\エディター (Linux).lnk',
-        'browser.desktop': 'インターネット\\Browser (Linux).lnk',
-        'top.desktop': 'アクセサリ\\システム ツール\\Top (Linux).lnk',
-        'plain.desktop': 'Plain_ one (Linux).lnk',
-        'twin.desktop': 'Plain_ one (Linux 2).lnk',
-        'kde-sub.desktop': 'ゲーム\\Sub (Linux).lnk',
-        'launch.desktop': 'アクセサリ\\Launch (Linux).lnk',
+        'editor.desktop': 'アクセサリ\\エディター.lnk',
+        'browser.desktop': 'Browser.lnk',
+        'top.desktop': 'アクセサリ\\システム ツール\\Top.lnk',
+        'plain.desktop': 'Plain_ one.lnk',
+        'twin.desktop': 'Plain_ one (2).lnk',
+        'kde-sub.desktop': 'ゲーム\\Sub.lnk',
+        'launch.desktop': 'アクセサリ\\Launch.lnk',
     }
     assert links == expected, links
     assert wanted['editor.desktop']['arguments'] == 'true', wanted['editor.desktop']
@@ -313,14 +313,28 @@ def check_wine(base, wine, system, marker):
         env.pop('WINEARCH')
         (prefix / 'xp-shell.json').write_text('{}\n')
         programs = prefix / PROGRAMS
-        mine = programs / 'アクセサリ' / 'mine.txt'
+        # Windows' own: where its Calculator is, its programs of that kind are, in any language.
+        folder = programs / 'Zubehör'
+        folder.mkdir(parents=True)
+        (folder / 'Rechner.lnk').write_bytes(b'L\0C:\\windows\\system32\\CALC.EXE\0')
+        (programs / 'browser.lnk').write_bytes(b'L\0C:\\Program Files\\b.exe\0')
+        mine = folder / 'システム ツール' / 'mine.txt'
         os.environ.update(WINEPREFIX=str(prefix), WINEDEBUG='-all', DISPLAY=env['DISPLAY'])
         before = set(programs.rglob('*'))
-        # The seven entries that are shown, and yesterdesk-nt's own settings window
-        assert sync(prefix, wine) == (8, 0)
-        links = sorted(str(p.relative_to(programs)) for p in programs.rglob('*.lnk'))
-        assert len(links) == 8 and 'アクセサリ/エディター (Linux).lnk' in links, links
-        assert '設定/yesterdesk-nt の設定.lnk' in links, links
+        # An earlier version's menu, with yesterdesk-nt's settings window.
+        gone = [prefix / STATE / name for name in ('yesterdesk-nt-settings.exe', 'setup-tool')]
+        gone.append(programs / '設定' / 'yesterdesk-nt の設定.lnk')
+        for path in gone:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'C:\\xp\\linux-apps\\yesterdesk-nt-settings.exe\0')
+        (prefix / STATE / 'state.json').write_text(json.dumps({
+            'links': {'yesterdesk-nt-settings': {'link': '設定\\yesterdesk-nt の設定.lnk'}},
+            'folders': []}))   # `w4w shared` brought the folder with it
+        assert sync(prefix, wine) == (7, 1)
+        assert not [path for path in (*gone, gone[-1].parent) if path.exists()]
+        links = sorted(str(p.relative_to(programs)) for p in set(programs.rglob('*.lnk')) - before)
+        assert links == sorted(['Browser (2).lnk', 'Plain_ one.lnk', 'Plain_ one (2).lnk', 'Zubehör/エディター.lnk', 'Zubehör/Launch.lnk',
+                                'Zubehör/システム ツール/Top.lnk', 'ゲーム/Sub.lnk']), links
         assert (prefix / STATE / 'icons/editor.desktop.ico').is_file()
         # The applications of Linux windows for the proxy (Windows 7's jump lists and pinning)
         rows = {line.split('\t')[0]: line.split('\t')[1:] for line in
@@ -334,7 +348,7 @@ def check_wine(base, wine, system, marker):
         assert sync(prefix, wine) == (0, 0)
         # A shortcut opened through the Windows shell runs its Linux command.
         subprocess.run([str(wine), 'start', 'C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\'
-                        'アクセサリ\\Launch (Linux).lnk'], env=env, check=True, timeout=60)
+                        'Zubehör\\Launch.lnk'], env=env, check=True, timeout=60)
         wait_for(marker.is_file, 'the launched Linux command')
         assert marker.read_text().strip() == 'unset', marker.read_text()
         print('linux-apps: shortcuts written once; a shortcut starts its Linux program')
@@ -342,22 +356,24 @@ def check_wine(base, wine, system, marker):
         mine.write_text('kept\n')
         watcher = subprocess.Popen([str(ROOT / '.local/bridge/linux-apps-watch'), '--', str(LINUX_APPS),
                                     str(prefix), '--wine', str(wine)], env=env)
-        entry(system / 'applications', 'added.desktop', 'Name=Added\nExec=true\nCategories=Office;\n')
-        wait_for((programs / 'オフィス' / 'Added (Linux).lnk').is_file, 'the added entry')
+        entry(system / 'applications', 'added.desktop', 'Name=Added\nExec=true\nCategories=Network;\n')
+        wait_for((folder / '通信' / 'Added.lnk').is_file, 'the added entry')
+        # A Windows program's installer took the name: its shortcut stays.
+        (folder / 'エディター.lnk').write_bytes(b'L\0C:\\Program Files\\e.exe\0')
         for name in ('added.desktop', 'kde/sub.desktop', 'editor.desktop', 'launch.desktop'):
             (system / 'applications' / name).unlink()
-        wait_for(lambda: not (programs / 'オフィス').exists() and not (programs / 'ゲーム').exists(),
+        wait_for(lambda: not (folder / '通信').exists() and not (programs / 'ゲーム').exists(),
                  'removed entries and their folders')
-        assert mine.is_file() and not (programs / 'アクセサリ' / 'エディター (Linux).lnk').exists()
+        assert mine.is_file() and (folder / 'エディター.lnk').is_file() and not (folder / 'Launch.lnk').exists()
         assert sorted(json.loads((prefix / STATE / 'state.json').read_text())['links']) == \
-            ['browser.desktop', 'plain.desktop', 'top.desktop', 'twin.desktop', 'yesterdesk-nt-settings']
+            ['browser.desktop', 'plain.desktop', 'top.desktop', 'twin.desktop']
         print('linux-apps: linux-apps-watch follows added and removed entries')
         watcher.terminate()
         watcher.wait(timeout=10)
         watcher = None
-        assert sync(prefix, wine, '--remove') == (0, 5)
+        assert sync(prefix, wine, '--remove') == (0, 4)
         left = sorted(str(p.relative_to(programs)) for p in set(programs.rglob('*')) - before)
-        assert left == ['アクセサリ', 'アクセサリ/mine.txt'], left
+        assert left == ['Zubehör/エディター.lnk', 'Zubehör/システム ツール', 'Zubehör/システム ツール/mine.txt'], left
         print('linux-apps: --remove leaves only what it did not make')
     finally:
         if watcher:

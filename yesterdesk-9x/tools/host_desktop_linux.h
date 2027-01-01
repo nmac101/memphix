@@ -900,17 +900,29 @@ private:
         else if (type == wm_atom._NET_CLOSE_WINDOW && pane) Command(proxy, 0xf060); // SC_CLOSE
         else if (type == wm_atom._NET_CLOSE_WINDOW) wm_close(at->first);
         else if (type == wm_atom.WM_CHANGE_STATE && data[0] == IconicState) Command(proxy, 0xf020);
-        else if (type == wm_atom._NET_WM_MOVERESIZE && proxy && data[2] >= 0 && data[2] <= 8)
+        else if (type == wm_atom._NET_WM_MOVERESIZE && at != clients.end())
         {
             // The program's own title bar or edge: Windows moves or sizes the
-            // window, with the button that is held handed over to it.
-            static constexpr unsigned commands[] = {0xf004, 0xf003, 0xf005, 0xf002, 0xf008, 0xf006, 0xf007, 0xf001, 0xf012};
+            // window, with the button that is held handed over to it. 9 and 10
+            // are for the arrow keys.
+            static constexpr unsigned commands[] = {0xf004, 0xf003, 0xf005, 0xf002, 0xf008, 0xf006, 0xf007, 0xf001, 0xf012, 0xf000, 0xf010};
             const uint32_t values[] = {uint32_t(data[0]), uint32_t(data[1]), uint32_t(data[2]), uint32_t(data[3]), uint32_t(data[4])};
+            if (values[2] == WM_DRAG_CANCEL && drag.button) return Dropped(at_x + area.x, at_y + area.y);
+            // GTK 4 asks twice, both times with where the button went down.
+            if (!proxy || drag.button || values[2] >= std::size(commands) || User::Style(proxy) & 0x21000000u) return;
+            if (values[2] > 8) return Command(proxy, commands[values[2]]);
             if (!wm_drag_start(values, &drag)) return;
-            User::PostMessage(proxy, 0x403, commands[data[2]], 0);
+            User::PostMessage(proxy, 0x403, commands[values[2]], 0);
             Mouse(SDL_MOUSEBUTTONDOWN, drag.from[0], drag.from[1], 1);
             Mouse(SDL_MOUSEMOTION, drag.at[0], drag.at[1]);
         }
+    }
+    // What a program had dragged stays there.
+    void Dropped(int x, int y)
+    {
+        drag = {};
+        Mouse(SDL_MOUSEBUTTONUP, x, y, 1);
+        XUngrabPointer(display, CurrentTime);
     }
     void Event(XEvent &event)
     {
@@ -987,10 +999,7 @@ private:
         case MotionNotify: if (pane) Over(event); else if (drag.button) Mouse(SDL_MOUSEMOTION, event.xmotion.x_root, event.xmotion.y_root); break;
         case ButtonRelease:
             if (pane) { Over(event); break; }
-            if (!drag.button || int(event.xbutton.button) != drag.button) break;
-            drag = {};
-            Mouse(SDL_MOUSEBUTTONUP, event.xbutton.x_root, event.xbutton.y_root, 1);
-            XUngrabPointer(display, CurrentTime);
+            if (drag.button && int(event.xbutton.button) == drag.button) Dropped(event.xbutton.x_root, event.xbutton.y_root);
             break;
         case ClientMessage: Asked(event.xclient); break;
         case KeyPress: case KeyRelease: if (pane && !pane->foreign) Typed(event.xkey); else Key(event.xkey); break;

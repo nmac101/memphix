@@ -131,6 +131,26 @@ dialog.show_all()
 Gtk.main()
 '''
 
+# Has its window dragged as programs with a title bar of their own do: with button 1 and twice,
+# as GTK 4 asks; with button 3 when that is long up; by the arrow keys after a key.
+MOVER = '''import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, GLib
+window = Gtk.Window(title='yesterdesk-mover')
+window.set_default_size(200, 120)
+def pressed(_, event):
+    at = int(event.x_root), int(event.y_root), event.time
+    if event.button == 3:
+        GLib.timeout_add(500, lambda: window.begin_move_drag(3, *at) and False)
+        return
+    window.begin_move_drag(1, *at)
+    GLib.timeout_add(300, lambda: window.begin_move_drag(1, *at) and False)
+window.connect('button-press-event', pressed)
+window.connect('key-press-event', lambda _, event: event.string == 'm' and window.begin_move_drag(0, 0, 0, event.time))
+window.show_all()
+Gtk.main()
+'''
+
 # Takes the whole screen, and writes down when the keyboard goes.
 WHOLE = '''import sys, gi
 gi.require_version('Gtk', '3.0')
@@ -642,6 +662,24 @@ def run(home, machines):
         modal.kill()
         modal.wait()
         until('it is gone', lambda: not window('yesterdesk-modal'))
+        # A program has its own window dragged.
+        mover = subprocess.Popen([sys.executable, '-c', MOVER], env=env, stderr=log)
+        until('the window to drag', lambda: window('yesterdesk-mover'))
+        time.sleep(1)
+        def lies():
+            text = output('xwininfo', '-id', window('yesterdesk-mover'))
+            return tuple(int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', text)[1]) for axis in 'XY')
+        x, y = lies()
+        output('xdotool', 'mousemove', str(x + 50), str(y + 50), 'sleep', '.2', 'mousedown', '1', 'sleep', '.2', 'mousemove_relative', '20', '10', 'sleep', '.4',
+               'mousemove_relative', '20', '10', 'sleep', '.3', 'mouseup', '1', 'sleep', '.3', 'mousemove_relative', '50', '50', 'sleep', '.5')
+        assert lies() == (x + 40, y + 20), ((x, y), lies())
+        output('xdotool', 'mousemove', str(x + 90), str(y + 70), 'sleep', '.2', 'click', '3', 'sleep', '1', 'mousemove_relative', '30', '30', 'sleep', '.5')
+        assert lies() == (x + 40, y + 20), 'it hangs on the pointer'
+        output('xdotool', 'key', 'm', 'sleep', '1', 'key', 'Right', 'key', 'Right', 'sleep', '.3', 'key', 'Return', 'sleep', '.5')
+        assert lies()[0] > x + 40 and lies()[1] == y + 20, ((x, y), lies())
+        mover.kill()
+        mover.wait()
+        until('it is gone', lambda: not window('yesterdesk-mover'))
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))

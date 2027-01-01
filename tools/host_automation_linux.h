@@ -6,6 +6,7 @@
 #include "host_window_linux.h"
 #include "../src/host_devices_abi.h"
 #include "../src/user.h"
+#include "../src/win98_frame_control.h"
 #include "../src/win98_menu.h"
 #include "../src/x86_app.h"
 #include "host_tray_linux.h"
@@ -301,6 +302,36 @@ inline std::string Key(unsigned h, const std::string &name)
         }
     return "error: no such key: one of backspace tab enter escape space pageup pagedown end home left up right down insert delete f1 to f12";
 }
+// The system colours, by their names in the registry. Without text, tells them;
+// else sets those of "Name #rrggbb" on each line.
+inline std::string Colors(const std::string &text)
+{
+    const auto &names = Win98Frame::SystemColorNames;
+    std::string out;
+    if (text.empty())
+    {
+        for (unsigned i = 0; i < std::size(names); ++i)
+        {
+            const unsigned color = Win98Frame::SystemColorAnswers()[i]; char line[64];
+            snprintf(line, sizeof line, "%s #%02x%02x%02x\n", names[i], color >> 16 & 255, color >> 8 & 255, color & 255); out += line; // 00RRGGBB
+        }
+        return out;
+    }
+    std::vector<AH_Desktop> all;
+    for (size_t from = 0; from < text.size();)
+    {
+        const size_t end = std::min(text.find('\n', from), text.size()); const std::string line = text.substr(from, end - from); from = end + 1;
+        char name[64]; unsigned r, g, b; int used = 0; unsigned i = 0;
+        if (sscanf(line.c_str(), "%63s #%2x%2x%2x%n", name, &r, &g, &b, &used) != 4 || size_t(used) != line.size()) return "error: \"" + line + "\" is no name with a colour like #008080";
+        while (i < std::size(names) && Lower(names[i]) != Lower(name)) ++i;
+        if (i == std::size(names)) return "error: no colour \"" + std::string(name) + "\"; get_colors lists them";
+        AH_Desktop record{}; record.op = AH_DESK_COLOR; record.id = i; record.parent = r | g << 8 | b << 16; strcpy(record.text, names[i]); all.push_back(record);
+    }
+    if (all.empty()) return "error: no colours";
+    all.back().flags = 1;
+    for (const AH_Desktop &record : all) if (!ask || !ask(record)) return Starting;
+    return "ok";
+}
 // `a` and `b` are the numbers of the call: a place, a row.
 inline std::string Do(const std::string &what, unsigned h, int a, int b, const std::string &text)
 {
@@ -321,6 +352,7 @@ inline std::string Do(const std::string &what, unsigned h, int a, int b, const s
         }, &out);
         return out;
     }
+    if (what == "colors") return Colors(text);
     if (what == "windows")
     {
         std::string out;

@@ -435,6 +435,25 @@ static I query(H to,U msg,U wp,const void *lp)
     if(answers&&!SendMessageTimeoutA(to,msg,wp,(I)lp,2,1000,&result))answers=0;       /* SMTO_ABORTIFHUNG */
     return answers?(I)result:0;
 }
+/* As Display Properties does it: kept for the next start, then shown at once. */
+static void set_color(void)
+{
+    static I which[32];static U colors[32];static U count;
+    H key;char text[16];char *to=text;
+    for(U i=0;i<3;++i)
+    {
+        const U part=in.parent>>8*i&255;
+        if(part>99)*to++=(char)('0'+part/100);
+        if(part>9)*to++=(char)('0'+part/10%10);
+        *to++=(char)('0'+part%10);*to++=i<2?' ':0;
+    }
+    if(!RegCreateKeyExA((H)0x80000001u,"Control Panel\\Colors",0,0,0,2,0,&key,0))
+    {
+        RegSetValueExA(key,in.text,0,1,text,(U)(to-text));RegCloseKey(key);
+    }
+    if(count<32){which[count]=(I)in.id;colors[count++]=in.parent;}
+    if(in.flags){SetSysColors((I)count,which,colors);count=0;}
+}
 /* With look, only the place of the chosen row is asked, and it is scrolled into view. */
 static void read_rows(H to,U kind,U chosen,U look,U add)
 {
@@ -536,6 +555,7 @@ static void receive(void)
         else if(in.op==AH_DESK_BEEP)MessageBeep(0);
         else if(in.op==AH_DESK_ROWS)read_rows((H)in.hwnd,in.id,in.parent,in.flags&1,in.flags&2);
         else if(in.op==AH_DESK_NOTICE)show_notice();
+        else if(in.op==AH_DESK_COLOR)set_color();
         else if(in.op==AH_DESK_FILE_DIALOG)start_own(" /dialog ",in.id,AH_DESK_DIALOG_END);
         else if(in.op==AH_DESK_GUI_START)start_own(" /window ",in.id,AH_DESK_GUI_END);
         else if(in.op==AH_DESK_MENU_SHOW)show_menu(in.id,in.x,in.y);

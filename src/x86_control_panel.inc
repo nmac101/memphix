@@ -20,15 +20,6 @@ constexpr char ControlKeyboard[] = "Control Panel\\Keyboard";
 constexpr char ControlSound[] = "Control Panel\\Sound";
 constexpr char ControlColors[] = "Control Panel\\Colors";
 constexpr char ControlMetrics[] = "Control Panel\\Desktop\\WindowMetrics";
-// The names of the system colours, strings 32 to 60 of USER; the colour of
-// index i is stored under the name i.
-const char *const ControlColorNames[29] = {
-    "Scrollbar",      "Background",        "ActiveTitle",   "InactiveTitle",       "Menu",
-    "Window",         "WindowFrame",       "MenuText",      "WindowText",          "TitleText",
-    "ActiveBorder",   "InactiveBorder",    "AppWorkspace",  "Hilight",             "HilightText",
-    "ButtonFace",     "ButtonShadow",      "GrayText",      "ButtonText",          "InactiveTitleText",
-    "ButtonHilight",  "ButtonDkShadow",    "ButtonLight",   "InfoText",            "InfoWindow",
-    "ButtonAlternateFace", "HotTrackingColor", "GradientActiveTitle", "GradientInactiveTitle"};
 // The string of a value, at most `capacity` bytes with its end, as the
 // string helper of USER reads it; empty when the key or the value is missing.
 bool ControlText(const char *path, const char *name, char *text, unsigned capacity)
@@ -116,7 +107,7 @@ void Application::LoadControlPanelSettings()
         if (turn >= 4 && (index == 15 || index == 16 || index == 20 || index == 25))
             continue;
         char text[25];
-        if (!ControlText(ControlColors, ControlColorNames[index], text, sizeof text) || !text[0])
+        if (!ControlText(ControlColors, Win98Frame::SystemColorNames[index], text, sizeof text) || !text[0])
             continue;
         unsigned char parts[4] = {};
         const char *at = text;

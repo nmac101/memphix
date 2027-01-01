@@ -317,6 +317,15 @@ bool SetSystemColor(unsigned index, unsigned colour);
 bool SetTemporarySystemColor(unsigned index, unsigned answer, unsigned drawn);
 // What GetSysColor answers (00RRGGBB).
 const unsigned *SystemColorAnswers();
+// The names of the system colours, strings 32 to 60 of USER; the colour of
+// index i is stored under the name i.
+inline const char *const SystemColorNames[29] = {
+    "Scrollbar",      "Background",        "ActiveTitle",   "InactiveTitle",       "Menu",
+    "Window",         "WindowFrame",       "MenuText",      "WindowText",          "TitleText",
+    "ActiveBorder",   "InactiveBorder",    "AppWorkspace",  "Hilight",             "HilightText",
+    "ButtonFace",     "ButtonShadow",      "GrayText",      "ButtonText",          "InactiveTitleText",
+    "ButtonHilight",  "ButtonDkShadow",    "ButtonLight",   "InfoText",            "InfoWindow",
+    "ButtonAlternateFace", "HotTrackingColor", "GradientActiveTitle", "GradientInactiveTitle"};
 // USER: on a display with a palette or of 16 bits per pixel every colour
 // except COLOR_BACKGROUND, the three border and workspace colours and
 // COLOR_INFOBK is the nearest colour the display has (GetNearestColor), so

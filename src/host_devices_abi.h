@@ -73,6 +73,8 @@ enum AH_DesktopOp {
     AH_DESK_NOTICE,
     /* "LINUX.EXE /window id" is to show a window of the toolkit (tools/host_window_linux.h). */
     AH_DESK_GUI_START,
+    /* The system colour id, named text in the registry, becomes parent; flags 1 ends the list. */
+    AH_DESK_COLOR,
     /* The agent to the host. READY: text is the Programs folder of the Start
        menu. PROXY: hwnd is the window around the Linux window id. CLOSE: the
        user closes it.

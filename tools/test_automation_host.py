@@ -189,7 +189,29 @@ def main(refuse):
         call('select', element=scheme, index=0)
         until(r'row 0 "[^"]+" selected', lambda: call('inspect', element=scheme))
         assert 'no such row' in call('click', fails=True, element=scheme, row=9999)
-        call('click', element=until(r'\[(\w+)\] Button "Cancel"', lambda: call('inspect', element=page)))
+        # A colour, by names alone: short answers, rows by their text, several steps in one call.
+        said = call('snapshot')
+        assert re.search(r'ComboBox "[^"]*" .* \(\d+ rows, row 0 "[^"]+" selected\) label "&Scheme:"', said) and len(re.findall(' row ', said)) < 20, said
+        call('select', element='Item', row='Desktop')
+        assert re.search('Button "" .* label "Co&lor:" colour #[0-9a-f]{6}', call('snapshot')), 'the colour of a button'
+        picker = call('click', element='Color')
+        x, y, wide, high = re.search(r'Static "" at (\d+),(\d+) size (\d+)x(\d+) focus', picker).groups()
+        squares = subprocess.run(['import', '-window', 'root', '-crop', f'{wide}x{high}+{x}+{y}', '+repage', '-depth', '8', 'rgb:-'], env=env, stdout=subprocess.PIPE).stdout
+        assert {b'\xff\0\0', b'\xff\xff\0', b'\0\xff\xff'} <= {squares[i:i + 3] for i in range(0, len(squares), 3)}, 'the squares of the colour picker'
+        said = call('batch', steps=[{'tool': 'click', 'element': 'Other'},
+                                    *({'tool': 'type_text', 'element': f'Color > {name}', 'text': value} for name, value in (('Red', '255'), ('Green', '102'), ('Blue', '0'))),
+                                    {'tool': 'click', 'element': 'Color > OK'}])
+        assert 'label "Co&lor:" colour #ff6600' in said and 'Sa&ve As' not in said, f'only what changed: {said}'
+        said = call('batch', fails=True, steps=[{'tool': 'focus', 'element': 'x'}, {'tool': 'click', 'element': 'Cancel'}])
+        assert 'step 1, focus, failed' in said and 'Display Properties' in call('windows'), said
+        assert 'no element "Display Properties > Nowhere"' in call('click', fails=True, element='Display Properties > Nowhere')
+        assert 'rows are "Nowhere"' in call('select', fails=True, element='Scheme', row='Nowhere')
+        assert call('click', element='Display Properties > Cancel', **{'return': 'none'}) == 'ok'
+        gone(page)
+        call('set_colors', colors={'ActiveTitle': '#ff6600', 'background': '#102030'})
+        said = call('get_colors')
+        assert 'ActiveTitle #ff6600\n' in said and 'Background #102030\n' in said, said
+        assert 'no colour "Nope"' in call('set_colors', fails=True, colors={'Nope': '#000000'})
         gone(page)
 
         # Calculator draws the names of its buttons itself.
@@ -212,7 +234,7 @@ def main(refuse):
         call('focus', window=pad)
         alone = call('snapshot', window=calc)
         assert 'draws "sqrt"' in alone and 'Notepad' not in alone and 'Shell_TrayWnd' not in alone, alone
-        assert 'no window' in call('snapshot', fails=True, window='fffffff')
+        assert 'no element' in call('snapshot', fails=True, window='fffffff')
         call('close', window=pad)
         call('close', window=calc)
 
@@ -277,7 +299,7 @@ def main(refuse):
         gtk = until(r'\[(L\d+)\] \w+ "Test of GTK"', lambda: call('windows'))
         proxy = until(r'\[(\w+)\] MemphixProxy "Test of GTK"', lambda: call('windows'))
         call('type_text', element=until(r'\[(L\d+)\] text', lambda: call('inspect', element=gtk)), text='it')
-        call('click', element=until(r'\[(L\d+)\] \S* ?button "Press"', lambda: call('inspect', element=gtk)))
+        call('click', element='Test of GTK > Press')
         until('"Got it"', lambda: call('inspect', element=gtk))
         before = place()
         call('select', element=until(r'\[(L\d+)\] list', lambda: call('inspect', element=gtk)), index=1)
@@ -286,7 +308,7 @@ def main(refuse):
         tree = call('inspect', element=gtk)
         call('menu', window=gtk, path='Tools|Do it')
         until('MemphixProxy "Test of GTK did it"', lambda: call('windows'))
-        call('select', element=re.search(r'\[(L\d+)\] combo', tree)[1], index=2)
+        call('select', element=re.search(r'\[(L\d+)\] combo', tree)[1], row='three')
         until('MemphixProxy "Test of GTK took three"', lambda: call('windows'))
         call('close', window=proxy)
         gone(proxy)
@@ -327,8 +349,9 @@ def main(refuse):
         opened = call('icon', name='Autoexec', action='menu', window=folder)
         call('menu', window=re.search(r'\[(\w+)\] #32768', opened)[1], path='Send To|My Documents')  # moves it, on the same drive
         until('yes', lambda: 'yes' if any(each.name.lower().startswith('autoexec') for each in (home / 'm/Windows98/My Documents').iterdir()) else '')
+        until('yes', lambda: 'no' if '"Autoexec"' in call('inspect', element=folder) else 'yes')  # its going takes the selection along
         call('icon', name='Netlog', window=folder)
-        both = call('icon', name='Command', window=folder, add=True)
+        both = call('icon', name='Command', window=folder, add=True, **{'return': 'full'})
         assert len(re.findall(r'"(?:Netlog|Command)"[^\n]* selected', both)) == 2, both
         call('icon', name='Netlog', action='rename', window=folder, new_name='Renamed')
         until('yes', lambda: 'yes' if any(each.name.lower() == 'renamed.txt' for each in (home / 'm/Windows98').iterdir()) else '')

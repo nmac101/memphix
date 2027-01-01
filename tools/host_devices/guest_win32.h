@@ -100,6 +100,7 @@ API(USER32,I,DrawTextA,(H,S,I,RECT*,U));
 API(USER32,I,DrawFocusRect,(H,RECT*));
 API(USER32,I,FillRect,(H,RECT*,H));
 API(USER32,U,GetSysColor,(I));
+API(USER32,I,SetSysColors,(I,const I*,const U*));
 API(USER32,I,IsIconic,(H));
 API(USER32,I,IsWindowEnabled,(H));
 API(USER32,I,MoveWindow,(H,I,I,I,I,I));

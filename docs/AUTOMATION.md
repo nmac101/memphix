@@ -15,6 +15,14 @@ claude mcp add memphix -- ssh COMPUTER /opt/memphix/usr/share/memphix/memphix-mc
 It finds the session by itself; with several, `DISPLAY` says which. Without the
 last two packages it still drives the programs of Windows.
 
+An element is given by its name or by its id. `OK` is looked for in the window in
+use, `Save Scheme > OK` in that window, and `OK #2` is the second of that name. A
+field also has the name of the label in front of it, as in `Save Scheme > Name`.
+
+An action answers with what it changed on the screen. With `return`, it can answer
+`none` (only `ok`) or `full` (the whole screen). A closed drop-down list is told in
+one line, and of another list 40 rows; `inspect` of the list itself gives all.
+
 | Tool | Does |
 |---|---|
 | `open_session`, `close_session` | the first and the last call; see below |
@@ -26,7 +34,9 @@ last two packages it still drives the programs of Windows.
 | `icon` | an icon of the desktop or of a folder's window by its name: `select`, `open`, `menu` (right click), `rename`, `delete` |
 | `click` | a button, a row, or a place inside a control |
 | `menu` | an item by its path, `File\|Save As`; also of an open menu. It opens, and the item is marked before it is clicked |
-| `select` | a row of a list, tree, drop-down list or tab control; a drop-down list opens, and the row is marked before it is clicked |
+| `select` | a row of a list, tree, drop-down list or tab control, by its text or number; a drop-down list opens, and the row is marked before it is clicked |
+| `batch` | several of these in order, with one answer; the first error stops it |
+| `get_colors`, `set_colors` | the colours of Windows, such as `ActiveTitle` |
 | `key` | a key to a control, or a chord on the real keyboard |
 | `focus`, `close`, `run` | windows and programs; `run` with `command` takes a whole command line as it is |
 | `screenshot` | the screen, or a part of it |

@@ -23,7 +23,27 @@ Windows of whoever was logged in last:
 | Client for Microsoft Networks | Enter Network Password. As in Windows, "Welcome to Windows" follows when that password is not the right one |
 
 The names and passwords are those of Linux. Capitals matter in the password, unlike
-in Windows 98. Cancel lets nobody in, also unlike in Windows 98: the window comes back.
+in Windows 98.
+
+## Guests
+
+Cancel, Esc or the X of the window lets you in without a password, as in Windows 98,
+but as a guest: nothing that a guest saves or changes stays after the log off.
+
+- Guests have the installed programs, and Windows with the settings of a new user. They
+  do not see the documents, desktop, mail, cookies and passwords of the user, nor
+  other files and folders on C: that do not belong to Windows or an installed program.
+- Saved games and other files that a program keeps in its own folder are visible to them.
+- They can use the network that the computer is connected to, and shut it down. Home
+  folders that every user of the computer may read are open to guests too.
+
+**Anyone who can reach the keyboard can be a guest.** To switch guests off:
+
+    sudo usermod --expiredate 1 memphix-guest     (and --expiredate '' to allow them again)
+
+Then Cancel only brings the window back. It also does when guests cannot be had: they
+need Linux 6.6 or later and a file system that can show its files to another user
+(ext4, Btrfs, XFS; not every one can).
 
 ## After it
 
@@ -51,6 +71,10 @@ which has no rights, and passes on only what was typed.
   there is never a desktop without a login.
 - Client for Microsoft Networks asks its drivers `VREDIR` and `IFSMGR` before it shows its
   window; `Application::LogonRedirector` answers that there is a network without servers.
+- A guest is the user `memphix-guest`, without a password. Its home and all its changes
+  to C: are in memory (`guest_computer` in `memphix-dm`): an overlay over the Windows of the
+  user who switched the login screen on, which is only read. Its registry is that
+  Windows' without the part of the user.
 - A session writes the setting to `~/.config/memphix/logon` when it starts and ends.
 
 `python3 tools/test_login_screen.py FOLDER` tests all of this with the real package, in

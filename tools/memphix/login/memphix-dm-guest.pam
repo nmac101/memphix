@@ -1,0 +1,14 @@
+#%PAM-1.0
+# Who closes the logon of Windows. Only memphix-dm uses it, and only for memphix-guest.
+auth      requisite pam_nologin.so
+auth      required pam_permit.so
+
+@include common-account
+
+session   required pam_env.so readenv=1
+session   required pam_env.so readenv=1 envfile=/etc/default/locale
+session   required pam_limits.so
+session   required pam_loginuid.so
+@include common-session
+
+password  required pam_deny.so

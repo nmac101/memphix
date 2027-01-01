@@ -68,6 +68,8 @@ def main():
                                ('usr/share/memphix/login/memphix-dm.service', 'usr/lib/systemd/system/memphix-dm.service'),
                                ('usr/share/memphix/login/memphix-dm.sysusers', 'usr/lib/sysusers.d/memphix-dm.conf'),
                                ('usr/share/memphix/login/memphix-dm.pam', 'etc/pam.d/memphix-dm'),
+                               ('usr/share/memphix/login/memphix-dm-guest.pam', 'etc/pam.d/memphix-dm-guest'),
+                               ('usr/share/memphix/login/memphix-guest.rules', 'usr/share/polkit-1/rules.d/memphix-guest.rules'),
                                ('THIRD_PARTY.md', 'usr/share/doc/memphix/copyright')):
             (root / target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(bundle / source, root / target)
@@ -85,7 +87,7 @@ def main():
             'Description: Windows 98 as the X11 desktop, for Windows and Linux programs\n'
             ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
             ' the window manager. Contains no Windows files: Setup asks for your own CD image.\n')
-        (control / 'conffiles').write_text('/etc/pam.d/memphix-dm\n')
+        (control / 'conffiles').write_text('/etc/pam.d/memphix-dm\n/etc/pam.d/memphix-dm-guest\n')
         for script, text in SCRIPTS.items():
             (control / script).write_text('#!/bin/sh\nset -e\n' + text)
             (control / script).chmod(0o755)

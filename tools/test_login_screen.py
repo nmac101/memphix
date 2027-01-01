@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE = 'localhost/memphix-login-test'
 CONTAINERFILE = '''FROM debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
- systemd systemd-sysv libpam-systemd dbus dbus-user-session dbus-daemon xvfb xauth xdotool xterm lightdm procps python3 cabextract sudo imagemagick \
+ systemd systemd-sysv libpam-systemd dbus dbus-user-session dbus-daemon xvfb xauth xdotool xterm lightdm procps python3 cabextract sudo imagemagick libglib2.0-bin \
  libgtk-3-0t64 libxss1 libxcursor1 libxi6 libxcomposite1 libxdamage1 libxtst6 libxrandr2 libxfixes3 libpulse0 libasound2t64 libgl1 libgl1-mesa-dri \
  libudev1 libxkbcommon0 libvulkan1 zlib1g x11-common x11-xkb-utils x11-xserver-utils xkb-data
 RUN useradd -m -s /bin/bash tester && echo 'tester:a pass "word"' | chpasswd && useradd -m -s /bin/bash second && echo second:two | chpasswd
@@ -61,7 +61,7 @@ def inside(user, seconds=15):
 
 def outside():
     time.sleep(1.5)
-    for user in ('tester', 'second'):
+    for user in ('tester', 'second', 'memphix-guest'):
         assert not run('pgrep', '-u', user, '-f', '^xterm -T'), f'{user} got in'
     assert not run('pgrep', '-i', 'explorer'), 'the desktop runs at the login screen'
 
@@ -108,8 +108,9 @@ def case_windows():
     assert run('xdotool', 'search', '--maxdepth', '0', '--name', '^the same server$'), 'the X server was reset on the way to the session'
     leave('tester')
     window(WINDOWS)
-    keys('Escape')  # Cancel lets nobody in
-    outside()
+    keys('Escape')  # Cancel is for guests
+    inside('memphix-guest')
+    leave('memphix-guest')
     window(WINDOWS)
     keys('shift+Tab', 'ctrl+a')
     run('xdotool', 'type', 'sekond')
@@ -138,7 +139,8 @@ def case_family():
     leave('tester')
     window(FAMILY)
     keys('Escape')
-    outside()
+    inside('memphix-guest')
+    leave('memphix-guest')
     window(FAMILY)
 
 
@@ -157,7 +159,8 @@ def case_network():
     leave('tester')
     window(NETWORK)
     keys('Escape')
-    outside()
+    inside('memphix-guest')
+    leave('memphix-guest')
     window(NETWORK)
 
 
@@ -228,6 +231,54 @@ def case_computer():
     assert not Path('/var/lib/memphix-dm').exists()
 
 
+def case_guest():
+    """The real session of a guest: sees nothing of the user and leaves nothing."""
+    guest, drive, registry = 'memphix-guest', Path('/home/tester/.memphix/Windows98'), Path('/home/tester/.memphix/Windows98.registry')
+    private = ['My Documents/letter.txt', 'Plans/plan.txt', 'diary.txt', 'WINDOWS/Desktop/note.txt', 'WINDOWS/Cookies/tester@bank.txt', 'WINDOWS/TESTER.PWL']
+    for name in [*private, 'Game/GAME.EXE']:
+        (drive / name).parent.mkdir(exist_ok=True)
+        (drive / name).write_text('of tester')
+
+    def record(root, data):
+        text = lambda value: len(value).to_bytes(2, 'little') + value
+        return b'\3' + text(root + b'\\Software\\Mine') + text(b'Value') + (1).to_bytes(4, 'little') + len(data).to_bytes(4, 'little') + data
+
+    with registry.open('ab') as file:
+        file.write(record(b'HKEY_USERS\\.Default', b'typed by tester\0') + record(b'HKEY_LOCAL_MACHINE', b'C:\\Game\\GAME.EXE\0'))
+    run('chown', '-R', 'tester:', str(drive), str(registry))
+    state = lambda: run('sh', '-c', 'cd /home/tester/.memphix && find . -type f -print0 | sort -z | xargs -0 sha256sum; find . -printf "%p %u %m %T@\n" | sort')
+    before = state()
+    begin(session='')
+    window(WINDOWS)
+    keys('Escape')
+    wait('desktop of the guest', lambda: run('pgrep', '-u', guest, '-x', 'neo98-host'))
+    os.environ['XAUTHORITY'] = '/run/memphix-dm/server'
+    window('Guest')  # that nothing is kept
+    run('import', '-window', 'root', '/tmp/guest.png')
+    top = Path('/run/memphix-dm/guest')
+    seen = run('sudo', '-u', guest, 'find', str(top / 'drive'), str(top / 'home'))
+    for name in private:
+        assert Path(name).name not in seen, f'the guest sees {name}'
+    assert 'GAME.EXE' in seen and 'EXPLORER.EXE' in seen.upper()
+    kept = (top / 'drive/Windows98.registry').read_bytes()
+    assert b'typed by tester' not in kept and b'GAME.EXE' in kept
+    os.chmod('/home/tester', 0o700)
+    for place in ('/home/tester', top / 'layer', top / 'layer/lower'):
+        assert Path(place).is_dir() and not run('sudo', '-u', guest, 'ls', '-A', str(place)), f'the guest gets into {place}'
+    run('sudo', '-u', guest, 'sh', '-c', f'cd {top}/drive/Windows98 && echo x > NEW.TXT && echo x >> Game/GAME.EXE && rm WINDOWS/NOTEPAD.EXE && echo x > /tmp/left && mkdir /var/tmp/left && echo x > ~/left')
+    assert (top / 'drive/Windows98/NEW.TXT').exists() and not (top / 'drive/Windows98/WINDOWS/NOTEPAD.EXE').exists()
+    run('pkill', '-TERM', '-u', guest, '-x', 'neo98-host')
+    wait('end of the guest', lambda: not top.is_mount())
+    window(WINDOWS)
+    assert not run('pgrep', '-r', 'R,S,D', '-u', guest), 'something of the guest still runs'
+    assert not run('find', '/', '-xdev', '-path', '/proc', '-prune', '-o', '-user', guest, '-print') and not list(top.iterdir())
+    assert state() == before, 'the guest has changed the Windows of the user'
+    run('usermod', '--expiredate', '1', guest)  # no guests, please
+    keys('Escape')
+    outside()
+    window(WINDOWS)
+
+
 # --- Outside ---
 def container(case, folder, package):
     name = f'memphix-login-{case}-{os.getpid()}'
@@ -239,9 +290,11 @@ def container(case, folder, package):
                 break
             time.sleep(.3)
         result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends /work/build/{package.name} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
-            mkdir /home/tester/.memphix && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.memphix/ && chown -R tester: /home/tester/.memphix
+            mkdir /home/tester/.memphix && mount -t tmpfs windows /home/tester/.memphix && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.memphix/ && chown -R tester: /home/tester/.memphix
             timeout 150 python3 /work/tools/test_login_screen.py --inside {case}
             code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/memphix-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
+        if case == 'guest':
+            run('podman', 'cp', f'{name}:/tmp/guest.png', str(ROOT / 'build/guest.png'))  # to look at
         if result.returncode:
             run('podman', 'cp', f'{name}:/tmp/failed.png', str(ROOT / f'build/login-{case}.png'))
         return case, result.returncode, result.stdout + result.stderr
@@ -258,7 +311,7 @@ def main():
     package = max((ROOT / 'build').glob('memphix_*.deb'), key=lambda path: path.stat().st_mtime)
     subprocess.run(['podman', 'build', '-q', '-t', IMAGE, '-'], input=CONTAINERFILE, text=True, check=True, stdout=subprocess.DEVNULL)
     cases = sys.argv[2:] or [name[5:] for name in globals() if name.startswith('case_')]
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(6) as pool:
         results = list(pool.map(lambda case: container(case, Path(sys.argv[1]).resolve(), package), cases))
     for case, code, text in results:
         print(f'{case}: {"passed" if not code else text[-3500:]}')

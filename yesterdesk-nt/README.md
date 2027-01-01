@@ -1,15 +1,15 @@
-# win4wine
+# yesterdesk-nt
 
 This part of [YesterDesk](https://github.com/nmac101/yesterdesk) runs the real desktops of
 Windows 2000, XP and 7, and that of ReactOS, on a patched Wine, as X11 sessions beside that
-of Windows 98. It is based on [win4wine](https://github.com/win4wine/win4wine) v0.22.0.
+of Windows 98 (yesterdesk-9x). It is based on [win4wine](https://github.com/win4wine/win4wine) v0.22.0.
 
-How to use them is in the [documentation of YesterDesk](../docs/WINDOWS-VERSIONS.md). How they
+How to use them is in [docs/WINDOWS-VERSIONS.md](docs/WINDOWS-VERSIONS.md). How they
 work is in [docs/](docs/README.md), in Japanese. [AGENTS.md](AGENTS.md) has the rules for changes.
 
 ## The package
 
-`package/build.sh DOWNLOADS OUT` puts the programs in `OUT`, with
+`python3 tools/package.py nt`, in the folder above, makes the .deb. For it `package/build.sh DOWNLOADS OUT` puts the programs in `OUT`, with
 `bin/win4wine-{setup,session,wine}`. It builds the bridge and `w4w` from this source. Wine
 takes long, so it is a build of ours, downloaded and checked against `package/SHA256SUMS`.
 

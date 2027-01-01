@@ -10,7 +10,7 @@ files = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-co', '--exclude-st
                        capture_output=True, text=True).stdout.split()
 md_bad, other_bad = [], []
 for f in files:
-    if f.startswith(('third_party/', 'fex/', 'unicorn/', 'platform/', 'build/')):
+    if f.startswith(('yesterdesk-9x/fex/', 'yesterdesk-9x/unicorn/')):
         continue
     p = ROOT / f
     if not p.is_file():

@@ -105,7 +105,9 @@ A few tests build their Windows or DOS fixtures with the MinGW cross compiler
 
 ## Checks before every commit
 
-`tools/check_release.py` checks that every tracked file may be published:
+The commands here are for the folder `yesterdesk-9x`, except these.
+
+`tools/check_release.py`, in the folder above, checks that every tracked file may be published:
 no product keys, issue numbers, addresses or other provenance notes about
 Windows binaries, build products or unlisted binaries, broken document links. CI runs it on every push and pull request. Run it before
 each commit with the hook in `.githooks`, once per checkout:
@@ -153,7 +155,7 @@ vertex and pixel shaders of Direct3D 8 and 9 (1.0 to 2.0). `NEO98_GPU=vulkan`, `
 environment chooses one. `YESTERDESK_NO_SCANOUT=1` shows full-screen games through
 guest memory instead of straight from the card. With OpenGL, `NEO98_GPU_THREAD=0` draws on the thread of the
 program, and `NEO98_GPU_GATHER=0` hands each request to nouveau, the free driver for NVIDIA cards, to the kernel
-by itself. `--frame-limit none` does not hold games to the refresh rate of the monitor (docs/DISPLAY-MODE.md). `python3 tools/yesterdesk_deb.py` (with `qtbase5-dev` and `qt6-base-dev` for the look of Qt programs, and `libpipewire-0.3-dev`, `libxcomposite-dev` and `libxdamage-dev` for screen sharing) makes the .deb of it
+by itself. `--frame-limit none` does not hold games to the refresh rate of the monitor (docs/DISPLAY-MODE.md). `python3 ../tools/package.py 9x` (with `qtbase5-dev` and `qt6-base-dev` for the look of Qt programs, and `libpipewire-0.3-dev`, `libxcomposite-dev` and `libxdamage-dev` for screen sharing) makes the .deb of it
 ([DESKTOP-SESSION.md](DESKTOP-SESSION.md)). It needs the same or a newer glibc
 than the machine that built it.
 

@@ -39,4 +39,6 @@ program() {
 }
 program setup "$root/package/setup.sh"
 program session "$root/package/session.sh"
+install -m755 "$root/session/yesterdesk-nt" "$out/bin/"
+"$root/package/setup-screen.sh" "$out/bin/setup-screen"
 program wine - <<< 'exec "$tree/.local/bridge/win4wine-wine" "$@"'

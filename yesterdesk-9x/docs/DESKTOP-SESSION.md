@@ -10,8 +10,8 @@ other window manager: Windows places, stacks, moves and sizes every window.
 Build the package (README.md). On Debian 13, Ubuntu 24.04 or later, as a .deb:
 
 ```sh
-python3 tools/yesterdesk_deb.py
-sudo apt install ./build/yesterdesk_*_amd64.deb
+python3 tools/package.py 9x        # in the folder above yesterdesk-9x
+sudo apt install ./build/yesterdesk-9x_*_amd64.deb
 ```
 
 On other systems:

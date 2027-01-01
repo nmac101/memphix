@@ -16,8 +16,7 @@ import signal
 import subprocess
 import sys
 
-TOP = Path(__file__).resolve().parents[3]
-PROGRAMS, HOST = TOP / 'win4wine/bin', os.environ.get('YESTERDESK_HOST') or TOP / 'AppRun'
+PROGRAMS = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'win4wine'
 DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'win4wine/checkout/.local'
 LOG = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'win4wine/install.log'
@@ -35,7 +34,7 @@ def installed(version):
 
 
 def install(version, disc=None):
-    """Runs the installation, and tells it as tools/host_setup_dos_linux.h reads it."""
+    """Runs the installation, and tells it as package/setup-screen.cpp reads it."""
     if shutil.disk_usage(Path.home()).free < ROOM:
         print('setup: ERROR: There is not enough free disk space. 3 GB are needed in the home folder.', flush=True)
         return 1
@@ -78,11 +77,11 @@ def main():
     if action:
         return install(*words)
     if window and not os.environ.get('YESTERDESK_WINDOW'):
-        inside = Path(__file__).resolve().with_name('in-window')
+        inside = PROGRAMS / 'in-window'
         os.execv(inside, [str(inside), window[1] or '1024x768', VERSIONS[version][0], os.path.abspath(__file__), *sys.argv[1:]])
     if not installed(version):
         name, _, disc = VERSIONS[version]
-        subprocess.run([HOST, '--setup-of', name, disc or '', os.path.abspath(__file__), '--install', version])
+        subprocess.run([PROGRAMS / 'setup-screen', name, disc or '', os.path.abspath(__file__), '--install', version])
     if not installed(version):
         return 1  # back to the login screen
     config = VERSIONS[version][1]

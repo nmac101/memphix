@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <clocale>
 #include <tuple>
+#include "host_gtk_start_linux.h"
 #include "host_menu.h"
 #include "host_refresh.h"
 #include "host_send_key.h"
@@ -37,7 +38,7 @@ inline bool bare = false; // the desktop session: a window of Windows alone, wit
 inline int bar_height = 0; // the session in a window has the menu bar above the screen of Windows
 inline GtkWidget *bar_window = nullptr;
 inline const char *Name() { return bare ? "YesterDesk" : "Neo98"; }
-inline bool ready = false, updating = false, seamless = false, embedded = false;
+inline bool updating = false, seamless = false, embedded = false;
 // The shell covers the screen (GDK_WINDOW_STATE_FULLSCREEN, as the window
 // manager has made it, not as asked).
 inline bool full_screen = false;
@@ -47,34 +48,6 @@ inline bool persistent_settings = true;
 inline std::map<std::string, GtkWidget *> checks;
 inline HostMenu::State current;
 
-inline bool Init()
-{
-    if (ready)
-        return true;
-    g_set_prgname("neo98");
-    g_set_application_name("Neo98");
-    // The embedded SDL surface and GTK must use the same window system.
-    if (SDL_GetCurrentVideoDriver() && !strcmp(SDL_GetCurrentVideoDriver(), "x11"))
-    {
-        setenv("GDK_BACKEND", "x11", 1);
-        gdk_set_allowed_backends("x11");
-    }
-    ready = gtk_init_check(nullptr, nullptr);
-    // GTK takes the locale of the environment. The runtime formats and
-    // reads numbers with the C library as Win98 does, with a point.
-    setlocale(LC_NUMERIC, "C");
-    return ready;
-}
-inline void Pump()
-{
-    if (ready)
-    {
-        while (g_main_context_iteration(nullptr, FALSE))
-        {
-        }
-        gdk_display_flush(gdk_display_get_default());
-    }
-}
 inline void Notice(const char *title, const char *message)
 {
     printf("NEO98 HOST notice %s: %s\n", title, message);

@@ -26,10 +26,7 @@ import sys
 import tokenize
 
 TOOLS = Path(__file__).resolve().parent
-DIRECTORIES = {'src', 'tools', 'fex', 'unicorn', 'platform', 'LICENSES', 'win4wine'}
-FILES = {'CMakeLists.txt', 'neo98.py', 'COPYING', 'README.md',
-         'ARCHITECTURE.md', '.gitignore', '.gitattributes', '.coderabbit.yaml',
-         'THIRD_PARTY.md', 'NOTICE', 'NOTICE.md'}
+PART_9X, PART_NT = 'yesterdesk-9x', 'yesterdesk-nt'
 PATTERNS = [re.compile(p, re.I) for p in (
     rb'andreashorvat[h]', rb'/User[s]/', rb'a[r]m98', rb'pico_it[x]', rb'win95-phon[e]',
     rb'\b[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}\b', # retail product keys
@@ -216,7 +213,7 @@ def entry_violations(relative, data, exists, symlink=False):
         if (path.suffix.lower() in {'.exe', '.dll', '.dat', '.xz', '.zip', '.png', '.jpg', '.ppm', '.log', '.ttf', '.fon', '.nls', '.cab', '.dmp', '.state'}):
             found.append(relative + ': binary, snapshot or evidence file')
     content = relative.encode() + (b'\n' + data if data is not None else b'')
-    if path.parts[0] == 'win4wine':  # not from Neo98: its own style, with paths from its folder; only product keys
+    if path.parts[0] == PART_NT:  # not from Neo98: its own style, with paths from its folder; only product keys
         return found + [relative + ': product key' for pattern in PATTERNS[5:] if pattern.search(content)]
     for line in content.splitlines():
         if b'Andreas ' + b'Horvath' in line and b'opyright' not in line:
@@ -224,7 +221,7 @@ def entry_violations(relative, data, exists, symlink=False):
     if data is not None:
         for match in sorted(set(DOC_REFERENCE.findall(content))):
             target = match.decode('ascii')
-            if not exists(target, False):
+            if not any(exists(folder + target, False) for folder in ('', PART_9X + '/', PART_NT + '/')):
                 found.append(f'{relative}: missing document link {target}')
     for index, pattern in enumerate(PATTERNS):
         if pattern.search(content):
@@ -250,12 +247,13 @@ def entry_violations(relative, data, exists, symlink=False):
 
 
 # Top-level entries a public checkout may contain.
-TOP_LEVEL = DIRECTORIES | FILES | {
-    'docs', '.github', '.githooks'}
+TOP_LEVEL = {PART_9X, PART_NT, 'tools', 'LICENSES', '.github', '.githooks', 'COPYING', 'README.md', 'THIRD_PARTY.md',
+             '.gitignore', '.gitattributes', '.coderabbit.yaml'}
+PART_LEVEL = {'src', 'tools', 'fex', 'unicorn', 'docs', 'CMakeLists.txt', 'neo98.py', 'ARCHITECTURE.md', '.gitignore'}
 # Raster formats a screenshot or extracted resource would use; own .ico/.svg icons are fine.
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff'}
 # The original pages of Windows Update (its README.txt): Microsoft's, so no rule on our own text fits, but no programs.
-ORIGINAL_PAGES = 'tools/yesterdesk/windows-update/pages/'
+ORIGINAL_PAGES = 'yesterdesk-9x/tools/yesterdesk/windows-update/pages/'
 ORIGINAL_SUFFIXES = {'.htm', '.asp', '.js', '.css', '.gif', '.jpg', '.png', '.txt'}
 BUILD_PARTS = {'__pycache__', '.pytest_cache', 'build', '.DS_Store', 'third_party'}
 BUILD_SUFFIXES = {'.pyc', '.o', '.obj', '.dylib', '.so', '.a', '.lib'}
@@ -276,7 +274,7 @@ def path_violations(relative):
     path = PurePosixPath(relative)
     parts = path.parts
     found = []
-    if parts[0] not in TOP_LEVEL:
+    if parts[0] not in TOP_LEVEL or parts[0] == PART_9X and parts[1] not in PART_LEVEL:
         found.append(relative + ': not a public top-level entry')
     if parts[0] == '.github' and not (len(parts) == 3 and parts[1] in {'workflows', 'ISSUE_TEMPLATE'}
                                       and path.suffix in {'.yml', '.yaml'}):

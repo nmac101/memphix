@@ -1,0 +1,13 @@
+/build/
+/src/*.o
+/src/*.o.tmp
+/src/*.d
+/src/*.elf
+/src/*.img
+/src/*.lst
+/src/*.map
+/src/.application
+/third_party
+
+# Programs of Microsoft do not belong beside its pages.
+/tools/yesterdesk/windows-update/pages/**/*.cab

@@ -3,7 +3,7 @@
 // host_setup_linux.h on a full screen in the text mode of DOS, 80 columns by 25
 // lines, as the first half of Windows 98's own Setup looks. The monitor is in
 // the mode of that time, 720x400, where it has it; nothing is ever enlarged.
-// Other versions of Windows (yesterdesk/yesterdesk-nt) have the same screen.
+// yesterdesk-nt has the same screen (its package/setup-screen.cpp).
 #pragma once
 #include "host_setup_linux.h"
 #include "yesterdesk/vga_font.h"

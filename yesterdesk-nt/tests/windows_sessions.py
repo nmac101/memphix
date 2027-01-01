@@ -8,15 +8,15 @@ import shutil
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 with tempfile.TemporaryDirectory() as folder:
     top, home = Path(folder), Path(folder) / 'home'
-    here, programs, config = top / 'usr/share/yesterdesk', top / 'win4wine/bin', home / '.config/win4wine'
-    for path in (here, programs, config):
+    programs, config = top / 'bin', home / '.config/win4wine'
+    for path in (programs, config):
         path.mkdir(parents=True)
-    for name in ('yesterdesk-nt', 'in-window'):
-        shutil.copy(ROOT / 'tools/yesterdesk' / name, here)
+    for file in ('yesterdesk-nt/session/yesterdesk-nt', 'yesterdesk-9x/tools/yesterdesk/in-window'):
+        shutil.copy(ROOT / file, programs)
 
     def program(path, text):
         path.write_text('#!/bin/sh\n' + text)
@@ -24,16 +24,16 @@ with tempfile.TemporaryDirectory() as folder:
 
     def run(*words):
         environment = {'HOME': str(home), 'PATH': os.environ['PATH']}
-        return subprocess.run([here / 'yesterdesk-nt', *words], env=environment, capture_output=True, text=True, timeout=20)
+        return subprocess.run([programs / 'yesterdesk-nt', *words], env=environment, capture_output=True, text=True, timeout=20)
 
-    program(top / 'AppRun', 'echo "$2"\n')
+    program(programs / 'setup-screen', 'echo "$1"\n')
     program(programs / 'win4wine-session', 'echo desktop "$1"\n')
     done = run('xp')                                                                # Setup was left
     assert (done.returncode, done.stdout) == (1, 'Windows XP\n'), done
-    program(top / 'AppRun', f'echo {{}} > {config}/session.json\n')
+    program(programs / 'setup-screen', f'echo {{}} > {config}/session.json\n')
     done = run('xp')                                                                # Setup went well
     assert (done.returncode, done.stdout) == (0, 'desktop session.json\n'), done
-    program(top / 'AppRun', 'echo asked again\n')
+    program(programs / 'setup-screen', 'echo asked again\n')
     assert run('xp').stdout == 'desktop session.json\n'
     # In a window Shut Down leaves the computer on.
     if shutil.which('Xephyr') and os.environ.get('DISPLAY'):
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
         environment = {**os.environ, 'HOME': str(home)}
         for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'):
             environment.pop(name, None)
-        done = subprocess.run([here / 'yesterdesk-nt', '--window=640x480', 'xp'], env=environment, capture_output=True, text=True, timeout=20)
+        done = subprocess.run([programs / 'yesterdesk-nt', '--window=640x480', 'xp'], env=environment, capture_output=True, text=True, timeout=20)
         display, settings = done.stdout.split('\n', 1)
         assert display != os.environ['DISPLAY'] and json.loads(settings)['shutdown_command'] == ['true'], done
     # An installation that was stopped is taken away before the next; a finished one is not.

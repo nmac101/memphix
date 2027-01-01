@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build build/Neo98.AppDir, the program folder of the package (tools/yesterdesk_deb.py), without original Windows files."""
+"""Build build/Neo98.AppDir, the program folder of the package (tools/package.py of the repository), without original Windows files."""
 import argparse
 import json
 import os
@@ -130,9 +130,9 @@ def package(no_build=False):
     shutil.copytree(ROOT / 'tools/yesterdesk', staging / 'usr/share/yesterdesk', ignore=shutil.ignore_patterns('*.cab'))
     install_soundfont(staging / 'usr/share/neo98')
     launcher = staging / 'AppRun'; launcher.write_text(LAUNCHER); launcher.chmod(0o755)
-    shutil.copy2(ROOT / 'COPYING', staging / 'COPYING')
-    shutil.copy2(ROOT / 'THIRD_PARTY.md', staging / 'THIRD_PARTY.md')
-    shutil.copytree(ROOT / 'LICENSES', staging / 'LICENSES')
+    shutil.copy2(ROOT.parent / 'COPYING', staging / 'COPYING')
+    shutil.copy2(ROOT.parent / 'THIRD_PARTY.md', staging / 'THIRD_PARTY.md')
+    shutil.copytree(ROOT.parent / 'LICENSES', staging / 'LICENSES')
     shutil.copy2(ROOT / 'third_party/dosbox-pure/LICENSE', staging / 'DOSBox-Pure-LICENSE')
     if out.exists(): shutil.rmtree(out)
     staging.rename(out)

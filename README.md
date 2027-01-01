@@ -7,12 +7,24 @@ and Explorer, the dialogs and the system programs are the real ones from your ow
 Windows 98 CD.
 
 How it works, how to try it in a window and what it cannot do is in
-[docs/DESKTOP-SESSION.md](docs/DESKTOP-SESSION.md). How an AI model or a script drives it is in
-[docs/AUTOMATION.md](docs/AUTOMATION.md). Linux programs can show windows of Windows 98 too:
-[docs/TOOLKIT.md](docs/TOOLKIT.md). Windows 2000, XP, 7 and ReactOS can be desktops beside it:
-[docs/WINDOWS-VERSIONS.md](docs/WINDOWS-VERSIONS.md).
+[yesterdesk-9x/docs/DESKTOP-SESSION.md](yesterdesk-9x/docs/DESKTOP-SESSION.md). How an AI model or a script drives it is in
+[yesterdesk-9x/docs/AUTOMATION.md](yesterdesk-9x/docs/AUTOMATION.md). Linux programs can show windows of Windows 98 too:
+[yesterdesk-9x/docs/TOOLKIT.md](yesterdesk-9x/docs/TOOLKIT.md). Windows 2000, XP, 7 and ReactOS can be desktops beside it:
+[yesterdesk-nt/docs/WINDOWS-VERSIONS.md](yesterdesk-nt/docs/WINDOWS-VERSIONS.md).
+
+## The two parts
+
+| Folder and package | What it is | Based on |
+| --- | --- | --- |
+| [`yesterdesk-9x`](yesterdesk-9x/ARCHITECTURE.md) | Windows 98 as the desktop, and the login screen | [Neo98](https://github.com/horvath456/neo98) |
+| [`yesterdesk-nt`](yesterdesk-nt/README.md) | Windows 2000, XP, 7 and ReactOS as desktops | [win4wine](https://github.com/win4wine/win4wine) and [Wine](https://www.winehq.org) |
+
+Install one or both: neither needs the other. `tools/` has what is for both: the packages and the checks.
 
 ## What you need
+
+This is for Windows 98; [yesterdesk-nt](yesterdesk-nt/docs/WINDOWS-VERSIONS.md) says what the others need.
+
 
 - A 64-bit x86 PC with Linux 5.11 or newer and X11: Debian 13, Ubuntu 24.04 or
   later for the package. 3D needs OpenGL 2.1 or Vulkan.
@@ -37,18 +49,19 @@ sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
 git clone https://github.com/nmac101/yesterdesk.git
 cd yesterdesk
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
-python3 neo98.py app --target linux-x64
-python3 tools/yesterdesk_deb.py
-sudo apt install ./build/yesterdesk_*_amd64.deb
+python3 yesterdesk-9x/neo98.py app --target linux-x64
+python3 tools/package.py            # or only one: tools/package.py 9x
+sudo apt install ./build/yesterdesk-9x_*_amd64.deb      # Windows 98
+sudo apt install ./build/yesterdesk-nt_*_amd64.deb      # the others
 ```
 
 Then choose **Windows 98** on the login screen (or let YesterDesk be the login screen too:
-[docs/LOGIN-SCREEN.md](docs/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
+[yesterdesk-9x/docs/LOGIN-SCREEN.md](yesterdesk-9x/docs/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
 image and the product key and installs Windows.
 
-[docs/BUILDING.md](docs/BUILDING.md) has the details and the tests,
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how the inside works, and
-[docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists what Windows 98 does and YesterDesk does
+[yesterdesk-9x/docs/BUILDING.md](yesterdesk-9x/docs/BUILDING.md) has the details and the tests,
+[yesterdesk-9x/ARCHITECTURE.md](yesterdesk-9x/ARCHITECTURE.md) explains how the inside works, and
+[yesterdesk-9x/docs/KNOWN-GAPS.md](yesterdesk-9x/docs/KNOWN-GAPS.md) lists what Windows 98 does and YesterDesk does
 not do yet.
 
 ## License

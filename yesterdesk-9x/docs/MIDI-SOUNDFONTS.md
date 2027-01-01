@@ -7,7 +7,7 @@ same notes sound with the instruments of that file.
 
 - **Included:** Machine > MIDI instruments > Included SoundFont (TimGM6mb). It is
   a small one for all General MIDI instruments, by Tim Brechbill
-  ([license](../LICENSES/TimGM6mb.txt)). The built-in tones stay the default.
+  ([license](../../LICENSES/TimGM6mb.txt)). The built-in tones stay the default.
 - **Choose another one:** Machine > MIDI instruments > Choose SoundFont…; Built-in
   tones goes back. The change also applies to music that is playing.
 - **Setting:** `audio.soundfont = /path/to/file.sf2` in `settings.ini`, or

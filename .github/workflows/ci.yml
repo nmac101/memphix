@@ -43,21 +43,21 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            third_party
-            build/dosbox-pure-host
-            build/release-downloads
-          key: linux-x64-deps-${{ hashFiles('unicorn/dependencies.json', 'tools/build_dosbox_pure.py', 'tools/dosbox_pure_*.h') }}
+            yesterdesk-9x/third_party
+            yesterdesk-9x/build/dosbox-pure-host
+            yesterdesk-9x/build/release-downloads
+          key: linux-x64-deps-${{ hashFiles('yesterdesk-9x/unicorn/dependencies.json', 'yesterdesk-9x/tools/build_dosbox_pure.py', 'yesterdesk-9x/tools/dosbox_pure_*.h') }}
       - name: Build
-        run: python3 neo98.py build
+        run: python3 yesterdesk-9x/neo98.py build
       - name: Public tests
-        run: python3 tools/test_public.py --jobs 4
+        run: python3 yesterdesk-9x/tools/test_public.py --jobs 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: public-tests-linux-x64
           path: |
-            build/public-tests/*.log
-            build/public-tests/results.json
+            yesterdesk-9x/build/public-tests/*.log
+            yesterdesk-9x/build/public-tests/results.json
           if-no-files-found: ignore
           retention-days: 14
 

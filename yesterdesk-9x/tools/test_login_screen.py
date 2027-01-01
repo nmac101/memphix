@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Installs build/yesterdesk_*.deb in containers with systemd and real accounts, and
+"""Installs the package yesterdesk-9x in containers with systemd and real accounts, and
 logs in through each logon of Windows 98 (docs/LOGIN-SCREEN.md). Needs podman and a
 folder with Windows98 and Windows98.registry, which is only read:
   python3 tools/test_login_screen.py FOLDER [CASE...]"""
@@ -255,7 +255,7 @@ def case_computer():
     assert not run('pgrep', '-u', 'yesterdesk-dm') and not run('pgrep', '-x', 'Xvfb') and not Path('/run/yesterdesk-dm/drive').is_mount()
     kept = Path('/var/lib/yesterdesk-dm/kept')
     assert kept.stat().st_mode & 0o77 == 0 and kept.stat().st_uid == 0, 'others can reach the Windows that sees passwords'
-    run('dpkg', '--force-depends', '--purge', 'yesterdesk')
+    run('dpkg', '--force-depends', '--purge', 'yesterdesk-9x')
     assert (os.readlink(link), chosen.read_text()) == before, 'LightDM is not back'
     assert not Path('/var/lib/yesterdesk-dm').exists()
 
@@ -322,12 +322,12 @@ def container(case, folder, package):
     name = f'yesterdesk-login-{case}-{os.getpid()}'
     try:
         run('podman', 'run', '-d', '--name', name, '--systemd=always', '--privileged', '--network', 'none', '--security-opt', 'label=disable',
-            '-v', f'{ROOT}:/work:ro', '-v', f'{folder}:/windows:ro', IMAGE, '/sbin/init', check=True)
+            '-v', f'{ROOT}:/work:ro', '-v', f'{package.parent}:/packages:ro', '-v', f'{folder}:/windows:ro', IMAGE, '/sbin/init', check=True)
         for _ in range(60):
             if run('podman', 'exec', name, 'systemctl', 'is-system-running') in ('running', 'degraded'):
                 break
             time.sleep(.3)
-        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends /work/build/{package.name} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
+        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends /packages/{package.name} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
             mkdir /home/tester/.yesterdesk && mount -t tmpfs windows /home/tester/.yesterdesk && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.yesterdesk/ && chown -R tester: /home/tester/.yesterdesk
             timeout 150 python3 /work/tools/test_login_screen.py --inside {case}
             code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/yesterdesk-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
@@ -346,7 +346,7 @@ def main():
         return
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    package = max((ROOT / 'build').glob('yesterdesk_*.deb'), key=lambda path: path.stat().st_mtime)
+    package = max((ROOT.parent / 'build').glob('yesterdesk-9x_*.deb'), key=lambda path: path.stat().st_mtime)
     subprocess.run(['podman', 'build', '-q', '-t', IMAGE, '-'], input=CONTAINERFILE, text=True, check=True, stdout=subprocess.DEVNULL)
     cases = sys.argv[2:] or [name[5:] for name in globals() if name.startswith('case_')]
     with ThreadPoolExecutor(6) as pool:

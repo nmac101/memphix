@@ -17,10 +17,10 @@ class ReleaseCheckTest(unittest.TestCase):
         self.root = Path(self.work.name)
         self.git('init', '-q')
         (self.root / 'tools').mkdir()
-        (self.root / 'neo98.py').write_text('print("Neo98")\n')
-        (self.root / 'README.md').write_text('# Neo98\n\nSee [building](docs/BUILDING.md).\n')
-        (self.root / 'docs').mkdir()
-        (self.root / 'docs/BUILDING.md').write_text('Build it.\n')
+        (self.root / 'yesterdesk-9x/docs').mkdir(parents=True)
+        (self.root / 'yesterdesk-9x/neo98.py').write_text('print("Neo98")\n')
+        (self.root / 'README.md').write_text('# Neo98\n\nSee [building](yesterdesk-9x/docs/BUILDING.md).\n')
+        (self.root / 'yesterdesk-9x/docs/BUILDING.md').write_text('Build it.\n')
         self.git('add', '-A')
         self.git('commit', '-q', '-m', 'base')
 
@@ -54,7 +54,7 @@ class ReleaseCheckTest(unittest.TestCase):
         self.assertEqual(names, ['tools/new.py'])
 
     def test_private_paths_rejected(self):
-        for name in ('BUG' + 'S.md', 'PLAN.md', 'docs/images/extra.png', '.github/notes.txt',
+        for name in ('BUG' + 'S.md', 'PLAN.md', 'yesterdesk-9x/PLAN.md', 'docs/images/extra.png', '.github/notes.txt',
                      'workflow/serial.py'):
             with self.subTest(name=name):
                 path = self.root / name
@@ -81,9 +81,9 @@ class ReleaseCheckTest(unittest.TestCase):
         self.assertIn('tools/link: symbolic link', found)
 
     def test_broken_document_link(self):
-        (self.root / 'docs/BUILDING.md').unlink()
+        (self.root / 'yesterdesk-9x/docs/BUILDING.md').unlink()
         self.git('add', '-A')
-        self.assertIn('README.md: missing document link docs/BUILDING.md', self.findings(staged=True))
+        self.assertIn('README.md: missing document link yesterdesk-9x/docs/BUILDING.md', self.findings(staged=True))
 
 
 if __name__ == '__main__':

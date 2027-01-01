@@ -1,9 +1,9 @@
 # Other versions of Windows
 
-Windows 98 is the desktop of YesterDesk. Windows 2000, Windows XP, Windows 7 and ReactOS can be
-there beside it: each is a desktop of its own, chosen for the login, with its own Start menu,
+The package yesterdesk-nt has Windows 2000, Windows XP, Windows 7 and ReactOS, with or without
+yesterdesk-9x, which has Windows 98. Each is a desktop of its own, chosen for the login, with its own Start menu,
 taskbar and tray for Windows and Linux programs. They are [win4wine](https://github.com/win4wine/win4wine),
-which runs the real shell of each on Wine; our version of it, in the folder `win4wine`, is in the package.
+which runs the real shell of each on Wine; our version of it is the folder `yesterdesk-nt`.
 
 ## Using them
 
@@ -14,7 +14,7 @@ The first time, its Setup comes before the desktop, on the same text screen as t
 which it downloads. Nothing of Microsoft's is in the package.
 
 The login screen of YesterDesk has no list to choose from yet; LightDM and others do
-([LOGIN-SCREEN.md](LOGIN-SCREEN.md) tells how to name one in `~/.dmrc`).
+([LOGIN-SCREEN.md](../../yesterdesk-9x/docs/LOGIN-SCREEN.md) tells how to name one in `~/.dmrc`).
 
 | Version | What it needs |
 | --- | --- |
@@ -28,8 +28,8 @@ One takes up to 3 GB of the home folder.
 ## In a window
 
 ```sh
-/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-nt --window xp              # 1024x768
-/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-nt --window=1280x960 win2k
+yesterdesk-nt --window xp              # 1024x768
+yesterdesk-nt --window=1280x960 win2k
 ```
 
 (`win2k`, `xp`, `win7` or `reactos`) shows that desktop in a window of another one, as
@@ -41,12 +41,12 @@ window manager itself. Windows 98 has one.
 
 ## How it works
 
-- The entries are `/usr/share/xsessions/yesterdesk*.desktop`. Those of the other versions start
-  `yesterdesk-nt VERSION`, which shows Setup (`tools/host_setup_dos_linux.h`) when this user does not have that version, and then the desktop.
-  `/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-nt --install win2k FILE.iso` does it without the screen of Setup.
+- The entries are `/usr/share/xsessions/yesterdesk-*.desktop`. They start
+  `yesterdesk-nt VERSION`, which shows Setup (`package/setup-screen.cpp`) when this user does not have that version, and then the desktop.
+  `yesterdesk-nt --install win2k FILE.iso` does it without the screen of Setup.
 - Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
   `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).
-- `win4wine/package/build.sh` builds win4wine into `/opt/yesterdesk/win4wine`, with the Wine of our
+- `package/build.sh` builds the programs into `/opt/yesterdesk-nt`, with the Wine of our
   [releases](https://github.com/nmac101/yesterdesk/releases), which has win4wine's patches and fixes for the common controls from [LiberNT](https://github.com/LiberNT/LiberNT).
 
 ## Limits

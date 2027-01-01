@@ -107,17 +107,19 @@ def run(home):
         keys('F3', 'F3')
         assert session.wait(15) == 0
 
-        # Another version has the same screen: only its ISO file, and no key.
+        # yesterdesk-nt has the same screen: only its ISO file, and no key.
         (home / 'other').write_text('#!/bin/sh\necho "$@" >> "$HOME/others"\n[ "$(wc -l < "$HOME/others")" = 2 ] && exit 0\necho "setup: ERROR: refused"\nexit 4\n')
         (home / 'other').chmod(0o755)
-        other = subprocess.Popen([HOST, '--setup-of', 'Windows XP', 'Windows XP with SP3', home / 'other', '--install', 'xp'], env=env, stdout=subprocess.DEVNULL)
+        screen = home / 'setup-screen'
+        subprocess.run([ROOT.parent / 'yesterdesk-nt/package/setup-screen.sh', screen], check=True)
+        other = subprocess.Popen([screen, 'Windows XP', 'Windows XP with SP3', home / 'other', '--install', 'xp'], env=env, stdout=subprocess.DEVNULL)
         time.sleep(1.5)
         keys('Return', 'F2', 'f', 'Return', 'w', 'Return')
         time.sleep(.5)
         assert other.poll() is None, 'a failure ended Setup'
         keys('Return', 'w', 'Return')
         assert other.wait(10) == 0 and (home / 'others').read_text() == f'--install xp {image}\n' * 2
-        other = subprocess.Popen([HOST, '--setup-of', 'ReactOS', '', home / 'other', '--install', 'reactos'], env=env, stdout=subprocess.DEVNULL)
+        other = subprocess.Popen([screen, 'ReactOS', '', home / 'other', '--install', 'reactos'], env=env, stdout=subprocess.DEVNULL)
         time.sleep(1.5)
         keys('F3', 'F3')
         assert other.wait(10) == 1

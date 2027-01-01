@@ -97,7 +97,7 @@ def main(refuse):
         got = []
         def first():
             for _ in range(200):  # until the host has its name on the bus, and Windows its agent
-                got.append(ask('tools/call', name='windows', arguments={})['result'])
+                got.append(ask('tools/call', name='open_session', arguments={})['result'])
                 if not re.search('does not answer|still starting', got[-1]['content'][0]['text']):
                     break
                 time.sleep(.3)
@@ -113,20 +113,21 @@ def main(refuse):
         x11('key', 'Return', 'space', 'Escape')
         direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.Memphix', '--object-path', '/io/github/nmac101/Memphix',
                                  '--method', 'io.github.nmac101.Memphix.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
-        assert 'ask for permission first' in direct, f'nothing goes past the question: {direct!r}'
+        assert 'no session is open' in direct, f'nothing goes past the question: {direct!r}'
         assert asked.is_alive(), f'typing answered: {got}'
         x11('mousemove', '--window', prompt[0], 225 if refuse else 140, 145, 'click', 1)
         asked.join(20)
         assert not asked.is_alive(), 'the answer reached nobody'
         if refuse:
             assert 'did not allow' in got[-1]['content'][0]['text'], got
-            assert 'did not allow' in call('screenshot', fails=True), 'nor is it asked again at once'
+            assert 'did not allow' in call('open_session', fails=True), 'nor is it asked again at once'
             # From this computer it works at once, whatever was said to the other one.
             for here in (env, dict(env, SSH_CONNECTION='127.0.0.1 50000 127.0.0.1 22')):
-                line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'windows', 'arguments': {}}}) + '\n'
+                line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_session', 'arguments': {}}}) + '\n'
                 said = subprocess.run([ROOT / 'tools/memphix/memphix-mcp'], env=here, input=line, stdout=subprocess.PIPE, text=True, timeout=30).stdout
                 assert not json.loads(said)['result'].get('isError'), said
-            assert 'did not allow' in call('windows', fails=True), 'the other computer is still refused'
+            assert 'did not allow' in call('open_session', fails=True), 'the other computer is still refused'
+            assert 'open_session first' in call('windows', fails=True)
             assert not x11('search', '--onlyvisible', '--name', '^Permission Request$')
             print('automation: refused, ok')
             return
@@ -272,32 +273,34 @@ def main(refuse):
         call('icon', name='My Computer', action='open')
         call('close', window=until(r'\[(\w+)\] CabinetWClass "My Computer"', lambda: call('windows')))
         assert 'Recycle Bin' in call('icon', fails=True, name='Nothing')
-        # Only one at a time, and a finish of the other changes nothing.
-        def other():
-            line = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"windows","arguments":{}}}\n'
+        # One session at a time, and nothing without one.
+        def other(name):
+            line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': {}}}) + '\n'
             return subprocess.run([ROOT / 'tools/memphix/memphix-mcp'], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
-        assert 'only one can at a time' in other()
+        robot = lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$')
+        told = lambda: x11('search', '--onlyvisible', '--name', 'has finished using this computer')
+        sounds = lambda: (home / 'log').read_text(errors='replace').count('NOTIFY.WAV')
+        assert 'only one can at a time' in other('open_session')
+        assert 'open_session first' in other('close_session'), 'nobody closes the session of another'
         assert 'Shell_TrayWnd' in call('windows')
-        assert call('finish') == 'ok'
-        until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
-        assert 'Shell_TrayWnd' in other()
-        call('windows')
-        until(r'\d', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$'), 3)
-        mcp.stdin.close()
+        assert not told() and not sounds()
+        # Each end is told at once, by a balloon and a sound: when it is closed...
+        assert call('close_session') == 'ok'
+        until('no robot', lambda: robot() or 'no robot', 3)
+        until(r'\d', told, 3)
+        until('^1$', lambda: str(sounds()), 3)
+        assert 'open_session first' in call('windows', fails=True)
+        # ...and when the one who opened it goes without a word.
+        call('open_session')
+        until(r'\d', robot, 3)
+        mcp.kill()
         mcp.wait(10)
-        until('no robot', lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$') or 'no robot', 3)
-        # Three uses ended; one balloon and one sound tell it, after a quiet minute.
-        def told():
-            return x11('search', '--onlyvisible', '--name', 'has finished using this computer')
-        end = time.monotonic() + 50
-        while time.monotonic() < end:
-            assert not told(), 'the balloon waits'
-            time.sleep(1)
-        until(r'\d', told, 20)
-        until('NOTIFY.WAV', lambda: (home / 'log').read_text(errors='replace'), 3)
+        until('no robot', lambda: robot() or 'no robot', 3)
+        until('^2$', lambda: str(sounds()), 3)
+        assert 'Shell_TrayWnd' in other('open_session')
         print('automation: ok')
     finally:
-        if mcp:
+        if mcp and mcp.poll() is None:
             mcp.stdin.close()
             mcp.wait(10)
         session.terminate()

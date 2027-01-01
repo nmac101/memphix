@@ -62,7 +62,7 @@ inline void Answer(GDBusMethodInvocation *invocation, const std::string &text)
 {
     g_dbus_method_invocation_return_value(invocation, g_variant_new("(s)", Coded(text, "UTF-8", "WINDOWS-1252").c_str()));
 }
-// Whoever sits at the computer is told, until the caller says it is done or half a minute after its last call.
+// Whoever sits at the computer is told. The robot and the dot rest half a minute after the last call.
 constexpr char Notice[] = "A large language model is using this computer. Please do not use your mouse or keyboard until it is finished.";
 inline guint notice = 0;
 inline bool Tell(bool on) { AH_Desktop record{}; record.op = AH_DESK_NOTICE; if (on) strcpy(record.text, Notice); return ask && ask(record); }
@@ -72,57 +72,62 @@ inline void Unused()
     if (!notice) return;
     notice = 0; Tell(false); LinuxTray::Busy(false); LinuxRobot::Hide();
 }
-constexpr gint64 Lasts = 600 * G_USEC_PER_SEC;
-constexpr unsigned Quiet = 60; // seconds
-inline gint64 last_use = -Lasts, last_done = -Lasts;
-inline guint done = 0;
 inline void Used()
 {
-    const gint64 now = g_get_monotonic_time();
-    if (done) g_source_remove(std::exchange(done, 0)); // it came back
     if (notice) g_source_remove(notice);
-    else if (now - last_use >= Lasts && !Tell(true)) return; // Windows is still starting
-    last_use = now;
     LinuxTray::Busy(true); LinuxRobot::Show();
     notice = g_timeout_add_seconds(30, [](gpointer) -> gboolean { Unused(); return G_SOURCE_REMOVE; }, nullptr);
 }
-// Many short uses in a row are one: the balloon waits for a quiet minute, and
-// comes once in ten minutes. The robot and the dot go at once.
-inline void Finished()
-{
-    if (notice) g_source_remove(notice); Unused();
-    if (done || g_get_monotonic_time() - last_done < Lasts) return;
-    done = g_timeout_add_seconds(Quiet, [](gpointer) -> gboolean {
-        done = 0; last_done = g_get_monotonic_time();
-        if (!ask) return G_SOURCE_REMOVE;
-        AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, Done); ask(record);
-        record = {}; record.op = AH_DESK_BEEP; record.id = 2; ask(record);
-        return G_SOURCE_REMOVE; }, nullptr);
-}
-// Whoever uses the computer is asked first. A yes lasts until ten minutes after
-// the last call, a no for ten minutes.
+// A caller opens a session before it uses the computer and closes it at the end.
+// Each has one balloon at the start, and one with a sound at the end. It also ends
+// when the caller leaves the bus, or makes no call for ten minutes.
 inline std::function<unsigned()> idle; // milliseconds without input; the host sets it
-constexpr gint64 Away = 120 * G_USEC_PER_SEC, Unanswered = 60;
+constexpr gint64 Away = 120 * G_USEC_PER_SEC, Refusal = 600 * G_USEC_PER_SEC;
+constexpr unsigned Unanswered = 60, Forgotten = 600; // seconds
 constexpr char Refused[] = "error: the user of this computer did not allow it. Do not try again now; tell whoever gave you the task.";
-inline std::vector<GDBusMethodInvocation *> asking;
-inline gint64 allowed_until = 0, refused_until = 0, typed = 0;
-inline bool said_yes = false;
-inline std::string owner; // the only caller that may use it now, by its name on the bus
+constexpr char Starting[] = "error: Windows is still starting";
+inline GDBusMethodInvocation *asking = nullptr; // waits for the user's answer
+inline gint64 refused_until = 0, typed = 0;
+inline std::string owner; // who has the session or asks for it, by its name on the bus
+inline bool opened = false;
+inline guint watch = 0, unanswered = 0, forgotten = 0;
 inline std::string Sender(GDBusMethodInvocation *invocation) { return g_dbus_method_invocation_get_sender(invocation); }
-inline guint unanswered = 0;
 inline bool Question(bool on) { AH_Desktop record{}; record.op = AH_DESK_PERMIT; record.id = on; return ask && ask(record); }
-inline void Allow() { allowed_until = g_get_monotonic_time() + Lasts; Used(); }
+inline void Close()
+{
+    for (guint *timer : {&unanswered, &forgotten}) if (*timer) g_source_remove(std::exchange(*timer, 0));
+    if (watch) g_bus_unwatch_name(std::exchange(watch, 0));
+    owner.clear();
+    if (!std::exchange(opened, false)) return;
+    if (notice) g_source_remove(notice);
+    Unused();
+    if (!ask) return;
+    AH_Desktop record{}; record.op = AH_DESK_NOTICE; record.flags = 1; strcpy(record.text, Done); ask(record);
+    record = {}; record.op = AH_DESK_BEEP; record.id = 2; ask(record);
+}
+inline void Call()
+{
+    if (forgotten) g_source_remove(forgotten);
+    forgotten = g_timeout_add_seconds(Forgotten, [](gpointer) -> gboolean { forgotten = 0; Close(); return G_SOURCE_REMOVE; }, nullptr);
+    Used();
+}
+inline const char *Begin()
+{
+    if (!Tell(true)) { Close(); return Starting; }
+    opened = true; Call();
+    return "ok";
+}
+// The question is over, with this answer.
 inline void Permitted(const char *answer)
 {
-    if (unanswered) g_source_remove(std::exchange(unanswered, 0));
-    for (GDBusMethodInvocation *each : std::exchange(asking, {})) Answer(each, answer);
+    if (GDBusMethodInvocation *each = std::exchange(asking, nullptr)) { if (!opened) Close(); Answer(each, answer); }
 }
 inline void Decided(bool yes)
 {
-    if (asking.empty()) return;
-    said_yes = yes;
-    if (yes) owner = Sender(asking.back()), Allow(); else allowed_until = 0, refused_until = g_get_monotonic_time() + Lasts;
-    Permitted(yes ? "ok" : Refused);
+    if (!asking) return;
+    if (unanswered) g_source_remove(std::exchange(unanswered, 0));
+    if (!yes) refused_until = g_get_monotonic_time() + Refusal;
+    Permitted(yes ? Begin() : Refused);
 }
 // Somebody uses it: input in the last two minutes that is not of the caller.
 inline bool InUse(gint64 now)
@@ -145,35 +150,31 @@ inline bool Local(GDBusMethodInvocation *invocation)
     const size_t at = all.find(name);
     return at == std::string::npos || !all.compare(at + name.size(), 4, "127.") || !all.compare(at + name.size(), 4, "::1 ");
 }
-// Another caller has the computer, or waits for the user's answer. One that
-// crashed is no longer on the bus.
-inline bool Taken(GDBusMethodInvocation *invocation)
+inline void Open(GDBusMethodInvocation *invocation)
 {
-    const std::string other = !asking.empty() ? Sender(asking.back()) : g_get_monotonic_time() < allowed_until ? owner : "";
-    if (other.empty() || other == Sender(invocation)) return false;
-    GVariant *answer = g_dbus_connection_call_sync(g_dbus_method_invocation_get_connection(invocation), "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-        "NameHasOwner", g_variant_new("(s)", other.c_str()), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
-    gboolean there = TRUE;
-    if (answer) { g_variant_get(answer, "(b)", &there); g_variant_unref(answer); }
-    return there;
-}
-// `types`: the call presses keys of the real keyboard.
-inline void Permit(GDBusMethodInvocation *invocation, bool types)
-{
-    if (Taken(invocation)) return Answer(invocation, "error: another large language model is using this computer, and only one can at a time. Try again when it is finished.");
+    if (!owner.empty() && owner != Sender(invocation))
+        return Answer(invocation, "error: another large language model is using this computer, and only one can at a time. Try again when it is finished.");
+    if (opened) { Call(); return Answer(invocation, "ok"); }
+    if (asking) return Answer(invocation, "error: the user is being asked already");
     const gint64 now = g_get_monotonic_time();
     const bool local = Local(invocation);
     if (!local && now < refused_until) return Answer(invocation, Refused);
-    if (now >= allowed_until) said_yes = false;
-    if (local || said_yes || !InUse(now)) { if (types) typed = now; owner = Sender(invocation); Allow(); return Answer(invocation, "ok"); }
-    if (asking.empty())
-    {
-        if (!Question(true)) return Answer(invocation, "error: Windows is still starting");
-        unanswered = g_timeout_add_seconds(Unanswered, [](gpointer) -> gboolean {
-            unanswered = 0; Question(false); Permitted("error: the user of this computer was asked to allow it, and did not answer. Try again later.");
-            return G_SOURCE_REMOVE; }, nullptr);
-    }
-    asking.push_back(invocation);
+    owner = Sender(invocation);
+    watch = g_bus_watch_name_on_connection(g_dbus_method_invocation_get_connection(invocation), owner.c_str(), G_BUS_NAME_WATCHER_FLAGS_NONE, nullptr,
+        [](GDBusConnection *, const char *, gpointer) { if (asking) { Question(false); Permitted("error: gone"); } else Close(); }, nullptr, nullptr);
+    if (local || !InUse(now)) return Answer(invocation, Begin());
+    if (!Question(true)) { Close(); return Answer(invocation, Starting); }
+    asking = invocation;
+    unanswered = g_timeout_add_seconds(Unanswered, [](gpointer) -> gboolean {
+        unanswered = 0; Question(false); Permitted("error: the user of this computer was asked to allow it, and did not answer. Try again later.");
+        return G_SOURCE_REMOVE; }, nullptr);
+}
+// Whether the caller may do something now; else it has its answer.
+inline bool Allowed(GDBusMethodInvocation *invocation)
+{
+    if (opened && owner == Sender(invocation)) { Call(); return true; }
+    Answer(invocation, "error: no session is open. Call open_session first, and close_session when the whole task is done.");
+    return false;
 }
 // Where a row is, asked before the pointer goes there.
 inline std::function<void()> looked;
@@ -409,19 +410,20 @@ inline void Serve()
     static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Memphix'><method name='Do'>"
         "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
         "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method>"
-        "<method name='Finish'><arg type='s' direction='out'/></method></interface></node>", nullptr);
+        "<method name='Open'><arg type='s' direction='out'/></method><method name='Close'><arg type='s' direction='out'/></method></interface></node>", nullptr);
     static const GDBusInterfaceVTable table = {
         [](GDBusConnection *, const char *, const char *, const char *, const char *method, GVariant *arguments, GDBusMethodInvocation *invocation, gpointer) {
-            if (!strcmp(method, "Permit")) { gboolean types = FALSE; g_variant_get(arguments, "(b)", &types); return Permit(invocation, types); }
-            if (!strcmp(method, "Finish"))
+            if (!strcmp(method, "Open")) return Open(invocation);
+            if (!Allowed(invocation)) return;
+            if (!strcmp(method, "Close")) { Close(); return Answer(invocation, "ok"); }
+            if (!strcmp(method, "Permit")) // asked before each tool; true: it presses keys of the real keyboard
             {
-                if (owner == Sender(invocation)) { owner.clear(); Finished(); }
+                gboolean types = FALSE; g_variant_get(arguments, "(b)", &types);
+                if (types) typed = g_get_monotonic_time();
                 return Answer(invocation, "ok");
             }
-            if (g_get_monotonic_time() >= allowed_until || owner != Sender(invocation)) return Answer(invocation, "error: ask for permission first");
             const char *what = "", *text = ""; unsigned h = 0; int a = 0, b = 0;
             g_variant_get(arguments, "(&suii&s)", &what, &h, &a, &b, &text);
-            Allow();
             const bool select = !strcmp(what, "select");
             if (select && a < 0) return Answer(invocation, "error: there is no such row");
             if (!strcmp(what, "drawn"))

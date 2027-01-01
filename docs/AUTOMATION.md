@@ -3,8 +3,7 @@
 `memphix-mcp` is an [MCP](https://modelcontextprotocol.io) server: with it an AI
 model, or any MCP client, reads and uses the programs of a running Memphix
 session. Programs of Windows and Linux work alike. It posts messages to the
-controls instead of moving the mouse. Whoever uses the computer is asked first
-when the server is started from another computer.
+controls instead of moving the mouse.
 
 ```sh
 sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core
@@ -18,6 +17,7 @@ last two packages it still drives the programs of Windows.
 
 | Tool | Does |
 |---|---|
+| `open_session`, `close_session` | the first and the last call; see below |
 | `snapshot` | everything on the screen as text: the windows, and all that is in the one in use; `all`: in every window; `window`: in that one alone |
 | `windows` | lists the windows, with their ids |
 | `programs` | lists the running programs of Windows, also those without a window |
@@ -30,42 +30,44 @@ last two packages it still drives the programs of Windows.
 | `key` | a key to a control, or a chord on the real keyboard |
 | `focus`, `close`, `run` | windows and programs; `run` with `command` takes a whole command line as it is |
 | `screenshot` | the screen, or a part of it |
-| `finish` | says that the work is done; see below |
 
 Every action answers with the screen after it, as `snapshot` would, so a picture
 is only needed for pictures.
 
-## Permission
+## Sessions
 
-When somebody is using the computer, a window asks first: *A large language model
-is requesting permission to use this computer*, with **Allow** and **Disallow**.
-(The balloons of Windows have no buttons.) It opens without the focus, so typing
-does not answer it. No tool works before the answer, not even a screenshot.
+The model opens a session with `open_session`, works, and closes it with
+`close_session` when the whole task is done. Without an open session no other tool
+works, not even a screenshot. Only one is open at a time: another model gets an
+error until then. A session also ends when its client leaves, or makes no call for
+ten minutes.
+
+- At the start a balloon at the icon of Memphix says for fifteen seconds that a
+  language model uses the computer.
+- At the end, whichever it is, another says that the computer is free, with
+  `NOTIFY.WAV`.
+
+When somebody is using the computer, `open_session` asks first, in a window: *A
+large language model is requesting permission to use this computer*, with **Allow**
+and **Disallow**. (The balloons of Windows have no buttons.) It opens without the
+focus, so typing does not answer it.
 
 - A server that runs on the computer itself is never asked about, even after a
   Disallow. One started over SSH from another computer is (`SSH_CONNECTION`).
 - Somebody is using it if there was a key or a mouse movement in the last two
-  minutes, other than the server's own. Otherwise nothing is asked, until somebody
-  comes back.
-- Allow holds until ten minutes after the last call.
+  minutes, other than the server's own. Otherwise nothing is asked.
+- Allow holds for that session.
 - Disallow, Escape and the close button hold for ten minutes, whoever is there.
 - Without an answer in a minute the window goes, and the call fails.
-- Only one language model uses a session at a time. Another server gets an error
-  until the first one calls `finish`, leaves, or makes no call for ten minutes.
 
-While it is used, the icon of Memphix in the
-tray is a robot with a red dot that flashes, and the mouse pointer has that robot at its
-corner. The pointer slides to each control that the server clicks or types into, those of
-Linux programs too, and to the very row or icon; a click there has three short lines and the click sound of
-Explorer (`START.WAV`). The click itself goes to the control, not through the mouse, so
-it also works when another window is in the way. The robot can be in a screenshot. When the use begins, a balloon at the icon says for fifteen
-seconds that a language model uses the computer. None of them is in the lists of
-windows, and no click hits the balloon. All of them go when the server calls
-`finish` or its client leaves, else half a minute after the last call.
-
-After `finish`, or when the client leaves, a balloon and `NOTIFY.WAV` say that the computer is free. They wait
-for a minute without another use and come at most once in ten minutes, and the balloon at
-the start comes only after ten minutes without use. So many short uses in a row are announced once.
+While it is used, the icon of Memphix in the tray is a robot with a red dot that
+flashes, and the mouse pointer has that robot at its corner. They rest when there
+was no call for half a minute. The pointer slides to each control that the server
+clicks or types into, those of Linux programs too, and to the very row or icon; a
+click there has three short lines and the click sound of Explorer (`START.WAV`). The
+click itself goes to the control, not through the mouse, so it also works when
+another window is in the way. The robot can be in a screenshot. None of these is in
+the lists of windows, and no click hits the balloon.
 
 ## Limits
 

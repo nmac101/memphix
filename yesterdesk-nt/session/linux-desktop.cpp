@@ -216,8 +216,6 @@ static void sounds()
 {
     std::vector<std::string> keys{"sounds", "0", "0", ""};
     for (const auto &event : SoundTheme::Events) keys.push_back(SoundTheme::Key(event));
-    // shortcut: a scheme chosen in the Control Panel is theirs from the next login;
-    // wait for the registry key when somebody misses it.
     windows({"--dialog"}, keys, [](std::vector<std::string> files) { SoundTheme::Write("YesterDesk-NT", files); });
 }
 
@@ -251,6 +249,14 @@ int main(int count, char **arguments)
     dialogs.named = LinuxCast::Casts::Renew;
     dialogs.Serve();
     sounds();
+    if (const char *look = g_getenv("YESTERDESK_NT_LOOK")) // session/look.c writes there when the scheme changes
+    {
+        GFile *file = g_file_new_build_filename(look, "sounds", nullptr);
+        if (GFileMonitor *changes = g_file_monitor_file(file, G_FILE_MONITOR_NONE, nullptr, nullptr))
+            g_signal_connect(changes, "changed", G_CALLBACK(+[](GFileMonitor *, GFile *, GFile *, GFileMonitorEvent event) {
+                if (event == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT) sounds(); }), nullptr);
+        g_object_unref(file);
+    }
     LinuxSession::Autostart([&shell](const std::string &file, GDesktopAppInfo *app) {
         // XP and Windows 7 have a network icon of their own, and the supervisor starts fcitx5.
         if ((file == "nm-applet.desktop" && (shell == "xp" || shell == "win7")) || file.find("fcitx") != std::string::npos) return g_object_unref(app);

@@ -231,6 +231,17 @@ static void look(void)
     run(self, line);
 }
 
+/* Another sound scheme: session/linux-desktop.cpp, which looks at this file, makes Linux programs' sounds of it. */
+static void sounds_changed(void)
+{
+    WCHAR path[MAX_PATH + 8];
+    HANDLE file;
+
+    swprintf(path, ARRAYSIZE(path), L"%ls\\sounds", folder);
+    file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message)
@@ -240,8 +251,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         SetTimer(window, 1, 700, NULL);
         break;
     case WM_TIMER:
-        KillTimer(window, 1);
-        look();
+        KillTimer(window, wparam);
+        if (wparam == 2) sounds_changed();
+        else look();
         return 0;
     }
     return DefWindowProcW(window, message, wparam, lparam);
@@ -251,6 +263,8 @@ int wmain(int argc, WCHAR **argv)
 {
     WNDCLASSW class = { .lpfnWndProc = window_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"YesterDeskLook" };
     MSG message;
+    HKEY schemes = NULL;
+    HANDLE change = NULL;
 
     if (argc < 3 || argc > 4 || wcslen(argv[1]) >= MAX_PATH || wcslen(argv[2]) >= MAX_PATH) return 2;
     wcscpy(folder, argv[1]);
@@ -261,6 +275,21 @@ int wmain(int argc, WCHAR **argv)
     HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, class.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, class.hInstance, NULL);
     if (!window) return 1;
     look();
-    while (GetMessageW(&message, NULL, 0, 0) > 0) DispatchMessageW(&message);
-    return 0;
+    if (!RegCreateKeyExW(HKEY_CURRENT_USER, L"AppEvents\\Schemes\\Apps", 0, NULL, 0, KEY_NOTIFY, NULL, &schemes, NULL))
+        change = CreateEventW(NULL, FALSE, TRUE, NULL);
+    for (BOOL first = TRUE;;)
+    {
+        if (MsgWaitForMultipleObjects(change != NULL, &change, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 && change)
+        {
+            if (RegNotifyChangeKeyValue(schemes, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, change, TRUE))
+                change = NULL;
+            if (!first) SetTimer(window, 2, 700, NULL);
+            first = FALSE;
+        }
+        while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE))
+        {
+            if (message.message == WM_QUIT) return 0;
+            DispatchMessageW(&message);
+        }
+    }
 }

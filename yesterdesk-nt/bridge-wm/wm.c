@@ -3810,6 +3810,10 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->value_mask & XCB_CONFIG_WINDOW_SIBLING) set_value(&values, XCB_CONFIG_WINDOW_SIBLING, e->sibling);
         if (e->value_mask & XCB_CONFIG_WINDOW_STACK_MODE)
             set_value(&values, XCB_CONFIG_WINDOW_STACK_MODE, e->stack_mode);
+        /* The desktop is always at the bottom. Raised until restack(), it covered the taskbar:
+         * the wallpaper flashed over it when the desktop was clicked. It is told its place. */
+        if (c && c->kind == KIND_DESKTOP)
+            values.mask &= ~(XCB_CONFIG_WINDOW_SIBLING | XCB_CONFIG_WINDOW_STACK_MODE);
         if (c && c->fullscreen)
         {
             /* A client in full screen keeps covering the screen; it is told so. */

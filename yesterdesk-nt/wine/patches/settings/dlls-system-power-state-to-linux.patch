@@ -1,0 +1,96 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] ntdll, kernel32, powrprof: SetSystemPowerState and NtInitiatePowerAction put Linux to sleep
+
+Purpose: programs that put the computer to standby or hibernate it with
+SetSystemPowerState (download managers, shutdown timers) do so.
+Windows behavior: SetSystemPowerState(TRUE) suspends, FALSE hibernates, and
+it returns when the system is awake again, FALSE if it did not sleep.
+Wine before: SetSystemPowerState did nothing and returned TRUE;
+NtInitiatePowerAction returned STATUS_NOT_IMPLEMENTED. Only powrprof's
+SetSuspendState worked (dlls-power-options-to-linux).
+Change: what SetSuspendState did moves to NtInitiatePowerAction, for
+PowerActionSleep and PowerActionHibernate: the session's settings helper
+("settings sleep") asks logind, which locks the screen first. kernel32 and,
+through it, powrprof call that. The asynchronous flag does not wait for the
+helper. The other actions (shutdown, ...) stay unimplemented, and without the
+helper everything is as before.
+Evidence: learn.microsoft.com, SetSystemPowerState. tests/sleep-request.c with
+a script as the helper (32 and 64 bit): 7 of 12 checks failed before. No real
+computer was put to sleep for it.
+Scope: YESTERDESK_NT_SETTINGS.
+---
+ dlls/kernel32/powermgnt.c | 10 ++++++++--
+ dlls/ntdll/unix/system.c  | 11 +++++++++++
+ dlls/powrprof/powrprof.c  | 19 +++----------------
+ 3 files changed, 22 insertions(+), 18 deletions(-)
+
+diff --git a/dlls/kernel32/powermgnt.c b/dlls/kernel32/powermgnt.c
+--- a/dlls/kernel32/powermgnt.c
++++ b/dlls/kernel32/powermgnt.c
+@@ -120,8 +120,14 @@ BOOL WINAPI RequestDeviceWakeup(HANDLE device)
+ BOOL WINAPI SetSystemPowerState(BOOL suspend_or_hibernate,
+                                   BOOL force_flag)
+ {
+-    WARN("(): stub, harmless.\n");
+-    return TRUE;
++    NTSTATUS status;
++
++    TRACE( "(%d, %d)\n", suspend_or_hibernate, force_flag );
++
++    status = NtInitiatePowerAction( suspend_or_hibernate ? PowerActionSleep : PowerActionHibernate,
++                                    suspend_or_hibernate ? PowerSystemSleeping1 : PowerSystemHibernate, 0, FALSE );
++    /* without the session's settings helper there is nothing to ask, and programs go on */
++    return status == STATUS_NOT_IMPLEMENTED || set_ntstatus( status );
+ }
+ 
+ /***********************************************************************
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -5537,6 +5537,17 @@ NTSTATUS WINAPI NtRaiseHardError( NTSTATUS status, ULONG count,
+ NTSTATUS WINAPI NtInitiatePowerAction( POWER_ACTION action, SYSTEM_POWER_STATE state,
+                                        ULONG flags, BOOLEAN async )
+ {
++    const char *helper = getenv( "YESTERDESK_NT_SETTINGS" );
++
++    /* yesterdesk-nt: session/settings.c asks logind, which locks the screen first */
++    if (helper && *helper && (action == PowerActionSleep || action == PowerActionHibernate))
++    {
++        char sleep[] = "sleep", suspend[] = "suspend", hibernate[] = "hibernate";
++        char *argv[] = { (char *)helper, sleep, action == PowerActionHibernate ? hibernate : suspend, NULL };
++
++        TRACE( "(%d,%d,0x%08x,%d)\n", action, state, flags, async );
++        return __wine_unix_spawnvp( argv, !async ) ? STATUS_ACCESS_DENIED : STATUS_SUCCESS;
++    }
+     FIXME( "(%d,%d,0x%08x,%d),stub\n", action, state, flags, async );
+     return STATUS_NOT_IMPLEMENTED;
+ }
+diff --git a/dlls/powrprof/powrprof.c b/dlls/powrprof/powrprof.c
+--- a/dlls/powrprof/powrprof.c
++++ b/dlls/powrprof/powrprof.c
+@@ -427,22 +427,9 @@ BOOLEAN WINAPI SetActivePwrScheme(UINT uiID,
+ BOOLEAN WINAPI SetSuspendState(BOOLEAN Hibernate, BOOLEAN ForceCritical,
+ 	BOOLEAN DisableWakeEvent)
+ {
+-   char helper[1024], sleep[] = "sleep", suspend[] = "suspend", hibernate[] = "hibernate";
+-   char *argv[] = { helper, sleep, Hibernate ? hibernate : suspend, NULL };
+-
+-   /* yesterdesk-nt: the system goes to standby or hibernates (XP's Turn Off
+-    * Computer, its shell asks here): session/settings.c asks logind, which
+-    * locks the screen first. */
+-   if (GetEnvironmentVariableA("YESTERDESK_NT_SETTINGS", helper, sizeof(helper)) && helper[0])
+-   {
+-      TRACE("(%d, %d, %d)\n", Hibernate, ForceCritical, DisableWakeEvent);
+-      if (__wine_unix_spawnvp(argv, TRUE)) return failed(ERROR_ACCESS_DENIED);
+-      return TRUE;
+-   }
+-   /* FIXME: I have NO idea how you're supposed to call NtInitiatePowerAction
+-    * here, because it's not a documented function that I can find */
+-   FIXME("(%d, %d, %d) stub!\n", Hibernate, ForceCritical, DisableWakeEvent);
+-   return TRUE;
++   TRACE("(%d, %d, %d)\n", Hibernate, ForceCritical, DisableWakeEvent);
++   /* yesterdesk-nt: kernel32's does the same in ntdll; nothing tells of a wake event to disable */
++   return SetSystemPowerState(!Hibernate, ForceCritical);
+ }
+ 
+ BOOLEAN WINAPI WriteGlobalPwrPolicy(PGLOBAL_POWER_POLICY pGlobalPowerPolicy)

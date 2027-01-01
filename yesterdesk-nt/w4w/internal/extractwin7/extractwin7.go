@@ -248,10 +248,15 @@ var namedClasses = []struct {
 	id        int
 }{
 	{"{4D36E967-E325-11CE-BFC1-08002BE10318}", "storprop.dll", 17000}, // disk drives
+	{"{4D36E965-E325-11CE-BFC1-08002BE10318}", "storprop.dll", 17001}, // CD-ROM drives
 	{"{4D36E968-E325-11CE-BFC1-08002BE10318}", "dispci.dll", 3100},    // display adapters
 	{"{4D36E96E-E325-11CE-BFC1-08002BE10318}", "montr_ci.dll", 3100},  // monitors
 	{"{4D36E978-E325-11CE-BFC1-08002BE10318}", "msports.dll", 10000},  // ports
 	{"{4D36E97D-E325-11CE-BFC1-08002BE10318}", "", 0},                 // system devices (SysClass.dll, in the prefix)
+	{"{4D36E96C-E325-11CE-BFC1-08002BE10318}", "mmci.dll", 3000},      // sound devices
+	{"{36FC9E60-C465-11CF-8056-444553540000}", "", 0},                 // USB controllers (SysClass.dll too)
+	{"{50127DC3-0F36-415E-A6CC-4CB3BE910B65}", "procinst.dll", 100},   // processors
+	{"{72631E54-78A4-11D0-BCF7-00AA00B7B32A}", "batt.dll", 100},       // batteries
 	{"{6BDD1FC6-810F-11D0-BEC7-08002BE2092F}", "sti_ci.dll", 52},      // imaging devices
 	{"{745A17A0-74D3-11D0-B6FE-00A0C90F57DA}", "hid.dll", 101},        // human interface devices
 }

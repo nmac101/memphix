@@ -1,0 +1,361 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] server, ntdll, kernel32: SetThreadExecutionState keeps the system awake
+
+Purpose: a video player, a presentation or a long job that asks for it is not
+interrupted by the session's screen saver, by the monitor's power saving or
+by Power Options' standby.
+Windows behavior: as documented for SetThreadExecutionState. Each thread has
+a state. With ES_CONTINUOUS the flags last until the thread calls again with
+ES_CONTINUOUS or ends; without it they reset the idle timers once. The
+return value is the state before, NULL (0) on failure. ES_USER_PRESENT
+fails; ES_AWAYMODE_REQUIRED needs ES_CONTINUOUS.
+Wine before: one value for the whole process was stored, with a made-up first
+value, and nothing else happened: the idle time went on.
+Change: wineserver keeps the state of each thread. ES_SYSTEM_REQUIRED and
+ES_DISPLAY_REQUIRED send the desktop window the message that dinput sends
+for a joystick (its driver calls XResetScreenSaver, which sets back the
+counter that session/idle-watch.c follows), at once and, while a thread
+holds one of them with ES_CONTINUOUS, every 30 seconds: the shortest idle
+time to choose is a minute. There is one timer for all threads, and only as
+long as one holds: an idle machine is not woken up. A thread that ends or is
+killed lets go. The state at first is ES_CONTINUOUS.
+Limit: X has one idle time, so that ES_SYSTEM_REQUIRED alone keeps the
+display on as well, which Windows does not do.
+Evidence: learn.microsoft.com, SetThreadExecutionState. tests/execution-state.c
+(32 and 64 bit): 7 of 8 checks failed before. With "hold" and tests/x-idle.c
+in Xvfb the idle time passed 39 s before; now it goes back to 0 at once and
+every 30 s, and grows again once the thread ends or the program is killed.
+Scope: all programs.
+---
+ dlls/kernel32/powermgnt.c      |  3 +-
+ dlls/ntdll/unix/system.c       | 21 ++++++++++----
+ include/wine/server_protocol.h | 19 +++++++++++-
+ include/winnt.h                |  1 +
+ server/protocol.def            |  8 +++++
+ server/request_handlers.h      |  6 ++++
+ server/request_trace.h         | 13 +++++++++
+ server/thread.c                | 63 ++++++++++++++++++++++++++++++++++++++++
+ server/thread.h                |  1 +
+ 9 files changed, 126 insertions(+), 9 deletions(-)
+
+diff --git a/dlls/kernel32/powermgnt.c b/dlls/kernel32/powermgnt.c
+--- a/dlls/kernel32/powermgnt.c
++++ b/dlls/kernel32/powermgnt.c
+@@ -134,8 +134,7 @@ EXECUTION_STATE WINAPI SetThreadExecutionState(EXECUTION_STATE flags)
+ {
+     EXECUTION_STATE old;
+ 
+-    NtSetThreadExecutionState(flags, &old);
+-
++    if (!set_ntstatus( NtSetThreadExecutionState( flags, &old ))) return 0;
+     return old;
+ }
+ 
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -5363,7 +5363,7 @@ NTSTATUS WINAPI NtPowerInformation( POWER_INFORMATION_LEVEL level, void *input,
+         ULONG *state = output;
+         WARN("semi-stub: SystemExecutionState\n"); /* Needed for .NET Framework, but using a FIXME is really noisy. */
+         if (input != NULL) return STATUS_INVALID_PARAMETER;
+-        /* FIXME: The actual state should be the value set by SetThreadExecutionState which is not currently implemented. */
++        /* FIXME: The actual state should have the values set by SetThreadExecutionState. */
+         *state = ES_USER_PRESENT;
+         return STATUS_SUCCESS;
+     }
+@@ -5547,10 +5547,19 @@ NTSTATUS WINAPI NtInitiatePowerAction( POWER_ACTION action, SYSTEM_POWER_STATE s
+  */
+ NTSTATUS WINAPI NtSetThreadExecutionState( EXECUTION_STATE new_state, EXECUTION_STATE *old_state )
+ {
+-    static EXECUTION_STATE current = ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED | ES_USER_PRESENT;
++    unsigned int status;
+ 
+-    WARN( "(0x%x, %p): stub, harmless.\n", new_state, old_state );
+-    *old_state = current;
+-    if (!(current & ES_CONTINUOUS) || (new_state & ES_CONTINUOUS)) current = new_state;
+-    return STATUS_SUCCESS;
++    TRACE( "(0x%x, %p)\n", new_state, old_state );
++
++    if (new_state & ~(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED | ES_AWAYMODE_REQUIRED))
++        return STATUS_INVALID_PARAMETER;
++    if ((new_state & ES_AWAYMODE_REQUIRED) && !(new_state & ES_CONTINUOUS)) return STATUS_INVALID_PARAMETER;
++
++    SERVER_START_REQ( set_thread_execution_state )
++    {
++        req->state = new_state;
++        if (!(status = wine_server_call( req ))) *old_state = reply->old_state;
++    }
++    SERVER_END_REQ;
++    return status;
+ }
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -1437,6 +1437,20 @@ struct set_thread_info_reply
+ 
+ 
+ 
++struct set_thread_execution_state_request
++{
++    struct request_header __header;
++    unsigned int state;
++};
++struct set_thread_execution_state_reply
++{
++    struct reply_header __header;
++    unsigned int old_state;
++    char __pad_12[4];
++};
++
++
++
+ struct suspend_thread_request
+ {
+     struct request_header __header;
+@@ -6239,6 +6253,7 @@ enum request
+     REQ_get_thread_info,
+     REQ_get_thread_times,
+     REQ_set_thread_info,
++    REQ_set_thread_execution_state,
+     REQ_suspend_thread,
+     REQ_resume_thread,
+     REQ_queue_apc,
+@@ -6554,6 +6569,7 @@ union generic_request
+     struct get_thread_info_request get_thread_info_request;
+     struct get_thread_times_request get_thread_times_request;
+     struct set_thread_info_request set_thread_info_request;
++    struct set_thread_execution_state_request set_thread_execution_state_request;
+     struct suspend_thread_request suspend_thread_request;
+     struct resume_thread_request resume_thread_request;
+     struct queue_apc_request queue_apc_request;
+@@ -6867,6 +6883,7 @@ union generic_reply
+     struct get_thread_info_reply get_thread_info_reply;
+     struct get_thread_times_reply get_thread_times_reply;
+     struct set_thread_info_reply set_thread_info_reply;
++    struct set_thread_execution_state_reply set_thread_execution_state_reply;
+     struct suspend_thread_reply suspend_thread_reply;
+     struct resume_thread_reply resume_thread_reply;
+     struct queue_apc_reply queue_apc_reply;
+@@ -7160,6 +7177,6 @@ union generic_reply
+     struct get_shared_icon_reply get_shared_icon_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 941
++#define SERVER_PROTOCOL_VERSION 942
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/include/winnt.h b/include/winnt.h
+--- a/include/winnt.h
++++ b/include/winnt.h
+@@ -1148,6 +1148,7 @@ typedef enum _HEAP_INFORMATION_CLASS {
+ #define ES_SYSTEM_REQUIRED    0x00000001
+ #define ES_DISPLAY_REQUIRED   0x00000002
+ #define ES_USER_PRESENT       0x00000004
++#define ES_AWAYMODE_REQUIRED  0x00000040
+ #define ES_CONTINUOUS         0x80000000
+ 
+ #include <excpt.h>
+diff --git a/server/protocol.def b/server/protocol.def
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1347,6 +1347,14 @@ typedef volatile struct
+ #define SET_THREAD_INFO_DISABLE_BOOST   0x80
+ 
+ 
++/* Set what the current thread keeps awake (SetThreadExecutionState) */
++@REQ(set_thread_execution_state)
++    unsigned int state;        /* ES_* flags */
++@REPLY
++    unsigned int old_state;    /* previous flags */
++@END
++
++
+ /* Suspend a thread */
+ @REQ(suspend_thread)
+     obj_handle_t handle;       /* thread handle */
+diff --git a/server/request_handlers.h b/server/request_handlers.h
+--- a/server/request_handlers.h
++++ b/server/request_handlers.h
+@@ -24,6 +24,7 @@ DECL_HANDLER(set_process_info);
+ DECL_HANDLER(get_thread_info);
+ DECL_HANDLER(get_thread_times);
+ DECL_HANDLER(set_thread_info);
++DECL_HANDLER(set_thread_execution_state);
+ DECL_HANDLER(suspend_thread);
+ DECL_HANDLER(resume_thread);
+ DECL_HANDLER(queue_apc);
+@@ -336,6 +337,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+     (req_handler)req_get_thread_info,
+     (req_handler)req_get_thread_times,
+     (req_handler)req_set_thread_info,
++    (req_handler)req_set_thread_execution_state,
+     (req_handler)req_suspend_thread,
+     (req_handler)req_resume_thread,
+     (req_handler)req_queue_apc,
+@@ -824,6 +826,10 @@ C_ASSERT( offsetof(struct set_thread_info_request, token) == 40 );
+ C_ASSERT( offsetof(struct set_thread_info_request, disable_boost) == 44 );
+ C_ASSERT( offsetof(struct set_thread_info_request, mask) == 48 );
+ C_ASSERT( sizeof(struct set_thread_info_request) == 56 );
++C_ASSERT( offsetof(struct set_thread_execution_state_request, state) == 12 );
++C_ASSERT( sizeof(struct set_thread_execution_state_request) == 16 );
++C_ASSERT( offsetof(struct set_thread_execution_state_reply, old_state) == 8 );
++C_ASSERT( sizeof(struct set_thread_execution_state_reply) == 16 );
+ C_ASSERT( offsetof(struct suspend_thread_request, handle) == 12 );
+ C_ASSERT( sizeof(struct suspend_thread_request) == 16 );
+ C_ASSERT( offsetof(struct suspend_thread_reply, count) == 8 );
+diff --git a/server/request_trace.h b/server/request_trace.h
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -309,6 +309,16 @@ static void dump_set_thread_info_request( const struct set_thread_info_request *
+     dump_varargs_unicode_str( ", desc=", cur_size );
+ }
+ 
++static void dump_set_thread_execution_state_request( const struct set_thread_execution_state_request *req )
++{
++    fprintf( stderr, " state=%08x", req->state );
++}
++
++static void dump_set_thread_execution_state_reply( const struct set_thread_execution_state_reply *req )
++{
++    fprintf( stderr, " old_state=%08x", req->old_state );
++}
++
+ static void dump_suspend_thread_request( const struct suspend_thread_request *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
+@@ -3558,6 +3568,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_thread_info_request,
+     (dump_func)dump_get_thread_times_request,
+     (dump_func)dump_set_thread_info_request,
++    (dump_func)dump_set_thread_execution_state_request,
+     (dump_func)dump_suspend_thread_request,
+     (dump_func)dump_resume_thread_request,
+     (dump_func)dump_queue_apc_request,
+@@ -3870,6 +3881,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_thread_info_reply,
+     (dump_func)dump_get_thread_times_reply,
+     NULL,
++    (dump_func)dump_set_thread_execution_state_reply,
+     (dump_func)dump_suspend_thread_reply,
+     (dump_func)dump_resume_thread_reply,
+     (dump_func)dump_queue_apc_reply,
+@@ -4182,6 +4194,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+     "get_thread_info",
+     "get_thread_times",
+     "set_thread_info",
++    "set_thread_execution_state",
+     "suspend_thread",
+     "resume_thread",
+     "queue_apc",
+diff --git a/server/thread.c b/server/thread.c
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -50,6 +50,9 @@
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+ #include "windef.h"
++#include "winbase.h"
++#include "wingdi.h"
++#include "winuser.h"
+ #include "winternl.h"
+ #include "ddk/wdm.h"
+ 
+@@ -423,6 +426,7 @@ static inline void init_thread_structure( struct thread *thread )
+     thread->disable_boost   = 0;
+     thread->suspend         = 0;
+     thread->dbg_hidden      = 0;
++    thread->execution_state = ES_CONTINUOUS;
+     thread->bypass_proc_suspend = 0;
+     thread->desktop_users   = 0;
+     thread->token           = NULL;
+@@ -604,6 +608,56 @@ static struct list *thread_get_kernel_obj_list( struct object *obj )
+     return &thread->kernel_object;
+ }
+ 
++/* the shortest idle time that the screen saver and the power schemes have is a minute */
++static const timeout_t awake_interval = -30 * TICKS_PER_SEC;
++static struct timeout_user *awake_timeout;  /* only while a thread keeps something awake */
++static unsigned int awake_threads;
++
++static int is_awake( unsigned int state )
++{
++    return !!(state & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED));
++}
++
++/* the idle time is the display server's: the driver of the desktop window resets it */
++static void reset_idle_time( struct thread *thread )
++{
++    struct desktop *desktop = thread->desktop ? get_thread_desktop( thread, 0 ) : NULL;
++    struct winstation *winstation;
++
++    /* services and programs without windows have no desktop on the screen */
++    if (desktop && !desktop->top_window)
++    {
++        release_object( desktop );
++        desktop = NULL;
++    }
++    if (!desktop && (winstation = get_visible_winstation())) desktop = get_input_desktop( winstation );
++    if (!desktop) return;
++    post_desktop_message( desktop, WM_USER /* WM_WINE_NOTIFY_ACTIVITY */, 0, 0 );
++    release_object( desktop );
++}
++
++static void keep_awake( void *private )
++{
++    struct thread *thread;
++
++    LIST_FOR_EACH_ENTRY( thread, &thread_list, struct thread, entry )
++        if (is_awake( thread->execution_state )) reset_idle_time( thread );
++    awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
++}
++
++static void set_execution_state( struct thread *thread, unsigned int state )
++{
++    awake_threads += is_awake( state ) - is_awake( thread->execution_state );
++    thread->execution_state = state;
++    if (awake_threads && !awake_timeout)
++        awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
++    else if (!awake_threads && awake_timeout)
++    {
++        remove_timeout_user( awake_timeout );
++        awake_timeout = NULL;
++    }
++}
++
+ /* cleanup everything that is no longer needed by a dead thread */
+ /* used by destroy_thread and kill_thread */
+ static void cleanup_thread( struct thread *thread )
+@@ -611,6 +665,7 @@ static void cleanup_thread( struct thread *thread )
+     int i;
+ 
+     cleanup_thread_completion( thread );
++    set_execution_state( thread, ES_CONTINUOUS );
+     if (thread->context)
+     {
+         thread->context->status = STATUS_ACCESS_DENIED;
+@@ -1905,6 +1960,14 @@ DECL_HANDLER(set_thread_info)
+     }
+ }
+ 
++/* set what the current thread keeps awake */
++DECL_HANDLER(set_thread_execution_state)
++{
++    reply->old_state = current->execution_state;
++    if (is_awake( req->state )) reset_idle_time( current );
++    if (req->state & ES_CONTINUOUS) set_execution_state( current, req->state );
++}
++
+ /* suspend a thread */
+ DECL_HANDLER(suspend_thread)
+ {
+diff --git a/server/thread.h b/server/thread.h
+--- a/server/thread.h
++++ b/server/thread.h
+@@ -89,6 +89,7 @@ struct thread
+     int                    disable_boost; /* disable thread priority boost */
+     int                    suspend;       /* suspend count */
+     int                    dbg_hidden;    /* hidden from debugger */
++    unsigned int           execution_state; /* ES_* flags that last until they are set again */
+     int                    bypass_proc_suspend; /* will still run if the process is suspended */
+     obj_handle_t           desktop;       /* desktop handle */
+     int                    desktop_users; /* number of objects using the thread desktop */

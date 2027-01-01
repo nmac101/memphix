@@ -568,3 +568,13 @@ wine-fixes/comctl32-themed-button-ideal-size.patch
 window/winex11-restack-is-no-answer.patch
 win7-shell/winex11-win7-start-button-grows-with-image.patch
 shell-base/winex11-external-fading-popup-background.patch
+display/winex11-adapter-name-from-udev.patch
+storage/mountmgr-ports-come-and-go.patch
+win7-control-panel/setupapi-external-linux-devices.patch
+settings/dlls-accessibility-to-linux.patch
+settings/winex11-sticky-keys.patch
+wine-fixes/dlls-thread-execution-state.patch
+settings/dlls-system-power-state-to-linux.patch
+wine-fixes/ntdll-processor-current-speed.patch
+taskmgr/ntdll-external-linux-process-priority.patch
+taskmgr/dlls-io-counters.patch

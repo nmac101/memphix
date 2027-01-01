@@ -1,0 +1,37 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] ntdll: The processor's speed of the moment
+
+Purpose: programs that show the processor's speed (CPU monitors, gadgets)
+show what it is now.
+Windows behavior: PROCESSOR_POWER_INFORMATION's CurrentMhz is the current
+clock frequency, MaxMhz the highest one.
+Wine before: CurrentMhz was cpufreq's cpuinfo_max_freq, the same as MaxMhz.
+Change: CurrentMhz is cpufreq's scaling_cur_freq. Without that file it is
+what it was before.
+Evidence: learn.microsoft.com, PROCESSOR_POWER_INFORMATION; Linux's
+Documentation/admin-guide/pm/cpufreq.rst. tests/processor-speed.c: 5756 MHz
+for every processor before, 624 to 5700 MHz as in sysfs now. With cpufreq
+hidden it gives /proc/cpuinfo's speed as before.
+Scope: all programs.
+Upstream: yes.
+---
+ dlls/ntdll/unix/system.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -5403,6 +5403,13 @@ NTSTATUS WINAPI NtPowerInformation( POWER_INFORMATION_LEVEL level, void *input,
+                     if(f) fclose(f);
+                 }
+ 
++                snprintf(filename, sizeof(filename), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", i);
++                if ((f = fopen(filename, "r")))
++                {
++                    if (fscanf(f, "%u", &val) == 1 && val >= 1000) cpu_power[i].CurrentMhz = val / 1000;
++                    fclose(f);
++                }
++
+                 snprintf(filename, sizeof(filename), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", i);
+                 f = fopen(filename, "r");
+                 if(f && (fscanf(f, "%u", &val) == 1)) {

@@ -1,0 +1,337 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] win32u, user32: StickyKeys, FilterKeys, MouseKeys and ToggleKeys are kept and go to Linux
+
+Purpose: Accessibility Options (access.cpl) has to work, for Linux
+programs as well.
+Windows behavior (the documentation of SystemParametersInfo and of the
+four structures): the SET actions take the structure with its cbSize;
+the times of FILTERKEYS are at most 20000 ms, iMaxSpeed is 10 to 360 and
+iTimeToMaxSpeed 1000 to 5000; the button state bits of MOUSEKEYS are
+ignored; SPIF_UPDATEINIFILE keeps the values in the user profile.
+Wine before: SPI_SETFILTERKEYS, SPI_SETMOUSEKEYS, SPI_SETSTICKYKEYS and
+SPI_SETTOGGLEKEYS failed (ERROR_INVALID_SPI_VALUE), and the GET actions
+always gave zeros.
+Change: they are parameters as the others are, in Control Panel\
+Accessibility\StickyKeys, Keyboard Response, MouseKeys and ToggleKeys
+under Windows' names (iCtrlSpeed, which has no documented name, is
+WINE_CtrlSpeed). The defaults are off, without the hot keys, which Wine
+does not have. Where YESTERDESK_NT_SETTINGS names the session's helper,
+user32 runs "HELPER accessibility NAME=VALUE..." after a change, as it
+runs "HELPER input ..." for the mouse.
+Evidence: a program that sets all four, 32-bit and 64-bit. Before: all
+fail, zeros. After: all succeed; another process reads them back; without
+SPIF_UPDATEINIFILE the registry keeps the old value; a wait of 20001 ms, a
+speed of 5, a wrong cbSize and no pointer fail with
+ERROR_INVALID_PARAMETER; a helper script got one line for each change.
+Scope: every program; the helper only runs where YESTERDESK_NT_SETTINGS
+is set.
+---
+ dlls/user32/sysparams.c |   57 +++++++++++++-----
+ dlls/win32u/sysparams.c |  148 +++++++++++++++++++++++++++++++++++-------------
+ 2 files changed, 153 insertions(+), 52 deletions(-)
+
+diff --git a/dlls/user32/sysparams.c b/dlls/user32/sysparams.c
+--- a/dlls/user32/sysparams.c
++++ b/dlls/user32/sysparams.c
+@@ -304,14 +304,19 @@
+  *		SystemParametersInfoW (USER32.@)
+  */
+ /* yesterdesk-nt: the mouse and keyboard settings that the Linux system applies too
+- * (Mouse and Keyboard Properties), passed to the session's settings helper
++ * (Mouse and Keyboard Properties, Accessibility Options), passed to the session's settings helper
+  * (YESTERDESK_NT_SETTINGS, session/settings.c), which sets the X server's or the
+  * compositor's input. It gets them all, whichever changed. */
+ static void linux_input_settings( UINT action )
+ {
+-    char helper[1024], args[6][32], input[] = "input", *argv[9];
++    char helper[1024], args[13][32], command[] = "accessibility", *argv[16];
+     UINT speed = 10, delay = 1, rate = 31;
+-    int mouse[3] = { 0, 0, 0 };
++    int mouse[3] = { 0, 0, 0 }, count = 0;
++    FILTERKEYS filter = { sizeof(filter) };
++    MOUSEKEYS mouse_keys = { sizeof(mouse_keys) };
++    STICKYKEYS sticky = { sizeof(sticky) };
++    TOGGLEKEYS toggle = { sizeof(toggle) };
++    BOOL access = FALSE;
+     LARGE_INTEGER now;
+ 
+     switch (action)
+@@ -319,27 +324,51 @@
+     case SPI_SETMOUSE: case SPI_SETMOUSESPEED: case SPI_SETMOUSEBUTTONSWAP:
+     case SPI_SETKEYBOARDDELAY: case SPI_SETKEYBOARDSPEED:
+         break;
++    case SPI_SETFILTERKEYS: case SPI_SETMOUSEKEYS: case SPI_SETSTICKYKEYS: case SPI_SETTOGGLEKEYS:
++        access = TRUE;
++        break;
+     default:
+         return;
+     }
+     if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return;
+-    NtUserSystemParametersInfo( SPI_GETMOUSESPEED, 0, &speed, 0 );
+-    NtUserSystemParametersInfo( SPI_GETMOUSE, 0, mouse, 0 );
+     NtUserSystemParametersInfo( SPI_GETKEYBOARDDELAY, 0, &delay, 0 );
+     NtUserSystemParametersInfo( SPI_GETKEYBOARDSPEED, 0, &rate, 0 );
+-    sprintf( args[0], "speed=%u", speed );
+-    sprintf( args[1], "accel=%d", mouse[2] ? 1 : 0 );
+-    sprintf( args[2], "swap=%d", GetSystemMetrics( SM_SWAPBUTTON ) ? 1 : 0 );
+-    sprintf( args[3], "delay=%u", delay );
+-    sprintf( args[4], "rate=%u", rate );
++    sprintf( args[count++], "delay=%u", delay );
++    sprintf( args[count++], "rate=%u", rate );
++    if (access)
++    {
++        NtUserSystemParametersInfo( SPI_GETFILTERKEYS, 0, &filter, 0 );
++        NtUserSystemParametersInfo( SPI_GETMOUSEKEYS, 0, &mouse_keys, 0 );
++        NtUserSystemParametersInfo( SPI_GETSTICKYKEYS, 0, &sticky, 0 );
++        NtUserSystemParametersInfo( SPI_GETTOGGLEKEYS, 0, &toggle, 0 );
++        sprintf( args[count++], "sticky=%lu", sticky.dwFlags );
++        sprintf( args[count++], "toggle=%lu", toggle.dwFlags );
++        sprintf( args[count++], "filter=%lu", filter.dwFlags );
++        sprintf( args[count++], "filterwait=%lu", filter.iWaitMSec );
++        sprintf( args[count++], "filterdelay=%lu", filter.iDelayMSec );
++        sprintf( args[count++], "filterrepeat=%lu", filter.iRepeatMSec );
++        sprintf( args[count++], "filterbounce=%lu", filter.iBounceMSec );
++        sprintf( args[count++], "mousekeys=%lu", mouse_keys.dwFlags );
++        sprintf( args[count++], "mousespeed=%lu", mouse_keys.iMaxSpeed );
++        sprintf( args[count++], "mousetime=%lu", mouse_keys.iTimeToMaxSpeed );
++    }
++    else
++    {
++        strcpy( command, "input" );
++        NtUserSystemParametersInfo( SPI_GETMOUSESPEED, 0, &speed, 0 );
++        NtUserSystemParametersInfo( SPI_GETMOUSE, 0, mouse, 0 );
++        sprintf( args[count++], "speed=%u", speed );
++        sprintf( args[count++], "accel=%d", mouse[2] ? 1 : 0 );
++        sprintf( args[count++], "swap=%d", GetSystemMetrics( SM_SWAPBUTTON ) ? 1 : 0 );
++    }
+     /* The helper runs in the background: it applies only what is newer than
+      * what it applied last (the Mouse page swaps the buttons and back when it opens). */
+     NtQueryPerformanceCounter( &now, NULL );
+-    sprintf( args[5], "seq=%I64u", (ULONGLONG)now.QuadPart );
++    sprintf( args[count++], "seq=%I64u", (ULONGLONG)now.QuadPart );
+     argv[0] = helper;
+-    argv[1] = input;
+-    for (int i = 0; i < 6; i++) argv[2 + i] = args[i];
+-    argv[8] = NULL;
++    argv[1] = command;
++    for (int i = 0; i < count; i++) argv[2 + i] = args[i];
++    argv[2 + count] = NULL;
+     __wine_unix_spawnvp( argv, FALSE );
+ }
+ 
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -193,6 +193,10 @@
+     KEYBOARDPREF_KEY,
+     SCREENREADER_KEY,
+     AUDIODESC_KEY,
++    FILTERKEYS_KEY,
++    MOUSEKEYS_KEY,
++    STICKYKEYS_KEY,
++    TOGGLEKEYS_KEY,
+     NB_PARAM_KEYS
+ };
+ 
+@@ -209,6 +213,10 @@
+     "Control Panel\\Accessibility\\Keyboard Preference",
+     "Control Panel\\Accessibility\\Blind Access",
+     "Control Panel\\Accessibility\\AudioDescription",
++    "Control Panel\\Accessibility\\Keyboard Response",
++    "Control Panel\\Accessibility\\MouseKeys",
++    "Control Panel\\Accessibility\\StickyKeys",
++    "Control Panel\\Accessibility\\ToggleKeys",
+ };
+ 
+ /* System parameters storage */
+@@ -5940,6 +5948,24 @@
+ static UINT_ENTRY( SCREENSAVETIMEOUT, 300, DESKTOP_KEY, "ScreenSaveTimeOut" );
+ static UINT_ENTRY( WHEELSCROLLCHARS, 3, DESKTOP_KEY, "WheelScrollChars" );
+ static UINT_ENTRY( WHEELSCROLLLINES, 3, DESKTOP_KEY, "WheelScrollLines" );
++
++/* off, as on Windows; also without the hot keys (*KF_HOTKEYACTIVE), which there are none of */
++static UINT_ENTRY( FILTERKEYS_FLAGS, FKF_AVAILABLE | FKF_CONFIRMHOTKEY | FKF_HOTKEYSOUND | FKF_INDICATOR | FKF_CLICKON,
++                   FILTERKEYS_KEY, "Flags" );
++static UINT_ENTRY( FILTERKEYS_WAIT, 1000, FILTERKEYS_KEY, "DelayBeforeAcceptance" );
++static UINT_ENTRY( FILTERKEYS_DELAY, 1000, FILTERKEYS_KEY, "AutoRepeatDelay" );
++static UINT_ENTRY( FILTERKEYS_REPEAT, 500, FILTERKEYS_KEY, "AutoRepeatRate" );
++static UINT_ENTRY( FILTERKEYS_BOUNCE, 0, FILTERKEYS_KEY, "BounceTime" );
++static UINT_ENTRY( MOUSEKEYS_FLAGS, MKF_AVAILABLE | MKF_CONFIRMHOTKEY | MKF_HOTKEYSOUND | MKF_INDICATOR,
++                   MOUSEKEYS_KEY, "Flags" );
++static UINT_ENTRY( MOUSEKEYS_MAXSPEED, 80, MOUSEKEYS_KEY, "MaximumSpeed" );
++static UINT_ENTRY( MOUSEKEYS_TIMETOMAXSPEED, 3000, MOUSEKEYS_KEY, "TimeToMaximumSpeed" );
++static UINT_ENTRY( MOUSEKEYS_CTRLSPEED, 0, MOUSEKEYS_KEY, "WINE_CtrlSpeed" );
++static UINT_ENTRY( STICKYKEYS_FLAGS, SKF_AVAILABLE | SKF_CONFIRMHOTKEY | SKF_HOTKEYSOUND | SKF_INDICATOR |
++                   SKF_AUDIBLEFEEDBACK | SKF_TRISTATE | SKF_TWOKEYSOFF, STICKYKEYS_KEY, "Flags" );
++static UINT_ENTRY( TOGGLEKEYS_FLAGS, TKF_AVAILABLE | TKF_CONFIRMHOTKEY | TKF_HOTKEYSOUND | 0x20 /* TKF_INDICATOR */,
++                   TOGGLEKEYS_KEY, "Flags" );
++
+ static UINT_ENTRY_MIRROR( DOUBLECLKHEIGHT, 4, MOUSE_KEY, "DoubleClickHeight", DESKTOP_KEY );
+ static UINT_ENTRY_MIRROR( DOUBLECLKWIDTH, 4, MOUSE_KEY, "DoubleClickWidth", DESKTOP_KEY );
+ static UINT_ENTRY_MIRROR( MENUDROPALIGNMENT, 0, DESKTOP_KEY, "MenuDropAlignment", VERSION_KEY );
+@@ -6424,6 +6450,37 @@
+                             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER );
+ }
+ 
++/* FILTERKEYS, MOUSEKEYS, STICKYKEYS and TOGGLEKEYS are a size and then DWORDs, the flags first;
++ * bit 1 of the flags is *KF_AVAILABLE. */
++static BOOL get_access_entries( union sysparam_all_entry *const *entries, UINT count, DWORD *params )
++{
++    UINT i;
++
++    for (i = 0; i < count; i++) if (!get_entry( entries[i], 0, params + 1 + i )) return FALSE;
++    params[1] |= 2;
++    return TRUE;
++}
++
++static BOOL set_access_entries( union sysparam_all_entry *const *entries, UINT count, const DWORD *params, UINT flags )
++{
++    UINT i;
++
++    for (i = 0; i < count; i++) if (!set_entry( entries[i], params[1 + i], NULL, flags )) return FALSE;
++    return TRUE;
++}
++
++static union sysparam_all_entry *const filterkeys_entries[] =
++{
++    &entry_FILTERKEYS_FLAGS, &entry_FILTERKEYS_WAIT, &entry_FILTERKEYS_DELAY, &entry_FILTERKEYS_REPEAT,
++    &entry_FILTERKEYS_BOUNCE,
++};
++static union sysparam_all_entry *const mousekeys_entries[] =
++{
++    &entry_MOUSEKEYS_FLAGS, &entry_MOUSEKEYS_MAXSPEED, &entry_MOUSEKEYS_TIMETOMAXSPEED, &entry_MOUSEKEYS_CTRLSPEED,
++};
++static union sysparam_all_entry *const stickykeys_entries[] = { &entry_STICKYKEYS_FLAGS };
++static union sysparam_all_entry *const togglekeys_entries[] = { &entry_TOGGLEKEYS_FLAGS };
++
+ /***********************************************************************
+  *	     NtUserSystemParametersInfoForDpi   (win32u.@)
+  */
+@@ -6833,56 +6890,68 @@
+ 
+     case SPI_GETFILTERKEYS:
+     {
+-        LPFILTERKEYS filter_keys = ptr;
+-        WARN("SPI_GETFILTERKEYS not fully implemented\n");
+-        if (filter_keys && filter_keys->cbSize == sizeof(FILTERKEYS))
++        FILTERKEYS *filter_keys = ptr;
++        if (filter_keys && filter_keys->cbSize == sizeof(*filter_keys))
+         {
+-            /* Indicate that no FilterKeys feature available */
+-            filter_keys->dwFlags = 0;
+-            filter_keys->iWaitMSec = 0;
+-            filter_keys->iDelayMSec = 0;
+-            filter_keys->iRepeatMSec = 0;
+-            filter_keys->iBounceMSec = 0;
+-            ret = TRUE;
++            ret = get_access_entries( filterkeys_entries, ARRAY_SIZE(filterkeys_entries), ptr );
+         }
+         break;
+     }
+-    WINE_SPI_FIXME(SPI_SETFILTERKEYS);
++    case SPI_SETFILTERKEYS:
++    {
++        const FILTERKEYS *filter_keys = ptr;
++        if (filter_keys && filter_keys->cbSize == sizeof(*filter_keys) &&
++            filter_keys->iWaitMSec <= 20000 && filter_keys->iDelayMSec <= 20000 &&
++            filter_keys->iRepeatMSec <= 20000 && filter_keys->iBounceMSec <= 20000)
++            ret = set_access_entries( filterkeys_entries, ARRAY_SIZE(filterkeys_entries), ptr, winini );
++        else RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
++        break;
++    }
+ 
+     case SPI_GETTOGGLEKEYS:
+     {
+-        LPTOGGLEKEYS toggle_keys = ptr;
+-        WARN("SPI_GETTOGGLEKEYS not fully implemented\n");
+-        if (toggle_keys && toggle_keys->cbSize == sizeof(TOGGLEKEYS))
++        TOGGLEKEYS *toggle_keys = ptr;
++        if (toggle_keys && toggle_keys->cbSize == sizeof(*toggle_keys))
+         {
+-            /* Indicate that no ToggleKeys feature available */
+-            toggle_keys->dwFlags = 0;
+-            ret = TRUE;
++            ret = get_access_entries( togglekeys_entries, ARRAY_SIZE(togglekeys_entries), ptr );
+         }
+         break;
+     }
+-
+-    WINE_SPI_FIXME(SPI_SETTOGGLEKEYS);
++    case SPI_SETTOGGLEKEYS:
++    {
++        const TOGGLEKEYS *toggle_keys = ptr;
++        if (toggle_keys && toggle_keys->cbSize == sizeof(*toggle_keys))
++            ret = set_access_entries( togglekeys_entries, ARRAY_SIZE(togglekeys_entries), ptr, winini );
++        else RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
++        break;
++    }
+ 
+     case SPI_GETMOUSEKEYS:
+     {
+         MOUSEKEYS *mouse_keys = ptr;
+-        WARN("SPI_GETMOUSEKEYS not fully implemented\n");
+-        if (mouse_keys && mouse_keys->cbSize == sizeof(MOUSEKEYS))
++        if (mouse_keys && mouse_keys->cbSize == sizeof(*mouse_keys))
+         {
+-            /* Indicate that no MouseKeys feature available */
+-            mouse_keys->dwFlags = 0;
+-            mouse_keys->iMaxSpeed = 360;
+-            mouse_keys->iTimeToMaxSpeed = 1000;
+-            mouse_keys->iCtrlSpeed = 0;
+-            mouse_keys->dwReserved1 = 0;
+-            mouse_keys->dwReserved2 = 0;
+-            ret = TRUE;
++            mouse_keys->dwReserved1 = mouse_keys->dwReserved2 = 0;
++            ret = get_access_entries( mousekeys_entries, ARRAY_SIZE(mousekeys_entries), ptr );
+         }
+         break;
+     }
+-
+-    WINE_SPI_FIXME(SPI_SETMOUSEKEYS);
++    case SPI_SETMOUSEKEYS:
++    {
++        const MOUSEKEYS *mouse_keys = ptr;
++        if (mouse_keys && mouse_keys->cbSize == sizeof(*mouse_keys) &&
++            mouse_keys->iMaxSpeed >= 10 && mouse_keys->iMaxSpeed <= 360 &&
++            mouse_keys->iTimeToMaxSpeed >= 1000 && mouse_keys->iTimeToMaxSpeed <= 5000)
++        {
++            MOUSEKEYS copy = *mouse_keys;
++            /* MKF_MOUSEMODE, MKF_*BUTTONSEL and MKF_*BUTTONDOWN are not for programs to set
++             * (literal, as include/winuser.h has none of them) */
++            copy.dwFlags &= ~0xb3000000;
++            ret = set_access_entries( mousekeys_entries, ARRAY_SIZE(mousekeys_entries), (DWORD *)&copy, winini );
++        }
++        else RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
++        break;
++    }
+ 
+     case SPI_GETSHOWSOUNDS:
+         ret = get_entry( &entry_SHOWSOUNDS, val, ptr );
+@@ -6893,17 +6962,20 @@
+     case SPI_GETSTICKYKEYS:
+     {
+         STICKYKEYS *sticky_keys = ptr;
+-        WARN("SPI_GETSTICKYKEYS not fully implemented\n");
+-        if (sticky_keys && sticky_keys->cbSize == sizeof(STICKYKEYS))
++        if (sticky_keys && sticky_keys->cbSize == sizeof(*sticky_keys))
+         {
+-            /* Indicate that no StickyKeys feature available */
+-            sticky_keys->dwFlags = 0;
+-            ret = TRUE;
++            ret = get_access_entries( stickykeys_entries, ARRAY_SIZE(stickykeys_entries), ptr );
+         }
+         break;
+     }
+-
+-    WINE_SPI_FIXME(SPI_SETSTICKYKEYS);
++    case SPI_SETSTICKYKEYS:
++    {
++        const STICKYKEYS *sticky_keys = ptr;
++        if (sticky_keys && sticky_keys->cbSize == sizeof(*sticky_keys))
++            ret = set_access_entries( stickykeys_entries, ARRAY_SIZE(stickykeys_entries), ptr, winini );
++        else RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
++        break;
++    }
+ 
+     case SPI_GETACCESSTIMEOUT:
+     {

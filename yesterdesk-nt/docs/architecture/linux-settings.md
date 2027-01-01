@@ -27,6 +27,13 @@
   - "Driver Details" shows "ドライバ ファイルが必要でないか…" (No driver files are required, or ...).
   - "Resources" does not appear.
   - In Windows 7, the Wine session counts as elevated, so there is no "Change settings" button, and the update and uninstall buttons are enabled from the start.
+- Accessibility Options (StickyKeys, FilterKeys, MouseKeys, ToggleKeys):
+  - Wine (patch `dlls-accessibility-to-linux`) passes a change to `settings accessibility`, which sets the X server's own StickyKeys, SlowKeys, BounceKeys and MouseKeys (XKB). Linux programs follow them too.
+  - Windows programs follow the X server's StickyKeys (patch `winex11-sticky-keys`).
+  - At logon, `settings input-prefix` applies them from the prefix registry if one of them is on.
+  - The hot keys (Shift five times and others) do nothing. ToggleKeys sound only if the X server's bell does.
+- Device Manager and the "Hardware" pages list the disks, CD drives, processors, ports, USB controllers, sound cards and batteries of Linux (patch `setupapi-external-linux-devices`). The names come from the kernel and the udev database. In Windows 7 the names and icons of the classes are Windows 7's (`namedClasses` in `w4w/internal/extractwin7`).
+- Serial and printer ports are COMn and LPTn while Linux has them (patch `mountmgr-ports-come-and-go`). A USB serial adapter that is plugged in later becomes the lowest free COMn.
 - Power options (XP's powercfg.cpl and batmeter.dll):
   - As in XP, the power settings are stored in the registry (patch `dlls-power-options-to-linux`). The first power schemes come from the user's HIVEDEF.INF and HIVESFT.INF.
   - The session (`session/screen.c`) passes "Turn off monitor" and "System standby" of the selected scheme to idle-watch.
@@ -35,6 +42,8 @@
   - Without a power scheme, `dpms` from `session.json` stays in effect and the system does not go to standby.
   - Standby and hibernation appear on the screen only when Linux can do them (`/sys/power/state`; for hibernation, also swap).
   - Standby in XP's "Turn off computer" is also requested from logind.
+  - Programs that ask for standby with `SetSystemPowerState` get it the same way (patch `dlls-system-power-state-to-linux`).
+  - A Windows program that keeps the computer awake (`SetThreadExecutionState`, such as a video player) holds off the screen saver, the monitor's power saving and standby (patch `dlls-thread-execution-state`). Linux programs do the same through `org.freedesktop.ScreenSaver` ([linux-programs.md](linux-programs.md)).
 - Sounds and Audio Devices (XP's mmsys.cpl and mmdriver.inf) and Volume Control (XP's sndvol32.exe):
   - Wine plays sound through PulseAudio (also through PipeWire's pipewire-pulse), and maps device volume (`IAudioEndpointVolume`) to the volume and mute of PulseAudio sinks and sources (patch `dlls-sound-volume-to-linux`).
   - In the XP and ReactOS shells, the winmm mixer master is also that volume, and the on-screen slider moves when the volume is changed elsewhere.

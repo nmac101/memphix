@@ -1,0 +1,419 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] mountmgr.sys: Serial and parallel ports come and go with their hardware
+
+Purpose: a USB serial adapter has to be a COM port when it is plugged in,
+whatever number Linux gave it, as on Windows.
+Wine before: the ports were listed once, when the prefix started, and the
+list ended at the first missing number, so that a lone ttyUSB1 was not
+found; adapters plugged in later were not seen, and those pulled out
+stayed. The four ttyS that the kernel always makes were COM1 to COM4
+even without any serial hardware.
+Change: the scan goes over missing numbers, and leaves out the ttyS whose
+/sys/class/tty/ttyS*/type is 0 (no UART). A thread waits for the kernel's
+uevents (NETLINK_KOBJECT_UEVENT; no polling, one blocked thread) and scans
+again when a tty or lp comes or goes. A port keeps its COM number while
+others come and go; a new one takes the lowest free number. The device,
+its links, dosdevices and HKLM\HARDWARE\DEVICEMAP\SERIALCOMM follow, and
+programs get WM_DEVICECHANGE (DBT_DEVTYP_PORT, DBT_DEVNODES_CHANGED). The
+volatile key HKLM\Software\Wine\Unix Ports names the Linux device of each
+port, for setupapi. Numbers fixed in HKLM\Software\Wine\Ports stay so.
+Evidence: kernel uevents injected in a container with ttyS0, ttyS1 to
+ttyS3 (type 0), ttyUSB1 and lp0. Before: COM1 to COM4 on ttyS, no ttyUSB1,
+changes ignored. After: COM1, COM2 (ttyUSB1), LPT1; ttyACM0 in: COM3;
+ttyUSB1 out: COM2 gone, COM3 stays; ttyUSB0 in: COM2; lp0 out: LPT1 gone;
+SERIALCOMM, QueryDosDevice and the messages agree. A scan takes 0.9 ms.
+Limits: kernels before about 5.13 let only root read "type"; all ttyS
+stay there. Not tried with a real adapter.
+Scope: every program.
+---
+ dlls/mountmgr.sys/device.c   |  157 ++++++++++++++++++++++++++++++++++++-------
+ dlls/mountmgr.sys/mountmgr.c |    1 
+ dlls/mountmgr.sys/mountmgr.h |    1 
+ dlls/mountmgr.sys/unixlib.c  |   64 ++++++++++++++++-
+ dlls/mountmgr.sys/unixlib.h  |    1 
+ 5 files changed, 197 insertions(+), 27 deletions(-)
+
+diff --git a/dlls/mountmgr.sys/device.c b/dlls/mountmgr.sys/device.c
+--- a/dlls/mountmgr.sys/device.c
++++ b/dlls/mountmgr.sys/device.c
+@@ -106,6 +106,18 @@
+ static DRIVER_OBJECT *serial_driver;
+ static DRIVER_OBJECT *parallel_driver;
+ 
++struct port
++{
++    DEVICE_OBJECT *device;
++    char          *unix_path;
++    BOOL           user_defined;  /* stays, whether Linux has the device or not */
++};
++
++static struct port serial_ports[MAX_PORTS], parallel_ports[MAX_PORTS];  /* COM1 is the first */
++
++/* volatile: "COM1" = "/dev/ttyS0", for setupapi's devices */
++#define UNIX_PORTS_KEY L"Software\\Wine\\Unix Ports"
++
+ static CRITICAL_SECTION device_section;
+ static CRITICAL_SECTION_DEBUG critsect_debug =
+ {
+@@ -2290,16 +2302,31 @@
+ }
+ 
+ 
++/* send notification about a port that came or went */
++static void send_port_notify( const WCHAR *name, int code )
++{
++    char buffer[offsetof( DEV_BROADCAST_PORT_W, dbcp_name[8] )];
++    DEV_BROADCAST_PORT_W *info = (DEV_BROADCAST_PORT_W *)buffer;
++
++    info->dbcp_size       = sizeof(buffer);
++    info->dbcp_devicetype = DBT_DEVTYP_PORT;
++    info->dbcp_reserved   = 0;
++    lstrcpynW( info->dbcp_name, name, 8 );
++    BroadcastSystemMessageW( BSF_FORCEIFHUNG|BSF_QUERY, NULL, WM_DEVICECHANGE, code, (LPARAM)info );
++}
++
+ /* create a serial or parallel port */
+ static BOOL create_port_device( DRIVER_OBJECT *driver, int n, const char *unix_path,
+                                 const char *dosdevices_path, HKEY *windows_ports_key )
+ {
++    struct port *port = (driver == serial_driver ? serial_ports : parallel_ports) + n - 1;
+     const WCHAR *dos_name_format, *nt_name_format, *reg_value_format, *symlink_format, *default_device;
+     WCHAR dos_name[7], reg_value[256], nt_buffer[32], symlink_buffer[32];
+     UNICODE_STRING nt_name, symlink_name, default_name;
+     DEVICE_OBJECT *dev_obj;
+     NTSTATUS status;
+     const WCHAR *windows_ports_key_name;
++    HKEY unix_ports_key;
+     struct set_dosdev_symlink_params params = { dosdevices_path, unix_path };
+ 
+     /* create DOS device */
+@@ -2344,7 +2371,8 @@
+         IoCreateSymbolicLink( &default_name, &symlink_name );
+     }
+ 
+-    /* TODO: store information about the Unix device in the NT device */
++    port->device = dev_obj;
++    port->unix_path = strdup( unix_path );
+ 
+     /* create registry entry */
+     if (!*windows_ports_key)
+@@ -2355,19 +2383,117 @@
+     RegSetValueExW( *windows_ports_key, nt_name.Buffer, 0, REG_SZ,
+                     (BYTE *)reg_value, (lstrlenW( reg_value ) + 1) * sizeof(WCHAR) );
+ 
++    if (!RegCreateKeyExW( HKEY_LOCAL_MACHINE, UNIX_PORTS_KEY, 0, NULL, REG_OPTION_VOLATILE,
++                          KEY_SET_VALUE, NULL, &unix_ports_key, NULL ))
++    {
++        MultiByteToWideChar( CP_UNIXCP, 0, unix_path, -1, reg_value, ARRAY_SIZE(reg_value) );
++        RegSetValueExW( unix_ports_key, dos_name, 0, REG_SZ,
++                        (BYTE *)reg_value, (lstrlenW( reg_value ) + 1) * sizeof(WCHAR) );
++        RegCloseKey( unix_ports_key );
++    }
++
+     return TRUE;
+ }
+ 
++static void remove_port_device( DRIVER_OBJECT *driver, int n )
++{
++    BOOL serial = driver == serial_driver;
++    struct port *port = (serial ? serial_ports : parallel_ports) + n - 1;
++    WCHAR name[32], dos_name[7];
++    UNICODE_STRING str;
++    char dosdev[8];
++    struct set_dosdev_symlink_params params = { dosdev, NULL };
++
++    sprintf( dosdev, serial ? "com%u" : "lpt%u", n );
++    MOUNTMGR_CALL( set_dosdev_symlink, &params );
++
++    swprintf( dos_name, ARRAY_SIZE(dos_name), serial ? L"COM%u" : L"LPT%u", n );
++    swprintf( name, ARRAY_SIZE(name), L"\\DosDevices\\%s", dos_name );
++    RtlInitUnicodeString( &str, name );
++    IoDeleteSymbolicLink( &str );
++    if (n == 1)
++    {
++        RtlInitUnicodeString( &str, serial ? L"\\DosDevices\\AUX" : L"\\DosDevices\\PRN" );
++        IoDeleteSymbolicLink( &str );
++    }
++
++    swprintf( name, ARRAY_SIZE(name), serial ? L"\\Device\\Serial%u" : L"\\Device\\Parallel%u", n - 1 );
++    RegDeleteKeyValueW( HKEY_LOCAL_MACHINE, serial ? L"HARDWARE\\DEVICEMAP\\SERIALCOMM"
++                                                   : L"HARDWARE\\DEVICEMAP\\PARALLEL PORTS", name );
++    RegDeleteKeyValueW( HKEY_LOCAL_MACHINE, UNIX_PORTS_KEY, dos_name );
++
++    IoDeleteDevice( port->device );
++    free( port->unix_path );
++    memset( port, 0, sizeof(*port) );
++}
++
++/* Brings the ports to what Linux has now. A port keeps its number until its device is gone. */
++static void update_ports( DRIVER_OBJECT *driver, BOOL notify )
++{
++    BOOL serial = driver == serial_driver, changed = FALSE;
++    struct port *ports = serial ? serial_ports : parallel_ports;
++    char devices[4096], dosdev[8];
++    const char *device;
++    struct detect_ports_params params = { devices, sizeof(devices) };
++    HKEY windows_ports_key = NULL;
++    WCHAR name[7];
++    int i;
++
++    if (serial) MOUNTMGR_CALL( detect_serial_ports, &params );
++    else MOUNTMGR_CALL( detect_parallel_ports, &params );
++
++    for (i = 0; i < MAX_PORTS; i++)
++    {
++        if (!ports[i].unix_path || ports[i].user_defined) continue;
++        for (device = devices; *device; device += strlen(device) + 1)
++            if (!strcmp( device, ports[i].unix_path )) break;
++        if (*device) continue;
++        TRACE( "%s is gone\n", debugstr_a(ports[i].unix_path) );
++        remove_port_device( driver, i + 1 );
++        swprintf( name, ARRAY_SIZE(name), serial ? L"COM%u" : L"LPT%u", i + 1 );
++        if (notify) send_port_notify( name, DBT_DEVICEREMOVECOMPLETE );
++        changed = TRUE;
++    }
++
++    for (device = devices; *device; device += strlen(device) + 1)
++    {
++        for (i = 0; i < MAX_PORTS; i++)
++            if (ports[i].unix_path && !ports[i].user_defined && !strcmp( device, ports[i].unix_path )) break;
++        if (i < MAX_PORTS) continue;
++        for (i = 0; i < MAX_PORTS && ports[i].unix_path; i++) /* nothing */;
++        if (i == MAX_PORTS) break;
++        sprintf( dosdev, serial ? "com%u" : "lpt%u", i + 1 );
++        if (!create_port_device( driver, i + 1, device, dosdev, &windows_ports_key )) continue;
++        swprintf( name, ARRAY_SIZE(name), serial ? L"COM%u" : L"LPT%u", i + 1 );
++        if (notify) send_port_notify( name, DBT_DEVICEARRIVAL );
++        changed = TRUE;
++    }
++    RegCloseKey( windows_ports_key );
++
++    if (changed && notify)
++        BroadcastSystemMessageW( BSF_FORCEIFHUNG|BSF_QUERY, NULL, WM_DEVICECHANGE, DBT_DEVNODES_CHANGED, 0 );
++}
++
++DWORD WINAPI port_thread( void *arg )
++{
++    while (!MOUNTMGR_CALL( wait_port_change, NULL ))
++    {
++        update_ports( serial_driver, TRUE );
++        update_ports( parallel_driver, TRUE );
++    }
++    return 0;
++}
++
+ /* find and create serial or parallel ports */
+-static void create_port_devices( DRIVER_OBJECT *driver, const char *devices )
++static void create_port_devices( DRIVER_OBJECT *driver )
+ {
++    struct port *ports = driver == serial_driver ? serial_ports : parallel_ports;
+     const char *dosdev_fmt;
+     char dosdev[8];
+     HKEY wine_ports_key = NULL, windows_ports_key = NULL;
+     char unix_path[256];
+     const WCHAR *port_prefix;
+     WCHAR reg_value[256];
+-    BOOL used[MAX_PORTS];
+     WCHAR port[7];
+     DWORD port_len, type, size;
+     int i, n;
+@@ -2389,7 +2515,6 @@
+                      KEY_QUERY_VALUE, NULL, &wine_ports_key, NULL );
+ 
+     /* add user-defined serial ports */
+-    memset(used, 0, sizeof(used));
+     for (i = 0; ; i++)
+     {
+         port_len = ARRAY_SIZE(port);
+@@ -2408,20 +2533,14 @@
+                     unix_path, sizeof(unix_path), NULL, NULL))
+             continue;
+ 
+-        used[n - 1] = TRUE;
+         sprintf( dosdev, dosdev_fmt, n );
+-        create_port_device( driver, n, unix_path, dosdev, &windows_ports_key );
++        if (create_port_device( driver, n, unix_path, dosdev, &windows_ports_key ))
++            ports[n - 1].user_defined = TRUE;
+     }
+ 
+     /* look for ports in the usual places */
+ 
+-    for (n = 1; *devices; n++, devices += strlen(devices) + 1)
+-    {
+-        while (n <= MAX_PORTS && used[n - 1]) n++;
+-        if (n > MAX_PORTS) break;
+-        sprintf( dosdev, dosdev_fmt, n );
+-        create_port_device( driver, n, devices, dosdev, &windows_ports_key );
+-    }
++    update_ports( driver, FALSE );
+ 
+     RegCloseKey( wine_ports_key );
+     RegCloseKey( windows_ports_key );
+@@ -2430,14 +2549,10 @@
+ /* driver entry point for the serial port driver */
+ NTSTATUS WINAPI serial_driver_entry( DRIVER_OBJECT *driver, UNICODE_STRING *path )
+ {
+-    char devices[4096];
+-    struct detect_ports_params params = { devices, sizeof(devices) };
+-
+     serial_driver = driver;
+     /* TODO: fill in driver->MajorFunction */
+ 
+-    MOUNTMGR_CALL( detect_serial_ports, &params );
+-    create_port_devices( driver, devices );
++    create_port_devices( driver );
+ 
+     return STATUS_SUCCESS;
+ }
+@@ -2445,14 +2560,10 @@
+ /* driver entry point for the parallel port driver */
+ NTSTATUS WINAPI parallel_driver_entry( DRIVER_OBJECT *driver, UNICODE_STRING *path )
+ {
+-    char devices[4096];
+-    struct detect_ports_params params = { devices, sizeof(devices) };
+-
+     parallel_driver = driver;
+     /* TODO: fill in driver->MajorFunction */
+ 
+-    MOUNTMGR_CALL( detect_parallel_ports, &params );
+-    create_port_devices( driver, devices );
++    create_port_devices( driver );
+ 
+     return STATUS_SUCCESS;
+ }
+diff --git a/dlls/mountmgr.sys/mountmgr.c b/dlls/mountmgr.sys/mountmgr.c
+--- a/dlls/mountmgr.sys/mountmgr.c
++++ b/dlls/mountmgr.sys/mountmgr.c
+@@ -622,6 +622,7 @@
+ 
+     IoCreateDriver( &driver_serial, serial_driver_entry );
+     IoCreateDriver( &driver_parallel, parallel_driver_entry );
++    CloseHandle( CreateThread( NULL, 0, port_thread, NULL, 0, NULL ));
+ 
+     return status;
+ }
+diff --git a/dlls/mountmgr.sys/mountmgr.h b/dlls/mountmgr.sys/mountmgr.h
+--- a/dlls/mountmgr.sys/mountmgr.h
++++ b/dlls/mountmgr.sys/mountmgr.h
+@@ -53,6 +53,7 @@
+ extern NTSTATUS WINAPI harddisk_driver_entry( DRIVER_OBJECT *driver, UNICODE_STRING *path );
+ extern NTSTATUS WINAPI serial_driver_entry( DRIVER_OBJECT *driver, UNICODE_STRING *path );
+ extern NTSTATUS WINAPI parallel_driver_entry( DRIVER_OBJECT *driver, UNICODE_STRING *path );
++extern DWORD WINAPI port_thread( void *arg );
+ 
+ enum scsi_device_type
+ {
+diff --git a/dlls/mountmgr.sys/unixlib.c b/dlls/mountmgr.sys/unixlib.c
+--- a/dlls/mountmgr.sys/unixlib.c
++++ b/dlls/mountmgr.sys/unixlib.c
+@@ -41,6 +41,9 @@
+ # include <sys/statvfs.h>
+ #endif
+ #include <unistd.h>
++#ifdef __linux__
++# include <linux/netlink.h>
++#endif
+ 
+ #include "unixlib.h"
+ #include "wine/debug.h"
+@@ -123,18 +126,32 @@
+ #endif
+ }
+ 
++/* Linux has a fixed number of ttyS devices; those without a UART have the type 0 (PORT_UNKNOWN). */
++static BOOL is_empty_port( const char *unix_path )
++{
++    char path[64];
++    FILE *file;
++    BOOL ret;
++
++    snprintf( path, sizeof(path), "/sys/class/tty/%s/type", unix_path + 5 );
++    if (!(file = fopen( path, "r" ))) return FALSE;
++    ret = fgetc( file ) == '0';
++    fclose( file );
++    return ret;
++}
++
+ static void detect_devices( const char **paths, char *names, ULONG size )
+ {
+     while (*paths)
+     {
+         char unix_path[32];
+-        unsigned int i = 0;
++        unsigned int i;
+ 
+-        for (;;)
++        for (i = 0; i < 256; i++)
+         {
+-            int len = snprintf( unix_path, sizeof(unix_path), *paths, i++ );
++            int len = snprintf( unix_path, sizeof(unix_path), *paths, i );
+             if (len + 2 > size) break;
+-            if (access( unix_path, F_OK ) != 0) break;
++            if (access( unix_path, F_OK ) != 0 || is_empty_port( unix_path )) continue;
+             strcpy( names, unix_path );
+             names += len + 1;
+             size -= len + 1;
+@@ -523,6 +540,44 @@
+     return STATUS_SUCCESS;
+ }
+ 
++/* Waits until the kernel reports a port that came or went. The first call only
++ * starts to listen, for the caller to look for what changed before it did. */
++static NTSTATUS wait_port_change( void *args )
++{
++#ifdef __linux__
++    static int fd = -1;
++    struct sockaddr_nl addr = { .nl_family = AF_NETLINK, .nl_groups = 1 };
++    char buffer[8192], *name;
++
++    if (fd == -1)
++    {
++        if ((fd = socket( AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT )) == -1)
++            return errno_to_status( errno );
++        return bind( fd, (struct sockaddr *)&addr, sizeof(addr) ) ? errno_to_status( errno ) : STATUS_SUCCESS;
++    }
++    for (;;)
++    {
++        socklen_t addr_len = sizeof(addr);
++        ssize_t size = recvfrom( fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr *)&addr, &addr_len );
++
++        if (size == -1)
++        {
++            if (errno == EINTR) continue;
++            if (errno == ENOBUFS) return STATUS_SUCCESS;  /* events were lost */
++            return errno_to_status( errno );
++        }
++        if (addr.nl_pid) continue;  /* not the kernel */
++        buffer[size] = 0;
++        /* "add@/devices/.../tty/ttyUSB0", then the variables after its null */
++        if (strncmp( buffer, "add@", 4 ) && strncmp( buffer, "remove@", 7 )) continue;
++        if (!(name = strrchr( buffer, '/' ))) continue;
++        if (!strncmp( name, "/tty", 4 ) || !strncmp( name, "/lp", 3 )) return STATUS_SUCCESS;
++    }
++#else
++    return STATUS_NOT_SUPPORTED;
++#endif
++}
++
+ static NTSTATUS set_shell_folder( void *args )
+ {
+     const struct set_shell_folder_params *params = args;
+@@ -696,6 +751,7 @@
+     check_device_access,
+     detect_serial_ports,
+     detect_parallel_ports,
++    wait_port_change,
+     set_shell_folder,
+     get_shell_folder,
+     dhcp_request,
+diff --git a/dlls/mountmgr.sys/unixlib.h b/dlls/mountmgr.sys/unixlib.h
+--- a/dlls/mountmgr.sys/unixlib.h
++++ b/dlls/mountmgr.sys/unixlib.h
+@@ -191,6 +191,7 @@
+     unix_check_device_access,
+     unix_detect_serial_ports,
+     unix_detect_parallel_ports,
++    unix_wait_port_change,
+     unix_set_shell_folder,
+     unix_get_shell_folder,
+     unix_dhcp_request,

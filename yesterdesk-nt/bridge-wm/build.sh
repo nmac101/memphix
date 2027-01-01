@@ -289,7 +289,7 @@ helper supervisor session/supervisor.c "xcb xcb-randr glib-2.0" -I"$root/session
 helper keyboard session/keyboard.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 # What Windows' settings dialogs change on the Linux system (session/settings.c),
 # which Wine runs (YESTERDESK_NT_SETTINGS) and the supervisor at logon.
-helper settings session/settings.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
+helper settings session/settings.c "glib-2.0 x11" -I"$root/session" "$root/session/w4w.c" -lm
 # yesterdesk-nt-wine (session/wine.c): "wine" as the session runs it, from outside
 # the session; session/install.sh puts it into ~/.local/bin.
 helper yesterdesk-nt-wine session/wine.c glib-2.0 -I"$root/session" "$root/session/shells.c" \

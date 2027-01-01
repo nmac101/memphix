@@ -221,6 +221,12 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
 - `tests/xp_language.py [ja=ASSETS] [en=ASSETS] [de=ASSETS]`: checks that `w4w media` correctly determines the language of extracted files.
   - The test is skipped if there are no ASSETS.
 - `tests/extraction_integration.py [ASSETS]`: extracts from an installed Windows directory with `w4w extract` (skipped if there is no ASSETS).
+- Win32 programs that show what Windows programs see of the Linux kernel (compile with mingw, run in a prefix):
+  - `tests/execution-state.c` with `tests/x-idle.c`: SetThreadExecutionState and X's idle time.
+  - `tests/sleep-request.c`: SetSystemPowerState and NtInitiatePowerAction, with a script in place of the settings helper (`YESTERDESK_NT_SETTINGS`). Do not run it with the real helper: the computer goes to sleep.
+  - `tests/processor-speed.c`, `tests/io-counters.c`, `tests/task-manager-priority.c` with `tests/linux-threads.c`: the processor's speed, I/O counters, and priority and affinity of Linux processes.
+  - `tests/serial-ports.c` with `tests/uevent.py`: ports that come and go (in a container with its own network namespace).
+  - `tests/linux-devices.c`: the devices of Device Manager. `tests/accessibility.c`: StickyKeys, FilterKeys, MouseKeys and ToggleKeys.
 - Unit tests of the parts that came from LunaticOS:
   - The tests are `tests/removable.py`, `tests/iso_mount.py`, `tests/smb_connect.py`, `tests/smb_share.py`, `tests/netdrive_watch.py`, `tests/network_places.py`, `tests/samba_setup.py`, `tests/account*.py`, `tests/polkit_agent.py`, `tests/permission_prompt.py ASSETS...`, `tests/permission_drive.py ASSETS`, `tests/screen_guard.py`, `tests/logind_watch.py`, `tests/brightness.py`, `tests/logoff.py`, `tests/posix_acl.py`, `tests/wine_dacl.py`, `tests/dacl_backup.py`, `tests/keyboard.py`, `tests/shell_verbs.py`, `tests/settings_helper.py` and `tests/wifi_connect.py`.
   - `tests/permission_prompt.py` and `tests/permission_drive.py` test the administrator password screen `greeter/permission.c`. `tests/permission_prompt.py` tests the drawn content for each of the XP, ReactOS and Windows 7 extraction directories. `tests/permission_drive.py` tests the input and the exchange with the polkit helper program. Both run without X.

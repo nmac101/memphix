@@ -1,0 +1,219 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] winex11.drv: Name a display adapter that Vulkan does not know as the udev database does
+
+Purpose: on a PC without Vulkan (a GeForce 8 on nouveau, every old card)
+the display adapter was called "nouveau", or "Wine Adapter", with PCI ID
+0000:0000, in Device Manager and in Display Properties.
+Wine before: the name and the PCI ID come from the Vulkan device that
+belongs to the RandR provider; without one, the name is the provider's,
+which is the X driver's name, and there is no ID. Xvfb and X servers
+without a provider get "Wine Adapter".
+Change: when Vulkan does not know the provider, the display controllers
+of /sys/bus/pci/devices (class 0x03; the one the firmware started first,
+then in their order) give the vendor and device ID, and the udev database
+(/run/udev/data) the name that hwdb has for them. Without any provider
+only if the PC has exactly one. Without a udev record nothing changes.
+include/wine/udev_names.h makes the short name ("NVIDIA GeForce 8400 GS");
+setupapi uses it too. Files are only read when Wine reads the display
+devices anew, and only when Vulkan gave nothing.
+Evidence: a stand-in libXrandr with a provider "nouveau" and a sysfs tree
+with one 10de:06e4: before "nouveau (PCI\VEN_0000&DEV_0000)", after
+"NVIDIA GeForce 8400 GS Rev. 2 (PCI\VEN_10DE&DEV_06E4)"; without the udev
+record "nouveau" as before; Xvfb with two GPUs "Wine Adapter" as before.
+Not tried on nouveau itself.
+Scope: every program: the names are in the registry that the whole prefix
+shares, and with Vulkan they are the hardware's already.
+---
+ dlls/winex11.drv/xrandr.c |   66 +++++++++++++++++++++++++++++++++++++++++++--
+ include/Makefile.in       |    1 
+ include/wine/udev_names.h |   67 ++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 132 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/winex11.drv/xrandr.c b/dlls/winex11.drv/xrandr.c
+--- a/dlls/winex11.drv/xrandr.c
++++ b/dlls/winex11.drv/xrandr.c
+@@ -27,6 +27,7 @@
+ #include "config.h"
+ 
+ #include <assert.h>
++#include <dirent.h>
+ #include <X11/Xlib.h>
+ #ifdef HAVE_X11_EXTENSIONS_XRANDR_H
+ #include <X11/extensions/Xrandr.h>
+@@ -42,6 +43,7 @@
+ 
+ #ifdef SONAME_LIBXRANDR
+ 
++#include "wine/udev_names.h"
+ #include "wine/vulkan.h"
+ #include "wine/vulkan_driver.h"
+ 
+@@ -820,6 +822,65 @@
+     return ret;
+ }
+ 
++/* Reads a file of the PCI device ENTRY, or its record in the udev database for a NULL FILE. */
++static BOOL read_pci_file( const struct dirent *entry, const char *file, char *buffer, size_t size )
++{
++    char path[300];
++    size_t len;
++    FILE *f;
++
++    if (file) snprintf( path, sizeof(path), "/sys/bus/pci/devices/%s/%s", entry->d_name, file );
++    else snprintf( path, sizeof(path), "/run/udev/data/+pci:%s", entry->d_name );
++    if (!(f = fopen( path, "r" ))) return FALSE;
++    len = fread( buffer, 1, size - 1, f );
++    fclose( f );
++    buffer[len] = 0;
++    return len > 0;
++}
++
++static int is_pci_display( const struct dirent *entry )
++{
++    char class[16];
++
++    return read_pci_file( entry, "class", class, sizeof(class) ) && !strncmp( class, "0x03", 4 );
++}
++
++/* The name and the PCI ID that Linux has for the GPU, when Vulkan doesn't know it.
++ * The X server takes the GPU that the firmware started first, then the others in their order.
++ * shortcut: a GPU between them that X doesn't drive shifts the names, to match the outputs' names if one does */
++static BOOL get_gpu_properties_from_pci( struct x11drv_gpu *gpu, int index, BOOL provider )
++{
++    char buffer[8192], name[256];
++    struct dirent **list;
++    BOOL ret = FALSE;
++    int i, count;
++
++    if ((count = scandir( "/sys/bus/pci/devices", &list, is_pci_display, alphasort )) < 0) return FALSE;
++    for (i = 1; i < count; i++)
++    {
++        struct dirent *boot = list[i];
++
++        if (!read_pci_file( boot, "boot_vga", buffer, sizeof(buffer) ) || buffer[0] != '1') continue;
++        memmove( list + 1, list, i * sizeof(*list) );
++        list[0] = boot;
++        break;
++    }
++    /* without a provider nothing says which of several it is */
++    if (index < count && (provider || count == 1) && read_pci_file( list[index], NULL, buffer, sizeof(buffer) ) &&
++        udev_device_name( buffer, name, sizeof(name) ))
++    {
++        gpu->name = strdup( name );
++        if (read_pci_file( list[index], "vendor", buffer, sizeof(buffer) ))
++            gpu->pci_id.vendor = strtoul( buffer, NULL, 16 );
++        if (read_pci_file( list[index], "device", buffer, sizeof(buffer) ))
++            gpu->pci_id.device = strtoul( buffer, NULL, 16 );
++        ret = TRUE;
++    }
++    for (i = 0; i < count; i++) free( list[i] );
++    free( list );
++    return ret;
++}
++
+ /* Get a list of GPUs reported by XRandR 1.4. Set get_properties to FALSE if GPU properties are
+  * not needed to avoid unnecessary querying */
+ static BOOL xrandr14_get_gpus( struct x11drv_gpu **new_gpus, int *count, BOOL get_properties )
+@@ -851,6 +912,7 @@
+     if (!provider_resources->nproviders)
+     {
+         WARN("XRandR implementation doesn't report any providers, faking one.\n");
++        if (get_properties) get_gpu_properties_from_pci( &gpus[0], 0, FALSE );
+         *new_gpus = gpus;
+         *count = 1;
+         ret = TRUE;
+@@ -884,9 +946,9 @@
+         gpus[i].id = provider_resources->providers[i];
+         if (get_properties)
+         {
+-            if (!get_gpu_properties_from_vulkan( &gpus[i], provider_info, gpus, i ))
++            if (!get_gpu_properties_from_vulkan( &gpus[i], provider_info, gpus, i ) &&
++                !get_gpu_properties_from_pci( &gpus[i], i, TRUE ))
+                 gpus[i].name = strdup( provider_info->name );
+-            /* FIXME: Add an alternate method of getting PCI IDs, for systems that don't support Vulkan */
+         }
+         pXRRFreeProviderInfo( provider_info );
+     }
+diff --git a/include/Makefile.in b/include/Makefile.in
+--- a/include/Makefile.in
++++ b/include/Makefile.in
+@@ -994,6 +994,7 @@
+ 	wine/strmbase.h \
+ 	wine/svcctl.idl \
+ 	wine/test.h \
++	wine/udev_names.h \
+ 	wine/unixlib.h \
+ 	wine/vulkan.h \
+ 	wine/vulkan_driver.h \
+diff --git a/include/wine/udev_names.h b/include/wine/udev_names.h
+new file mode 100644
+--- /dev/null
++++ b/include/wine/udev_names.h
+@@ -0,0 +1,67 @@
++/*
++ * The names of Linux devices, as the udev database has them (yesterdesk-nt)
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#ifndef __WINE_WINE_UDEV_NAMES_H
++#define __WINE_WINE_UDEV_NAMES_H
++
++#include <stdio.h>
++#include <string.h>
++
++/* The value of a line such as "E:ID_MODEL=" in RECORD, a file of /run/udev/data. */
++static inline BOOL udev_value( const char *record, const char *key, char *value, size_t size )
++{
++    size_t len = strlen( key );
++    const char *p = record;
++
++    while (p && strncmp( p, key, len )) if ((p = strchr( p, '\n' ))) p++;
++    if (!p) return FALSE;
++    snprintf( value, size, "%.*s", (int)strcspn( p + len, "\n" ), p + len );
++    return value[0] != 0;
++}
++
++/* The device's short name: "NVIDIA Corporation" and "G98 [GeForce 8400 GS]" are "NVIDIA GeForce 8400 GS". */
++static inline BOOL udev_device_name( const char *record, char *name, size_t size )
++{
++    static const char * const ends[] = { " Corp", " Semiconductor", " Technolog", " Communications", " Co.", ",",
++                                         " Inc", " Ltd", " [" };
++    char maker[128], model[128], *start = model, *p, *end;
++    unsigned int i;
++
++    /* what a USB device says itself, with '_' for its spaces */
++    if (udev_value( record, "E:ID_MODEL=", name, size ))
++    {
++        for (p = name; *p; p++) if (*p == '_') *p = ' ';
++        return TRUE;
++    }
++    if (!udev_value( record, "E:ID_MODEL_FROM_DATABASE=", model, sizeof(model) )) return FALSE;
++    if ((p = strchr( model, '[' )) && (end = strchr( p, ']' )))
++    {
++        *end = 0;
++        start = p + 1;
++    }
++    else if ((p = strstr( model, " (" ))) *p = 0;
++
++    if (!udev_value( record, "E:ID_VENDOR_FROM_DATABASE=", maker, sizeof(maker) )) maker[0] = 0;
++    if (!strncmp( maker, "Advanced Micro Devices", 22 )) strcpy( maker, "AMD" );
++    for (i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) if ((p = strstr( maker, ends[i] ))) *p = 0;
++    if (!maker[0] || !strncmp( start, maker, strlen( maker ) )) snprintf( name, size, "%s", start );
++    else snprintf( name, size, "%s %s", maker, start );
++    return TRUE;
++}
++
++#endif  /* __WINE_WINE_UDEV_NAMES_H */

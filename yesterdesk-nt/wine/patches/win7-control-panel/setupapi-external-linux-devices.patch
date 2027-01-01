@@ -1,0 +1,593 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] setupapi: The shells' Device Manager lists the Linux system's disks, drives, processors, ports, USB, sound and batteries
+
+Purpose: Device Manager, and the Hardware pages that list a class, should
+show the computer's hardware with its names, as Windows does.
+Wine before: of the real hardware only the display adapter, the monitors,
+the network adapters and (in the shells) mice and keyboards were devices.
+Change: in the shells' sessions, listing one of the classes DiskDrive,
+CDROM, Processor, Ports, USB, MEDIA and Battery, or all, writes that
+class's devices first, as inputdevs.c does for mice and keyboards: from
+/sys/class/block, /proc/cpuinfo, mountmgr's ports, the PCI USB controllers,
+/sys/class/sound and /sys/class/power_supply, named by the kernel and by
+the udev database (/run/udev/data). A class is read again at most once a
+second, and never when a process only starts. Devices that are gone are
+removed, as are only those that this code wrote. A port has its
+"PortName"; its friendly name is "... (COM1)". The devices can not be
+disabled. Display adapters and monitors are win32u's and are not touched.
+Evidence: SetupDiGetClassDevs on a real PC: 9 devices before, 52 after
+(32 processors, 2 disks, 5 sound devices, 4 USB controllers ...), no
+instance twice; 0.5 ms before for all classes, 5 ms the first time and
+1.2 to 2.5 ms after. A sysfs tree with an IDE disk, a DVD drive, a card
+reader, a USB stick, a battery, ttyS0, ttyUSB1 and lp0: all are there
+once with their names and ports; the stick and the adapter go and come
+with the hardware. Without the opt-in nothing is written (9 devices).
+Scope: shells only (yesterdesk_nt_external_shell). Needs
+winex11-adapter-name-from-udev (wine/udev_names.h) and
+mountmgr-ports-come-and-go (the ports).
+---
+ dlls/setupapi/Makefile.in        |    1 
+ dlls/setupapi/devinst.c          |    4 
+ dlls/setupapi/linuxdevs.c        |  507 +++++++++++++++++++++++++++++++++++++++
+ dlls/setupapi/setupapi_private.h |    5 
+ 4 files changed, 516 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/setupapi/Makefile.in b/dlls/setupapi/Makefile.in
+--- a/dlls/setupapi/Makefile.in
++++ b/dlls/setupapi/Makefile.in
+@@ -12,6 +12,7 @@
+ 	fakedll.c \
+ 	inputdevs.c \
+ 	install.c \
++	linuxdevs.c \
+ 	misc.c \
+ 	netadapters.c \
+ 	parser.c \
+diff --git a/dlls/setupapi/devinst.c b/dlls/setupapi/devinst.c
+--- a/dlls/setupapi/devinst.c
++++ b/dlls/setupapi/devinst.c
+@@ -2681,6 +2681,7 @@
+         {
+             yesterdesk_nt_net_adapters(class);
+             yesterdesk_nt_input_devices(class);
++            yesterdesk_nt_linux_devices(class);
+             SETUPDI_EnumerateDevices(set, class, enumstr, flags);
+         }
+     }
+@@ -6111,7 +6112,8 @@
+     if (devnode >= devinst_table_size || !devinst_table[devnode]) return CR_INVALID_DEVNODE;
+     *status = DN_DRIVER_LOADED | DN_STARTED | DN_NT_ENUMERATOR | DN_NT_DRIVER;
+     if (is_root_devinst(devnode)) *status |= DN_ROOT_ENUMERATED;
+-    else if (!yesterdesk_nt_input_device(devinst_table[devnode])) *status |= DN_DISABLEABLE;
++    else if (!yesterdesk_nt_input_device(devinst_table[devnode]) && !yesterdesk_nt_linux_device(devinst_table[devnode]))
++        *status |= DN_DISABLEABLE;
+     return CR_SUCCESS;
+ }
+ 
+diff --git a/dlls/setupapi/linuxdevs.c b/dlls/setupapi/linuxdevs.c
+new file mode 100644
+--- /dev/null
++++ b/dlls/setupapi/linuxdevs.c
+@@ -0,0 +1,507 @@
++/*
++ * yesterdesk-nt: the computer's other hardware as Windows' devices
++ *
++ * Windows' Device Manager, and the programs that enumerate devices, find disk
++ * and CD drives, processors, ports, USB controllers, sound cards and batteries
++ * by their setup class. Wine has none of them. In the shells' sessions,
++ * enumerating one of these classes (or all) writes its devices, with the names
++ * that the kernel (/sys) and the udev database (/run/udev/data) have for them,
++ * as inputdevs.c does for the mice and keyboards. The display adapters and
++ * monitors are win32u's, the network adapters netadapters.c's.
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "winreg.h"
++#include "wingdi.h"
++#include "winuser.h"
++#include "winnls.h"
++#include "setupapi.h"
++#include "wine/debug.h"
++#include "wine/udev_names.h"
++#include "wine/yesterdesk_nt.h"
++
++#include "setupapi_private.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(setupapi);
++
++#define ENUM_KEY  L"System\\CurrentControlSet\\Enum"
++#define CLASS_KEY L"System\\CurrentControlSet\\Control\\Class"
++/* of a device's key: what it was made from; of a class's key: the devices that this file wrote */
++#define MARK      L"YesterDeskNtDevice"
++
++struct linux_device
++{
++    WCHAR        id[160];        /* the hardware ID */
++    WCHAR        instance[32];   /* under it */
++    WCHAR        name[256];
++    WCHAR        maker[64];
++    WCHAR        location[64];
++    WCHAR        port[16];       /* "COM1" */
++    const WCHAR *generic_id;
++};
++
++struct device_list
++{
++    struct linux_device *devices;
++    unsigned int         count, room;
++};
++
++static CRITICAL_SECTION section;
++static CRITICAL_SECTION_DEBUG section_debug =
++{
++    0, 0, &section,
++    { &section_debug.ProcessLocksList, &section_debug.ProcessLocksList },
++      0, 0, { (DWORD_PTR)(__FILE__ ": section") }
++};
++static CRITICAL_SECTION section = { &section_debug, -1, 0, 0, 0, 0 };
++
++static struct linux_device *add_device( struct device_list *list )
++{
++    if (list->count == list->room)
++    {
++        unsigned int room = list->room ? list->room * 2 : 16;
++        struct linux_device *devices = realloc( list->devices, room * sizeof(*devices) );
++
++        if (!devices) return NULL;
++        list->devices = devices;
++        list->room = room;
++    }
++    return memset( &list->devices[list->count++], 0, sizeof(*list->devices) );
++}
++
++/* Reads a small file of Linux, without the spaces around its text. */
++static BOOL WINAPIV read_file( char *buffer, DWORD size, const WCHAR *format, ... )
++{
++    WCHAR path[MAX_PATH] = L"\\\\?\\unix";
++    DWORD len = 0;
++    HANDLE file;
++    va_list args;
++    char *start;
++
++    buffer[0] = 0;
++    va_start( args, format );
++    vswprintf( path + 8, ARRAY_SIZE(path) - 8, format, args );
++    va_end( args );
++    file = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL );
++    if (file == INVALID_HANDLE_VALUE) return FALSE;
++    if (!ReadFile( file, buffer, size - 1, &len, NULL )) len = 0;
++    CloseHandle( file );
++    while (len && (unsigned char)buffer[len - 1] <= ' ') len--;
++    buffer[len] = 0;
++    for (start = buffer; *start == ' '; start++) /* nothing */;
++    memmove( buffer, start, strlen( start ) + 1 );
++    return buffer[0] != 0;
++}
++
++static void set_text( WCHAR *dest, DWORD size, const char *text )
++{
++    if (!MultiByteToWideChar( CP_UTF8, 0, text, -1, dest, size )) dest[size - 1] = 0;
++}
++
++/* A device ID has no spaces, commas or backslashes of its own. */
++static void set_id( struct linux_device *device, const WCHAR *bus, const WCHAR *kind, const WCHAR *vendor,
++                    const WCHAR *separator, const WCHAR *product )
++{
++    WCHAR *p;
++
++    swprintf( device->id, ARRAY_SIZE(device->id), L"%s\\%s%s%s%s", bus, kind, vendor, separator, product );
++    for (p = device->id + wcslen( bus ) + 1; *p; p++) if (*p <= ' ' || *p == ',' || *p == '\\' || *p > '~') *p = '_';
++}
++
++/* The name and the ID that the udev database has for a device. */
++static BOOL set_from_udev( struct linux_device *device, const char *record )
++{
++    char text[256], vendor[16], product[16];
++
++    if (udev_value( record, "E:ID_BUS=", text, sizeof(text) ) &&
++        udev_value( record, "E:ID_VENDOR_ID=", vendor, sizeof(vendor) ) &&
++        udev_value( record, "E:ID_MODEL_ID=", product, sizeof(product) ))
++        swprintf( device->id, ARRAY_SIZE(device->id),
++                  strcmp( text, "usb" ) ? L"PCI\\VEN_%04X&DEV_%04X" : L"USB\\VID_%04X&PID_%04X",
++                  strtoul( vendor, NULL, 16 ), strtoul( product, NULL, 16 ) );
++    if (udev_value( record, "E:ID_VENDOR_FROM_DATABASE=", text, sizeof(text) ))
++        set_text( device->maker, ARRAY_SIZE(device->maker), text );
++    if (!udev_device_name( record, text, sizeof(text) )) return FALSE;
++    set_text( device->name, ARRAY_SIZE(device->name), text );
++    return TRUE;
++}
++
++/* The next entry of a folder of Linux, whose first one FindFirstFileW gave. */
++static BOOL next_entry( HANDLE *find, const WCHAR *pattern, WIN32_FIND_DATAW *data )
++{
++    do
++    {
++        if (!*find)
++        {
++            if ((*find = FindFirstFileW( pattern, data )) == INVALID_HANDLE_VALUE) return FALSE;
++        }
++        else if (!FindNextFileW( *find, data ))
++        {
++            FindClose( *find );
++            return FALSE;
++        }
++    } while (data->cFileName[0] == '.');
++    return TRUE;
++}
++
++static void find_drives( struct device_list *list, BOOL optical )
++{
++    char model[128], vendor[64], number[32], record[8192], bus[16];
++    struct linux_device *device;
++    WIN32_FIND_DATAW data;
++    HANDLE find = NULL;
++
++    while (next_entry( &find, L"\\\\?\\unix\\sys\\class\\block\\*", &data ))
++    {
++        const WCHAR *name = data.cFileName;
++
++        if (optical == !!wcsncmp( name, L"sr", 2 )) continue;
++        /* partitions and what is no hardware (loop, dm, zram) have no device; an SD card has a name */
++        if (!read_file( model, sizeof(model), L"\\sys\\class\\block\\%s\\device\\model", name ) &&
++            (wcsncmp( name, L"mmcblk", 6 ) ||
++             !read_file( model, sizeof(model), L"\\sys\\class\\block\\%s\\device\\name", name ))) continue;
++        /* one path of several to an NVMe disk */
++        if (read_file( number, sizeof(number), L"\\sys\\class\\block\\%s\\hidden", name ) && number[0] == '1') continue;
++        if (!(device = add_device( list ))) continue;
++
++        read_file( vendor, sizeof(vendor), L"\\sys\\class\\block\\%s\\device\\vendor", name );
++        if (!strcmp( vendor, "ATA" ) || !strncmp( vendor, "0x", 2 )) vendor[0] = 0;
++        read_file( number, sizeof(number), L"\\sys\\class\\block\\%s\\dev", name );
++        read_file( record, sizeof(record), L"\\run\\udev\\data\\b%S", number );
++        if (!udev_value( record, "E:ID_BUS=", bus, sizeof(bus) )) bus[0] = 0;
++
++        set_text( device->maker, ARRAY_SIZE(device->maker), vendor );
++        set_text( device->name, ARRAY_SIZE(device->name), model );
++        set_id( device, strcmp( bus, "usb" ) ? L"SCSI" : L"USBSTOR", optical ? L"CDROM&VEN_" : L"DISK&VEN_",
++                device->maker, L"&PROD_", device->name );
++        lstrcpynW( device->instance, name, ARRAY_SIZE(device->instance) );
++        if (vendor[0]) swprintf( device->name, ARRAY_SIZE(device->name), L"%s %S", device->maker, model );
++        device->generic_id = optical ? L"GenCdRom" : L"GenDisk";
++    }
++}
++
++static void find_disks( struct device_list *list )
++{
++    find_drives( list, FALSE );
++}
++
++static void find_cdroms( struct device_list *list )
++{
++    find_drives( list, TRUE );
++}
++
++static void find_processors( struct device_list *list )
++{
++    WCHAR path[80], identifier[128];
++    struct linux_device *device;
++    DWORD i, size;
++
++    for (i = 0; ; i++)
++    {
++        swprintf( path, ARRAY_SIZE(path), L"Hardware\\Description\\System\\CentralProcessor\\%u", i );
++        size = sizeof(identifier);
++        if (RegGetValueW( HKEY_LOCAL_MACHINE, path, L"Identifier", RRF_RT_REG_SZ, NULL, identifier, &size )) break;
++        if (!(device = add_device( list ))) break;
++        size = sizeof(device->maker);
++        RegGetValueW( HKEY_LOCAL_MACHINE, path, L"VendorIdentifier", RRF_RT_REG_SZ, NULL, device->maker, &size );
++        size = sizeof(device->name);
++        if (RegGetValueW( HKEY_LOCAL_MACHINE, path, L"ProcessorNameString", RRF_RT_REG_SZ, NULL, device->name, &size ))
++            lstrcpyW( device->name, identifier );
++        set_id( device, L"ACPI", L"", device->maker, L"_-_", identifier );
++        swprintf( device->instance, ARRAY_SIZE(device->instance), L"_%u", i );
++    }
++}
++
++/* The ports that mountmgr.sys made, with the Linux device of each. */
++static void find_ports( struct device_list *list )
++{
++    WCHAR port[16], path[MAX_PATH], *name;
++    char number[32], record[8192];
++    struct linux_device *device;
++    DWORD i, len, size;
++    HKEY key;
++
++    if (RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Wine\\Unix Ports", 0, KEY_READ | KEY_WOW64_64KEY, &key )) return;
++    for (i = 0; len = ARRAY_SIZE(port), size = sizeof(path),
++         !RegEnumValueW( key, i, port, &len, NULL, NULL, (BYTE *)path, &size ); i++)
++    {
++        if (!(device = add_device( list ))) break;
++        name = (name = wcsrchr( path, '/' )) ? name + 1 : path;
++        record[0] = 0;
++        if (read_file( number, sizeof(number), L"\\sys\\class\\tty\\%s\\dev", name ))
++            read_file( record, sizeof(record), L"\\run\\udev\\data\\c%S", number );
++        if (!set_from_udev( device, record ))
++            lstrcpyW( device->name, port[0] == 'L' ? L"Printer Port" :
++                                    wcsncmp( name, L"ttyS", 4 ) ? L"USB Serial Port" : L"Communications Port" );
++        if (!device->id[0]) lstrcpyW( device->id, port[0] == 'L' ? L"ACPI\\PNP0400" : L"ACPI\\PNP0501" );
++        lstrcpynW( device->instance, name, ARRAY_SIZE(device->instance) );
++        lstrcpyW( device->port, port );
++    }
++    RegCloseKey( key );
++}
++
++static void find_usb_controllers( struct device_list *list )
++{
++    unsigned int domain, bus, slot, function;
++    char text[16], product[16], record[8192];
++    struct linux_device *device;
++    WIN32_FIND_DATAW data;
++    HANDLE find = NULL;
++
++    while (next_entry( &find, L"\\\\?\\unix\\sys\\bus\\pci\\devices\\*", &data ))
++    {
++        const WCHAR *name = data.cFileName;
++
++        if (!read_file( text, sizeof(text), L"\\sys\\bus\\pci\\devices\\%s\\class", name )) continue;
++        if (strncmp( text, "0x0c03", 6 ) || swscanf( name, L"%x:%x:%x.%x", &domain, &bus, &slot, &function ) != 4) continue;
++        if (!(device = add_device( list ))) continue;
++
++        read_file( record, sizeof(record), L"\\run\\udev\\data\\+pci:%s", name );
++        if (!set_from_udev( device, record )) lstrcpyW( device->name, L"USB Host Controller" );
++        read_file( text, sizeof(text), L"\\sys\\bus\\pci\\devices\\%s\\vendor", name );
++        read_file( product, sizeof(product), L"\\sys\\bus\\pci\\devices\\%s\\device", name );
++        swprintf( device->id, ARRAY_SIZE(device->id), L"PCI\\VEN_%04X&DEV_%04X", strtoul( text, NULL, 16 ),
++                  strtoul( product, NULL, 16 ) );
++        swprintf( device->instance, ARRAY_SIZE(device->instance), L"%x&%02x%02x%x", domain, bus, slot, function );
++        swprintf( device->location, ARRAY_SIZE(device->location), L"PCI bus %u, device %u, function %u", bus, slot,
++                  function );
++    }
++}
++
++static void find_sound_cards( struct device_list *list )
++{
++    char cards[4096], record[8192], line[32], *p;
++    struct linux_device *device;
++    WIN32_FIND_DATAW data;
++    HANDLE find = NULL;
++
++    read_file( cards, sizeof(cards), L"\\proc\\asound\\cards" );
++    while (next_entry( &find, L"\\\\?\\unix\\sys\\class\\sound\\card*", &data ))
++    {
++        if (!(device = add_device( list ))) continue;
++        read_file( record, sizeof(record), L"\\run\\udev\\data\\+sound:%s", data.cFileName );
++        if (!set_from_udev( device, record ))
++        {
++            /* "0 [Live           ]: EMU10K1 - SB Live! 5.1", such as for an ISA card */
++            sprintf( line, "%lu [", wcstoul( data.cFileName + 4, NULL, 10 ) );
++            if ((p = strstr( cards, line )) && (p = strstr( p, " - " )))
++            {
++                p[3 + strcspn( p + 3, "\n" )] = 0;
++                set_text( device->name, ARRAY_SIZE(device->name), p + 3 );
++                p[strlen( p )] = '\n';
++            }
++            else lstrcpyW( device->name, L"Sound card" );
++        }
++        if (!device->id[0]) lstrcpyW( device->id, L"ROOT\\MEDIA" );
++        lstrcpynW( device->instance, data.cFileName, ARRAY_SIZE(device->instance) );
++    }
++}
++
++static void find_batteries( struct device_list *list )
++{
++    char text[64], maker[64];
++    struct linux_device *device;
++    WIN32_FIND_DATAW data;
++    HANDLE find = NULL;
++
++    while (next_entry( &find, L"\\\\?\\unix\\sys\\class\\power_supply\\*", &data ))
++    {
++        const WCHAR *name = data.cFileName;
++
++        if (!read_file( text, sizeof(text), L"\\sys\\class\\power_supply\\%s\\type", name ) || strcmp( text, "Battery" ))
++            continue;
++        /* that of a mouse, or of another device */
++        if (read_file( text, sizeof(text), L"\\sys\\class\\power_supply\\%s\\scope", name ) && !strcmp( text, "Device" ))
++            continue;
++        if (!(device = add_device( list ))) continue;
++        read_file( maker, sizeof(maker), L"\\sys\\class\\power_supply\\%s\\manufacturer", name );
++        if (!read_file( text, sizeof(text), L"\\sys\\class\\power_supply\\%s\\model_name", name )) strcpy( text, "Battery" );
++        set_text( device->maker, ARRAY_SIZE(device->maker), maker );
++        set_text( device->name, ARRAY_SIZE(device->name), text );
++        if (maker[0]) swprintf( device->name, ARRAY_SIZE(device->name), L"%s %S", device->maker, text );
++        lstrcpyW( device->id, L"ACPI\\PNP0C0A" );
++        lstrcpynW( device->instance, name, ARRAY_SIZE(device->instance) );
++    }
++}
++
++static const struct device_class
++{
++    const WCHAR *guid;
++    const WCHAR *name;
++    const WCHAR *description;
++    const WCHAR *icon;       /* in the shell's setupapi.dll */
++    void       (*find)( struct device_list *list );
++} classes[] =
++{
++    { L"{4d36e967-e325-11ce-bfc1-08002be10318}", L"DiskDrive", L"Disk drives", L"-53", find_disks },
++    { L"{4d36e965-e325-11ce-bfc1-08002be10318}", L"CDROM", L"DVD/CD-ROM drives", L"-51", find_cdroms },
++    { L"{50127dc3-0f36-415e-a6cc-4cb3be910b65}", L"Processor", L"Processors", NULL, find_processors },
++    { L"{4d36e978-e325-11ce-bfc1-08002be10318}", L"Ports", L"Ports (COM & LPT)", L"-23", find_ports },
++    { L"{36fc9e60-c465-11cf-8056-444553540000}", L"USB", L"Universal Serial Bus controllers", L"-20", find_usb_controllers },
++    { L"{4d36e96c-e325-11ce-bfc1-08002be10318}", L"MEDIA", L"Sound, video and game controllers", NULL, find_sound_cards },
++    { L"{72631e54-78a4-11d0-bcf7-00aa00b7b32a}", L"Battery", L"Batteries", NULL, find_batteries },
++};
++
++static void set_string( HKEY key, const WCHAR *name, const WCHAR *value )
++{
++    RegSetValueExW( key, name, 0, REG_SZ, (const BYTE *)value, (wcslen( value ) + 1) * sizeof(WCHAR) );
++}
++
++static void set_multi_string( HKEY key, const WCHAR *name, const WCHAR *value )
++{
++    WCHAR buffer[256] = {0};
++
++    lstrcpynW( buffer, value, ARRAY_SIZE(buffer) - 1 );
++    RegSetValueExW( key, name, 0, REG_MULTI_SZ, (const BYTE *)buffer, (wcslen( buffer ) + 2) * sizeof(WCHAR) );
++}
++
++/* what the shell's prefix has of the class is kept */
++static void set_missing_string( HKEY key, const WCHAR *name, const WCHAR *value )
++{
++    DWORD size = 0;
++
++    if (RegQueryValueExW( key, name, NULL, NULL, NULL, &size ) || size <= sizeof(WCHAR)) set_string( key, name, value );
++}
++
++static void write_device( HKEY enum_key, const struct device_class *class, const struct linux_device *device,
++                          const WCHAR *path )
++{
++    WCHAR mark[300], old[300], friendly[300];
++    DWORD size = sizeof(old);
++    HKEY key, params;
++
++    if (RegCreateKeyExW( enum_key, path, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL )) return;
++    swprintf( mark, ARRAY_SIZE(mark), L"%s %s", device->port, device->name );
++    if (RegQueryValueExW( key, MARK, NULL, NULL, (BYTE *)old, &size ) || wcscmp( mark, old ))
++    {
++        TRACE( "%s %s\n", debugstr_w(path), debugstr_w(mark) );
++        set_multi_string( key, L"HardwareID", device->id );
++        if (device->generic_id) set_multi_string( key, L"CompatibleIDs", device->generic_id );
++        set_string( key, L"ClassGUID", class->guid );
++        set_string( key, L"Class", class->name );
++        set_string( key, L"DeviceDesc", device->name );
++        if (device->maker[0]) set_string( key, L"Mfg", device->maker );
++        if (device->location[0]) set_string( key, L"LocationInformation", device->location );
++        if (device->port[0])
++        {
++            swprintf( friendly, ARRAY_SIZE(friendly), L"%s (%s)", device->name, device->port );
++            set_string( key, L"FriendlyName", friendly );
++            if (!RegCreateKeyExW( key, L"Device Parameters", 0, NULL, 0, KEY_SET_VALUE, NULL, &params, NULL ))
++            {
++                set_string( params, L"PortName", device->port );
++                RegCloseKey( params );
++            }
++        }
++        set_string( key, MARK, mark );
++    }
++    RegCloseKey( key );
++}
++
++static void update_class( HKEY enum_key, const struct device_class *class )
++{
++    struct device_list list = { 0 };
++    WCHAR path[128], *paths, *old = NULL, *p, *q;
++    DWORD size, old_size = 0;
++    unsigned int i;
++    HKEY key;
++
++    class->find( &list );
++    swprintf( path, ARRAY_SIZE(path), L"%s\\%s", CLASS_KEY, class->guid );
++    if (!(paths = calloc( list.count + 1, 200 * sizeof(WCHAR) )) ||
++        RegCreateKeyExW( HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL ))
++    {
++        free( paths );
++        free( list.devices );
++        return;
++    }
++    if (list.count)
++    {
++        set_missing_string( key, NULL, class->description );
++        set_missing_string( key, L"Class", class->name );
++        if (class->icon && RegQueryValueExW( key, L"IconPath", NULL, NULL, NULL, NULL ))
++            set_missing_string( key, L"Icon", class->icon );
++    }
++
++    for (i = 0, p = paths; i < list.count; i++)
++    {
++        swprintf( p, 200, L"%s\\%s", list.devices[i].id, list.devices[i].instance );
++        write_device( enum_key, class, &list.devices[i], p );
++        p += wcslen( p ) + 1;
++    }
++    size = (p + 1 - paths) * sizeof(WCHAR);
++
++    /* the devices written before that are gone */
++    if (!RegQueryValueExW( key, MARK, NULL, NULL, NULL, &old_size ) && (old = calloc( 1, old_size + 2 * sizeof(WCHAR) )) &&
++        !RegQueryValueExW( key, MARK, NULL, NULL, (BYTE *)old, &old_size ))
++    {
++        for (p = old; *p; p += wcslen( p ) + 1)
++        {
++            for (q = paths; *q; q += wcslen( q ) + 1) if (!wcscmp( p, q )) break;
++            if (*q) continue;
++            TRACE( "removed %s\n", debugstr_w(p) );
++            RegDeleteTreeW( enum_key, p );
++        }
++    }
++    if (!old || old_size != size || memcmp( old, paths, size ))
++        RegSetValueExW( key, MARK, 0, REG_MULTI_SZ, (const BYTE *)paths, size );
++
++    RegCloseKey( key );
++    free( old );
++    free( paths );
++    free( list.devices );
++}
++
++void yesterdesk_nt_linux_devices( const GUID *class_guid )
++{
++    static ULONGLONG updated[ARRAY_SIZE(classes)];
++    WCHAR guid[40];
++    unsigned int i;
++    HKEY enum_key;
++
++    if (!yesterdesk_nt_external_shell()) return;
++    if (class_guid && pSetupStringFromGuid( class_guid, guid, ARRAY_SIZE(guid) )) return;
++
++    EnterCriticalSection( &section );
++    if (!RegCreateKeyExW( HKEY_LOCAL_MACHINE, ENUM_KEY, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &enum_key, NULL ))
++    {
++        for (i = 0; i < ARRAY_SIZE(classes); i++)
++        {
++            if (class_guid && wcsicmp( guid, classes[i].guid )) continue;
++            /* CM_Get_Sibling enumerates all the devices at each step */
++            if (updated[i] && GetTickCount64() - updated[i] < 1000) continue;
++            update_class( enum_key, &classes[i] );
++            updated[i] = GetTickCount64();
++        }
++        RegCloseKey( enum_key );
++    }
++    LeaveCriticalSection( &section );
++}
++
++/* Whether a device is one of these, which can't be disabled. */
++BOOL yesterdesk_nt_linux_device( const WCHAR *instance_id )
++{
++    WCHAR path[MAX_PATH];
++
++    swprintf( path, ARRAY_SIZE(path), L"%s\\%s", ENUM_KEY, instance_id );
++    return !RegGetValueW( HKEY_LOCAL_MACHINE, path, MARK, RRF_RT_REG_SZ, NULL, NULL, NULL );
++}
+diff --git a/dlls/setupapi/setupapi_private.h b/dlls/setupapi/setupapi_private.h
+--- a/dlls/setupapi/setupapi_private.h
++++ b/dlls/setupapi/setupapi_private.h
+@@ -108,6 +108,11 @@
+ extern void yesterdesk_nt_input_devices( const GUID *class_guid );
+ extern BOOL yesterdesk_nt_input_device( const WCHAR *instance_id );
+ 
++/* yesterdesk-nt: the drives, processors, ports, USB controllers, sound cards and batteries of Linux (linuxdevs.c) */
++extern DWORD WINAPI pSetupStringFromGuid( const GUID *guid, WCHAR *buffer, DWORD len );
++extern void yesterdesk_nt_linux_devices( const GUID *class_guid );
++extern BOOL yesterdesk_nt_linux_device( const WCHAR *instance_id );
++
+ extern BOOL create_fake_dll( const WCHAR *name, const WCHAR *source );
+ extern void cleanup_fake_dlls(void);
+ 

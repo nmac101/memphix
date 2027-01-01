@@ -708,3 +708,15 @@ setupapi, win32u: in the Windows 7 "Device Manager", shows icons and translated 
 
 - Creates the image list with Windows 7 comctl32.
 - Does not erase the names and icons of the display and monitor types when the screen is rescanned.
+
+## `setupapi-external-linux-devices`
+
+Scope: shells only (`yesterdesk_nt_external_shell`)
+
+setupapi: Device Manager lists disk drives, DVD/CD-ROM drives, processors, ports, USB controllers, sound cards and batteries, with the names that Linux has. setupapi reads a class only when a program lists it, at most once a second. Devices that are gone are removed. Display adapters and monitors already came from win32u, mice and keyboards from `setupapi-input-devices`.
+
+Before: None of these classes had a device.
+
+Evidence: 9 devices before and 52 after on a computer with 32 processors, none twice. Listing all classes takes 5 ms the first time and 1.2 to 2.5 ms after that (0.5 ms before).
+
+The devices have no driver keys, so their Driver pages show no driver. The class names are English where the prefix has none. For Windows 7's own names and icons, add the CDROM, Processor, USB, MEDIA and Battery GUIDs to `namedClasses` in `w4w/internal/extractwin7/extractwin7.go`.

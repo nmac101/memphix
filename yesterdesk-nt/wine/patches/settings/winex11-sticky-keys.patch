@@ -1,0 +1,82 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] winex11.drv: Windows programs follow the X server's StickyKeys
+
+Purpose: with StickyKeys on, Shift and then A has to type "A" in Windows
+programs too.
+Wine before: the X server holds the modifier only in the state of the next
+key event; its key is up already, and Wine only looks at the keys, so the
+program got "a" (Linux programs got "A").
+Change: when a key is pressed with Shift, Control or Alt in its state that
+Wine has as up, and the X server's StickyKeys are on, programs get that
+modifier pressed around the key. The server is asked only in that case, so
+ordinary typing costs nothing. Mouse clicks with a held modifier are not
+covered.
+Evidence: xdotool on Xvfb, StickyKeys on: Shift, A, B gave "a" "b" before
+and "A" "b" after; Control, A gives ^A; Shift twice, C, D, Shift gives
+"C" "D"; Alt, F gives WM_SYSCHAR. StickyKeys off: Shift, G gives "g",
+Shift+H "H", as before.
+Scope: every program, with StickyKeys on in the X server.
+---
+ dlls/winex11.drv/keyboard.c |   35 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 35 insertions(+)
+
+diff --git a/dlls/winex11.drv/keyboard.c b/dlls/winex11.drv/keyboard.c
+--- a/dlls/winex11.drv/keyboard.c
++++ b/dlls/winex11.drv/keyboard.c
+@@ -1329,6 +1329,20 @@
+     }
+ }
+ 
++/* yesterdesk-nt: whether the X server's StickyKeys are on. Only asked when a modifier is missing. */
++static BOOL x11_sticky_keys( Display *display )
++{
++    XkbDescPtr xkb;
++    BOOL ret = FALSE;
++
++    if (!(xkb = XkbAllocKeyboard())) return FALSE;
++    xkb->device_spec = XkbUseCoreKbd;
++    if (XkbGetControls( display, XkbControlsEnabledMask, xkb ) == Success)
++        ret = !!(xkb->ctrls->enabled_ctrls & XkbStickyKeysMask);
++    XkbFreeKeyboard( xkb, 0, True );
++    return ret;
++}
++
+ /***********************************************************************
+  *           X11DRV_KeyEvent
+  *
+@@ -1342,6 +1356,10 @@
+     KeySym keysym = 0;
+     WORD vkey = 0, bScan;
+     DWORD dwFlags;
++    static const struct { UINT mask; BYTE vkey, scan; } modifiers[] =
++        {{ ShiftMask, VK_LSHIFT, 0x2a }, { ControlMask, VK_LCONTROL, 0x1d }, { Mod1Mask, VK_LMENU, 0x38 }};
++    UINT sticky = 0, i;
++    BYTE keystate[256];
+     int ascii_chars;
+     XIC xic = X11DRV_get_ic( hwnd );
+     DWORD event_time = EVENT_x11_time_to_win32_time(event->time);
+@@ -1431,7 +1449,24 @@
+ 
+     update_lock_state( hwnd, vkey, event->state, event_time );
+ 
++    /* A modifier of StickyKeys is only in the state of the next key, its own key is up
++     * already: programs get it pressed around that key. */
++    if (event->type == KeyPress && (event->state & (ShiftMask | ControlMask | Mod1Mask)) &&
++        !((vkey & 0xff) >= VK_LSHIFT && (vkey & 0xff) <= VK_RMENU) && NtUserGetAsyncKeyboardState( keystate ))
++    {
++        for (i = 0; i < ARRAY_SIZE(modifiers); i++)
++            if ((event->state & modifiers[i].mask) && !((keystate[modifiers[i].vkey] | keystate[modifiers[i].vkey + 1]) & 0x80))
++                sticky |= modifiers[i].mask;
++        if (sticky && !x11_sticky_keys( event->display )) sticky = 0;
++    }
++
++    for (i = 0; i < ARRAY_SIZE(modifiers); i++)
++        if (sticky & modifiers[i].mask)
++            X11DRV_send_keyboard_input( hwnd, modifiers[i].vkey, modifiers[i].scan, 0, event_time );
+     X11DRV_send_keyboard_input( hwnd, vkey & 0xff, bScan, dwFlags, event_time );
++    for (i = 0; i < ARRAY_SIZE(modifiers); i++)
++        if (sticky & modifiers[i].mask)
++            X11DRV_send_keyboard_input( hwnd, modifiers[i].vkey, modifiers[i].scan, KEYEVENTF_KEYUP, event_time );
+     return TRUE;
+ }
+ 

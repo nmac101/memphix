@@ -96,3 +96,30 @@ win32u, ntdll, taskmgr: when the Windows Task Manager asks for the process of a 
 - "Go To Process" selects that application.
 - "End Process" does not terminate proxy.exe.
 - The Wine taskmgr selects the process with the same property.
+
+## `ntdll-external-linux-process-priority`
+
+Scope: external shell (`taskmgr.exe` that is not Wine's only)
+
+ntdll: "Set Priority" and "Set Affinity" of the Windows Task Manager work on the Linux processes of `ntdll-external-windows-task-manager`.
+
+- The priority class is the nice value: low 19, below normal 10, normal 0, above normal -5, high -15, realtime -20.
+- Both settings are applied to every thread of the process.
+- What Linux refuses is "Access is denied": processes of other users, and, unless `RLIMIT_NICE` allows it, every raise of a priority, also back to normal.
+
+Before: every Linux process showed as normal, and a change failed.
+
+Evidence: `tests/task-manager-priority.c`, `tests/linux-threads.c`.
+
+## `dlls-io-counters`
+
+Scope: always (Linux processes: external shell)
+
+wineserver, ntdll, taskmgr: the I/O counters of processes come from `/proc/PID/io` (`GetProcessIoCounters`, the list of processes, Linux processes in both Task Managers), and the disks' bytes of `SystemPerformanceInformation` from `/proc/vmstat`.
+
+- The files are read only when a program asks for these values.
+- Linux does not tell the counters of other users' processes: they are 0. So are the "other" operations and the disks' numbers of operations, which Linux does not count in these files.
+
+Before: all counters were 0.
+
+Evidence: `tests/io-counters.c`, `tests/task-manager.c`.

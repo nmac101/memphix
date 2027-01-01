@@ -1,0 +1,210 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] ntdll: Task Manager sets the priority and affinity of Linux processes
+
+Purpose: "Set Priority" and "Set Affinity" of Windows' own Task Manager work
+on Linux processes too.
+Windows behavior: as for Windows processes: Task Manager shows the present
+class and processors, and a message when a change is refused.
+Wine before: a Linux process's handle (ntdll-external-windows-task-manager)
+always had the normal class and no affinity. Setting either failed with
+"invalid handle", as wineserver does not know the handle.
+Change: the class is the nice value: low 19, below normal 10, normal 0,
+above normal -5, high -15, realtime -20, and the reverse as the base
+priority in the list has it. The affinity is that of sched_getaffinity. Both
+are set for each thread in /proc/PID/task, as Linux has them per thread. The
+process is checked by its start time first. What the kernel refuses is access
+denied: processes of others, and with the usual RLIMIT_NICE of 0 every
+raise, also back to normal after a lower class.
+Evidence: setpriority(2), sched_setaffinity(2). tests/task-manager-priority.c
+(32 and 64 bit) with a process of 4 threads and one of root: 9 of 13 checks
+failed before.
+Scope: the external shells, Windows' own taskmgr.exe only.
+---
+ dlls/ntdll/unix/process.c      |   3 ++
+ dlls/ntdll/unix/system.c       | 113 ++++++++++++++++++++++++++++++++++++---
+ dlls/ntdll/unix/unix_private.h |   2 +
+ 3 files changed, 112 insertions(+), 6 deletions(-)
+
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -1671,6 +1671,9 @@ NTSTATUS WINAPI NtWow64QueryInformationProcess64( HANDLE handle, PROCESSINFOCLAS
+ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class, void *info, ULONG size )
+ {
+     unsigned int ret = STATUS_SUCCESS;
++    NTSTATUS status;
++
++    if (set_unix_process( handle, class, info, size, &status )) return status;
+ 
+     switch (class)
+     {
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -36,6 +36,9 @@
+ #include <errno.h>
+ #include <signal.h>
+ #include <pwd.h>
++#ifdef HAVE_SCHED_H
++# include <sched.h>
++#endif
+ #include <sys/time.h>
+ #include <time.h>
+ #include <dirent.h>
+@@ -3434,7 +3437,7 @@ static BOOL read_unix_process( int pid, SYSTEM_WINE_UNIX_PROCESS *process, char
+     process->ProcessId = pid;
+     process->ParentProcessId = ppid;
+     process->ThreadCount = threads;
+-    process->BasePriority = nice < -10 ? 13 : nice < 0 ? 10 : !nice ? 8 : nice < 15 ? 6 : 4;
++    process->BasePriority = nice == -20 ? 24 : nice < -10 ? 13 : nice < 0 ? 10 : !nice ? 8 : nice < 15 ? 6 : 4;
+     process->PageFaultCount = minflt + majflt;
+     return TRUE;
+ }
+@@ -3882,25 +3885,118 @@ BOOL terminate_unix_process( HANDLE handle, NTSTATUS *status )
+     return TRUE;
+ }
+ 
++/* What the process opened as ID is now. */
++static NTSTATUS read_opened_process( const struct unix_process_id *id, SYSTEM_WINE_UNIX_PROCESS *process )
++{
++    char comm[64];
++
++    if (read_unix_process( id->pid, process, comm ) && process->StartTime == id->start) return STATUS_SUCCESS;
++    return STATUS_PROCESS_IS_TERMINATING;
++}
++
++/* Linux has a nice value and an affinity for each thread: give all those of a process
++ * the same, CPUS or else NICE. */
++static NTSTATUS set_unix_threads( int pid, int nice, const cpu_set_t *cpus )
++{
++    NTSTATUS status = STATUS_SUCCESS;
++    struct dirent *entry;
++    char path[32];
++    DIR *dir;
++    int tid;
++
++    snprintf( path, sizeof(path), "/proc/%d/task", pid );
++    if (!(dir = opendir( path ))) return errno == ENOENT ? STATUS_PROCESS_IS_TERMINATING : errno_to_status( errno );
++    while (!status && (entry = readdir( dir )))
++    {
++        if ((tid = atoi( entry->d_name )) <= 0) continue;
++        if (cpus ? sched_setaffinity( tid, sizeof(*cpus), cpus ) : setpriority( PRIO_PROCESS, tid, nice ))
++            if (errno != ESRCH) status = errno_to_status( errno );
++    }
++    closedir( dir );
++    return status;
++}
++
++/* NtSetInformationProcess: FALSE if HANDLE is not a Linux process's. */
++BOOL set_unix_process( HANDLE handle, PROCESSINFOCLASS class, const void *info, ULONG size, NTSTATUS *status )
++{
++    /* by PROCESS_PRIOCLASS_*; read_unix_process has the way back */
++    static const int nices[] = { 0, 19, 0, -15, -20, 10, -5 };
++    struct unix_process_id id;
++    SYSTEM_WINE_UNIX_PROCESS process;
++
++    if (!get_opened_process( handle, &id, FALSE )) return FALSE;
++    if ((*status = read_opened_process( &id, &process ))) return TRUE;
++    if (class == ProcessPriorityClass)
++    {
++        const PROCESS_PRIORITY_CLASS *priority = info;
++
++        if (size != sizeof(*priority) || !priority->PriorityClass || priority->PriorityClass >= ARRAY_SIZE(nices))
++            *status = STATUS_INVALID_PARAMETER;
++        else
++            *status = set_unix_threads( id.pid, nices[priority->PriorityClass], NULL );
++    }
++    else if (class == ProcessAffinityMask)
++    {
++        ULONG_PTR mask = size == sizeof(mask) ? *(const ULONG_PTR *)info : 0;
++        unsigned int i;
++        cpu_set_t cpus;
++
++        CPU_ZERO( &cpus );
++        for (i = 0; i < 8 * sizeof(mask); i++) if (mask & ((ULONG_PTR)1 << i)) CPU_SET( i, &cpus );
++        if (!mask || (mask & ~get_system_affinity_mask())) *status = STATUS_INVALID_PARAMETER;
++        else *status = set_unix_threads( id.pid, 0, &cpus );
++    }
++    else *status = STATUS_ACCESS_DENIED;
++    return TRUE;
++}
++
++static NTSTATUS get_unix_affinity( int pid, ULONG_PTR *mask )
++{
++    unsigned int i;
++    cpu_set_t cpus;
++
++    if (sched_getaffinity( pid, sizeof(cpus), &cpus ))
++        return errno == ESRCH ? STATUS_PROCESS_IS_TERMINATING : errno_to_status( errno );
++    for (i = *mask = 0; i < 8 * sizeof(*mask); i++) if (CPU_ISSET( i, &cpus )) *mask |= (ULONG_PTR)1 << i;
++    *mask &= get_system_affinity_mask();
++    return STATUS_SUCCESS;
++}
++
++static UCHAR get_priority_class( ULONG base_priority )
++{
++    switch (base_priority)
++    {
++    case 4:  return PROCESS_PRIOCLASS_IDLE;
++    case 6:  return PROCESS_PRIOCLASS_BELOW_NORMAL;
++    case 10: return PROCESS_PRIOCLASS_ABOVE_NORMAL;
++    case 13: return PROCESS_PRIOCLASS_HIGH;
++    case 24: return PROCESS_PRIOCLASS_REALTIME;
++    default: return PROCESS_PRIOCLASS_NORMAL;
++    }
++}
++
+ /* NtQueryInformationProcess: FALSE if HANDLE is not a Linux process's. */
+ BOOL query_unix_process( HANDLE handle, PROCESSINFOCLASS class, void *info, ULONG size, ULONG *len, NTSTATUS *status )
+ {
+-    struct unix_process_id process;
++    SYSTEM_WINE_UNIX_PROCESS process;
++    struct unix_process_id id;
+     ULONG needed = 0;
+ 
+-    if (!get_opened_process( handle, &process, FALSE )) return FALSE;
++    if (!get_opened_process( handle, &id, FALSE )) return FALSE;
+     if (class == ProcessWow64Information) needed = sizeof(ULONG_PTR);
+     else if (class == ProcessPriorityClass) needed = sizeof(PROCESS_PRIORITY_CLASS);
++    else if (class == ProcessAffinityMask) needed = sizeof(ULONG_PTR);
+ 
+     if (!needed) *status = STATUS_ACCESS_DENIED;
+     else if (size != needed) *status = STATUS_INFO_LENGTH_MISMATCH;
+-    else
++    else if (!(*status = read_opened_process( &id, &process )))
+     {
+         memset( info, 0, needed );
+         if (class == ProcessPriorityClass)
+-            ((PROCESS_PRIORITY_CLASS *)info)->PriorityClass = PROCESS_PRIOCLASS_NORMAL;
++            ((PROCESS_PRIORITY_CLASS *)info)->PriorityClass = get_priority_class( process.BasePriority );
++        else if (class == ProcessAffinityMask)
++            *status = get_unix_affinity( id.pid, info );
+         if (len) *len = needed;
+-        *status = STATUS_SUCCESS;
+     }
+     return TRUE;
+ }
+@@ -3947,6 +4043,11 @@ BOOL query_unix_process( HANDLE handle, PROCESSINFOCLASS class, void *info, ULON
+     return FALSE;
+ }
+ 
++BOOL set_unix_process( HANDLE handle, PROCESSINFOCLASS class, const void *info, ULONG size, NTSTATUS *status )
++{
++    return FALSE;
++}
++
+ static NTSTATUS get_unix_processes( SYSTEM_WINE_UNIX_PROCESS *info, ULONG size, ULONG *len )
+ {
+     return STATUS_INVALID_INFO_CLASS;
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -356,6 +356,8 @@ extern void fill_vm_counters( VM_COUNTERS_EX *pvmi, int unix_pid );
+ extern NTSTATUS open_unix_process( HANDLE *handle, ACCESS_MASK access, ULONG id );
+ extern void close_unix_process( HANDLE handle );
+ extern BOOL terminate_unix_process( HANDLE handle, NTSTATUS *status );
++extern BOOL set_unix_process( HANDLE handle, PROCESSINFOCLASS class, const void *info, ULONG size,
++                              NTSTATUS *status );
+ extern BOOL query_unix_process( HANDLE handle, PROCESSINFOCLASS class, void *info, ULONG size,
+                                 ULONG *len, NTSTATUS *status );
+ extern NTSTATUS open_hkcu_key( const char *path, HANDLE *key );

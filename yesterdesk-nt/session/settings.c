@@ -3,7 +3,8 @@
  *   settings time SECONDS        set the clock (seconds since 1970, UTC)
  *   settings timezone KEY        set the time zone, by its Windows key name
  *   settings input NAME=VALUE... the mouse and the keyboard, as Windows has them
- *   settings input-prefix PREFIX the same from the prefix's registry (at logon)
+ *   settings accessibility NAME=VALUE... StickyKeys, FilterKeys, MouseKeys and ToggleKeys
+ *   settings input-prefix PREFIX both from the prefix's registry (at logon)
  *   settings sleep ACTION        suspend or hibernate the system now
  *   settings display             record the outputs' modes, as Windows keeps them
  *   settings display-restore     probe the outputs, set the recorded modes again (at logon)
@@ -141,6 +142,7 @@
 #include "w4w.h"
 #include "windows-zones.h"
 
+#include <X11/XKBlib.h>
 #include <limits.h>
 #include <dirent.h>
 #include <errno.h>
@@ -610,8 +612,9 @@ static bool libinput_property(const char *line, char **name, char ***values)
 }
 
 /* libinput's properties of each pointer (xinput) and the autorepeat (xset). */
-static bool x_input(const Input *v)
+static bool x_input(const void *values)
 {
+    const Input *v = values;
     if (!g_getenv("DISPLAY") || !*g_getenv("DISPLAY"))
         return false;
     bool ok = true;
@@ -687,14 +690,14 @@ static bool x_input(const Input *v)
 
 /* Apply VALUES, unless they are older (seq, from Wine) than what was applied
  * last: Wine starts this in the background for each change. */
-static bool set_input(const Input *v)
+static bool set_newest(const char *what, long seq, bool (*apply)(const void *), const void *values)
 {
     const char *runtime = g_getenv("XDG_RUNTIME_DIR");
-    char *path = g_strdup_printf("%s/yesterdesk-nt-input-%u.lock", runtime && *runtime ? runtime : "/tmp", getuid());
+    char *path = g_strdup_printf("%s/yesterdesk-nt-%s-%u.lock", runtime && *runtime ? runtime : "/tmp", what, getuid());
     int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     g_free(path);
     if (fd < 0) {
-        log_("input: %s", strerror(errno));
+        log_("%s: %s", what, strerror(errno));
         return false;
     }
     flock(fd, LOCK_EX);
@@ -702,14 +705,14 @@ static bool set_input(const Input *v)
     ssize_t n = pread(fd, last, sizeof(last) - 1, 0);
     last[n > 0 ? n : 0] = 0;
     g_strstrip(last);
-    if (v->seq && digits(last) && strtol(last, NULL, 10) >= v->seq) {
+    if (seq && digits(last) && strtol(last, NULL, 10) >= seq) {
         close(fd);
         return true;
     }
-    bool ok = x_input(v);
-    if (v->seq) {
+    bool ok = apply(values);
+    if (seq) {
         char text[32];
-        int length = snprintf(text, sizeof(text), "%ld", v->seq);
+        int length = snprintf(text, sizeof(text), "%ld", seq);
         if (ftruncate(fd, 0) == 0)
             (void)!pwrite(fd, text, length, 0);
     }
@@ -756,6 +759,143 @@ static Input prefix_input(const char *prefix)
     v.swap = v.swap ? 1 : 0;
     v.seq = 0;
     return v;
+}
+
+typedef struct {
+    long sticky, toggle, filter, wait, filter_delay, filter_repeat, bounce; /* FILTERKEYS: milliseconds */
+    long mouse, mouse_speed, mouse_time;                                    /* pixels a second, milliseconds */
+    long delay, rate;                                                       /* as in Input, for FilterKeys off */
+    long seq;
+} Access;
+
+/* Wine's names, where the prefix has them, and Windows' values (off) for what is missing. */
+static const struct {
+    const char *name, *key, *value;
+    long fallback;
+    size_t offset;
+} ACCESS_FIELDS[] = {
+#define FIELD(name, key, value, fallback, member) { name, "Control Panel\\" key, value, fallback, offsetof(Access, member) }
+    FIELD("sticky", "Accessibility\\StickyKeys", "Flags", 506, sticky),
+    FIELD("toggle", "Accessibility\\ToggleKeys", "Flags", 58, toggle),
+    FIELD("filter", "Accessibility\\Keyboard Response", "Flags", 122, filter),
+    FIELD("filterwait", "Accessibility\\Keyboard Response", "DelayBeforeAcceptance", 1000, wait),
+    FIELD("filterdelay", "Accessibility\\Keyboard Response", "AutoRepeatDelay", 1000, filter_delay),
+    FIELD("filterrepeat", "Accessibility\\Keyboard Response", "AutoRepeatRate", 500, filter_repeat),
+    FIELD("filterbounce", "Accessibility\\Keyboard Response", "BounceTime", 0, bounce),
+    FIELD("mousekeys", "Accessibility\\MouseKeys", "Flags", 58, mouse),
+    FIELD("mousespeed", "Accessibility\\MouseKeys", "MaximumSpeed", 80, mouse_speed),
+    FIELD("mousetime", "Accessibility\\MouseKeys", "TimeToMaximumSpeed", 3000, mouse_time),
+    FIELD("delay", "Keyboard", "KeyboardDelay", 1, delay),
+    FIELD("rate", "Keyboard", "KeyboardSpeed", 31, rate),
+    FIELD("seq", "", "", 0, seq),
+#undef FIELD
+};
+
+static long *access_field(Access *v, size_t i)
+{
+    return (long *)((char *)v + ACCESS_FIELDS[i].offset);
+}
+
+/* NAME=VALUE arguments, the defaults for the rest; false if one is wrong. */
+static bool access_values(char **arguments, int count, Access *values)
+{
+    for (size_t i = 0; i < G_N_ELEMENTS(ACCESS_FIELDS); i++)
+        *access_field(values, i) = ACCESS_FIELDS[i].fallback;
+    for (int a = 0; a < count; a++) {
+        const char *eq = strchr(arguments[a], '=');
+        size_t i = 0;
+        while (eq && i < G_N_ELEMENTS(ACCESS_FIELDS) &&
+               (strlen(ACCESS_FIELDS[i].name) != (size_t)(eq - arguments[a]) ||
+                strncmp(ACCESS_FIELDS[i].name, arguments[a], eq - arguments[a])))
+            i++;
+        if (!eq || i == G_N_ELEMENTS(ACCESS_FIELDS) || !digits(eq + 1))
+            return false;
+        *access_field(values, i) = strtol(eq + 1, NULL, 10);
+    }
+    return true;
+}
+
+/* The values from the prefix's registry, for the logon (input-prefix). */
+static Access prefix_access(const char *prefix)
+{
+    char *hive = g_build_filename(prefix, "user.reg", NULL);
+    GPtrArray *keys = reg_read(hive, "Control Panel", true);
+    Access v;
+    g_free(hive);
+    access_values(NULL, 0, &v);
+    for (size_t i = 0; i < G_N_ELEMENTS(ACCESS_FIELDS); i++) {
+        const RegValue *value = reg_find(keys, ACCESS_FIELDS[i].key, ACCESS_FIELDS[i].value);
+        if (value && value->type == REG_STRING_V && !parse_long(value->string, access_field(&v, i)))
+            *access_field(&v, i) = ACCESS_FIELDS[i].fallback;
+    }
+    if (keys)
+        reg_keys_free(keys);
+    return v;
+}
+
+static bool x_access(const void *values)
+{
+    const Access *v = values;
+    Display *display = XOpenDisplay(NULL);
+    XkbDescPtr keys = display ? XkbGetMap(display, 0, XkbUseCoreKbd) : NULL;
+    if (!keys || XkbGetControls(display, XkbAllControlsMask, keys) != Success) {
+        log_("accessibility: no XKB");
+        if (keys)
+            XkbFreeKeyboard(keys, 0, True);
+        if (display)
+            XCloseDisplay(display);
+        return false;
+    }
+    XkbControlsPtr c = keys->ctrls;
+    const bool sticky = v->sticky & 1, filter = v->filter & 1, toggle = v->toggle & 1, mouse = v->mouse & 1;
+    /* With a bounce time Windows uses nothing else of FilterKeys. */
+    const bool bounce = filter && v->bounce, slow = filter && !v->bounce;
+    const bool was_sticky = c->enabled_ctrls & XkbStickyKeysMask;
+    bool repeats = true;
+    /* XkbAccessXKeys stays as it is: it is the hot keys (five times Shift), which Wine does not hear of. */
+    const unsigned ours = XkbStickyKeysMask | XkbBounceKeysMask | XkbSlowKeysMask | XkbMouseKeysMask |
+                          XkbMouseKeysAccelMask | XkbAccessXFeedbackMask | XkbRepeatKeysMask;
+
+    long delay = 250 * (clamp(v->delay, 0, 3) + 1);
+    long interval = (long)(1000 / (2.5 + clamp(v->rate, 0, 31) * 27.5 / 31));
+    if (slow) {
+        delay = v->filter_delay;
+        interval = v->filter_repeat;
+        repeats = delay && interval;
+    }
+    c->repeat_delay = clamp(delay, 1, 20000);
+    c->repeat_interval = clamp(interval, 1, 20000);
+    if (bounce)
+        c->debounce_delay = clamp(v->bounce, 1, 20000);
+    if (slow && v->wait)
+        c->slow_keys_delay = clamp(v->wait, 1, 20000);
+    if (mouse) {
+        /* Steps of two pixels or so at Windows' slow speeds, not faster than a screen shows. */
+        const long speed = clamp(v->mouse_speed, 10, 360), step = clamp(2000 / speed, 25, 100);
+        c->mk_delay = 160;
+        c->mk_interval = step;
+        c->mk_max_speed = MAX(1, (speed * step + 500) / 1000);
+        c->mk_time_to_max = clamp(v->mouse_time, 1000, 5000) / step;
+        c->mk_curve = 0;
+    }
+    /* SKF_TRISTATE, SKF_TWOKEYSOFF, SKF_AUDIBLEFEEDBACK; ToggleKeys' sound is the X server's bell */
+    c->ax_options &= ~(XkbAX_FBOptionsMask | XkbAX_LatchToLockMask | XkbAX_TwoKeysMask);
+    c->ax_options |= (v->sticky & 0x80 ? XkbAX_LatchToLockMask : 0) | (v->sticky & 0x200 ? XkbAX_TwoKeysMask : 0) |
+                     (sticky && v->sticky & 0x40 ? XkbAX_StickyKeysFBMask : 0) | (toggle ? XkbAX_IndicatorFBMask : 0);
+    c->enabled_ctrls = (c->enabled_ctrls & ~ours) | (sticky ? XkbStickyKeysMask : 0) | (bounce ? XkbBounceKeysMask : 0) |
+                       (slow && v->wait ? XkbSlowKeysMask : 0) | (mouse ? XkbMouseKeysMask | XkbMouseKeysAccelMask : 0) |
+                       (toggle || (sticky && v->sticky & 0x40) ? XkbAccessXFeedbackMask : 0) | (repeats ? XkbRepeatKeysMask : 0);
+    bool ok = XkbSetControls(display, XkbControlsEnabledMask | XkbStickyKeysMask | XkbSlowKeysMask | XkbBounceKeysMask |
+                             XkbMouseKeysMask | XkbMouseKeysAccelMask | XkbAccessXFeedbackMask | XkbRepeatKeysMask, keys);
+    /* A modifier that StickyKeys holds would stay down for good. */
+    if (was_sticky && !sticky) {
+        XkbLatchModifiers(display, XkbUseCoreKbd, 0xff, 0);
+        XkbLockModifiers(display, XkbUseCoreKbd, ShiftMask | ControlMask | Mod1Mask, 0);
+    }
+    XSync(display, False);
+    XkbFreeKeyboard(keys, 0, True);
+    XCloseDisplay(display);
+    return ok;
 }
 
 /* Display ---------------------------------------------------------------------- */
@@ -2417,7 +2557,10 @@ int main(int argc, char **argv)
         return set_timezone(a[1]) ? 0 : 1;
     Input input;
     if (n >= 1 && !strcmp(a[0], "input") && input_values(a + 1, n - 1, &input))
-        return set_input(&input) ? 0 : 1;
+        return set_newest("input", input.seq, x_input, &input) ? 0 : 1;
+    Access access;
+    if (n >= 1 && !strcmp(a[0], "accessibility") && access_values(a + 1, n - 1, &access))
+        return set_newest("accessibility", access.seq, x_access, &access) ? 0 : 1;
     if (n == 2 && !strcmp(a[0], "sleep") && (!strcmp(a[1], "suspend") || !strcmp(a[1], "hibernate")))
         return sleep_(a[1]) ? 0 : 1;
     if (n == 2 && !strcmp(a[0], "hostname"))
@@ -2469,7 +2612,12 @@ int main(int argc, char **argv)
         return restore_display() ? 0 : 1;
     if (n == 2 && !strcmp(a[0], "input-prefix")) {
         Input values = prefix_input(a[1]);
-        return set_input(&values) ? 0 : 1;
+        access = prefix_access(a[1]);
+        bool ok = set_newest("input", 0, x_input, &values);
+        /* A new X server has them off. */
+        if ((access.sticky | access.toggle | access.filter | access.mouse) & 1)
+            ok = set_newest("accessibility", 0, x_access, &access) && ok;
+        return ok ? 0 : 1;
     }
     if (n == 1 && !strcmp(a[0], "zones")) {
         for (size_t i = 0; i < G_N_ELEMENTS(WINDOWS_ZONES); i++)

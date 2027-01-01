@@ -156,3 +156,13 @@ mountmgr, mcicda: mountmgr and mcicda pass CD-ROM requests to a disc image drive
 - Only for an image, mcicda uses `IOCTL_CDROM_PLAY_AUDIO_MSF` instead of reading sectors and playing them through dsound.
 
 Before: all these requests returned STATUS_NOT_SUPPORTED, and game CD music did not play.
+
+## `mountmgr-ports-come-and-go`
+
+Scope: every program (no opt-in)
+
+mountmgr: Serial and parallel ports appear as COMn and LPTn when they are plugged in, and disappear when they are removed. mountmgr waits for kernel uevents and does not poll. A port keeps its number while other ports come and go. `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM` and `WM_DEVICECHANGE` follow. A ttyS without hardware is not a COM port.
+
+Before: The list was made once at the start and ended at the first missing number. ttyS0 to ttyS3 were always COM1 to COM4.
+
+Evidence: kernel uevents injected in a container with ttyS0, ttyUSB0, ttyUSB1, ttyACM0 and lp0. Not tested with a real adapter. On kernels before about 5.13 only root can read `/sys/class/tty/ttyS*/type`, so all ttyS stay. Ports set in `HKLM\Software\Wine\Ports` are read only at the start.

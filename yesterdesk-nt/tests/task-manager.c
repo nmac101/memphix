@@ -17,6 +17,7 @@
 typedef struct
 {
     ULONGLONG StartTime, KernelTime, UserTime, WorkingSetSize, VirtualSize;
+    IO_COUNTERS IoCounters;
     ULONG ProcessId, ParentProcessId, ThreadCount, BasePriority, PageFaultCount, OwnUser;
     WCHAR UserName[32], ImageName[64];
 } UNIX_PROCESS;

@@ -286,3 +286,13 @@ win32u: limits the number of frames that a program displays per second.
 - The YesterDesk icon in the notification area sets the value.
 
 Evidence: confirmed with `tests/frame-limit.c`.
+
+## `winex11-adapter-name-from-udev`
+
+Scope: every program (no opt-in)
+
+winex11.drv: When Vulkan does not know a graphics card, the display adapter gets the name from the udev database and the PCI ID from `/sys/bus/pci/devices`. With no RandR provider, this happens only on a computer with exactly one graphics card.
+
+Before: The adapter was "nouveau" (the name of the X driver) or "Wine Adapter", with PCI ID 0000:0000.
+
+Evidence: with a stand-in RandR provider "nouveau" and a sysfs tree with one 10de:06e4, the name is "NVIDIA GeForce 8400 GS Rev. 2". Not tested on nouveau itself. If X does not drive one of several cards, the names of the later cards can be wrong.

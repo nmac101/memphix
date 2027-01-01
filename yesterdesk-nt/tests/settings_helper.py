@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """session/settings.c with stand-ins for busctl, xinput and xset: what it asks
 timedated for the clock and the time zone, the Windows zone names it knows,
-the mouse and keyboard settings, standby and hibernation, the outputs' modes
+the mouse, keyboard and accessibility settings, standby and hibernation, the outputs' modes
 it records and sets again (xrandr), the host name and the description it asks
 hostnamed for, a connection's TCP/IP settings it reads from and gives
 NetworkManager (nmcli), network time synchronization (timedated, timesyncd),
-and its exit status. No D-Bus, no X, no root.
+and its exit status. No D-Bus, no root, and Xvfb only for the accessibility settings.
 
     tests/settings_helper.py [.local/bridge/settings]
 """
 import json
 import os
+import re
+import shutil
 from pathlib import Path
 import socket
 import subprocess
@@ -388,6 +390,27 @@ HDMI-1 connected 1280x800+0+0 (normal left inverted right x axis y axis) 520mm x
             'xinput 8 libinput Accel Speed 1.00', 'xinput 8 libinput Accel Profile Enabled 0 1 0',
             'xinput 8 libinput Left Handed Enabled 1', 'xinput 9 libinput Left Handed Enabled 1',
             'xset r rate 750 16'])
+
+    def test_accessibility(self):
+        self.assertEqual(self.run_settings('accessibility', 'sticky=on').returncode, 2)
+        if not shutil.which('Xvfb') or not os.path.exists('/usr/bin/xset'):
+            self.skipTest('no Xvfb or xset')
+        reader, writer = os.pipe()
+        server = subprocess.Popen(['Xvfb', '-noreset', '-displayfd', str(writer)], pass_fds=[writer], stderr=subprocess.DEVNULL)
+        try:
+            screen = ':' + os.read(reader, 9).decode().strip()
+
+            def repeat(*values):
+                self.assertEqual(self.run_settings('accessibility', 'delay=0', 'rate=31', *values, DISPLAY=screen).returncode, 0)
+                text = subprocess.run(['/usr/bin/xset', '-display', screen, 'q'], capture_output=True, text=True, check=True).stdout
+                return re.search(r'repeat delay: +(\d+) +repeat rate: +(\d+)', text).groups()
+            # FilterKeys have a repeat of their own; an older change that comes late is left out.
+            self.assertEqual(repeat('filter=123', 'filterdelay=700', 'filterrepeat=100', 'seq=2'), ('700', '10'))
+            self.assertEqual(repeat('filter=122', 'seq=1'), ('700', '10'))
+            self.assertEqual(repeat('filter=122', 'seq=3')[0], '250')
+        finally:
+            server.kill()
+            server.wait()
 
     def test_sleep(self):
         self.assertEqual(self.run_settings('sleep', 'suspend').returncode, 0)

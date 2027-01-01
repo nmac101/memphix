@@ -136,3 +136,36 @@ w32time: adds the Windows Time service (W32Time) and w32time.dll as a stand-in f
 - "今すぐ更新" (Update Now) restarts systemd-timesyncd.
 - The status functions (`W32TimeQueryStatus` of MS-W32T and others) and the configuration functions return the values measured on Windows 7.
 - The service does not pass a different server to Linux (the setting reverts to the Linux server).
+
+## `dlls-accessibility-to-linux`
+
+Scope: every program (no opt-in). The helper runs only where `YESTERDESK_NT_SETTINGS` is set.
+
+win32u, user32: Programs can set and read StickyKeys, FilterKeys, MouseKeys and ToggleKeys. The values go to `Control Panel\Accessibility` with SPIF_UPDATEINIFILE. user32 then runs `HELPER accessibility`, and `session/settings.c` sets the X server's own StickyKeys, SlowKeys, BounceKeys and MouseKeys.
+
+Before: The SET actions failed, and the GET actions gave zeros.
+
+Evidence: set and read back from 32-bit and 64-bit programs, in the registry, and by a helper script that recorded its arguments.
+
+## `winex11-sticky-keys`
+
+Scope: every program, when StickyKeys are on in the X server
+
+winex11.drv: A modifier that the X server's StickyKeys hold also counts for Windows programs.
+
+Before: Shift and then A gave "a" in Windows programs and "A" in Linux programs.
+
+Evidence: xdotool on Xvfb, with StickyKeys on and off. Mouse clicks with a held modifier are not covered.
+
+## `dlls-system-power-state-to-linux`
+
+Scope: `YESTERDESK_NT_SETTINGS`
+
+ntdll, kernel32, powrprof: `SetSystemPowerState` and `NtInitiatePowerAction` (sleep and hibernate) put Linux to standby or hibernate it through the session's settings helper, as `SetSuspendState` does (`dlls-power-options-to-linux`).
+
+- The call to the helper is now in `NtInitiatePowerAction`, and the two functions use it.
+- A failure is `ERROR_ACCESS_DENIED`. Shutdown actions are not implemented, as before.
+
+Before: `SetSystemPowerState` did nothing and reported success.
+
+Evidence: `tests/sleep-request.c` (only with a script in place of the helper).

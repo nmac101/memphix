@@ -1156,3 +1156,28 @@ Scope: every program (no opt-in)
 comctl32: adds the theme's content margins to `BCM_GETIDEALSIZE` of a themed button, the same as Windows.
 
 Before: only 1 pixel above, below, left and right of the text was added, so the button height in the Windows 7 task dialog (Paint's "保存しますか?" (Do you want to save?)) was 17 pixels instead of 23.
+
+## `dlls-thread-execution-state`
+
+Scope: all
+
+wineserver, ntdll, kernel32: a program that calls `SetThreadExecutionState` with `ES_SYSTEM_REQUIRED` or `ES_DISPLAY_REQUIRED` holds off the screen saver, the monitor's power saving and Power Options' standby.
+
+- Each thread has its own state, and the function returns the one before. `ES_USER_PRESENT`, and `ES_AWAYMODE_REQUIRED` without `ES_CONTINUOUS`, fail.
+- The desktop window gets the message that dinput sends for a joystick (`XResetScreenSaver`), so `session/idle-watch.c` needs no change.
+- With `ES_CONTINUOUS`, wineserver repeats the message every 30 seconds until the state is cleared or the thread ends. It has no timer when no thread holds a state.
+- X has one idle time, so `ES_SYSTEM_REQUIRED` alone also keeps the display on, which Windows does not do.
+
+Before: the value was only stored, one for the whole process, and the screen saver came in the middle of a film.
+
+Evidence: `tests/execution-state.c`, `tests/x-idle.c`.
+
+## `ntdll-processor-current-speed`
+
+Scope: all
+
+ntdll: `CurrentMhz` of `ProcessorInformation` is the processor's clock of the moment (cpufreq's `scaling_cur_freq`).
+
+Before: it was the highest clock, the same as `MaxMhz`. It still is where Linux has no cpufreq file for it.
+
+Evidence: `tests/processor-speed.c`.

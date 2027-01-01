@@ -1,0 +1,388 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] server, ntdll, taskmgr: I/O counters of processes and disks
+
+Purpose: Task Manager's I/O columns, and programs that call
+GetProcessIoCounters, show what processes read and write.
+Windows behavior: IO_COUNTERS counts the read, write and other operations of
+a process and their bytes, for files, the network and devices.
+SYSTEM_PERFORMANCE_INFORMATION has the totals of the computer.
+Wine before: all of them were 0. GetProcessIoCounters succeeded for any
+handle.
+Change: /proc/PID/io's syscr, syscw, rchar and wchar are the operations and
+bytes, in the list of processes, for ProcessIoCounters and for the Linux
+processes of Task Manager. A new server request gives the Unix id of a
+process for that. Linux does not tell other users' (zeros) and has no "other"
+operations. The disks' bytes are pgpgin and pgpgout of /proc/vmstat.
+The files are only read when they are asked for: /proc/PID/io once for each
+process with the list, /proc/vmstat with the computer's counters (at most
+once a second for GlobalMemoryStatusEx). Wine's taskmgr takes the counters
+from the list and asks for each process no more.
+Limit: the calls by which Wine's own parts talk count too. The disks' totals
+have no numbers of operations.
+Evidence: learn.microsoft.com, IO_COUNTERS; proc(5). tests/io-counters.c (32
+and 64 bit): 6 of 11 checks failed before. With 15 processes the list takes
+203 us instead of 191, the computer's counters 27 us instead of 10.
+Scope: all programs (Linux processes: the external shells).
+---
+ dlls/ntdll/unix/process.c      | 40 +++++++++++++++++++++++++++++++++++-----
+ dlls/ntdll/unix/system.c       | 25 +++++++++++++++++++++++++
+ dlls/ntdll/unix/unix_private.h |  1 +
+ include/wine/server_protocol.h | 19 ++++++++++++++++++-
+ include/winternl.h             |  1 +
+ programs/taskmgr/perfdata.c    |  3 ++-
+ server/process.c               | 10 ++++++++++
+ server/protocol.def            |  8 ++++++++
+ server/request_handlers.h      |  6 ++++++
+ server/request_trace.h         | 13 +++++++++++++
+ 10 files changed, 119 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -1075,6 +1075,31 @@ void fill_vm_counters( VM_COUNTERS_EX *pvmi, int unix_pid )
+ 
+ #endif
+ 
++/* What Linux counted of the read and write calls of a process. Zeros where it does
++ * not count or does not tell, as of other users' processes. */
++void fill_io_counters( IO_COUNTERS *counters, int unix_pid )
++{
++    memset( counters, 0, sizeof(*counters) );
++#ifdef linux
++    {
++        unsigned long long rchar, wchar, syscr, syscw;
++        char path[32];
++        FILE *f;
++
++        snprintf( path, sizeof(path), "/proc/%d/io", unix_pid );
++        if (!(f = fopen( path, "r" ))) return;
++        if (fscanf( f, "rchar: %llu wchar: %llu syscr: %llu syscw: %llu", &rchar, &wchar, &syscr, &syscw ) == 4)
++        {
++            counters->ReadOperationCount  = syscr;
++            counters->WriteOperationCount = syscw;
++            counters->ReadTransferCount   = rchar;
++            counters->WriteTransferCount  = wchar;
++        }
++        fclose( f );
++    }
++#endif
++}
++
+ #define UNIMPLEMENTED_INFO_CLASS(c) \
+     case c: \
+         FIXME( "(process=%p) Unimplemented information class: " #c "\n", handle); \
+@@ -1163,17 +1188,22 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
+ 
+     case ProcessIoCounters:
+         {
+-            IO_COUNTERS pii;
++            int unix_pid;
+ 
+             if (size >= sizeof(IO_COUNTERS))
+             {
+                 if (!info) ret = STATUS_ACCESS_VIOLATION;
+-                else if (!handle) ret = STATUS_INVALID_HANDLE;
+                 else
+                 {
+-                    /* FIXME : real data */
+-                    memset(&pii, 0 , sizeof(IO_COUNTERS));
+-                    memcpy(info, &pii, sizeof(IO_COUNTERS));
++                    SERVER_START_REQ( get_process_unix_pid )
++                    {
++                        req->handle = wine_server_obj_handle( handle );
++                        ret = wine_server_call( req );
++                        unix_pid = reply->unix_pid;
++                    }
++                    SERVER_END_REQ;
++                    if (ret) break;
++                    fill_io_counters( info, unix_pid );
+                     len = sizeof(IO_COUNTERS);
+                 }
+                 if (size > sizeof(IO_COUNTERS)) ret = STATUS_INFO_LENGTH_MISMATCH;
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -2458,6 +2458,25 @@ static void get_performance_info( SYSTEM_PERFORMANCE_INFORMATION *info )
+             fclose(fp);
+             info->IdleTime.QuadPart = 10000000 * idle_time;
+         }
++
++        /* what went to and from the disks, in kB */
++        if ((fp = fopen("/proc/vmstat", "r")))
++        {
++            unsigned long long value;
++            char line[64];
++
++            while (fgets(line, sizeof(line), fp))
++            {
++                if (sscanf(line, "pgpgin %llu", &value) == 1)
++                    info->ReadTransferCount.QuadPart = value * 1024;
++                else if (sscanf(line, "pgpgout %llu", &value) == 1)
++                {
++                    info->WriteTransferCount.QuadPart = value * 1024;
++                    break;
++                }
++            }
++            fclose(fp);
++        }
+     }
+ #elif defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
+     {
+@@ -3344,6 +3363,7 @@ C_ASSERT( sizeof(struct process_info) <= sizeof(SYSTEM_PROCESS_INFORMATION) );
+             nt_process->HandleCount = server_process->handle_count;
+             get_thread_times( server_process->unix_pid, -1, &nt_process->KernelTime, &nt_process->UserTime );
+             fill_vm_counters( &nt_process->vmCounters, server_process->unix_pid );
++            fill_io_counters( &nt_process->ioCounters, server_process->unix_pid );
+             if (is_windows_task_manager())
+                 nt_process->WorkingSetPrivateSize.QuadPart = get_private_working_set( server_process->unix_pid );
+         }
+@@ -3580,6 +3600,7 @@ static NTSTATUS get_unix_processes( SYSTEM_WINE_UNIX_PROCESS *info, ULONG size,
+         }
+         process.OwnUser = st.st_uid == getuid();
+         get_unix_user( st.st_uid, process.UserName, ARRAY_SIZE(process.UserName) );
++        fill_io_counters( &process.IoCounters, pid );
+         complete_unix_name( pid, comm );
+         unix_to_wstr( comm, process.ImageName, ARRAY_SIZE(process.ImageName) );
+         *info++ = process;
+@@ -3766,6 +3787,7 @@ static unsigned int add_unix_processes( SYSTEM_INFORMATION_CLASS class, void *in
+         fill_vm_counters( &process->vmCounters, src->ProcessId );
+         process->vmCounters.WorkingSetSize = src->WorkingSetSize;
+         process->vmCounters.PageFaultCount = src->PageFaultCount;
++        process->ioCounters = src->IoCounters;
+         process->WorkingSetPrivateSize.QuadPart = get_private_working_set( src->ProcessId );
+         for (j = 0; j < src->ThreadCount; j++)
+         {
+@@ -3986,6 +4008,7 @@ BOOL query_unix_process( HANDLE handle, PROCESSINFOCLASS class, void *info, ULON
+     if (class == ProcessWow64Information) needed = sizeof(ULONG_PTR);
+     else if (class == ProcessPriorityClass) needed = sizeof(PROCESS_PRIORITY_CLASS);
+     else if (class == ProcessAffinityMask) needed = sizeof(ULONG_PTR);
++    else if (class == ProcessIoCounters) needed = sizeof(IO_COUNTERS);
+ 
+     if (!needed) *status = STATUS_ACCESS_DENIED;
+     else if (size != needed) *status = STATUS_INFO_LENGTH_MISMATCH;
+@@ -3996,6 +4019,8 @@ BOOL query_unix_process( HANDLE handle, PROCESSINFOCLASS class, void *info, ULON
+             ((PROCESS_PRIORITY_CLASS *)info)->PriorityClass = get_priority_class( process.BasePriority );
+         else if (class == ProcessAffinityMask)
+             *status = get_unix_affinity( id.pid, info );
++        else if (class == ProcessIoCounters)
++            fill_io_counters( info, id.pid );
+         if (len) *len = needed;
+     }
+     return TRUE;
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -356,6 +356,7 @@ extern void fill_vm_counters( VM_COUNTERS_EX *pvmi, int unix_pid );
+ extern NTSTATUS open_unix_process( HANDLE *handle, ACCESS_MASK access, ULONG id );
+ extern void close_unix_process( HANDLE handle );
+ extern BOOL terminate_unix_process( HANDLE handle, NTSTATUS *status );
++extern void fill_io_counters( IO_COUNTERS *counters, int unix_pid );
+ extern BOOL set_unix_process( HANDLE handle, PROCESSINFOCLASS class, const void *info, ULONG size,
+                               NTSTATUS *status );
+ extern BOOL query_unix_process( HANDLE handle, PROCESSINFOCLASS class, void *info, ULONG size,
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -1320,6 +1320,20 @@ struct get_process_image_name_reply
+ 
+ 
+ 
++struct get_process_unix_pid_request
++{
++    struct request_header __header;
++    obj_handle_t handle;
++};
++struct get_process_unix_pid_reply
++{
++    struct reply_header __header;
++    int          unix_pid;
++    char __pad_12[4];
++};
++
++
++
+ struct get_process_vm_counters_request
+ {
+     struct request_header __header;
+@@ -6248,6 +6262,7 @@ enum request
+     REQ_get_process_info,
+     REQ_get_process_debug_info,
+     REQ_get_process_image_name,
++    REQ_get_process_unix_pid,
+     REQ_get_process_vm_counters,
+     REQ_set_process_info,
+     REQ_get_thread_info,
+@@ -6564,6 +6579,7 @@ union generic_request
+     struct get_process_info_request get_process_info_request;
+     struct get_process_debug_info_request get_process_debug_info_request;
+     struct get_process_image_name_request get_process_image_name_request;
++    struct get_process_unix_pid_request get_process_unix_pid_request;
+     struct get_process_vm_counters_request get_process_vm_counters_request;
+     struct set_process_info_request set_process_info_request;
+     struct get_thread_info_request get_thread_info_request;
+@@ -6878,6 +6894,7 @@ union generic_reply
+     struct get_process_info_reply get_process_info_reply;
+     struct get_process_debug_info_reply get_process_debug_info_reply;
+     struct get_process_image_name_reply get_process_image_name_reply;
++    struct get_process_unix_pid_reply get_process_unix_pid_reply;
+     struct get_process_vm_counters_reply get_process_vm_counters_reply;
+     struct set_process_info_reply set_process_info_reply;
+     struct get_thread_info_reply get_thread_info_reply;
+@@ -7177,6 +7194,6 @@ union generic_reply
+     struct get_shared_icon_reply get_shared_icon_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 942
++#define SERVER_PROTOCOL_VERSION 943
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/include/winternl.h b/include/winternl.h
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -2335,6 +2335,7 @@ typedef struct _SYSTEM_WINE_UNIX_PROCESS
+     ULONGLONG UserTime;
+     ULONGLONG WorkingSetSize;       /* bytes, as the next */
+     ULONGLONG VirtualSize;
++    IO_COUNTERS IoCounters;
+     ULONG     ProcessId;
+     ULONG     ParentProcessId;
+     ULONG     ThreadCount;
+diff --git a/programs/taskmgr/perfdata.c b/programs/taskmgr/perfdata.c
+--- a/programs/taskmgr/perfdata.c
++++ b/programs/taskmgr/perfdata.c
+@@ -160,6 +160,7 @@ static void fill_unix_data(PPERFDATA data, const SYSTEM_WINE_UNIX_PROCESS *proce
+     data->vmCounters.PeakWorkingSetSize = process->WorkingSetSize;
+     data->vmCounters.VirtualSize = min(process->VirtualSize, ~(SIZE_T)0);
+     data->vmCounters.PageFaultCount = process->PageFaultCount;
++    data->IOCounters = process->IoCounters;
+     data->BasePriority = process->BasePriority;
+     data->ThreadCount = process->ThreadCount;
+     data->SessionId = NtCurrentTeb()->Peb->SessionId;
+@@ -390,6 +391,7 @@ void PerfDataRefresh(void)
+         pPerfData[Idx].HandleCount = pSPI->HandleCount;
+         pPerfData[Idx].ThreadCount = pSPI->dwThreadCount;
+         pPerfData[Idx].SessionId = pSPI->SessionId;
++        pPerfData[Idx].IOCounters = pSPI->ioCounters;
+         
+         hProcess = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, (DWORD_PTR)pSPI->UniqueProcessId);
+         if (hProcess) {
+@@ -404,7 +406,6 @@ void PerfDataRefresh(void)
+             }
+             pPerfData[Idx].USERObjectCount = GetGuiResources(hProcess, GR_USEROBJECTS);
+             pPerfData[Idx].GDIObjectCount = GetGuiResources(hProcess, GR_GDIOBJECTS);
+-            GetProcessIoCounters(hProcess, &pPerfData[Idx].IOCounters);
+             IsWow64Process(hProcess, &pPerfData[Idx].Wow64Process);
+             CloseHandle(hProcess);
+         }
+diff --git a/server/process.c b/server/process.c
+--- a/server/process.c
++++ b/server/process.c
+@@ -1603,6 +1603,16 @@ DECL_HANDLER(get_process_image_name)
+     release_object( process );
+ }
+ 
++/* retrieve the Unix pid of a process */
++DECL_HANDLER(get_process_unix_pid)
++{
++    struct process *process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION );
++
++    if (!process) return;
++    reply->unix_pid = process->running_threads ? process->unix_pid : -1;
++    release_object( process );
++}
++
+ /* retrieve information about a process memory usage */
+ DECL_HANDLER(get_process_vm_counters)
+ {
+diff --git a/server/protocol.def b/server/protocol.def
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1260,6 +1260,14 @@ typedef volatile struct
+ @END
+ 
+ 
++/* Retrieve the Unix pid of a process */
++@REQ(get_process_unix_pid)
++    obj_handle_t handle;           /* process handle */
++@REPLY
++    int          unix_pid;         /* Unix pid, -1 if the process is not running */
++@END
++
++
+ /* Retrieve information about a process memory usage */
+ @REQ(get_process_vm_counters)
+     obj_handle_t handle;                        /* process handle */
+diff --git a/server/request_handlers.h b/server/request_handlers.h
+--- a/server/request_handlers.h
++++ b/server/request_handlers.h
+@@ -19,6 +19,7 @@ DECL_HANDLER(terminate_thread);
+ DECL_HANDLER(get_process_info);
+ DECL_HANDLER(get_process_debug_info);
+ DECL_HANDLER(get_process_image_name);
++DECL_HANDLER(get_process_unix_pid);
+ DECL_HANDLER(get_process_vm_counters);
+ DECL_HANDLER(set_process_info);
+ DECL_HANDLER(get_thread_info);
+@@ -332,6 +333,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+     (req_handler)req_get_process_info,
+     (req_handler)req_get_process_debug_info,
+     (req_handler)req_get_process_image_name,
++    (req_handler)req_get_process_unix_pid,
+     (req_handler)req_get_process_vm_counters,
+     (req_handler)req_set_process_info,
+     (req_handler)req_get_thread_info,
+@@ -778,6 +780,10 @@ C_ASSERT( offsetof(struct get_process_image_name_request, win32) == 20 );
+ C_ASSERT( sizeof(struct get_process_image_name_request) == 24 );
+ C_ASSERT( offsetof(struct get_process_image_name_reply, len) == 8 );
+ C_ASSERT( sizeof(struct get_process_image_name_reply) == 16 );
++C_ASSERT( offsetof(struct get_process_unix_pid_request, handle) == 12 );
++C_ASSERT( sizeof(struct get_process_unix_pid_request) == 16 );
++C_ASSERT( offsetof(struct get_process_unix_pid_reply, unix_pid) == 8 );
++C_ASSERT( sizeof(struct get_process_unix_pid_reply) == 16 );
+ C_ASSERT( offsetof(struct get_process_vm_counters_request, handle) == 12 );
+ C_ASSERT( sizeof(struct get_process_vm_counters_request) == 16 );
+ C_ASSERT( offsetof(struct get_process_vm_counters_reply, peak_virtual_size) == 8 );
+diff --git a/server/request_trace.h b/server/request_trace.h
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -235,6 +235,16 @@ static void dump_get_process_image_name_reply( const struct get_process_image_na
+     dump_varargs_unicode_str( ", name=", cur_size );
+ }
+ 
++static void dump_get_process_unix_pid_request( const struct get_process_unix_pid_request *req )
++{
++    fprintf( stderr, " handle=%04x", req->handle );
++}
++
++static void dump_get_process_unix_pid_reply( const struct get_process_unix_pid_reply *req )
++{
++    fprintf( stderr, " unix_pid=%d", req->unix_pid );
++}
++
+ static void dump_get_process_vm_counters_request( const struct get_process_vm_counters_request *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
+@@ -3563,6 +3573,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_process_info_request,
+     (dump_func)dump_get_process_debug_info_request,
+     (dump_func)dump_get_process_image_name_request,
++    (dump_func)dump_get_process_unix_pid_request,
+     (dump_func)dump_get_process_vm_counters_request,
+     (dump_func)dump_set_process_info_request,
+     (dump_func)dump_get_thread_info_request,
+@@ -3876,6 +3887,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_process_info_reply,
+     (dump_func)dump_get_process_debug_info_reply,
+     (dump_func)dump_get_process_image_name_reply,
++    (dump_func)dump_get_process_unix_pid_reply,
+     (dump_func)dump_get_process_vm_counters_reply,
+     NULL,
+     (dump_func)dump_get_thread_info_reply,
+@@ -4189,6 +4201,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+     "get_process_info",
+     "get_process_debug_info",
+     "get_process_image_name",
++    "get_process_unix_pid",
+     "get_process_vm_counters",
+     "set_process_info",
+     "get_thread_info",

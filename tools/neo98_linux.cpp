@@ -274,6 +274,8 @@ int main(int argc, char **argv)
     {
         ~Sdl()
         {
+            // The thread of our device may close it just now: two that wait for SDL's end of it wait for ever.
+            Sound::SetOutput({});
             SDL_Quit();
         }
     } sdl;

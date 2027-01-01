@@ -11,6 +11,9 @@ off. `--enable` needs a Windows that is set up already: that of the user who run
 `sudo`. If the login screen cannot start three times in a row, the computer goes to
 a text console (also Ctrl+Alt+F1), where `--disable` works too.
 
+It was switched on while YesterDesk was called Memphix? Removing that package switched
+it off: run `--enable` once more.
+
 ## Which window
 
 The one that **Control Panel > Network > Primary Network Logon** is set to, in the

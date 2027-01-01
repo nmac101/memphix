@@ -54,7 +54,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "NEO98 HEADLESS output image %ux%u\n", frame_width, frame_height);
     // Sound and controllers through SDL, without its video.
     if (SDL_Init(SDL_INIT_EVENTS)) { fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
-    struct Sdl { ~Sdl() { SDL_Quit(); } } sdl;
+    struct Sdl { ~Sdl() { Sound::SetOutput({}); SDL_Quit(); } } sdl; // as in neo98_linux.cpp
     HostDeviceService::Service hardware;
     hardware.Install();
     static LinuxHost::Session session(argc, argv, options);

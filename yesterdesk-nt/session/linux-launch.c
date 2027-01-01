@@ -18,14 +18,17 @@
  * name reaches no shell. A folder the terminal could not start in gets a
  * message box instead: Wine would start it in another directory.
  *
- * linux-launch.exe --mount-iso PATH mounts the disc image PATH, "Mount" on .iso
- * files (w4w extras), and opens the CD drive Wine makes of it, unless the
+ * linux-launch.exe --mount-iso PATH puts the image PATH of a CD or a floppy in a
+ * drive, "Mount" on .iso, .cue, .nrg, .img, .ima, .flp and .vfd files (w4w extras).
+ * A floppy is drive A: then, and opened; of a CD it opens the drive Wine makes, unless the
  * disc was mounted just now and AutoPlay takes it from there (xptray.exe starts
  * autoplay.exe for it; in the Windows 2000 shell, when the disc has an AutoRun,
  * autoplay.exe --watch runs it). PATH is the
  * rest of the command line, as for --terminal. iso-mount beside this program
  * (session/iso-mount.c) asks UDisks2 and writes what came of it into a file;
  * Wine's mountmgr.sys, which follows UDisks2, gives the disc a drive letter.
+ *
+ * linux-launch.exe --eject-disc cd|floppy takes such an image out again.
  *
  * linux-launch.exe --desktop PATH starts the .desktop file PATH, "Open" on such
  * files, through desktop-entry beside this program (session/linux-apps.c
@@ -43,6 +46,7 @@
 #include <windows.h>
 #include <winioctl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -231,6 +235,7 @@ static int terminal(WCHAR *path)
 #define CP_UNIXCP 65010
 
 /* Wine's own request to mountmgr.sys (include/ddk/mountmgr.h): what a drive letter stands for. */
+#define IOCTL_MOUNTMGR_DEFINE_UNIX_DRIVE CTL_CODE('m', 32, METHOD_BUFFERED, FILE_READ_ACCESS | FILE_WRITE_ACCESS)
 #define IOCTL_MOUNTMGR_QUERY_UNIX_DRIVE CTL_CODE('m', 33, METHOD_BUFFERED, FILE_READ_ACCESS)
 struct unix_drive
 {
@@ -273,14 +278,14 @@ static BOOL append_argument(WCHAR *line, size_t size, const char *name)
     return TRUE;
 }
 
-/* Wait for iso-mount to put its result into FILE, and read it. */
-static BOOL read_result(const WCHAR *file, char *text, DWORD size)
+/* Wait for a helper to put its result into FILE, and read it. */
+static BOOL read_result(const WCHAR *file, char *text, DWORD size, DWORD minutes)
 {
     WIN32_FILE_ATTRIBUTE_DATA data;
     DWORD waited, read = 0;
     HANDLE handle;
 
-    for (waited = 0; waited < 60000; waited += 100, Sleep(100))
+    for (waited = 0; waited < minutes * 60000; waited += 100, Sleep(100))
     {
         if (!GetFileAttributesExW(file, GetFileExInfoStandard, &data) || !data.nFileSizeLow) continue;
         handle = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
@@ -321,6 +326,55 @@ static WCHAR drive_of(const char *device, const char *mount_point)
         }
     }
     CloseHandle(manager);
+    return found;
+}
+
+/* Make the first floppy drive that is not a real one of the floppy DEVICE, mounted
+ * on MOUNT_POINT, or take the floppy's drive away (DEVICE NULL). mountmgr.sys
+ * gives a loop device with a FAT file system no letter of its own. */
+static WCHAR floppy_drive(const char *device, const char *mount_point)
+{
+    union { struct unix_drive drive; char bytes[8192]; } data;
+    const char *now;
+    HANDLE manager;
+    DWORD read, size;
+    WCHAR letter, found = 0, root[] = L"A:\\";
+
+    manager = CreateFileW(L"\\\\.\\MountPointManager", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                          NULL, OPEN_EXISTING, 0, NULL);
+    if (manager == INVALID_HANDLE_VALUE) return 0;
+    for (letter = 'A'; !found && letter <= 'B'; letter++)
+    {
+        memset(&data, 0, sizeof(data));
+        data.drive.letter = letter;
+        now = DeviceIoControl(manager, IOCTL_MOUNTMGR_QUERY_UNIX_DRIVE, &data, sizeof(data.drive), &data, sizeof(data),
+                              &read, NULL) && data.drive.device_offset ? data.bytes + data.drive.device_offset : "";
+        if (*now && strncmp(now, "/dev/loop", 9)) continue;
+        memset(&data, 0, sizeof(data));
+        data.drive.letter = letter;
+        data.drive.type = device ? DRIVE_REMOVABLE : DRIVE_NO_ROOT_DIR;
+        size = sizeof(data.drive);
+        if (device)
+        {
+            if (size + strlen(device) + strlen(mount_point) + 2 > sizeof(data)) break;
+            data.drive.device_offset = size;
+            strcpy(data.bytes + size, device);
+            size += strlen(device) + 1;
+            data.drive.mount_point_offset = size;
+            strcpy(data.bytes + size, mount_point);
+            size += strlen(mount_point) + 1;
+        }
+        data.drive.size = size;
+        if (DeviceIoControl(manager, IOCTL_MOUNTMGR_DEFINE_UNIX_DRIVE, &data, size, NULL, 0, &read, NULL)) found = letter;
+        else if (!device) continue;
+    }
+    CloseHandle(manager);
+    if (found)
+    {
+        root[0] = found;
+        SHChangeNotify(device ? SHCNE_DRIVEADD : SHCNE_DRIVEREMOVED, SHCNF_PATHW, root, NULL);
+        if (device) SHChangeNotify(SHCNE_MEDIAINSERTED, SHCNF_PATHW, root, NULL);
+    }
     return found;
 }
 
@@ -381,13 +435,19 @@ static BOOL autorun_runs(const WCHAR *root)
     return GetPrivateProfileStringW(L"autorun", L"shellexecute", L"", line, ARRAYSIZE(line), inf) > 0;
 }
 
-static void open_disc(const char *device, const char *mount_point, BOOL new)
+static void open_disc(const char *device, const char *mount_point, BOOL new, BOOL floppy)
 {
     typedef WCHAR *(CDECL *dos_file_name)(const char *);
     WCHAR root[] = L"D:\\", *folder;
     dos_file_name get;
 
-    if ((root[0] = drive_of(device, mount_point)))
+    if (floppy && (root[0] = floppy_drive(device, mount_point)))
+    {
+        if (new) Sleep(SETTLE_MS);
+        open_folder(root);
+        return;
+    }
+    if (!floppy && (root[0] = drive_of(device, mount_point)))
     {
         /* A new disc is AutoPlay's: its AutoRun, its dialog or its window. */
         if (new && (autoplay_runs() || autorun_runs(root))) return;
@@ -411,7 +471,7 @@ static int mount_iso(WCHAR *path)
     WCHAR full[MAX_PATH], script[MAX_PATH], temp[MAX_PATH], answer[MAX_PATH], message[2048], reason[1024], *name;
     char *image, *helper = NULL, *reply = NULL, *device, *mount_point, *end;
     DWORD size, attributes;
-    BOOL new = FALSE;
+    BOOL new = FALSE, floppy = FALSE;
     int started = 1;
 
     path = unquoted(path);
@@ -453,7 +513,7 @@ static int mount_iso(WCHAR *path)
         return not_mounted(message);
     }
 
-    if (!read_result(answer, result, sizeof(result))) strcpy(result, "error\nThere was no answer within a minute.\n");
+    if (!read_result(answer, result, sizeof(result), 10)) strcpy(result, "error\nThere was no answer.\n");
     DeleteFileW(answer);
     if (!strncmp(result, "ok\n", 3) && (end = strchr(device = result + 3, '\n')))
     {
@@ -463,8 +523,9 @@ static int mount_iso(WCHAR *path)
         {
             *end = 0;
             new = !strncmp(end + 1, "new", 3);
+            floppy = strstr(end + 1, "\nfloppy\n") != NULL;
         }
-        open_disc(device, mount_point, new);
+        open_disc(device, mount_point, new, floppy);
         return 0;
     }
     end = !strncmp(result, "error\n", 6) ? result + 6 : result;
@@ -497,10 +558,29 @@ static BOOL ask_helper(const WCHAR *helper_name, const char *image, const char *
         (!option || append_argument(line, 20000, option)) && (!rest || wcslen(line) + wcslen(rest) + 2 < 20000))
     {
         if (rest) wcscat(wcscat(line, L" "), rest);
-        done = !start(line, L"C:\\") && read_result(answer, result, size);
+        done = !start(line, L"C:\\") && read_result(answer, result, size, 1);
     }
     if (reply) DeleteFileW(answer);
     return done;
+}
+
+/* Take the CD image or the floppy image out of its drive. */
+static int eject_disc(const WCHAR *what)
+{
+    static char result[2048];
+    WCHAR reason[2048];
+    BOOL floppy = !wcscmp(what, L"floppy"), answered;
+
+    if (!floppy && wcscmp(what, L"cd")) return 2;
+    answered = ask_helper(L"iso-mount", "--eject", floppy ? "floppy" : "cd", NULL, result, sizeof(result));
+    if (answered && !strncmp(result, "ok\n", 3))
+    {
+        if (floppy) floppy_drive(NULL, NULL);
+        return 0;
+    }
+    if (!answered || strncmp(result, "error\n", 6) || !MultiByteToWideChar(CP_UTF8, 0, result + 6, -1, reason, 2048))
+        wcscpy(reason, T("There was no answer.", "応答がありませんでした。"));
+    return not_mounted(reason);
 }
 
 static int desktop_entry(WCHAR *path)
@@ -566,6 +646,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
     static const WCHAR unreachable_option[] = L"--unreachable ";
     static const WCHAR terminal_option[] = L"--terminal ";
     static const WCHAR mount_option[] = L"--mount-iso ";
+    static const WCHAR eject_option[] = L"--eject-disc ";
     static const WCHAR desktop_option[] = L"--desktop ";
     static const WCHAR run_option[] = L"--run ";
     /* The XP session's debug channels are for its own logs, not for Linux programs. */
@@ -580,6 +661,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
         return terminal(rest + wcslen(terminal_option));
     if (!wcsncmp(rest, mount_option, wcslen(mount_option)))
         return mount_iso(rest + wcslen(mount_option));
+    if (!wcsncmp(rest, eject_option, wcslen(eject_option)))
+        return eject_disc(rest + wcslen(eject_option));
     if (!wcsncmp(rest, desktop_option, wcslen(desktop_option)))
         return desktop_entry(rest + wcslen(desktop_option));
     if (!wcsncmp(rest, run_option, wcslen(run_option)))

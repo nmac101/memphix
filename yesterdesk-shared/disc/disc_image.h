@@ -15,6 +15,7 @@
 // between two tracks on the disc and the audio of INDEX 01 is the track. A
 // plain ISO file without a CUE sheet is a disc with one data track.
 #pragma once
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -345,8 +346,9 @@ class Tracks
                 return &track;
         return nullptr;
     }
-    // 2048 user bytes of a data sector: behind the 16-byte header of a MODE1
-    // raw sector, the 24-byte header of a MODE2 form 1 sector.
+    // Where the 2048 user bytes start in a raw sector of this mode: behind the
+    // 16-byte header of MODE1, the 24-byte header of MODE2 form 1.
+    static U Header(unsigned char mode) { return mode == 2 ? 24 : 16; }
     bool ReadData(U sector, unsigned char *out, U inside, U bytes) const
     {
         const auto *t = DataTrack();
@@ -358,7 +360,7 @@ class Tracks
             unsigned char mode = 1;
             if (!ReadRaw(*t, sector, &mode, 1, 15))
                 return false;
-            header = mode == 2 ? 24 : 16;
+            header = Header(mode);
         }
         return ReadRaw(*t, sector, out, bytes, header + inside);
     }

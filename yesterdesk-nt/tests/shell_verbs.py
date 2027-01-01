@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SHELL_VERBS = ROOT / '.local/bridge/shell-verbs'
-VERSION = 7
+VERSION = 8
 STATE = 'drive_c/xp/linux-apps'
 ISO_CLASS = 'YesterDeskNt.DiscImage'
 LINUX_RUN = '{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}'
@@ -36,6 +36,8 @@ case "$1" in *regedit*)
 esac
 '''
 
+DISCS = ('.iso', '.cue', '.nrg', '.img', '.ima', '.flp', '.vfd')
+
 
 class ShellVerbs(unittest.TestCase):
     def setUp(self):
@@ -54,6 +56,7 @@ class ShellVerbs(unittest.TestCase):
         self.bridge.mkdir()
         (self.bridge / 'iso-mount').write_bytes(b'\x7fELF stand-in')
         (self.bridge / 'iso-mount').chmod(0o755)
+        (self.bridge / 'disc-data').write_bytes(b'\x7fELF reader')
         (self.bridge / 'iso-disc.ico').write_bytes(b'icon')
         (self.bridge / 'linuxcols.dll').write_bytes(b'MZ stand-in')
         (self.bridge / 'linuxrun.dll').write_bytes(b'MZ 32')
@@ -88,7 +91,9 @@ class ShellVerbs(unittest.TestCase):
         old.write_text('# version 3\n')
         self.assertTrue(self.install())
         calls = self.log.read_text().splitlines()
-        self.assertTrue(calls[0].startswith('reg query HKCR\\.iso'))
+        for call, kind in zip(calls, DISCS):
+            self.assertTrue(call.startswith(f'reg query HKCR\\{kind} '))
+        calls = calls[len(DISCS) - 1:]
         self.assertTrue(calls[1].startswith('reg query HKCR\\.desktop'))
         self.assertTrue(calls[2].startswith('regedit /S '))
         self.assertTrue(calls[3].startswith('C:\\windows\\syswow64\\regedit.exe /S '))
@@ -107,14 +112,15 @@ class ShellVerbs(unittest.TestCase):
         self.assertIn('[HKEY_CLASSES_ROOT\\Directory\\Background\\shell\\LinuxTerminal\\command]', text)
         self.assertIn('--terminal \\"%V\\"', text)
         self.assertIn('--mount-iso \\"%1\\"', text)
-        self.assertIn('[HKEY_CLASSES_ROOT\\.iso]\r\n@="YesterDeskNt.DiscImage"', text)
+        for kind in DISCS:
+            self.assertIn(f'[HKEY_CLASSES_ROOT\\{kind}]\r\n@="YesterDeskNt.DiscImage"', text)
         self.assertIn('--desktop \\"%1\\"', text)
         self.assertIn('[HKEY_CLASSES_ROOT\\.desktop]\r\n@="YesterDeskNt.DesktopEntry"', text)
         # Never on folders or drives themselves: it would become their default verb.
         self.assertNotIn('[HKEY_CLASSES_ROOT\\Directory\\shell', text)
         self.assertNotIn('[HKEY_CLASSES_ROOT\\Drive\\shell', text)
         state = self.prefix / STATE
-        for name in ('iso-mount', 'iso-disc.ico'):
+        for name in ('iso-mount', 'disc-data', 'iso-disc.ico'):
             self.assertEqual((state / name).read_bytes(), (self.bridge / name).read_bytes(), name)
         # The helper stays a program; what version 3 put there goes.
         self.assertTrue(os.access(state / 'iso-mount', os.X_OK))

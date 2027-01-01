@@ -1,4 +1,4 @@
-/* "Open in Linux Terminal", "Mount" on .iso files and "Open" on .desktop files for the ReactOS, Windows 7 and Windows 2000 shells.
+/* "Open in Linux Terminal", "Mount" on images of CDs and floppies and "Open" on .desktop files for the ReactOS, Windows 7 and Windows 2000 shells.
  *
  *   shell-verbs PREFIX [--wine WINE] [--remove]
  *
@@ -18,7 +18,7 @@
  *   selected items, never on a background: there it is the XP shell's context
  *   menu handler instead, linuxcols.dll beside linux-launch.exe, on folders,
  *   drives and backgrounds as in the XP shell (w4w extras);
- * - "Mount" on .iso files: linux-launch.exe --mount-iso, which runs iso-mount
+ * - "Mount" on .iso, .cue, .nrg, .img, .ima, .flp and .vfd files: linux-launch.exe --mount-iso, which runs iso-mount
  *   beside it. Wine's mountmgr.sys (patches mountmgr-udisks2-signals-only, mountmgr-drive-change-notifications,
  *   mountmgr-eject-disc-images) makes the mounted image a CD drive, whatever the shell.
  * - "Open" on .desktop files: linux-launch.exe --desktop, which starts what the
@@ -31,7 +31,7 @@
  * The session (session/supervisor.c) runs it once the shell is up. VERSION in
  * C:\xp\linux-apps\shell-verbs.json says what was registered; nothing is done
  * while it is current; `w4w shared` removes the file when the shell changes.
- * A class that a program gave .iso or .desktop files stays theirs.
+ * A class that a program gave such files stays theirs.
  * The files come from .local/bridge ($YESTERDESK_NT_BRIDGE for tests).
  *
  * bridge-wm/build.sh builds it into .local/bridge/shell-verbs. */
@@ -45,7 +45,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define VERSION 7
+#define VERSION 8
 #define STATE "drive_c/xp/linux-apps"
 #define WINDOWS_STATE "C:\\xp\\linux-apps"
 #define ISO_CLASS "YesterDeskNt.DiscImage"
@@ -59,7 +59,9 @@ static const char *const MARKERS[] = { "reactos-shell.json", "win7-shell.json", 
 /* From the bridge: the helper of "Mount" and the icon of disc images; for the
  * ReactOS shell also linuxcols.dll (xp-explorer/helpers/linuxcols.c, 32-bit as
  * ReactOS's explorer) and its menu handler, as w4w extras has them. */
-static const char *const FILES[] = { "iso-mount", "iso-disc.ico" };
+/* What goes into a drive, as on Windows 98 (yesterdesk-shared/disc/disc_image.h). */
+static const char *const DISC_TYPES[] = { ".iso", ".cue", ".nrg", ".img", ".ima", ".flp", ".vfd" };
+static const char *const FILES[] = { "iso-mount", "disc-data", "iso-disc.ico" };
 static const char *const HANDLER_FILES[] = { "linuxcols.dll" };
 /* The Run dialog's hook, for the 32-bit shells and for Windows 7's. */
 static const char *const RUN_FILES[] = { "linuxrun.dll", "linuxrun64.dll" };
@@ -171,7 +173,7 @@ static void terminal_removal(GString *out)
 
 /* The .reg text of the verbs. HANDLER: the terminal item from linuxcols.dll
  * (the ReactOS shell) instead of a static verb. */
-static char *registry(bool iso_class_free, bool desktop_class_free, const char *lang, bool handler)
+static char *registry(const bool *disc_class_free, bool desktop_class_free, const char *lang, bool handler)
 {
     const char *launcher = WINDOWS_STATE "\\linux-launch.exe";
     const Words *words = words_for(lang);
@@ -230,8 +232,10 @@ static char *registry(bool iso_class_free, bool desktop_class_free, const char *
     value_line(out, "@", command);
     g_free(command);
     line(out, "");
-    if (iso_class_free) {
-        line(out, "[HKEY_CLASSES_ROOT\\.iso]");
+    for (size_t i = 0; i < G_N_ELEMENTS(DISC_TYPES); i++) {
+        if (!disc_class_free[i])
+            continue;
+        g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\%s]\r\n", DISC_TYPES[i]);
         value_line(out, "@", ISO_CLASS);
         line(out, "");
     }
@@ -499,8 +503,14 @@ static int install(const char *prefix, const char *wine)
             g_free(old);
         }
         if (result > 0) {
-            char *class = class_of(prefix, wine, ".iso"), *desktop = class_of(prefix, wine, ".desktop");
-            char *text = registry(!*class || !strcmp(class, ISO_CLASS),
+            bool disc[G_N_ELEMENTS(DISC_TYPES)];
+            for (size_t i = 0; i < G_N_ELEMENTS(DISC_TYPES); i++) {
+                char *class = class_of(prefix, wine, DISC_TYPES[i]);
+                disc[i] = !*class || !strcmp(class, ISO_CLASS);
+                g_free(class);
+            }
+            char *desktop = class_of(prefix, wine, ".desktop");
+            char *text = registry(disc,
                                   !*desktop || !strcmp(desktop, DESKTOP_CLASS), lang, handler_shell(prefix));
             char *run = run_registry(win7_shell(prefix));
             if (!regedit(prefix, wine, text, BOTH_VIEWS) ||
@@ -509,7 +519,6 @@ static int install(const char *prefix, const char *wine)
             g_free(run);
             g_free(text);
             g_free(desktop);
-            g_free(class);
         }
         if (result > 0) {
             char *marker = g_build_filename(state, "shell-verbs.json", NULL);
@@ -576,7 +585,7 @@ int main(int argc, char **argv)
             wine = argv[i] + 7;
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             fputs("usage: shell-verbs PREFIX [--wine WINE] [--remove]\n\n"
-                  "\"Open in Linux Terminal\" and \"Mount\" on .iso files for the ReactOS,\n"
+                  "\"Open in Linux Terminal\" and \"Mount\" on disc images for the ReactOS,\n"
                   "Windows 7 and Windows 2000 shells; --remove takes the verbs and files back.\n", stdout);
             return 0;
         } else if (argv[i][0] == '-' || prefix_arg)

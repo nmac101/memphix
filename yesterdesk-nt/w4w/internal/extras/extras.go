@@ -53,8 +53,8 @@ programs); XP's proxies for the shell's COM interfaces, which Taskbar
 Properties' Customize Notifications needs; Linux permissions, owner, group and
 path as columns and in the task pane's Details section of folder windows, and
 "Open in Linux Terminal" on folders, drives and folder windows' backgrounds
-(linuxcols.dll, linux-launch.exe); "Mount" on .iso files, which makes a disc
-image a CD drive (linux-launch.exe, iso-mount); network drives over SMB, with
+(linuxcols.dll, linux-launch.exe); "Mount" on images of CDs and floppies, which
+puts them in a drive (linux-launch.exe, iso-mount, disc-data); network drives over SMB, with
 XP's Map Network Drive and Disconnect dialogs and a network provider of ours
 (linuxnp.dll, smb-connect); XP's Sharing tab, which shares folders through
 Samba (ntshrui.dll, linuxshare.dll, smb-share); Control Panel's User
@@ -78,7 +78,7 @@ func bridge() string { return filepath.Join(root(), ".local/bridge") }
 
 // Version is bumped when apply() changes; setup.sh applies it again on
 // existing prefixes.
-const Version = "68"
+const Version = "69"
 
 // Marker is the file that records the applied version.
 const Marker = ".xp-extras"
@@ -86,7 +86,7 @@ const Marker = ".xp-extras"
 var (
 	// What goes from .local/bridge to C:\xp\bin.
 	helpers = []string{"xptray.exe", "autoplay.exe", "startmenu.exe", "iexplore.exe", "linux-links.exe", "linux-launch.exe",
-		"linuxcols.dll", "linuxrun.dll", "iso-mount", "iso-disc.ico", "linuxnp.dll", "smb-connect", "linuxshare.dll",
+		"linuxcols.dll", "linuxrun.dll", "iso-mount", "disc-data", "iso-disc.ico", "linuxnp.dll", "smb-connect", "linuxshare.dll",
 		"smb-share", "linuxaccounts.dll", "account", "swsynth.dll"}
 	// The Python helpers that C programs took over, taken out of C:\xp\bin.
 	oldHelpers = []string{"iso_mount.py", "smb_connect.py", "smb_share.py", "posix_acl.py", "wine_dacl.py",
@@ -123,7 +123,7 @@ const (
 	// linuxrun.dll's hook (xp-explorer/helpers/linuxrun.c): Linux commands in Run.
 	linuxRun = "{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}"
 	comProxy = "{B8DA6310-E19B-11D0-933C-00A0C90DCAA9}"
-	// The class of .iso files, whose "Mount" starts linux-launch.exe --mount-iso.
+	// The class of images of CDs and floppies, whose "Mount" starts linux-launch.exe --mount-iso.
 	isoClass = "yesterdesk-nt.isoimage"
 	// The class of .desktop files, which linux-launch.exe --desktop starts.
 	desktopClass = "yesterdesk-nt.desktopentry"
@@ -1700,7 +1700,9 @@ func apply(prefix, wine string) error {
 	} else {
 		fmt.Println("* Left out: XP's database components (Jet, ADO), which were not extracted")
 	}
-	setClass(wine, prefix, ".iso", isoClass)
+	for _, extension := range []string{".iso", ".cue", ".nrg", ".img", ".ima", ".flp", ".vfd"} {
+		setClass(wine, prefix, extension, isoClass)
+	}
 	setClass(wine, prefix, ".desktop", desktopClass)
 	// HIVECLS.INF's classes. Without one, the kind (audio) sends MIDI files to
 	// Windows Media Player, which cannot play them here. Media Player 5.1 asks

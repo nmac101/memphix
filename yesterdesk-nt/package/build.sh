@@ -42,3 +42,5 @@ program session "$root/package/session.sh"
 install -m755 "$root/session/yesterdesk-nt" "$out/bin/"
 "$root/package/setup-screen.sh" "$out/bin/setup-screen"
 program wine - <<< 'exec "$tree/.local/bridge/yesterdesk-nt-wine" "$@"'
+# The image of a CD or a floppy that a Linux program opens, as a double click in Windows.
+program disc - <<< 'exec "$tree/.local/bridge/yesterdesk-nt-wine" "$tree/.local/bridge/linux-launch.exe" --mount-iso "Z:$(realpath -- "$1" | tr / \\\\)"'

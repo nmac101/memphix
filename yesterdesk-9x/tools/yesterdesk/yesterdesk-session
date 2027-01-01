@@ -42,7 +42,7 @@ unset WAYLAND_DISPLAY GTK_THEME
 # The terminal of the session is the first that Linux programs find.
 # Their questions and file dialogs are those of Windows.
 portal=$here/portal
-[ -d "$portal" ] || portal=$here/../../../yesterdesk-shared/portal
+[ -e "$portal/environment.sh" ] || portal=$here/../../../yesterdesk-shared/portal
 . "$portal/environment.sh"
 yesterdesk_portal yesterdesk
 export YESTERDESK_PATH="$asks:$here/bin:$PATH" YESTERDESK_TERMINAL="$here/bin/x-terminal-emulator"

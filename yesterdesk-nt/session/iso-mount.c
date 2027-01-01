@@ -1,6 +1,8 @@
-/* Mount a disc image with UDisks2, for the shells' "Mount" on .iso files.
+/* Put the image of a CD or a floppy in a drive, with UDisks2: "Mount" on .iso,
+ * .cue, .nrg, .img, .ima, .flp and .vfd files.
  *
  *   iso-mount IMAGE RESULT
+ *   iso-mount --eject RESULT cd|floppy
  *
  * linux-launch.exe --mount-iso (session/linux-launch.c) runs it from beside
  * itself (C:\xp\bin\iso-mount, C:\xp\linux-apps\iso-mount) and waits for the
@@ -11,10 +13,17 @@
  *   /dev/loopN          what went wrong
  *   MOUNTPOINT
  *   new or old          mounted now, or already before
+ *   cd or floppy
  *
- * The image is attached to a loop device read-only and mounted by udisksd, so
- * Wine's mountmgr.sys, which follows UDisks2, makes it a CD drive. An image that
- * already is on a loop device is not attached a second time.
+ * disc-data beside it (yesterdesk-shared/disc/disc-data.cpp) says which of the two
+ * the image is, by what is in it, and what part of which file has the data. That is
+ * attached to a loop device and mounted by udisksd: a CD read-only, so Wine's
+ * mountmgr.sys, which follows UDisks2, makes it a CD drive; a floppy as vfat and
+ * writable when its file is, for linux-launch.exe to make drive A: of. There is
+ * one drive for each of the two, as in YesterDesk for Windows 98: a new image takes
+ * the place of the last one. An image that is in a drive already stays there.
+ * $XDG_RUNTIME_DIR/yesterdesk-nt-cd and -floppy say what is in them: the loop
+ * device, the file that it had then, and the image.
  *
  * For tests, YESTERDESK_NT_SYS_BLOCK and YESTERDESK_NT_MOUNTS stand for /sys/block and
  * /proc/self/mounts. bridge-wm/build.sh builds it into .local/bridge/iso-mount. */
@@ -77,27 +86,10 @@ static char *text_of(GBytes *bytes)
     return g_utf8_make_valid(data ? data : "", size);
 }
 
-/* Run udisksctl COMMAND --no-user-interaction ARGS..., its output; without
- * questions: there is nobody to answer them. */
-static char *udisksctl(GError **error, const char *command, ...)
+/* Run a program for at most SECONDS, its output; what it says on stderr is the
+ * reason when it fails. */
+static char *run(GError **error, char **argv, int seconds)
 {
-    char **argv = g_new0(char *, 16);
-    int n = 0;
-    argv[n++] = g_strdup("udisksctl");
-    argv[n++] = g_strdup(command);
-    argv[n++] = g_strdup("--no-user-interaction");
-    va_list args;
-    va_start(args, command);
-    for (const char *a; n < 15 && (a = va_arg(args, const char *));)
-        argv[n++] = g_strdup(a);
-    va_end(args);
-    char *program = g_find_program_in_path("udisksctl");
-    if (!program) {
-        g_strfreev(argv);
-        refuse(error, "UDisks2 is not installed (the Debian package udisks2).");
-        return NULL;
-    }
-    g_free(program);
     GSubprocessLauncher *launcher = g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDIN_PIPE |
                                                               G_SUBPROCESS_FLAGS_STDOUT_PIPE |
                                                               G_SUBPROCESS_FLAGS_STDERR_PIPE);
@@ -111,7 +103,7 @@ static char *udisksctl(GError **error, const char *command, ...)
         g_error_free(spawn_error);
     } else {
         GCancellable *cancel = g_cancellable_new();
-        guint timer = g_timeout_add_seconds(25, time_out, cancel);
+        guint timer = g_timeout_add_seconds(seconds, time_out, cancel);
         Result r = { 0 };
         /* Nothing on its stdin: there is nobody to answer. */
         GBytes *nothing = g_bytes_new_static("", 0);
@@ -124,7 +116,7 @@ static char *udisksctl(GError **error, const char *command, ...)
         if (r.error) {
             g_subprocess_force_exit(process);
             g_subprocess_wait(process, NULL, NULL);
-            refuse(error, "UDisks2 did not answer.");
+            refuse(error, "%s did not answer.", argv[0]);
             g_error_free(r.error);
         } else {
             g_subprocess_wait(process, NULL, NULL);
@@ -140,7 +132,7 @@ static char *udisksctl(GError **error, const char *command, ...)
                 if (*clean)
                     refuse(error, "%s", clean);
                 else
-                    refuse(error, "udisksctl %s failed.", command);
+                    refuse(error, "%s failed.", argv[0]);
                 g_free(clean);
                 g_free(text);
             }
@@ -154,8 +146,26 @@ static char *udisksctl(GError **error, const char *command, ...)
         g_object_unref(cancel);
         g_object_unref(process);
     }
-    g_strfreev(argv);
     return output;
+}
+
+/* Run udisksctl COMMAND --no-user-interaction ARGS..., its output; without
+ * questions: there is nobody to answer them. */
+static char *udisksctl(GError **error, const char *command, ...)
+{
+    const char *argv[16] = { "udisksctl", command, "--no-user-interaction" };
+    va_list args;
+    va_start(args, command);
+    for (int n = 3; n < 15 && (argv[n] = va_arg(args, const char *)); n++)
+        ;
+    va_end(args);
+    char *program = g_find_program_in_path("udisksctl");
+    if (!program) {
+        refuse(error, "UDisks2 is not installed (the Debian package udisks2).");
+        return NULL;
+    }
+    g_free(program);
+    return run(error, (char **)argv, 25);
 }
 
 static int loop_number(const char *path)
@@ -179,10 +189,31 @@ static bool same_file(const char *a, const char *b)
     return stat(a, &x) == 0 && stat(b, &y) == 0 && x.st_dev == y.st_dev && x.st_ino == y.st_ino;
 }
 
+static const char *sys_block(void)
+{
+    const char *folder = g_getenv("YESTERDESK_NT_SYS_BLOCK");
+    return folder ? folder : "/sys/block";
+}
+
+/* The file behind a loop device, NULL when there is none. */
+static char *backing_file(const char *device)
+{
+    char *name = g_path_get_basename(device), *text = NULL;
+    char *path = g_build_filename(sys_block(), name, "loop/backing_file", NULL);
+    if (g_file_get_contents(path, &text, NULL, NULL))
+        g_strchomp(text);
+    /* A copy is, as soon as the loop device has it. */
+    if (text && g_str_has_suffix(text, " (deleted)"))
+        text[strlen(text) - strlen(" (deleted)")] = 0;
+    g_free(path);
+    g_free(name);
+    return text;
+}
+
 /* The loop device that already holds IMAGE, or NULL. */
 static char *loop_device(const char *image)
 {
-    const char *base = g_getenv("YESTERDESK_NT_SYS_BLOCK") ? g_getenv("YESTERDESK_NT_SYS_BLOCK") : "/sys/block";
+    const char *base = sys_block();
     char *pattern = g_strdup_printf("%s/loop*/loop/backing_file", base);
     glob_t found;
     char *device = NULL;
@@ -251,12 +282,92 @@ static bool mounted(const char *device, char **point, char **type)
     return found;
 }
 
-static bool mount_device(const char *device, GError **error)
+/* What is in a drive ("cd" or "floppy"). */
+typedef struct {
+    char *image, *device, *file;
+} Medium;
+
+static char *record_path(const char *kind)
+{
+    char *name = g_strconcat("yesterdesk-nt-", kind, NULL);
+    const char *runtime = g_getenv("XDG_RUNTIME_DIR");
+    char *path = g_build_filename(runtime && *runtime ? runtime : g_get_user_cache_dir(), name, NULL);
+    g_free(name);
+    return path;
+}
+
+static void medium_clear(Medium *m)
+{
+    g_free(m->image);
+    g_free(m->device);
+    g_free(m->file);
+    *m = (Medium){ 0 };
+}
+
+/* Whether this program put something in the drive that still is there. */
+static bool in_drive(const char *kind, Medium *m)
+{
+    char *path = record_path(kind), *text = NULL;
+    *m = (Medium){ 0 };
+    if (g_file_get_contents(path, &text, NULL, NULL)) {
+        char **lines = g_strsplit(text, "\n", 3);
+        if (g_strv_length(lines) == 3) {
+            char *now = backing_file(lines[0]);
+            if (!g_strcmp0(now, lines[1]))
+                *m = (Medium){ g_strdup(lines[2]), g_strdup(lines[0]), g_strdup(lines[1]) };
+            g_free(now);
+        }
+        g_strfreev(lines);
+    }
+    g_free(text);
+    g_free(path);
+    return m->device != NULL;
+}
+
+static void put_in_drive(const char *kind, const char *image, const char *device)
+{
+    char *path = record_path(kind), *file = backing_file(device);
+    char *text = g_strdup_printf("%s\n%s\n%s", device, file ? file : "", image);
+    g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_NONE, 0600, NULL);
+    g_free(text);
+    g_free(file);
+    g_free(path);
+}
+
+/* Take out what is in the drive. */
+static bool eject(const char *kind, GError **error)
+{
+    Medium m;
+    char *point = NULL, *type = NULL, *path = record_path(kind), *out;
+    bool ok = true;
+    if (in_drive(kind, &m)) {
+        if (mounted(m.device, &point, &type)) {
+            out = udisksctl(NULL, "unmount", "-b", m.device, NULL);
+            ok = out || refuse(error, "A program is still using the disk in the drive.");
+            g_free(out);
+        }
+        if (ok) {
+            out = udisksctl(error, "loop-delete", "-b", m.device, NULL);
+            ok = out != NULL;
+            g_free(out);
+        }
+    }
+    if (ok)
+        unlink(path);
+    g_free(path);
+    g_free(point);
+    g_free(type);
+    medium_clear(&m);
+    return ok;
+}
+
+static bool mount_device(const char *device, bool floppy, GError **error)
 {
     /* Straight after loop-setup udisksd may not have looked at the disc yet. */
     for (int attempt = 0; attempt < 5; attempt++) {
         GError *failure = NULL;
-        char *out = udisksctl(&failure, "mount", "-b", device, NULL);
+        /* As vfat the files of a floppy are the user's. */
+        char *out = udisksctl(&failure, "mount", "-b", device, floppy ? "-t" : NULL, "vfat", NULL);
         if (out) {
             g_free(out);
             return true;
@@ -266,15 +377,58 @@ static bool mount_device(const char *device, GError **error)
             return false;
         }
         g_error_free(failure);
-        if (attempt == 4)
-            return refuse(error, "It is not a disc image (ISO 9660 or UDF).");
-        g_usleep(200000);
+        if (attempt < 4)
+            g_usleep(200000);
     }
-    return false;
+    return refuse(error, floppy ? "Linux cannot read this disk." : "It is not a disc image (ISO 9660 or UDF).");
 }
 
-/* IMAGE mounted now or already: its device, mount point and "new" or "old". */
-static bool mount(const char *path, char **device, char **point, const char **age, GError **error)
+/* What disc-data says of IMAGE; COPY is where it may put the data. */
+static char **disc_data(const char *image, const char *copy, GError **error)
+{
+    char self[PATH_MAX] = "";
+    if (readlink("/proc/self/exe", self, sizeof(self) - 1) < 0)
+        self[0] = 0;
+    char *folder = g_path_get_dirname(self), *program = g_build_filename(folder, "disc-data", NULL);
+    char *argv[] = { program, (char *)image, (char *)copy, NULL };
+    /* Reading and writing 700 MB takes an old computer a while. */
+    char *out = run(error, argv, 600), **lines = NULL;
+    if (out) {
+        lines = g_strsplit(out, "\n", -1);
+        if (g_strv_length(lines) != 5) {
+            g_clear_pointer(&lines, g_strfreev);
+            refuse(error, "Its name cannot be used here.");
+        }
+    }
+    g_free(out);
+    g_free(program);
+    g_free(folder);
+    return lines;
+}
+
+/* A loop device of a part of FILE. */
+static char *attach(const char *file, const char *offset, const char *size, bool writable, GError **error)
+{
+    /* No partitions: a hybrid image (a Linux live CD) would become several drives. */
+    char *output = writable ? udisksctl(error, "loop-setup", "--no-partition-scan", "-f", file, NULL)
+                            : udisksctl(error, "loop-setup", "-r", "--no-partition-scan", "-o", offset, "-s", size, "-f", file, NULL);
+    if (!output)
+        return NULL;
+    char *device = NULL;
+    GRegex *loop = g_regex_new("(/dev/loop\\d+)\\.?\\s*$", 0, 0, NULL);
+    GMatchInfo *match;
+    if (g_regex_match(loop, output, 0, &match))
+        device = g_match_info_fetch(match, 1);
+    g_match_info_free(match);
+    g_regex_unref(loop);
+    if (!device)
+        refuse(error, "udisksctl did not name a loop device: %s", g_strstrip(output));
+    g_free(output);
+    return device;
+}
+
+/* IMAGE mounted now or already: its device, mount point, "new" or "old", and its drive. */
+static bool mount(const char *path, char **device, char **point, const char **age, const char **kind, GError **error)
 {
     char *real = realpath(path, NULL);
     char *image = real ? real : g_strdup(path);
@@ -289,51 +443,52 @@ static bool mount(const char *path, char **device, char **point, const char **ag
         return refuse(error, "It is not a file.");
     }
     char *type = NULL;
-    bool made = false;
-    *device = loop_device(image);
-    if (*device) {
-        if (mounted(*device, point, &type)) {
+    Medium m;
+    *age = "old";
+    for (int i = 0; i < 2; i++) {
+        *kind = i ? "floppy" : "cd";
+        if (in_drive(*kind, &m) && same_file(m.image, image) && mounted(m.device, point, &type))
+            *device = g_strdup(m.device);
+        medium_clear(&m);
+        if (*device) {
             g_free(type);
             g_free(image);
-            *age = "old";
             return true;
         }
-    } else {
-        /* No partitions: a hybrid image (a Linux live CD) would become several drives. */
-        char *output = udisksctl(error, "loop-setup", "-r", "--no-partition-scan", "-f", image, NULL);
-        if (!output) {
-            g_free(image);
-            return false;
-        }
-        GRegex *loop = g_regex_new("(/dev/loop\\d+)\\.?\\s*$", 0, 0, NULL);
-        GMatchInfo *match;
-        if (g_regex_match(loop, output, 0, &match))
-            *device = g_match_info_fetch(match, 1);
-        g_match_info_free(match);
-        g_regex_unref(loop);
-        if (!*device) {
-            char *stripped = g_strstrip(g_strdup(output));
-            refuse(error, "udisksctl did not name a loop device: %s", stripped);
-            g_free(stripped);
-            g_free(output);
-            g_free(image);
-            return false;
-        }
-        g_free(output);
-        made = true;
     }
-    g_free(image);
-    bool ok = mount_device(*device, error);
+    char *name = g_strdup_printf("disc-%u.data", (unsigned)getpid());
+    char *folder = g_build_filename(g_get_user_cache_dir(), "yesterdesk-nt", NULL), *copy = g_build_filename(folder, name, NULL);
+    g_mkdir_with_parents(folder, 0700);
+    char **data = disc_data(image, copy, error);
+    bool made = false, ok = data != NULL, floppy = ok && !strcmp(data[0], "floppy");
+    *kind = floppy ? "floppy" : "cd";
+    ok = ok && eject(*kind, error);
+    if (ok) {
+        *device = loop_device(data[1]);
+        if (*device && mounted(*device, point, &type)) {
+            g_free(type);
+            put_in_drive(*kind, image, *device);
+            goto done;
+        }
+        if (!*device) {
+            *device = attach(data[1], data[2], data[3], floppy && !access(data[1], W_OK), error);
+            made = ok = *device != NULL;
+        }
+    }
+    *age = "new";
+    ok = ok && mount_device(*device, floppy, error);
     if (ok && !mounted(*device, point, &type))
         ok = refuse(error, "%s was mounted, but is not in the list of mounts.", *device);
-    if (ok && strcmp(type, "iso9660") && strcmp(type, "udf")) {
+    if (ok && !floppy && strcmp(type, "iso9660") && strcmp(type, "udf")) {
         char *out = udisksctl(error, "unmount", "-b", *device, NULL);
         g_clear_pointer(point, g_free);
         ok = out ? refuse(error, "It is not a disc image (ISO 9660 or UDF).") : false;
         g_free(out);
     }
     g_free(type);
-    if (!ok && made) {
+    if (ok)
+        put_in_drive(*kind, image, *device);
+    else if (made) {
         GError *failure = NULL;
         char *out = udisksctl(&failure, "loop-delete", "-b", *device, NULL);
         if (!out) {
@@ -342,15 +497,23 @@ static bool mount(const char *path, char **device, char **point, const char **ag
         }
         g_free(out);
     }
-    *age = "new";
+done:
+    /* The loop device keeps a copy until it goes itself. */
+    unlink(copy);
+    g_strfreev(data);
+    g_free(copy);
+    g_free(folder);
+    g_free(name);
+    g_free(image);
     return ok;
 }
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fputs("usage: iso-mount IMAGE RESULT\n\nMount a disc image with UDisks2 and write what came of it into RESULT.\n",
-              stderr);
+    bool out = argc == 4 && !strcmp(argv[1], "--eject") && (!strcmp(argv[3], "cd") || !strcmp(argv[3], "floppy"));
+    if (argc != 3 && !out) {
+        fputs("usage: iso-mount IMAGE RESULT\n       iso-mount --eject RESULT cd|floppy\n\n"
+              "Put the image of a CD or a floppy in a drive, or take it out; RESULT gets what came of it.\n", stderr);
         return 1;
     }
     /* One at a time: two double clicks must not make two drives. */
@@ -361,10 +524,12 @@ int main(int argc, char **argv)
     if (lock >= 0)
         flock(lock, LOCK_EX);
     char *device = NULL, *point = NULL, *text;
-    const char *age = NULL;
+    const char *age = NULL, *kind = NULL;
     GError *error = NULL;
-    if (mount(argv[1], &device, &point, &age, &error))
-        text = g_strdup_printf("ok\n%s\n%s\n%s\n", device, point, age);
+    if (out)
+        text = eject(argv[3], &error) ? g_strdup("ok\n") : g_strdup_printf("error\n%s\n", error->message);
+    else if (mount(argv[1], &device, &point, &age, &kind, &error))
+        text = g_strdup_printf("ok\n%s\n%s\n%s\n%s\n", device, point, age, kind);
     else
         text = g_strdup_printf("error\n%s\n", error->message);
     if (lock >= 0)

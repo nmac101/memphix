@@ -103,11 +103,19 @@ def files_nt(root):
     (root / 'usr/bin').mkdir()
     (root / 'usr/bin/yesterdesk-nt').symlink_to('/opt/yesterdesk-nt/bin/yesterdesk-nt')
     (root / 'usr/share/xsessions').mkdir()
+    # Images of CDs and floppies, for Linux programs in these sessions.
+    applications = root / 'usr/share/applications'
+    applications.mkdir()
+    disc = (PART_NT / 'package/yesterdesk-nt-disc.desktop').read_text()
+    (applications / 'yesterdesk-nt-disc.desktop').write_text(disc)
+    types = disc.partition('MimeType=')[2].strip().strip(';').split(';')
     for shell, title, desktop in (('win2k', 'Windows 2000', 'Windows2000-Shell'), ('xp', 'Windows XP', 'XP-Shell'),
                                   ('win7', 'Windows 7', 'Windows7-Shell'), ('reactos', 'ReactOS', 'ReactOS-Shell')):
         (root / f'usr/share/xsessions/yesterdesk-{shell}.desktop').write_text(
             f'[Desktop Entry]\nName={title}\nComment={title} as the desktop, for Windows and Linux programs\n'
             f'Exec=/usr/bin/yesterdesk-nt {shell}\nType=Application\nDesktopNames={desktop}\n')
+        (applications / f'{desktop.lower()}-mimeapps.list').write_text(
+            '[Default Applications]\n' + ''.join(f'{type}=yesterdesk-nt-disc.desktop\n' for type in types))
 
 
 PACKAGES = {

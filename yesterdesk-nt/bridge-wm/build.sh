@@ -64,6 +64,15 @@ native() {
         return 1
     fi
 }
+# A program of ../yesterdesk-shared in C++, under the GPL: shared NAME SOURCE ARGUMENTS...
+shared() {
+    local name=$1 source=$2
+    shift 2
+    if ! g++ -std=c++17 -O2 -Wall -Wextra -o "$work/$name" "$root/../yesterdesk-shared/$source" "$@" || ! publish "$name"; then
+        printf '%s did not build\n' "yesterdesk-shared/$source" >&2
+        return 1
+    fi
+}
 # The X11 WM (wm.c), a native program: gcc and libxcb's headers. Not
 # -Werror: a compiler newer than the one it was written with may warn, and
 # the session has no other WM. A new inode: the running WM keeps its own.
@@ -144,8 +153,10 @@ helper netdrive-watch session/netdrive-watch.c glib-2.0
 # that runs it again after a change.
 helper linux-apps session/linux-apps.c "gio-2.0 gdk-pixbuf-2.0" -I"$root/session" "$root/session/w4w.c" -lm
 helper linux-apps-watch session/linux-apps-watch.c glib-2.0
-# "Mount" on .iso files: linux-launch.exe runs it from the prefix.
+# "Mount" on images of CDs and floppies: linux-launch.exe runs it from the prefix,
+# with the one that reads them beside it.
 helper iso-mount session/iso-mount.c gio-2.0
+job shared disc-data disc/disc-data.cpp
 # The ReactOS and Windows 7 shells' "Open in Linux Terminal" and "Mount".
 helper shell-verbs session/shell-verbs.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 # The polkit agent, which runs the permission prompt (greeter/permission.c).

@@ -583,9 +583,20 @@ def run(home, machines):
         output('xdotool', 'type', 'exit')
         key('Return')
         until('the terminal closed', lambda: 'Linux Prompt' not in output('wmctrl', '-l'))
+        # Ctrl+Alt+Delete has Close Program, with each Linux program in its list.
+        key('ctrl+alt+t')
+        until('a terminal to end', lambda: 'Linux Prompt' in output('wmctrl', '-l'))
+        until('it has the keys', lambda: 'Linux Prompt' in output('xdotool', 'getwindowfocus', 'getwindowname'))
+        key('ctrl+alt+Delete')
+        until('Close Program', lambda: window('Close Program'))
+        time.sleep(1)
+        output('xdotool', 'type', 'L')
+        key('Return')
+        until('End Task closed it', lambda: 'Linux Prompt' not in output('wmctrl', '-l') and not window('Close Program'))
         # Linux programs are among those of Windows, and what the user moved stays there.
         menu = windows / 'Start Menu/Programs'
-        assert (menu / 'Memphix Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
+        sound = menu / 'Accessories/Entertainment'
+        assert (sound / 'Memphix Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
         assert b'00000000.ICO' not in read(menu / 'Mine/My Prompt.lnk') and not (menu / 'Linux Prompt.lnk').exists(), sorted(menu.rglob('*'))
         key('alt+F4')
         time.sleep(1)

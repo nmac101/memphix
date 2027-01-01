@@ -371,6 +371,7 @@ unsigned Application::FinishCloseProgramDialog(unsigned answer, unsigned previou
     }
     return 0;
 }
+static constexpr char LinuxWindow[] = "MemphixProxy";
 unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message, unsigned wp, unsigned lp)
 {
     const unsigned item_args[] = {hwnd, 3};
@@ -391,6 +392,30 @@ unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message,
             const unsigned index = Send(list, 0x180, 0, text); // LB_ADDSTRING
             if (index != ~0u && index != ~1u) Send(list, 0x19a, index, pid);
         };
+        // "Explorer" and not C:\WINDOWS\EXPLORER.EXE, as Windows 98 has it. The
+        // helper of the devices (tools/host_devices) is none of the user's.
+        auto task = [&](Application *process) {
+            char name[260] = {};
+            const char *from = process->program_name;
+            for (const char *p = from; *p; ++p) if (*p == '\\' || *p == '/') from = p + 1;
+            snprintf(name, sizeof name, "%s", from);
+            if (char *dot = strrchr(name, '.')) *dot = 0;
+            for (char *p = name; *p; ++p) if (const bool big = *p >= 'A' && *p <= 'Z', small = *p >= 'a' && *p <= 'z'; p == name ? small : big) *p ^= 32;
+            if (strcmp(name, "Neo98hw")) add(process->process_id, name);
+        };
+        // Linux programs: each window of theirs is one, by its handle, and the
+        // program of Memphix that shows them (tools/host_devices/desktop.c) is none.
+        for (unsigned i = 0; i < count; ++i)
+        {
+            char title[260] = {}, klass[64] = {};
+            User::GetClassName(windows[i], klass, sizeof klass);
+            if (!strcmp(klass, "MemphixDesktop") && used < Win98SessionArena::HolderCapacity) seen[used++] = User::WindowProcess(windows[i]);
+            if (strcmp(klass, LinuxWindow) || !User::IsVisible(windows[i]) || !text) continue;
+            User::GetWindowText(windows[i], title, sizeof title);
+            Store(text, title, strlen(title) + 1);
+            const unsigned index = title[0] ? Send(list, 0x180, 0, text) : ~0u;
+            if (index != ~0u && index != ~1u) Send(list, 0x19a, index, windows[i]);
+        }
         for (unsigned pass = 0; pass < 2; ++pass)
             for (unsigned i = 0; i < count; ++i)
             {
@@ -400,22 +425,15 @@ unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message,
                 if (!strcmp(klass, "Progman") || !strcmp(klass, "Shell_TrayWnd") || window == hwnd) continue;
                 if (pass == 0 && (!User::IsVisible(window) || User::Owner(window))) continue;
                 User::GetWindowText(window, title, sizeof title);
-                if (!User::IsVisible(window))
-                {
-                    title[0] = 0;
-                    for (auto *process : session_processes)
-                        if (process && process->process_id == User::WindowProcess(window))
-                        { snprintf(title, sizeof title, "%s", process->program_name); break; }
-                }
-                add(User::WindowProcess(window), title);
+                if (User::IsVisible(window)) { add(User::WindowProcess(window), title); continue; }
+                for (auto *process : session_processes)
+                    if (process && process->process_id == User::WindowProcess(window)) { task(process); break; }
             }
         // The original adds tasks without suitable windows by executable name.
         for (auto *process : session_processes)
         {
             if (!process || process->state == Failed || process->state == Exited) continue;
-            const char *name = process->program_name;
-            for (const char *p = name; *p; ++p) if (*p == '\\' || *p == '/') name = p + 1;
-            add(process->process_id, name);
+            task(process);
         }
         if (text) Free(text);
         Send(list, 0x186, 0, 0); // LB_SETCURSEL,
@@ -435,6 +453,13 @@ unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message,
         const unsigned index = Send(list, 0x188, 0, 0);
         if (index == ~0u) return 1;
         const unsigned pid = Send(list, 0x199, index, 0);
+        if (char klass[64] = {}; User::IsWindow(pid) && User::GetClassName(pid, klass, sizeof klass) && !strcmp(klass, LinuxWindow))
+        {
+            User::PostMessage(pid, 0x10, 0, 0);
+            const unsigned end[] = {hwnd, 0};
+            Api("EndDialog", end);
+            return 1;
+        }
         unsigned window = 0, windows[User::WindowCapacity], count = 0;
         User::WindowSnapshot(0, windows, User::WindowCapacity, count);
         for (unsigned i = 0; i < count; ++i)

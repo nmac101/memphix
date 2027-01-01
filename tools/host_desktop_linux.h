@@ -1217,6 +1217,13 @@ private:
         const bool down = event.type == KeyPress;
         const KeySym symbol = XLookupKeysym(&event, 0);
         if (Media(event, symbol)) return;
+        // Close Program, whatever is in front. The login screen has nothing to close.
+        if ((symbol == XK_Delete || symbol == XK_KP_Delete) && (event.state & (ControlMask | Mod1Mask)) == (ControlMask | Mod1Mask))
+        {
+            XUngrabKeyboard(display, CurrentTime); // Ctrl and Alt go up in the window that saw them go down
+            if (down && !LinuxLogon::On()) X86::Application::RequestCtrlAltDelete();
+            return;
+        }
         if (symbol == XK_Super_L || symbol == XK_Super_R)
         {
             super = down; super_key = symbol == XK_Super_L ? SDL_SCANCODE_LGUI : SDL_SCANCODE_RGUI;
@@ -1345,6 +1352,8 @@ private:
                 XGrabKey(display, XKeysymToKeycode(display, XK_Tab), locks | shift | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_t), locks | ControlMask | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_Escape), locks | ControlMask, root, False, GrabModeAsync, GrabModeAsync);
+            for (const KeySym del : {XK_Delete, XK_KP_Delete})
+                XGrabKey(display, XKeysymToKeycode(display, del), locks | ControlMask | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
         }
     }
 

@@ -35,6 +35,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert (done.returncode, done.stdout) == (0, 'desktop session.json\n'), done
     program(programs / 'setup-screen', 'echo asked again\n')
     assert run('xp').stdout == 'desktop session.json\n'
+    # Another package brings its additions, once; one that fails does not keep the desktop away.
+    (top / 'sources').mkdir()
+    data = home / '.local/share/yesterdesk-nt/checkout/.local'
+    data.mkdir(parents=True)
+    for status, runs in ((3, 1), (0, 2), (0, 2)):
+        program(programs / 'yesterdesk-nt-setup', f'echo "$*" >> {top}/updates; exit {status}\n')
+        done = run('xp')
+        assert (done.returncode, done.stdout, 'failed' in done.stderr) == (0, 'desktop session.json\n', status != 0), done
+        assert (top / 'updates').read_text() == '--shell xp\n' * runs
     # In a window Shut Down leaves the computer on.
     if shutil.which('Xephyr') and os.environ.get('DISPLAY'):
         program(programs / 'yesterdesk-nt-session', f'echo "$DISPLAY"; cat {config}/"$1"\n')

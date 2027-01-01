@@ -7,6 +7,7 @@
     yesterdesk-nt --install VERSION [ISO]    the setup without its screen
 
 VERSION is win2k, xp, win7 or reactos."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -96,6 +97,23 @@ def install(version, disc=None):
     return process.returncode
 
 
+def update(version):
+    """The first login with another package: its additions to an installed Windows, which need no disc."""
+    package, done = PROGRAMS.parent / 'sources', DATA / f'updated-{version}'
+    try:
+        build = str(package.stat().st_mtime_ns)
+        if done.is_file() and done.read_text() == build:
+            return
+        with open(os.devnull, 'w') as quiet, contextlib.redirect_stdout(quiet):
+            failed = install(version)
+        if failed:
+            print(f'The update of {VERSIONS[version][0]} failed; the session starts as it was. All messages: {LOG}', file=sys.stderr)
+        else:
+            done.write_text(build)
+    except OSError as error:
+        print(f'No update of {VERSIONS[version][0]}: {error}', file=sys.stderr)
+
+
 def main():
     words = sys.argv[1:]
     action = words.pop(0) if words and words[0] == '--install' else None
@@ -115,6 +133,8 @@ def main():
     if not installed(version):
         name, _, disc = VERSIONS[version]
         subprocess.run([PROGRAMS / 'setup-screen', name, disc or '', os.path.abspath(__file__), '--install', version])
+    else:
+        update(version)
     if not installed(version):
         return 1  # back to the login screen
     config = VERSIONS[version][1]

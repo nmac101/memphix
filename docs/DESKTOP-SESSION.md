@@ -57,7 +57,10 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 
 ## What works how
 
-- **Start menu.** Linux programs are in **Programs**, among those of Windows, and
+- **Start menu.** Linux programs are in **Programs**, among those of Windows and in
+  the folders it has for each kind: **Games**, **Accessories** and there
+  **Entertainment**, **Communications**, **Internet Tools** and **System Tools**;
+  browsers, mail, office and programming are in Programs itself. Also
   `linux firefox` in the Run box starts one by the name of its entry. The
   list follows what is installed while the session runs. Shortcuts can be dragged,
   renamed, copied and deleted like any other: they stay where they were put, and a

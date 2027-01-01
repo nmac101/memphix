@@ -210,6 +210,8 @@ def run(home, machines):
     viewer.write_text(f'#!/bin/sh\necho "$1" > {home}/viewed\n')
     viewer.chmod(0o755)
     (applications / 'viewer.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=Test Viewer\nMimeType=application/pdf;x-scheme-handler/http;\nExec={viewer} %u\n')
+    for file, name, kind in (('once', 'Once Loose', 'Game;'), ('back', 'Put Back', 'AudioVideo;Player;')):
+        (applications / f'{file}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={name}\nCategories={kind}\nExec=true\n')
     # A sound card at 40%.
     amixer = home / 'bin/amixer'
     amixer.write_text(f'#!/bin/sh\necho "$@" >> {home}/amixer\n[ "$3" = sset ] && echo "$5] [$6" | sed "s/unmute/on/;s/mute/off/" > {home}/level\n'
@@ -751,15 +753,23 @@ def run(home, machines):
         until('the dragged file is on the desktop', lambda: any((home / 'm/Windows98/WINDOWS').glob('[Dd][Ee][Ss][Kk][Tt][Oo][Pp]/dragged.txt')))
         source.terminate()
         source.wait()
-        # One that the user deletes does not come back with the next change.
+        # One that the user deletes does not come back with the next change, one that was
+        # moved to Programs stays, and one that is there from before goes to its folder.
+        (home / 'm/Windows98/MENU.BAT').write_bytes(b'cd "\\WINDOWS\\Start Menu\\Programs"\r\ndel "Test Viewer.lnk"\r\nmove "Accessories\\Entertainment\\Put Back.lnk" .\r\n'
+                                                     b'move "Games\\Once Loose.lnk" .\r\nregedit /s C:\\MENU.REG\r\n')
+        (home / 'm/Windows98/MENU.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Memphix\\Start Menu]\r\n"once.desktop"="1"\r\n')
+        assert (sound / 'Put Back.lnk').exists() and (menu / 'Games/Once Loose.lnk').exists(), sorted(menu.rglob('*'))
+        writes = read(home / 'log').count(b'Registry write name=once.desktop ')
         run_box()
-        output('xdotool', 'type', r'command /c del "C:\WINDOWS\Start Menu\Programs\Test Viewer.lnk"')
+        output('xdotool', 'type', r'command /c C:\MENU.BAT')
         key('Return')
-        until('the deleted shortcut is gone', lambda: not (menu / 'Test Viewer.lnk').exists())
+        until('the shortcuts are changed', lambda: read(home / 'log').count(b'Registry write name=once.desktop ') > writes and (menu / 'Once Loose.lnk').exists() and not (menu / 'Test Viewer.lnk').exists())
         entry.unlink()
         until('the entry goes', lambda: not link())
+        until('the loose one goes to its folder', lambda: (menu / 'Games/Once Loose.lnk').exists() and not (menu / 'Once Loose.lnk').exists())
         time.sleep(1)
         assert not (menu / 'Test Viewer.lnk').exists(), 'a deleted shortcut came back'
+        assert (menu / 'Put Back.lnk').exists() and not (sound / 'Put Back.lnk').exists(), 'a moved shortcut moved again'
         # A highlight unlike the caption, for the check of the icon below.
         (home / 'm/Windows98/HILITE.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Control Panel\\Colors]\r\n"Hilight"="224 128 24"\r\n')
         run_box()

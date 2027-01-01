@@ -1741,25 +1741,59 @@ private:
         for (const auto &name : gone) store.DeleteKey(key, name.c_str());
         removable.clear();
     }
+    // The folder in Programs where Windows 98 has its own programs of that kind;
+    // large programs are in Programs itself, like Internet Explorer and Word.
+    // shortcut: the English names, also in another Windows; when somebody has one.
+    static const char *Folder(GAppInfo *app)
+    {
+        static const std::pair<const char *, const char *> kinds[] = {
+            {"Game", "\\Games"}, {"WebBrowser", ""}, {"Email", ""}, {"FileManager", ""}, {"Office", ""}, {"Development", ""}, {"Education", ""}, {"Science", ""},
+            {"InstantMessaging", "\\Accessories\\Communications"}, {"Chat", "\\Accessories\\Communications"}, {"IRCClient", "\\Accessories\\Communications"},
+            {"Telephony", "\\Accessories\\Communications"}, {"VideoConference", "\\Accessories\\Communications"}, {"Dialup", "\\Accessories\\Communications"},
+            {"AudioVideo", "\\Accessories\\Entertainment"}, {"Audio", "\\Accessories\\Entertainment"}, {"Video", "\\Accessories\\Entertainment"},
+            {"Network", "\\Accessories\\Internet Tools"}, {"System", "\\Accessories\\System Tools"}, {"Settings", "\\Accessories\\System Tools"},
+            {"Graphics", "\\Accessories"}, {"Utility", "\\Accessories"}};
+        const char *listed = g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(app));
+        // Beside the MS-DOS Prompt.
+        if (!listed || !strcmp(g_app_info_get_id(app), "memphix-terminal.desktop")) return "";
+        const std::string all = std::string(";") + listed + ";";
+        for (const auto &[kind, folder] : kinds) if (all.find(std::string(";") + kind + ";") != std::string::npos) return folder;
+        return "";
+    }
+    // A shortcut of that name in the folder of its kind, one that is free.
+    std::string Placed(GAppInfo *app, const std::string &name)
+    {
+        auto &files = Files::System(); unsigned node = 0;
+        std::string folder = programs + Folder(app);
+        for (size_t at = programs.size(); at != std::string::npos;) { at = folder.find('\\', at + 1); files.MakeDirectory(folder.substr(0, at).c_str()); }
+        std::string link = folder + "\\" + name + ".lnk";
+        for (int n = 2; links.count(Upper(link)) || !files.Lookup(link.c_str(), node); ++n) link = folder + "\\" + name + " (" + std::to_string(n) + ").lnk";
+        return link;
+    }
     void AddProgram(GAppInfo *app)
     {
         auto &files = Files::System();
         const std::string id = g_app_info_get_id(app);
         const std::string title = Title(app);
         if (title.empty() || Ansi(id).size() > 200) return;
-        // Among those of Windows in Programs, until the user moves it.
+        // Among those of Windows, until the user moves it.
         unsigned node = 0;
-        const bool known = !LinuxControl::Text(LinuxControl::Machine, Listed, id.c_str()).empty();
+        const std::string listed = LinuxControl::Text(LinuxControl::Machine, Listed, id.c_str());
+        const bool known = !listed.empty();
         const std::string before = Upper(programs + "\\Linux\\"); // where they were once
         std::vector<std::string> wanted;
         for (auto [at, end] = placed.equal_range(Ansi(id)); at != end; ++at) if (known || Upper(at->second).compare(0, before.size(), before)) wanted.push_back(at->second);
         if (!known && wanted.empty())
         {
-            std::string link = programs + "\\" + title + ".lnk";
-            for (int n = 2; links.count(Upper(link)) || !files.Lookup(link.c_str(), node); ++n) link = programs + "\\" + title + " (" + std::to_string(n) + ").lnk";
+            const std::string link = Placed(app, title);
             if (link.size() >= 259) return;
             wanted.push_back(link);
         }
+        // All were in Programs itself once: each goes to its folder one time.
+        if (listed == "1" && *Folder(app))
+            for (auto &link : wanted)
+                if (const size_t slash = link.rfind('\\'); Upper(link.substr(0, slash)) == Upper(programs))
+                    if (const std::string moved = Placed(app, link.substr(slash + 1, link.size() - slash - 5)); moved.size() < 259) link = moved;
         in_menu.insert(id);
         for (const auto &link : wanted) links.insert(Upper(link));
         if (const std::string opener = Icons + ("\\" + title) + ".exe";
@@ -1830,7 +1864,7 @@ private:
         if (store.Open(store.roots[2], Listed, false, key, created)) { Sweep(before, true); Files::System().Remove(before.c_str(), true); }
         Sweep(menu, false);
         if (!store.Open(store.roots[2], "Software\\Memphix", true, key, created)) store.DeleteKey(key, "Start Menu");
-        if (!store.Open(store.roots[2], Listed, true, key, created)) for (const auto &id : in_menu) store.Set(key, id.c_str(), 1, "1", 2);
+        if (!store.Open(store.roots[2], Listed, true, key, created)) for (const auto &id : in_menu) store.Set(key, id.c_str(), 1, "2", 2);
     }
     // Shortcuts of programs that are gone. Only links to the agent go: what
     // the user put into the folder stays. `empty`: folders without anything go too.

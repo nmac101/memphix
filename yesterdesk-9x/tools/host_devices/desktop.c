@@ -7,8 +7,9 @@
    another name (C:\\WINDOWS\\YDESK98) opens a file in the program of that name. */
 #include "guest_win32.h"
 #include "../../src/host_devices_abi.h"
+#include "../../../yesterdesk-shared/wm/place.h"
 enum { WAKE=0x401, TRAY_EVENT=0x402, DRAG=0x403 };
-typedef struct { U id; H hwnd,icon; U drag,plain; I limits[4]; } PROXY;
+typedef struct { U id; H hwnd,icon; U drag,plain; I limits[8]; } PROXY;
 typedef struct { U used; TRAY data; } ICON;
 static H instance,agent,bridge;
 static PROXY proxies[256],*making;
@@ -65,6 +66,17 @@ static I __stdcall proxy_proc(H hwnd,U msg,U wp,I lp)
         if(p->limits[3]){info[9]=p->limits[3]+high;if(info[3]>info[9])info[3]=info[9];}
         return 0;
     }
+    if(msg==0x214&&p)                                                          /* WM_SIZING: a terminal grows by whole letters */
+    {
+        RECT *to=(RECT*)lp,frame={0,0,0,0};const I *l=p->limits;
+        around(&frame,(U)GetWindowLongA(hwnd,-16),(U)GetWindowLongA(hwnd,-20),p->plain);
+        const I wide=frame.right-frame.left,high=frame.bottom-frame.top;
+        const I w=wm_allowed(to->right-to->left-wide,l[0],l[2],l[4],l[6])+wide,h=wm_allowed(to->bottom-to->top-high,l[1],l[3],l[5],l[7])+high;
+        /* The edges that the mouse does not have stay: 1 left, 2 right, 3 top, 6 bottom, the corners between. */
+        if(wp==1||wp==4||wp==7)to->left=to->right-w;else if(wp!=3&&wp!=6)to->right=to->left+w;
+        if(wp>=3&&wp<=5)to->top=to->bottom-h;else if(wp>=6)to->bottom=to->top+h;
+        return 1;
+    }
     /* A plain window has every style of a framed one, so Windows treats it as
        such; only the frame has no room and is not drawn. */
     if(msg==0x83&&p&&p->plain)                                                 /* WM_NCCALCSIZE */
@@ -105,7 +117,7 @@ static void show_window(void)
             RECT on={0,0,GetSystemMetrics(0),GetSystemMetrics(1)};if(over&&!IsIconic(over->hwnd))GetWindowRect(over->hwnd,&on);
             x=(on.left+on.right-wide)/2;y=(on.top+on.bottom-high)/2;if(x<0)x=0;if(y<0)y=0;
         }
-        p->id=in.id;p->plain=in.flags&AH_DESK_PLAIN;for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
+        p->id=in.id;p->plain=in.flags&AH_DESK_PLAIN;for(U i=0;i<8;++i)p->limits[i]=(&in.min_w)[i];
         /* A dialog without a window to belong to belongs to the agent, which keeps it out of the taskbar. */
         making=p;
         H hwnd=CreateWindowExA(extended,"YesterDeskProxy",in.text,style,x,y,wide,high,over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
@@ -115,7 +127,7 @@ static void show_window(void)
     }
     else
     {
-        for(U i=0;i<4;++i)p->limits[i]=(&in.min_w)[i];
+        for(U i=0;i<8;++i)p->limits[i]=(&in.min_w)[i];
         char title[260];GetWindowTextA(p->hwnd,title,sizeof title);
         if(!same(title,in.text))SetWindowTextA(p->hwnd,in.text);
         const U style=(U)GetWindowLongA(p->hwnd,-16),plain=in.flags&AH_DESK_PLAIN;

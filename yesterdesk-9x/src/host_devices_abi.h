@@ -2,7 +2,7 @@
 /* Fixed-width, pointer-free interface shared by the host and the Win32 app. */
 #ifndef NEO98_HOST_DEVICES_ABI_H
 #define NEO98_HOST_DEVICES_ABI_H
-#define AH_VERSION 3u
+#define AH_VERSION 4u
 #define AH_IOCTL_STATUS 0x41480001u
 #define AH_IOCTL_ACTION 0x41480002u
 #define AH_IOCTL_FRAME  0x41480003u
@@ -125,6 +125,7 @@ enum AH_DesktopFlags { AH_DESK_FIXED=1, AH_DESK_ICON=2, AH_DESK_SEPARATOR=4, AH_
 typedef struct AH_Desktop {
     unsigned version, op, id, parent, flags, hwnd; int x, y;
     int w, h, min_w, min_h, max_w, max_h; /* of the client area; a limit of 0 is none */
+    int base_w, base_h, step_w, step_h; /* it grows by steps from the base */
     char text[260];
     unsigned pixels[256]; unsigned char mask[32]; /* 16x16, as CreateIcon takes them */
 } AH_Desktop;

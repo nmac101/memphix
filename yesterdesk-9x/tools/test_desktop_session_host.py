@@ -348,6 +348,18 @@ def run(home, machines):
             time.sleep(.1)
         output('xdotool', 'mouseup', '1')
         until('its title bar moves it', lambda: place() == (x + 100, y + 50))
+        # Its edge moves by whole letters, 6 x 13 of them from a border of its own.
+        def size():
+            text = output('xwininfo', '-id', window(TITLE))
+            return [int(line.split()[-1]) for line in text.splitlines() if 'Width:' in line or 'Height:' in line]
+        before = size()
+        (left, top), (base, step) = place(), re.findall(r'(?:base size|resize increment): (\d+) by', prop('WM_NORMAL_HINTS'))[::-1]
+        output('xdotool', 'mousemove', str(left + before[0] + 1), str(top + 100), 'mousedown', '1', 'sleep', '.2', 'mousemove_relative', '20', '0', 'sleep', '.2', 'mousemove_relative', '20', '0', 'sleep', '.3', 'mouseup', '1')
+        until('its edge moves it', lambda: size()[0] > before[0])
+        time.sleep(.5)
+        assert (size()[0] - int(base)) % int(step) == 0 and before[0] + 40 - int(step) < size()[0] <= before[0] + 40, (before, size(), base, step)
+        output('xdotool', 'windowsize', window(TITLE), *map(str, before))
+        until('it has its size again', lambda: size() == before)
         # As in Windows, the pointer stops at the taskbar while a window is dragged.
         start = (str(x + 200), str(y + 40))
         output('xdotool', 'mousemove', *start, 'mousedown', '1', 'mousemove_relative', '0', '60', 'sleep', '.5')
@@ -393,9 +405,6 @@ def run(home, machines):
         until('Explorer again', lambda: 'FOCUSED' not in prop('_NET_WM_STATE'))
         # A program that wants no title bar gets none, keeps its size when it
         # was minimized, and may change its mind.
-        def size():
-            text = output('xwininfo', '-id', window(TITLE))
-            return [line.split()[-1] for line in text.splitlines() if 'Width:' in line or 'Height:' in line]
         def title_bar(on):
             output('xprop', '-id', window(TITLE), '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', f'2, 0, {int(on)}, 0, 0')
         output('wmctrl', '-r', TITLE, '-b', 'remove,maximized_vert,maximized_horz')
@@ -414,7 +423,7 @@ def run(home, machines):
         time.sleep(1)
         assert size() == before, (size(), before)
         output('wmctrl', '-r', TITLE, '-b', 'add,maximized_vert,maximized_horz')
-        until('it fills the screen above the taskbar', lambda: size()[0] == '1024' and place()[:2] == (0, 0) and int(size()[1]) < 768)
+        until('it fills the screen above the taskbar', lambda: size()[0] == 1024 and place()[:2] == (0, 0) and size()[1] < 768)
         title_bar(True)
         until('its title bar is back', lambda: not prop('_NET_FRAME_EXTENTS').endswith('= 0, 0, 0, 0\n'))
         # Linux programs have the pointers of Windows: an Xcursor file each.

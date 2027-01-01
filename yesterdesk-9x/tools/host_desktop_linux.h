@@ -372,6 +372,7 @@ class Desktop final : public HostDevices::Desktop
         record.flags |= flags;
         record.x = c.x - area.x; record.y = c.y - area.y; record.w = c.w; record.h = c.h;
         record.min_w = c.wish.least[0]; record.min_h = c.wish.least[1]; record.max_w = c.wish.most[0]; record.max_h = c.wish.most[1];
+        record.base_w = c.wish.base[0]; record.base_h = c.wish.base[1]; record.step_w = c.wish.step[0]; record.step_h = c.wish.step[1];
         Text(record, c.title);
         if (agent) c.sent = true;
         Send(record);

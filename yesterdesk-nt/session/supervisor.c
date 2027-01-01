@@ -492,8 +492,8 @@ static Json *marker(void)
 }
 
 /* The language of the prefix's media: "language" in the XP prefix's marker
- * (w4w create; Japanese before English was supported), "lang" in the
- * ReactOS and Windows 7 prefixes' (w4w reactos, w4w win7). */
+ * (w4w create), "lang" in the ReactOS and Windows 7 prefixes' (w4w reactos,
+ * w4w win7); English when none is named. */
 static char *language(void)
 {
     Json *m = marker();
@@ -503,7 +503,7 @@ static char *language(void)
         language = v->string;
     else if ((v = json_get(m, "lang")) && json_is_true(v) && v->type == J_STRING)
         language = v->string;
-    char *result = g_strdup(language ? language : "ja");
+    char *result = g_strdup(language ? language : "en");
     json_free(m);
     return result;
 }

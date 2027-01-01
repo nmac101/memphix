@@ -3513,7 +3513,7 @@ private:
     void RecordMissingImport(const char *name);
     void RecordMissingExport(const char *importer, const char *exporter, const char *name, unsigned ordinal);
     void EndDialog(unsigned hwnd, unsigned result);
-    void DrawControl(unsigned parent, unsigned control, unsigned dc, const Gdi::RECT &, unsigned state);
+    void DrawControl(unsigned parent, unsigned control, unsigned dc, const Gdi::RECT &, unsigned state, unsigned type);
     struct Dialog
     {
         unsigned hwnd = 0, procedure = 0, owner = 0, font = 0, previous_focus = 0, default_id = 1, result = 0,

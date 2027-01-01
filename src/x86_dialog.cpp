@@ -107,9 +107,9 @@ Application::Dialog *Application::FindDialog(unsigned hwnd)
     return dialogs.Find(hwnd);
 }
 void Application::DrawControl(unsigned parent, unsigned control, unsigned dc, const Gdi::RECT &rect,
-                              unsigned state)
+                              unsigned state, unsigned type)
 {
-    unsigned data[] = {4,
+    unsigned data[] = {type,
                        User::ControlID(control),
                        0,
                        1,

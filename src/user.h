@@ -239,7 +239,8 @@ bool SystemIconSelected(HWND);                                      // the bar's
 unsigned DialogChildControl(HWND root,HWND current);                 // USER
 unsigned DialogNextControl(HWND root,HWND current,unsigned flags);   // USER
 Win98Dialog::Node DialogNode(HWND);
-using OwnerDraw = void (*)(void *, HWND parent, HWND control, Gdi::HDC, const Gdi::RECT &, unsigned state);
+// type: ODT_BUTTON 4 or ODT_STATIC 5.
+using OwnerDraw = void (*)(void *, HWND parent, HWND control, Gdi::HDC, const Gdi::RECT &, unsigned state, unsigned type);
 using ControlColor = unsigned (*)(void *, HWND parent, HWND control, Gdi::HDC, unsigned message);
 using CommonDraw = void (*)(void *,HWND,Gdi::HDC,const Gdi::RECT &);
 void SetCommonDraw(void *,CommonDraw);

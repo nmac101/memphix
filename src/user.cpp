@@ -1286,7 +1286,7 @@ void PaintFrame(HWND h, const Window &w, Gdi::POINT p)
     // every system colour a frame could take (tools/border_colour_fixture.c);
     // the port filled the body with a fixed grey, whatever the scheme.
     const unsigned *frame_colors = Win98Frame::SystemColors();
-    if (!w.parent || (w.style & 0x440000))
+    if (!w.parent || (w.style & 0x440000) || (w.extended & 1))
     {
         const Gdi::RECT inner = At(w.client, p);
         const unsigned face = frame_colors[15];
@@ -1607,9 +1607,16 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
         if(stale()){Gdi::RestoreDC(dc,-1);return;}
         if(w.button && kind==11 && owner_draw) {
             Gdi::RECT bounds={0,0,client.right,client.bottom};
-            owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,(w.pressed?1:0)|(!IsEnabled(h)?4:0)|(focus==h?16:0));
+            owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,(w.pressed?1:0)|(!IsEnabled(h)?4:0)|(focus==h?16:0),4);
             if(stale()){Gdi::RestoreDC(dc,-1);return;}
 
+        } else if(!w.button && (w.style&0x1f)==0xd) { // SS_OWNERDRAW: the parent draws all of it
+            Gdi::RECT bounds={0,0,client.right,client.bottom};
+            if(owner_draw)owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,w.enabled?0:4,5);
+            if(stale()){Gdi::RestoreDC(dc,-1);return;}
+        } else if(!w.button && (w.style&0x1f)==0x12) { // SS_ETCHEDFRAME: an edge alone, as the other frames
+            Gdi::RECT edge={0,0,client.right,client.bottom};
+            Win98Draw::DrawEdge(dc,&edge,6,15);
         } else {
             // A STATIC greys its text for its own WS_DISABLED only (USER
             // Windows 98 tests the window's style before DrawState with
@@ -1868,6 +1875,7 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
                     lay_out(0,Win98Frame::SystemColors()[16]);
                     image_drawn=true; // nothing more to draw for this control
                 }
+                else if(type==0xb)y=p.y; // SS_SIMPLE: one line at the top
                 else if((w.style&3)==2)x+=client.right-text.cx-3;else if((w.style&3)==1)x+=(client.right-text.cx)/2;
             }
             if(w.pressed&&!w.button){++x;++y;}

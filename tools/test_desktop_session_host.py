@@ -176,6 +176,16 @@ API void *__stdcall OpenProcess(unsigned, int, unsigned); API int __stdcall Term
 void mainCRTStartup(void) { unsigned p = 0; GetWindowThreadProcessId(FindWindowA("Shell_TrayWnd", 0), &p); TerminateProcess(OpenProcess(1, 0, p), 1); ExitProcess(0); }
 '''
 
+# A popup of four seconds with an etched frame and a child with a modal frame, on black.
+EDGES = '''#define API __declspec(dllimport)
+API void *__stdcall CreateWindowExA(unsigned, const char *, const char *, unsigned, int, int, int, int, void *, void *, void *, void *);
+API int __stdcall PeekMessageA(void *, void *, unsigned, unsigned, unsigned); API int __stdcall DispatchMessageA(void *);
+API void __stdcall Sleep(unsigned); API void __stdcall ExitProcess(unsigned);
+void mainCRTStartup(void) { int message[7], i; void *top = CreateWindowExA(8, "STATIC", "", 0x90000004, 400, 300, 120, 50, 0, 0, 0, 0);
+  CreateWindowExA(0, "STATIC", "x", 0x50000012, 10, 10, 40, 30, top, 0, 0, 0); CreateWindowExA(1, "STATIC", "", 0x50000000, 60, 10, 40, 30, top, 0, 0, 0);
+  for (i = 0; i < 200; ++i) { while (PeekMessageA(message, 0, 0, 0, 1)) DispatchMessageA(message); Sleep(20); } ExitProcess(0); }
+'''
+
 
 def build_program(home, exe, source, **functions):
     """A small program of Windows, with the functions it takes from each DLL."""
@@ -851,6 +861,15 @@ def run(home, machines):
         until('the icon is plain again', lambda: icon() == plain)
         # Explorer dies: it starts again, and the programs of both live on.
         if shutil.which('lld-link'):
+            build_program(home, home / 'm/Windows98/EDGES.EXE', EDGES, USER32='CreateWindowExA@48 PeekMessageA@20 DispatchMessageA@4', KERNEL32='Sleep@4 ExitProcess@4')
+            run_box()
+            output('xdotool', 'type', r'C:\EDGES.EXE')
+            key('Return')
+            line = lambda place: [row.split()[2][:7] for row in output('import', '-window', 'root', '-crop', f'4x1+{place}', '-depth', '8', 'txt:-').splitlines()[1:]]
+            black = ['#000000'] * 2  # the scheme has other colours by now
+            until('an etched frame', lambda: (edge := line('410+325'))[2:] == black and edge[0] != edge[1] and '#000000' not in edge[:2])
+            assert '#000000' not in line('460+325'), f'the ring inside a modal frame: {line("460+325")}'
+            time.sleep(4)
             build_killer(home, home / 'm/Windows98/KILLSH.EXE')
             again = read(home / 'log').count(b'Explorer is gone')
             run_box()

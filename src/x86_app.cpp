@@ -3696,8 +3696,8 @@ void Application::BindUserProviders()
     User::SetCommonDraw(this,[](void *p,unsigned h,unsigned dc,const Gdi::RECT &r){static_cast<Application*>(p)->DrawCommon(h,dc,r);});
     User::SetControlCallbacks(
         this,
-        [](void *p, unsigned parent, unsigned child, unsigned dc, const Gdi::RECT &rect, unsigned state) {
-            static_cast<Application*>(p)->DrawControl(parent, child, dc, rect, state);
+        [](void *p, unsigned parent, unsigned child, unsigned dc, const Gdi::RECT &rect, unsigned state, unsigned type) {
+            static_cast<Application*>(p)->DrawControl(parent, child, dc, rect, state, type);
         },
         [](void *p, unsigned parent, unsigned child, unsigned dc, unsigned message) {
             return static_cast<Application *>(p)->SendFromNative(parent, message, dc, child);

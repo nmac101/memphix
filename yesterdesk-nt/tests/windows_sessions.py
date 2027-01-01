@@ -55,4 +55,23 @@ with tempfile.TemporaryDirectory() as folder:
     (made / 'win7-shell.json').touch()
     run('--install', 'win7', '/a b.iso')
     assert made.exists()
+# What was installed as win4wine is found again under today's names.
+with tempfile.TemporaryDirectory() as folder:
+    programs, home = Path(folder) / 'bin', Path(folder) / 'home'
+    old = home / '.local/share/win4wine/checkout/.local/shared'
+    for path in (programs, home / '.config/win4wine', old / '.win4wine'):
+        path.mkdir(parents=True)
+    shutil.copy(ROOT / 'yesterdesk-nt/session/yesterdesk-nt', programs)
+    (programs / 'yesterdesk-nt-session').write_text('#!/bin/sh\necho desktop "$1"\n')
+    (programs / 'yesterdesk-nt-session').chmod(0o755)
+    (home / '.config/win4wine/session.json').write_text(json.dumps({'prefix': str(old)}))
+    (old / 'user.reg').write_bytes(b'[Software\\\\Win4Wine]\n"a"="\xe9 win4wine.isoimage"\n')
+    (old / 'user.txt').write_text('win4wine')
+    for _ in range(2):
+        done = subprocess.run([programs / 'yesterdesk-nt', 'xp'], env={'HOME': str(home), 'PATH': os.environ['PATH']}, capture_output=True, text=True, timeout=20)
+        assert (done.returncode, done.stdout) == (0, 'desktop session.json\n'), done
+        prefix = Path(json.loads((home / '.config/yesterdesk-nt/session.json').read_text())['prefix'])
+        assert prefix == home / '.local/share/yesterdesk-nt/checkout/.local/shared' and (prefix / '.yesterdesk-nt').is_dir()
+        assert (prefix / 'user.reg').read_bytes() == b'[Software\\\\YesterDeskNt]\n"a"="\xe9 yesterdesk-nt.isoimage"\n'
+        assert (prefix / 'user.txt').read_text() == 'win4wine' and old.samefile(prefix)  # only its own settings; the old path works
 print('windows sessions: ok')

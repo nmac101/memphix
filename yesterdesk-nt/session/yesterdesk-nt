@@ -29,6 +29,38 @@ ROOM = 3 << 30  # what one version takes at most; the first also has the program
 STEPS = 13
 
 
+def adopt():
+    """Before January 2027 all of this was called win4wine: what was installed then gets today's names, once."""
+    data, config, state = (folder.parents[depth] for folder, depth in ((DATA, 2), (CONFIG, 0), (LOG, 1)))
+    old, new = data / 'win4wine', data / 'yesterdesk-nt'
+    if new.exists() or old.is_symlink() or not (old / 'checkout').is_dir():
+        return
+    names = ((b'win4wine', b'yesterdesk-nt'), (b'Win4Wine', b'YesterDeskNt'))
+    for made in ('wine-install', 'bridge', 'bin'):  # the package has them
+        shutil.rmtree(old / 'checkout/.local' / made, ignore_errors=True)
+    for top in (old, config / 'win4wine', *(data / 'icons').glob('win4wine-*')):
+        for folder, folders, files in os.walk(top, topdown=False):
+            for name in files:
+                file = Path(folder, name)
+                if file.suffix in ('.reg', '.json', '.theme') and not file.is_symlink():
+                    text = renamed = file.read_bytes()
+                    for before, after in names:
+                        renamed = renamed.replace(before, after)
+                    if renamed != text:
+                        temporary = file.with_name(name + '.new')
+                        temporary.write_bytes(renamed)
+                        os.replace(temporary, file)
+            for name in folders + files:
+                if 'win4wine' in name:
+                    Path(folder, name).rename(Path(folder, name.replace('win4wine', 'yesterdesk-nt')))
+    # The data last: until then the next start goes on with the rest.
+    for top in (config / 'win4wine', *(data / 'icons').glob('win4wine-*'), state / 'win4wine', old):
+        target = top.with_name(top.name.replace('win4wine', 'yesterdesk-nt'))
+        if top.is_dir() and not target.exists():
+            top.rename(target)
+    old.symlink_to(new.name)  # shortcuts hold the path
+
+
 def installed(version):
     return (CONFIG / VERSIONS[version][1]).is_file()
 
@@ -74,6 +106,7 @@ def main():
         print(__doc__)
         return 2
     version = words[0]
+    adopt()
     if action:
         return install(*words)
     if window and not os.environ.get('YESTERDESK_WINDOW'):

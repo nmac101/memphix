@@ -2,7 +2,7 @@
 #pragma once
 // The text font of MS-DOS for Linux terminals, as a BDF file: the 8x16
 // characters of all code pages in C:\WINDOWS\COMMAND\EGA.CPI, or those of a VGA.
-#include "yesterdesk/vga_font.h"
+#include "../../yesterdesk-shared/screen/vga_font.h"
 #include <cstdio>
 #include <cstring>
 #include <glib.h>

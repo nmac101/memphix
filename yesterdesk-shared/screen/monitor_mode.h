@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The first monitor in another mode for a while: that of DOS for Setup and MS-DOS
-// mode, that of a program of Windows (docs/DESKTOP-SESSION.md); then in its usual one.
+// The first monitor in another mode for a while: that of DOS for Setup, MS-DOS
+// mode and the stop screen, that of a program of Windows (docs/DESKTOP-SESSION.md); then in its usual one.
 #pragma once
 #define Status int // Xlib's macro, which another header takes away again
 #include <X11/extensions/Xrandr.h>

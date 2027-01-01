@@ -6,8 +6,8 @@
 // yesterdesk-nt has the same screen (its package/setup-screen.cpp).
 #pragma once
 #include "host_setup_linux.h"
-#include "yesterdesk/vga_font.h"
-#include "host_monitor_mode_linux.h"
+#include "../../yesterdesk-shared/screen/vga_font.h"
+#include "../../yesterdesk-shared/screen/monitor_mode.h"
 #include <linux/input.h>
 #include <gdk/gdkkeysyms.h>
 #include <gdk/gdkx.h>

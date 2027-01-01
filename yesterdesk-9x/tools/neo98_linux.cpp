@@ -15,7 +15,7 @@
 #include "host_tray_linux.h"
 #include "host_canvas_linux.h"
 #include "host_desktop_linux.h"
-#include "host_monitor_mode_linux.h"
+#include "../../yesterdesk-shared/screen/monitor_mode.h"
 #include "host_settings_linux.h"
 #include "guest_screen_scale.h"
 #include "linux_session.h"

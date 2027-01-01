@@ -11,7 +11,7 @@
 # .local/bridge/yesterdesk-nt-sources has the digest that it was built from.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-sources=(bridge-wm ../yesterdesk-shared/wm session greeter prefix xp-explorer/helpers resources/iso-disc.ico
+sources=(bridge-wm ../yesterdesk-shared session greeter prefix xp-explorer/helpers resources/iso-disc.ico
          tests/welcome-render.c tests/ros-render.c tests/w2k-render.c tests/w7-render.c)
 state() {
     [[ -z $(git -C "$root" status --porcelain -- "${sources[@]}" 2>&1) ]] || return 1
@@ -306,6 +306,10 @@ job compile yesterdesk-nt-settings.exe -std=gnu11 -I"$root/xp-explorer/helpers" 
 job compile linux-links.exe "$root/session/linux-links.c" -lole32 -lshell32 -luuid
 # Windows 7's default taskbar pin (w4w win7, once from RunOnce).
 job compile taskbar-pin.exe "$root/session/taskbar-pin.c" -lole32 -lshell32
+# YesterDesk's icon in the notification area (session/tray.c).
+i686-w64-mingw32-windres -I "$root/session" "$root/session/tray.rc" -O coff -o "$work/tray.res"
+job compile yesterdesk-tray.exe -std=gnu11 "$root/session/tray.c" "$work/tray.res" \
+    -mwindows -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -ladvapi32
 # XP's logon and log off sounds (session/supervisor.c).
 job compile playsound.exe "$root/session/playsound.c" -mwindows -lwinmm -lshell32
 # XP Explorer's helpers (xp-explorer/helpers), for the session too: the

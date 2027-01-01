@@ -89,6 +89,7 @@ static struct {
     enum smoothing smoothing;
     char *cursor_theme;
     char *linux_font;
+    bool windows_again;             /* the icon's "Restart" */
     char *gtk_font;                 /* linux_font with its size, or NULL */
     bool linux_menu;
     Json *network_places, *removable;
@@ -964,6 +965,25 @@ static void start_shell_verbs(void)
     }
     g_free(verbs);
     g_free(launch);
+}
+
+/* YesterDesk's own icon and menu in the notification area (session/tray.c). */
+static void start_tray_icon(void)
+{
+    char *program = bridge("yesterdesk-tray.exe"), *security = bridge("win2k-security");
+    if (is_file(program)) {
+        char *file = path(S.ipc, "restart-windows", NULL), *restart = windows_path(file), *line = NULL;
+        if (S.win2k && is_executable(security))
+            line = g_strdup_printf("\"%s\" --ipc \"%s\" --logon-time %lld", security, S.ipc, (long long)time(NULL));
+        char **command = strv_new(S.wine, program, restart, line, NULL);
+        spawn(command, "tray-icon");
+        g_strfreev(command);
+        g_free(line);
+        g_free(restart);
+        g_free(file);
+    }
+    g_free(security);
+    g_free(program);
 }
 
 /* Once the shell is up: the network drives to be reconnected at logon, as
@@ -1846,6 +1866,19 @@ static bool end_requested(Proc *shell)
         g_free(text);
         return false;
     }
+    /* The icon's "Restart": Windows alone starts again. One that a program
+     * held up is forgotten after two minutes. */
+    char *again = path(S.ipc, "restart-windows", NULL);
+    struct stat asked;
+    bool only_windows = !strcmp(request, "reboot") && !stat(again, &asked) && time(NULL) - asked.st_mtime < 120;
+    unlink(again);
+    g_free(again);
+    if (only_windows) {
+        proc_wait(shell, 30); /* wineboot ends the applications first */
+        S.windows_again = true;
+        g_free(text);
+        return false;
+    }
     close_guard();
     show_welcome("logoff");
     wait_welcome(5);
@@ -2127,7 +2160,7 @@ static void run(void)
                 start_guard();
                 start_removable();
                 /* One at a time, while the desktop is already usable */
-                Due tasks[] = { { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
+                Due tasks[] = { { 2, start_tray_icon }, { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
                                 { 10, start_drive_watch }, { 11, start_autorun },
                                 { 12, start_shares }, { 15, start_network_places }, { 60, daily_check } };
                 later(tasks, G_N_ELEMENTS(tasks));
@@ -2164,6 +2197,10 @@ static void run(void)
         halt1(proxy);
         /* Release the prior desktop manager too; environment is inherited at its creation. */
         stop_wine();
+        if (S.windows_again) {
+            S.windows_again = false;
+            continue;
+        }
         double now = monotonic();
         g_array_append_val(crashes, now);
         while (crashes->len && now - g_array_index(crashes, double, 0) > 120)

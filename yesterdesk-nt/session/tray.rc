@@ -1,0 +1,30 @@
+#include <windows.h>
+#include <commctrl.h>
+#include "tray.h"
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "tray.manifest"
+
+IDD_LIMIT DIALOGEX 0, 0, 206, 92
+STYLE DS_MODALFRAME | DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Frame Rate Limit"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    AUTOCHECKBOX "&Use monitor limit", IDC_MONITOR, 7, 7, 192, 10
+    LTEXT "&Maximum frames per second in games:", IDC_LABEL, 7, 23, 136, 8
+    RTEXT "", IDC_CHOSEN, 145, 23, 54, 8
+    CONTROL "", IDC_SLIDER, TRACKBAR_CLASS, TBS_NOTICKS | WS_TABSTOP, 3, 34, 200, 15
+    LTEXT "30", IDC_LOWEST, 7, 51, 40, 8
+    RTEXT "No limit", IDC_HIGHEST, 145, 51, 54, 8
+    DEFPUSHBUTTON "Close", IDOK, 149, 71, 50, 14
+END
+
+IDD_COM DIALOGEX 0, 0, 206, 72
+STYLE DS_MODALFRAME | DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "COM"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT "&Device, for example /dev/ttyUSB0. Leave it empty to disconnect. It counts after Windows restarts.", -1, 7, 7, 192, 18
+    EDITTEXT IDC_DEVICE, 7, 29, 192, 13, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK", IDOK, 95, 51, 50, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 149, 51, 50, 14
+END

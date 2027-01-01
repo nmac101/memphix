@@ -297,6 +297,14 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   `proxy.lock` を押さえる proxy も `supervisor.pid` の supervisor もいないまま 30 秒たつと終了し、終わったセッションの
   通知の名前を残しません。
 
+## YesterDesk のアイコン（`session/tray.c`）
+
+通知領域の YesterDesk のアイコンと、そのメニューです（`yesterdesk-tray.exe`）。Windows のプログラムなので、メニューとダイアログはそのシェルの
+見た目になります。プログラムを開く、Windows だけの再起動（Linux のプログラムは開いたまま。IPC ディレクトリの `restart-windows` で supervisor に
+知らせます）、Ctrl+Alt+Del、マイク、MIDI の音色（DLS）、ログの報告、フレーム数の上限（パッチ `win32u-frame-limit`）、画面の周波数、
+ディスク イメージのマウント、シリアル ポートがあります。絵は yesterdesk-9x と同じ `yesterdesk-shared/tray/art.h` です。
+LLM が操作している間は、点滅する点の付いたロボットになります（登録メッセージ `YesterDeskBusy`）。
+
 ## セッション（`session/supervisor.c`）
 
 - 起動の順: XP のログオン画面 → WM → tray → notify → fcitx5 → prefix の更新（`w4w stage`）→ proxy → XP のシェル。

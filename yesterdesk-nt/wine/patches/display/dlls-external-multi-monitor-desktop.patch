@@ -42,7 +42,7 @@ either side, then xrandr --left-of / --right-of while logged on: the
 wallpaper on each monitor, the taskbar and Notepad on their monitors,
 Windows 7's desktop drawn again for the new arrangement. Single output:
 the four shells unchanged.
-Scope: the external shell (win4wine_external_shell()).
+Scope: the external shell (yesterdesk_nt_external_shell()).
 
 ---
  dlls/user32/desktop.c     | 68 ++++++++++++++++++++++++++++++++---------------
@@ -67,7 +67,7 @@ index 3928929..e6cb691 100644
 +    WCHAR wallpaper[MAX_PATH], pattern[256];
 +    LONG serial;
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    /* A new WallpaperStyle comes with the same picture: win32u's serial
 +     * says that the wallpaper was set again. */
 +    serial = NtUserCallNoParam( NtUserCallNoParam_GetDeskWallpaperSerial );
@@ -94,7 +94,7 @@ index 3928929..e6cb691 100644
  
 -        /* The XP shell paints its desktop in its own process, where the
 -         * desktop thread's wallpaper bitmap is not loaded. */
--        if (win4wine_external_shell())
+-        if (yesterdesk_nt_external_shell())
 -        {
 -            WCHAR wallpaper[MAX_PATH];
 -            /* A new WallpaperStyle comes with the same picture: win32u's serial
@@ -142,11 +142,11 @@ index 3928929..e6cb691 100644
      RECT rect;
  
      GetClientRect( GetDesktopWindow(), &rect );
-+    /* win4wine: as Windows does with more than one monitor, the shell's
++    /* yesterdesk-nt: as Windows does with more than one monitor, the shell's
 +     * desktop has a centered, stretched or fitted wallpaper on each
 +     * monitor; a tiled one goes on across them. */
 +    load_shell_wallpaper();
-+    if (win4wine_external_shell() && !(hbitmapWallPaper && fTileWallPaper && !scaled_wallpaper) &&
++    if (yesterdesk_nt_external_shell() && !(hbitmapWallPaper && fTileWallPaper && !scaled_wallpaper) &&
 +        GetSystemMetrics( SM_CMONITORS ) > 1)
 +        return NtUserEnumDisplayMonitors( NULL, NULL, paint_monitor_proc, (LPARAM)hdc );
      return paint_desktop_area( hdc, &rect );
@@ -186,12 +186,12 @@ index 53aa09d..9d79f0b 100644
          NtClose( hkey );
      }
  
-+    /* win4wine: as on Windows, a display change brings new monitor handles.
++    /* yesterdesk-nt: as on Windows, a display change brings new monitor handles.
 +     * Windows 7's desktop keeps the wallpaper it drew for each monitor while
 +     * the handles stay the same, and showed the old arrangement when the
 +     * monitors were arranged again. The handles come from the arrangement,
 +     * the same in every process and for as long as it lasts. */
-+    if (win4wine_external_shell() && monitor_count < 0x20)
++    if (yesterdesk_nt_external_shell() && monitor_count < 0x20)
 +    {
 +        UINT hash = 2166136261u;
 +
@@ -226,11 +226,11 @@ index f39717c..fc4f3a3 100644
      XWindowChanges changes;
      RECT *new_rect = &rect;
 +    POINT origin = virtual_screen_to_root( 0, 0 );
-+    /* win4wine: when the outputs are arranged again, the virtual screen's
++    /* yesterdesk-nt: when the outputs are arranged again, the virtual screen's
 +     * corner moves in the root while the windows keep their places on their
 +     * monitors: the shell's windows (the taskbar on the primary monitor) go
 +     * with them. */
-+    BOOL moved = win4wine_external_shell() && data->whole_window != root_window && !data->embedded &&
++    BOOL moved = yesterdesk_nt_external_shell() && data->whole_window != root_window && !data->embedded &&
 +                 (origin.x != data->config_origin.x || origin.y != data->config_origin.y);
  
      /* The companion WM delegates maximized geometry to the Wine owner thread.
@@ -277,7 +277,7 @@ index f5519fb..d19ed02 100644
      unsigned long mwm_hints_serial;    /* serial of last pending _MOTIF_WM_HINTS request */
      unsigned long wm_normal_hints_serial;/* serial of last pending WM_NORMAL_HINTS request */
      unsigned long configure_serial;    /* serial of last pending configure request */
-+    POINT          config_origin;      /* win4wine: the virtual screen's corner in the root at the last request */
++    POINT          config_origin;      /* yesterdesk-nt: the virtual screen's corner in the root at the last request */
      unsigned long net_wm_icon_serial;  /* serial of last pending _NET_WM_ICON request */
      BOOL preserve_no_redraw;          /* opt-in popup shown without redrawing */
      BOOL show_through;                /* opt-in popup: no X background */

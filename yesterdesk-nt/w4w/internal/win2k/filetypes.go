@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xpreg"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xpreg"
 )
 
 const regHeader = "Windows Registry Editor Version 5.00\r\n\r\n"

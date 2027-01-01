@@ -115,7 +115,7 @@ int main(void)
     const struct expect *list;
     unsigned int i, count;
 
-    GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell));
+    GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell));
     if (lstrcmpiA(shell, "win7") || GetDpiForSystem() != 96)
     {
         printf("SKIP: not the Windows 7 shell session at 96 DPI\n");

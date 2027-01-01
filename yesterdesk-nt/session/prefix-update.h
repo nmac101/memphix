@@ -1,6 +1,6 @@
 /* Whether a prefix is up to date with a Wine (session/prefix-update.c). */
-#ifndef WIN4WINE_PREFIX_UPDATE_H
-#define WIN4WINE_PREFIX_UPDATE_H
+#ifndef YESTERDESK_NT_PREFIX_UPDATE_H
+#define YESTERDESK_NT_PREFIX_UPDATE_H
 
 typedef enum {
     PREFIX_CURRENT,  /* updated from this Wine, or the user disabled its updates */

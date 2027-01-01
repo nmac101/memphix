@@ -21,7 +21,7 @@ Documents library.
 Wine before: Wine's dialog (440x300 dialog units, MS Shell Dlg 8, Help
 button), an empty top row (its toolbar's bitmaps did not show), "File
 name:" and "Open" for folders, the details pane, the desktop first.
-Change: when WIN4WINE_SHELL is win7, the dialog makes those changes. The
+Change: when YESTERDESK_NT_SHELL is win7, the dialog makes those changes. The
 top row is a new control (navbar7.c) drawn with the visual style's parts
 (measured from the parts Windows 7's own navigation bar draws, traced with
 +uxtheme) and explorerframe.dll's bitmaps (Refresh and Go, the magnifier,
@@ -38,7 +38,7 @@ filter work; an application's Open dialog with file types is laid out the
 same way. Windows 7's own comdlg32 was tried in the shell process and
 left: it needs ShellStyle.dll and Windows Search's components, and stops
 in its view callbacks.
-Scope: WIN4WINE_SHELL=win7 only; the XP and ReactOS sessions and Wine's
+Scope: YESTERDESK_NT_SHELL=win7 only; the XP and ReactOS sessions and Wine's
 programs keep Wine's dialog.
 ---
  dlls/comdlg32/Makefile.in |    3 +-
@@ -108,7 +108,7 @@ index c88820e..dc03595 100644
  
  #include "wine/debug.h"
  #include "wine/list.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #define IDC_NAV_TOOLBAR      200
  #define IDC_NAVBACK          201
@@ -123,7 +123,7 @@ index c88820e..dc03595 100644
  
      HANDLE user_actctx;
 +
-+    /* win4wine: the Windows 7 shell's session (Windows 7's navigation bar and layout) */
++    /* yesterdesk-nt: the Windows 7 shell's session (Windows 7's navigation bar and layout) */
 +    BOOL win7;
 +    HWND navbar;
 +    HFONT hfont_win7;
@@ -134,7 +134,7 @@ index c88820e..dc03595 100644
      return show;
  }
  
-+/* win4wine: the bottom of Windows 7's dialog (measured at 96 dpi): buttons 30 high, at
++/* yesterdesk-nt: the bottom of Windows 7's dialog (measured at 96 dpi): buttons 30 high, at
 + * least 86 wide, 15 apart, 17 from the right and 14 from the bottom; the name box 27
 + * high, 7 above them, its label ending at 193 */
 +static int text_width(HWND hwnd)
@@ -276,7 +276,7 @@ index c88820e..dc03595 100644
      return CallWindowProcW((WNDPROC)GetPropW(hwnd, L"itemdlg_oldwndproc"), hwnd, umessage, wparam, lparam);
  }
  
-+/* win4wine: Windows 7's dialog: its navigation bar, no Help button in the caption, and
++/* yesterdesk-nt: Windows 7's dialog: its navigation bar, no Help button in the caption, and
 + * "Folder:" and Select Folder when folders are picked. */
 +static void init_win7(FileDialogImpl *This)
 +{
@@ -367,7 +367,7 @@ index c88820e..dc03595 100644
      return IFileDialog2_Release(&This->IFileDialog2_iface);
  }
  
-+/* win4wine: Windows 7's dialog shows the navigation pane only (no details or preview pane,
++/* yesterdesk-nt: Windows 7's dialog shows the navigation pane only (no details or preview pane,
 + * nor their buttons) */
 +static HRESULT WINAPI pane_visibility_QueryInterface(IExplorerPaneVisibility *iface, REFIID riid, void **ppv)
 +{
@@ -424,9 +424,9 @@ index c88820e..dc03595 100644
 -    SHGetDesktopFolder(&psf);
 -    SHGetItemFromObject((IUnknown*)psf, &IID_IShellItem, (void**)&fdimpl->psi_defaultfolder);
 -    IShellFolder_Release(psf);
-+    /* win4wine: Windows 7 starts in the Documents library; its view needs Windows
++    /* yesterdesk-nt: Windows 7 starts in the Documents library; its view needs Windows
 +     * Search's folder, so here the Documents folder */
-+    fdimpl->win7 = win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    fdimpl->win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +    if(!fdimpl->win7 || FAILED(SHGetKnownFolderItem(&FOLDERID_Documents, 0, NULL, &IID_IShellItem,
 +                                                    (void**)&fdimpl->psi_defaultfolder)))
 +    {
@@ -444,8 +444,8 @@ index 0000000..9bef5f8
 +++ b/dlls/comdlg32/navbar7.c
 @@ -0,0 +1,1080 @@
 +/*
-+ * win4wine: the item dialog's navigation bar as Windows 7 draws it (the Windows 7
-+ * shell's session: WIN4WINE_SHELL is win7): Back and Forward with the recent
++ * yesterdesk-nt: the item dialog's navigation bar as Windows 7 draws it (the Windows 7
++ * shell's session: YESTERDESK_NT_SHELL is win7): Back and Forward with the recent
 + * places, the address as a breadcrumb that turns into an edit box, Refresh, and the
 + * search box. The parts are the visual style's (Navigation, AddressBand, BreadcrumbBar,
 + * SearchBox) and the icons Windows 7's explorerframe.dll's; the places are its strings.
@@ -1474,7 +1474,7 @@ index 0000000..9bef5f8
 +
 +HWND navbar7_create(HWND parent, UINT id, IExplorerBrowser *browser)
 +{
-+    static const WCHAR class_name[] = L"Win4WineNavigationBar";
++    static const WCHAR class_name[] = L"YesterDeskNtNavigationBar";
 +    WNDCLASSW wc = { CS_DBLCLKS, navbar_proc, 0, sizeof(void *), COMDLG32_hInstance, NULL, NULL, NULL, NULL, class_name };
 +    struct navbar *bar;
 +    int i;
@@ -1530,7 +1530,7 @@ index 0000000..1ced38a
 +++ b/dlls/comdlg32/navbar7.h
 @@ -0,0 +1,28 @@
 +/*
-+ * win4wine: the item dialog's Windows 7 navigation bar (navbar7.c)
++ * yesterdesk-nt: the item dialog's Windows 7 navigation bar (navbar7.c)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public

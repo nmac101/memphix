@@ -36,7 +36,7 @@ index 163b7d3..317f8ef 100644
  #include "winnls.h"
 +#include "wincodec.h"
  #include "controls.h"
- #include "wine/win4wine.h"
+ #include "wine/yesterdesk_nt.h"
  
 @@ -37,6 +39,62 @@ static int scaled_wallpaper;
  static WCHAR loaded_wallpaper[MAX_PATH];

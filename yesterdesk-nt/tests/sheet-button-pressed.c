@@ -10,7 +10,7 @@
  * Presses the buttons of modeless sheets with PSM_PRESSBUTTON, prints what the
  * page and the callback saw, and PASS when the order is the one above. Needs
  * the manifest for Common Controls 6 (windows-folder-comctl32.rc). In Wine,
- * only in the Windows 7 shell's session (WIN4WINE_SHELL=win7). Runs on Windows
+ * only in the Windows 7 shell's session (YESTERDESK_NT_SHELL=win7). Runs on Windows
  * too. */
 #include <windows.h>
 #include <commctrl.h>

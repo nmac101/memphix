@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/extractwin2k"
-	"win4wine/w4w/internal/extractwin7"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/extractwin2k"
+	"yesterdesk-nt/w4w/internal/extractwin7"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 func usage(format string) *exit.Error {
@@ -78,7 +78,7 @@ func SessionConfig(args []string) int {
 		switch shell {
 		case "reactos", "win7", "win2k":
 			settings.Set("shell", shell)
-			settings.Set("cursor_theme", "win4wine-"+shell)
+			settings.Set("cursor_theme", "yesterdesk-nt-"+shell)
 		}
 		if len(args) == 7 {
 			settings.Set("template", args[5])
@@ -114,7 +114,7 @@ func SessionConfig(args []string) int {
 	}
 	if value, ok := settings.Get("cursor_theme"); ok && value == "" && settings.String("shell") == "win7" {
 		// Made before the Windows 7 shell had its cursors
-		settings.Set("cursor_theme", "win4wine-win7")
+		settings.Set("cursor_theme", "yesterdesk-nt-win7")
 		changes = append(changes, "Windows 7 cursors")
 	}
 	if len(changes) > 0 {
@@ -127,7 +127,7 @@ func SessionConfig(args []string) int {
 }
 
 // GreeterDPI is `w4w greeter-dpi FILE DPI`: the XP Welcome screen's DPI in
-// the greeter's settings (/etc/win4wine/greeter.json).
+// the greeter's settings (/etc/yesterdesk-nt/greeter.json).
 func GreeterDPI(args []string) int {
 	if len(args) != 2 {
 		panic(usage("w4w greeter-dpi FILE DPI"))
@@ -161,7 +161,7 @@ func XattrProbe(args []string) int {
 	name := file.Name()
 	file.Close()
 	defer os.Remove(name)
-	if err := xattr.Set(name, "user.win4wine-probe", []byte(strings.Repeat("x", 8000)), true); err != nil {
+	if err := xattr.Set(name, "user.yesterdesk-nt-probe", []byte(strings.Repeat("x", 8000)), true); err != nil {
 		return 1
 	}
 	return 0

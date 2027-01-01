@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"win4wine/w4w/internal/pyshutil"
+	"yesterdesk-nt/w4w/internal/pyshutil"
 )
 
 // StageHelp puts the help files of FOLDER (`w4w extract`'s help group), if it

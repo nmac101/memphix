@@ -15,8 +15,8 @@
  * through .local/bridge/linux-apps-watch (session/linux-apps-watch.c), which
  * runs it again after every change to the application directories.
  *
- * win4wine's own settings window (session/setup-window.c) comes with them, into
- * the Settings folder: C:\xp\linux-apps\win4wine-settings.exe, and beside it
+ * yesterdesk-nt's own settings window (session/setup-window.c) comes with them, into
+ * the Settings folder: C:\xp\linux-apps\yesterdesk-nt-settings.exe, and beside it
  * "setup-tool", through which it asks w4w setup-tool.
  *
  * relaunch.tsv, beside state.json, gives the proxy (bridge-wm/proxy.c) the
@@ -45,7 +45,7 @@
 #define SHELL_FOLDERS "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders"
 #define STATE "drive_c/xp/linux-apps"
 #define WINDOWS_STATE "C:\\xp\\linux-apps"
-#define SETTINGS "win4wine-settings.exe"
+#define SETTINGS "yesterdesk-nt-settings.exe"
 
 static const int ICON_SIZES[] = { 16, 32, 48 };
 
@@ -911,7 +911,7 @@ static char *windows_path_in(const char *prefix, const char *path)
 typedef struct {
     char *link, *launcher, *arguments, *directory, *description, *icon, *source, *hash;
     gint64 mtime;
-    bool own; /* launcher is a program of win4wine's in the state folder itself */
+    bool own; /* launcher is a program of yesterdesk-nt's in the state folder itself */
 } Item;
 
 static void item_free(Item *item)
@@ -1356,7 +1356,7 @@ static bool install_program(const char *target, const char *data, gsize length)
     return ok;
 }
 
-/* win4wine's settings window into the state folder and, as one more entry, into
+/* yesterdesk-nt's settings window into the state folder and, as one more entry, into
  * LINKS; without the menu (NULL) only the program, which the session's daily
  * check opens. */
 /* "desktop-entry" and "run-command" beside the launcher: its --desktop starts
@@ -1390,7 +1390,7 @@ static void add_settings(const Menu *m, GHashTable *links)
         char *script = g_strdup_printf("#!/bin/sh\nexec %s setup-tool \"$@\"\n", quoted);
         if (install_program(target, data, length) && install_program(tool, script, strlen(script)) && links) {
             Item *item = g_new0(Item, 1);
-            const char *folder = "Settings", *name = JAPANESE ? "win4wine の設定" : "win4wine Settings";
+            const char *folder = "Settings", *name = JAPANESE ? "yesterdesk-nt の設定" : "yesterdesk-nt Settings";
             for (size_t i = 0; i < G_N_ELEMENTS(FOLDERS); i++)
                 if (!strcmp(FOLDERS[i][0], "Settings"))
                     folder = FOLDERS[i][JAPANESE ? (WIN7 ? 3 : 1) : 2];
@@ -1398,11 +1398,11 @@ static void add_settings(const Menu *m, GHashTable *links)
             item->launcher = g_strdup(SETTINGS);
             item->arguments = g_strdup("");
             item->directory = g_strdup("");
-            item->description = g_strdup(JAPANESE ? "win4wine の更新と、シェルの切り替え" : "Update win4wine and switch shells");
+            item->description = g_strdup(JAPANESE ? "yesterdesk-nt の更新と、シェルの切り替え" : "Update yesterdesk-nt and switch shells");
             item->icon = g_strdup("");
             item->source = g_strdup("");
             item->own = true;
-            g_hash_table_insert(links, g_strdup("win4wine-settings"), item);
+            g_hash_table_insert(links, g_strdup("yesterdesk-nt-settings"), item);
         }
         g_free(script);
         g_free(quoted);

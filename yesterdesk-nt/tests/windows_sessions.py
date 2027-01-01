@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 with tempfile.TemporaryDirectory() as folder:
     top, home = Path(folder), Path(folder) / 'home'
-    programs, config = top / 'bin', home / '.config/win4wine'
+    programs, config = top / 'bin', home / '.config/yesterdesk-nt'
     for path in (programs, config):
         path.mkdir(parents=True)
     for file in ('yesterdesk-nt/session/yesterdesk-nt', 'yesterdesk-9x/tools/yesterdesk/in-window'):
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as folder:
         return subprocess.run([programs / 'yesterdesk-nt', *words], env=environment, capture_output=True, text=True, timeout=20)
 
     program(programs / 'setup-screen', 'echo "$1"\n')
-    program(programs / 'win4wine-session', 'echo desktop "$1"\n')
+    program(programs / 'yesterdesk-nt-session', 'echo desktop "$1"\n')
     done = run('xp')                                                                # Setup was left
     assert (done.returncode, done.stdout) == (1, 'Windows XP\n'), done
     program(programs / 'setup-screen', f'echo {{}} > {config}/session.json\n')
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert run('xp').stdout == 'desktop session.json\n'
     # In a window Shut Down leaves the computer on.
     if shutil.which('Xephyr') and os.environ.get('DISPLAY'):
-        program(programs / 'win4wine-session', f'echo "$DISPLAY"; cat {config}/"$1"\n')
+        program(programs / 'yesterdesk-nt-session', f'echo "$DISPLAY"; cat {config}/"$1"\n')
         environment = {**os.environ, 'HOME': str(home)}
         for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'):
             environment.pop(name, None)
@@ -45,10 +45,10 @@ with tempfile.TemporaryDirectory() as folder:
         display, settings = done.stdout.split('\n', 1)
         assert display != os.environ['DISPLAY'] and json.loads(settings)['shutdown_command'] == ['true'], done
     # An installation that was stopped is taken away before the next; a finished one is not.
-    made = home / '.local/share/win4wine/checkout/.local/shells/win7'
+    made = home / '.local/share/yesterdesk-nt/checkout/.local/shells/win7'
     made.mkdir(parents=True)
     (made / 'half').touch()
-    program(programs / 'win4wine-setup', 'echo "=== $*"; exit 4\n')
+    program(programs / 'yesterdesk-nt-setup', 'echo "=== $*"; exit 4\n')
     done = run('--install', 'win7', '/a b.iso')
     assert done.returncode == 4 and 'setup: --shell win7 --media /a b.iso\nsetup: ERROR: ' in done.stdout and not made.exists(), done
     made.mkdir()

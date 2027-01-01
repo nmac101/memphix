@@ -14,7 +14,7 @@
  * checks that failed.
  *
  * tests/build.sh builds it (32-bit, which goes through WoW64); for the 64-bit
- * one, MINGW_CC=x86_64-w64-mingw32-gcc and another WIN4WINE_PROBES. */
+ * one, MINGW_CC=x86_64-w64-mingw32-gcc and another YESTERDESK_NT_PROBES. */
 #ifndef UNICODE
 #define UNICODE
 #endif

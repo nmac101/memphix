@@ -2,7 +2,7 @@ From: Claude <noreply@anthropic.com>
 Subject: [PATCH] win32u, ntdll, taskmgr: Task Manager's "Go To Process" on a Linux window selects the Linux process
 
 Purpose: in an external shell's session the frames of all Linux windows are
-  windows of one process, the bridge's proxy.exe (class Win4WineProxy).
+  windows of one process, the bridge's proxy.exe (class YesterDeskNtProxy).
   "Go To Process" on such a window must select the Linux application, and
   nothing Task Manager does with that window's process id may end proxy.exe,
   which every Linux window's frame would go with.
@@ -12,23 +12,23 @@ Wine before: Windows' Task Manager (XP, 7, 2000) got proxy.exe's id and
   selected proxy.exe (seen in the XP session); Wine's taskmgr (ReactOS
   shell) selected nothing for such a window.
 Change: the proxy keeps the Linux process id of each frame in the window
-  property Win4WineUnixPid. ntdll: new class SystemWineUnixProcessIdInformation
+  property YesterDeskNtUnixPid. ntdll: new class SystemWineUnixProcessIdInformation
   (1002) gives the id under which Windows' Task Manager was last told a
   Linux process (the Unix id, plus 0x40000000 when a Wine process has it
   too); STATUS_INVALID_INFO_CLASS for every caller that is not it
   (is_windows_task_manager, the one test). win32u: GetWindowThreadProcessId
-  asked by that Task Manager about another process's Win4WineProxy window
+  asked by that Task Manager about another process's YesterDeskNtProxy window
   gives that id, and 0x7ffffffc, an id no process has, when the property is
   missing or the process is not in its list; the thread id is unchanged.
   taskmgr: selects the Linux process from the property.
 Evidence: probe (x86_64) in the chroot: as probe.exe the four windows give
-  their owner's id; as a non-builtin taskmgr.exe with WIN4WINE_EXTERNAL_SHELL
+  their owner's id; as a non-builtin taskmgr.exe with YESTERDESK_NT_EXTERNAL_SHELL
   the proxy-class window with the property gives the id of the listed
   "sleep" process, those without it or with an id of no process give
   0x7ffffffc (OpenProcess fails), a window of another class its owner's id.
   Wine's taskmgr under Xvfb: "Go To Process" selects the "sleep" row.
-Scope: only a non-builtin taskmgr.exe under WIN4WINE_EXTERNAL_SHELL, and only
-  windows of class Win4WineProxy of another process; all other callers
+Scope: only a non-builtin taskmgr.exe under YESTERDESK_NT_EXTERNAL_SHELL, and only
+  windows of class YesterDeskNtProxy of another process; all other callers
   pay one cached check. Wine's taskmgr: only that class.
 ---
 
@@ -37,15 +37,15 @@ Scope: only a non-builtin taskmgr.exe under WIN4WINE_EXTERNAL_SHELL, and only
 @@ -2317,12 +2317,17 @@
  #ifdef __WINESRC__
      SystemWineVersionInformation = 1000,
-     SystemWineUnixProcessInformation = 1001, /* win4wine */
-+    SystemWineUnixProcessIdInformation = 1002, /* win4wine */
+     SystemWineUnixProcessInformation = 1001, /* yesterdesk-nt */
++    SystemWineUnixProcessIdInformation = 1002, /* yesterdesk-nt */
  #endif
  } SYSTEM_INFORMATION_CLASS, *PSYSTEM_INFORMATION_CLASS;
  
- /* win4wine: SystemWineUnixProcessInformation. The query gives an array with the
+ /* yesterdesk-nt: SystemWineUnixProcessInformation. The query gives an array with the
   * Unix processes that are no Wine processes of this session (nothing without
-  * WIN4WINE_EXTERNAL_SHELL); setting it with one of them ends that process. */
-+/* win4wine: SystemWineUnixProcessIdInformation. The query takes a Unix process
+  * YESTERDESK_NT_EXTERNAL_SHELL); setting it with one of them ends that process. */
++/* yesterdesk-nt: SystemWineUnixProcessIdInformation. The query takes a Unix process
 + * id in a ULONG and gives the id under which that process is in the list of
 + * processes of the caller, Windows' own Task Manager (STATUS_NOT_FOUND when it
 + * is not in the list; STATUS_INVALID_INFO_CLASS for every other caller). */
@@ -106,10 +106,10 @@ Scope: only a non-builtin taskmgr.exe under WIN4WINE_EXTERNAL_SHELL, and only
      return entry.tid;
  }
  
-+/* win4wine: GetWindowThreadProcessId for Windows' own Task Manager (ntdll knows
++/* yesterdesk-nt: GetWindowThreadProcessId for Windows' own Task Manager (ntdll knows
 + * it, and lists the Linux processes for it). The frames of all Linux windows
-+ * are windows of one process, the bridge's proxy.exe (class Win4WineProxy),
-+ * which keeps the Linux process of each in the property Win4WineUnixPid. Task
++ * are windows of one process, the bridge's proxy.exe (class YesterDeskNtProxy),
++ * which keeps the Linux process of each in the property YesterDeskNtUnixPid. Task
 + * Manager gets that process, by the id that it has in its list, so that "Go To
 + * Process" selects it; and an id that no process has when it is not known or
 + * not in the list, so that nothing Task Manager does with the id of such a
@@ -119,8 +119,8 @@ Scope: only a non-builtin taskmgr.exe under WIN4WINE_EXTERNAL_SHELL, and only
 +
 +static DWORD get_task_manager_window_thread( HWND hwnd, DWORD *process )
 +{
-+    static const WCHAR proxyW[] = {'W','i','n','4','W','i','n','e','P','r','o','x','y',0};
-+    static const WCHAR pidW[] = {'W','i','n','4','W','i','n','e','U','n','i','x','P','i','d',0};
++    static const WCHAR proxyW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','P','r','o','x','y',0};
++    static const WCHAR pidW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','U','n','i','x','P','i','d',0};
 +    static LONG task_manager = -1;
 +    WCHAR buffer[ARRAY_SIZE(proxyW) + 1];
 +    UNICODE_STRING name = { 0, sizeof(buffer), buffer };
@@ -165,9 +165,9 @@ Scope: only a non-builtin taskmgr.exe under WIN4WINE_EXTERNAL_SHELL, and only
 -        /* The bridge's window of a Linux application is not a process to end */
 +        /* The bridge's window of a Linux application is not a process to end:
 +         * the Linux process is, which the bridge tells in a property when it knows */
-         if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"Win4WineProxy"))
+         if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"YesterDeskNtProxy"))
              ProcessPage_Select(dwProcessId, FALSE);
-+        else if ((dwProcessId = HandleToULong(GetPropW(pAPLI->hWnd, L"Win4WineUnixPid"))))
++        else if ((dwProcessId = HandleToULong(GetPropW(pAPLI->hWnd, L"YesterDeskNtUnixPid"))))
 +            ProcessPage_Select(dwProcessId, TRUE);
      }
  }

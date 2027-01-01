@@ -25,7 +25,7 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
      case SM_CYICON:
 +        /* Windows 7's grow with the DPI (40 at 120, 48 at 144), and its
 +         * taskbar with them */
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7) return FALSE;
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) return FALSE;
          *ret = 32;
          return TRUE;
      case SM_CXSMICON:

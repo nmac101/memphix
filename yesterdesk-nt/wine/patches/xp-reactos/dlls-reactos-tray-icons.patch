@@ -18,7 +18,7 @@ volume control 1, in every call that takes or gives control IDs; the
 change notifications already name both. ReactOS's Volume Control and
 Sounds and Audio Devices look the controls up by type.
 Scope: the exports everywhere; the control IDs in the ReactOS shell only
-(WIN4WINE_SHELL=reactos).
+(YESTERDESK_NT_SHELL=reactos).
 ---
  dlls/setupapi/setupapi.spec |  2 ++
  dlls/setupapi/stubs.c       | 20 ++++++++++++++++++++
@@ -50,7 +50,7 @@ index 50f87ae..8543862 100644
 +/***********************************************************************
 + *              CM_Request_Device_Eject_ExA  (SETUPAPI.@)
 + *
-+ * win4wine: ReactOS's tray icons (stobject.dll) import it.
++ * yesterdesk-nt: ReactOS's tray icons (stobject.dll) import it.
 + */
 +CONFIGRET WINAPI CM_Request_Device_Eject_ExA(DEVINST dev, PPNP_VETO_TYPE type, LPSTR name, ULONG length, ULONG flags,
 +                                             HMACHINE machine)
@@ -78,13 +78,13 @@ index 16e03f7..46065ff 100644
      return ret;
  }
  
-+/* win4wine: in the ReactOS shell the master line's mute switch is control 0
++/* yesterdesk-nt: in the ReactOS shell the master line's mute switch is control 0
 + * and its volume control 1. ReactOS's taskbar volume icon (stobject.dll)
 + * reads control 0 as the mute switch without looking it up; the other
 + * programs look the controls up by type. */
 +static DWORD mixer_control_id(DWORD id)
 +{
-+    return id < 2 && win4wine_shell() == WIN4WINE_SHELL_REACTOS ? id ^ 1 : id;
++    return id < 2 && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_REACTOS ? id ^ 1 : id;
 +}
 +
  static LRESULT MXD_GetControlDetails(WINMM_ControlDetails *details)

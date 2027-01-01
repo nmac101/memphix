@@ -1,6 +1,6 @@
 /* Session supervisor with shell readiness checks and bounded recovery.
  *
- *   supervisor [--config ~/.config/win4wine/session.json]
+ *   supervisor [--config ~/.config/yesterdesk-nt/session.json]
  *
  * It starts bridge-wm, the window manager.
  *
@@ -60,7 +60,7 @@
 #define WM_RESTARTS 3
 #define WM_RESTART_WINDOW 60
 /* The lock screen checks the password with this PAM service (greeter/install.sh) */
-#define LOCK_PAM "/etc/pam.d/win4wine-lock"
+#define LOCK_PAM "/etc/pam.d/yesterdesk-nt-lock"
 /* polkit's setuid helper checks the password for the permission prompt (package polkitd) */
 #define POLKIT_HELPER "/usr/lib/polkit-1/polkit-agent-helper-1"
 /* The prefix tools, in Go (w4w/; scripts/setup.sh builds them) */
@@ -204,7 +204,7 @@ static char **env_set(char **env, const char *name, const char *value)
 }
 
 /* BASE with the variables every Wine program of the shell's session needs
- * (session/shells.c, which win4wine-wine shares). */
+ * (session/shells.c, which yesterdesk-nt-wine shares). */
 static char **environment(char **env)
 {
     char *settings = bridge("settings");
@@ -674,7 +674,7 @@ static void fcitx_option(const char *config, const char *section, const char *co
     }
     char *parent = g_path_get_dirname(config);
     g_mkdir_with_parents(parent, 0755);
-    char *temporary = g_strconcat(config, ".win4wine", NULL);
+    char *temporary = g_strconcat(config, ".yesterdesk-nt", NULL);
     write_atomic(config, joined->str, temporary);
     g_free(temporary);
     g_free(parent);
@@ -831,7 +831,7 @@ static void start_linux_menu(void)
 {
     if (S.menu)
         return;
-    if (!S.linux_menu) { /* no applications; win4wine's settings window stays */
+    if (!S.linux_menu) { /* no applications; yesterdesk-nt's settings window stays */
         char *apps = bridge("linux-apps");
         char **command = strv_new(apps, S.prefix, "--wine", S.wine, "--remove", NULL);
         S.menu = spawn(command, "linux-apps");
@@ -853,7 +853,7 @@ static void start_linux_menu(void)
     g_free(watch);
 }
 
-/* The settings tool's look for a newer win4wine, when a day has passed since
+/* The settings tool's look for a newer yesterdesk-nt, when a day has passed since
  * the last (w4w setup-tool daily); asked again each hour of a long session. */
 static void daily_check(void)
 {
@@ -1114,8 +1114,8 @@ static void wait_welcome(double timeout)
         bool up = false;
         for (int i = 0; i < n && !up; i++) {
             xcb_get_property_reply_t *r = property(children[i], wm_name);
-            if (r && xcb_get_property_value_length(r) == 15 &&
-                !memcmp(xcb_get_property_value(r), "win4wine-splash", 15))
+            if (r && xcb_get_property_value_length(r) == strlen("yesterdesk-nt-splash") &&
+                !memcmp(xcb_get_property_value(r), "yesterdesk-nt-splash", strlen("yesterdesk-nt-splash")))
                 up = viewable(children[i]);
             free(r);
         }
@@ -1620,7 +1620,7 @@ static void notice(const char *detail, const char *ja, const char *en)
     env = env_set(env, "KEY", japanese ? "Enter キーを押すとログイン画面に戻ります。" : "Press Enter to return to the login screen.");
     if (*locale)
         env = env_set(env, "LC_ALL", locale);
-    char **command = strv_new("xterm", "-u8", "-fa", "Monospace:lang=en", "-fs", "10", "-geometry", "80x12+80+80", "-title", "win4wine",
+    char **command = strv_new("xterm", "-u8", "-fa", "Monospace:lang=en", "-fs", "10", "-geometry", "80x12+80+80", "-title", "yesterdesk-nt",
                               "-e", "sh", "-c", "printf '\\n %b\\n\\n %s\\n\\n %s\\n' \"$TEXT\" \"$DETAIL\" \"$KEY\"; "
                               "timeout --foreground 120 sh -c 'read -r _'", NULL);
     run_command(command, env, NULL, false, 130);
@@ -1633,7 +1633,7 @@ static void notice(const char *detail, const char *ja, const char *en)
  * earlier one's, and would keep the shell's part from being changed. */
 static void claim_prefix(void)
 {
-    char *directory = path(S.prefix, ".win4wine", NULL), *file = path(directory, "session.lock", NULL);
+    char *directory = path(S.prefix, ".yesterdesk-nt", NULL), *file = path(directory, "session.lock", NULL);
     g_mkdir_with_parents(directory, 0755);
     int fd = open(file, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (fd >= 0) {
@@ -1674,7 +1674,7 @@ static void use_template(const char *how)
     char *w4w = path(S.root, W4W, NULL);
     char **command = strv_new(w4w, "shared", how, S.prefix, S.shell->key, S.template, NULL);
     double started = monotonic();
-    char *log = path(g_get_user_runtime_dir(), "win4wine-shared.log", NULL), *text = NULL;
+    char *log = path(g_get_user_runtime_dir(), "yesterdesk-nt-shared.log", NULL), *text = NULL;
     unlink(log);
     int result = run_command(command, NULL, log, false, -1);
     if (g_file_get_contents(log, &text, NULL, NULL))
@@ -1772,7 +1772,7 @@ static void end_programs(void)
     g_array_free(members, TRUE);
 }
 
-/* An update of win4wine, or a shell being added, by the settings tool (w4w
+/* An update of yesterdesk-nt, or a shell being added, by the settings tool (w4w
  * setup-tool job): the log off waits, as Windows does for its updates. The
  * log-off screen says so, or a terminal window without one. */
 static void wait_for_update(void)
@@ -1788,12 +1788,12 @@ static void wait_for_update(void)
             const char *locale = json_str(S.config, "locale", "");
             char **env = env_set(g_get_environ(), "TEXT",
                                  g_str_has_prefix(locale, "ja")
-                                     ? "win4wine を更新しています。\n 終わるとログオフします。電源を切らないでください。"
-                                     : "win4wine is being updated. The log off goes on when it is finished.\n Please do not turn the computer off.");
+                                     ? "yesterdesk-nt を更新しています。\n 終わるとログオフします。電源を切らないでください。"
+                                     : "yesterdesk-nt is being updated. The log off goes on when it is finished.\n Please do not turn the computer off.");
             if (*locale)
                 env = env_set(env, "LC_ALL", locale);
             char **command = strv_new("xterm", "-u8", "-fa", "Monospace:lang=en", "-fs", "10", "-geometry", "80x8+80+80", "-title",
-                                      "win4wine", "-e", "sh", "-c", "printf '\\n %b\\n' \"$TEXT\"; exec sleep infinity", NULL);
+                                      "yesterdesk-nt", "-e", "sh", "-c", "printf '\\n %b\\n' \"$TEXT\"; exec sleep infinity", NULL);
             window = spawn_env(command, "update-wait", env);
             g_strfreev(command);
             g_strfreev(env);
@@ -1932,8 +1932,8 @@ static void fallback(void)
     if (S.guard)
         screen_stop_saving(S.guard);
     char **env = g_strdupv(S.env);
-    env = g_environ_unsetenv(env, "WIN4WINE_EXTERNAL_SHELL");
-    env = g_environ_unsetenv(env, "WIN4WINE_SHELL");
+    env = g_environ_unsetenv(env, "YESTERDESK_NT_EXTERNAL_SHELL");
+    env = g_environ_unsetenv(env, "YESTERDESK_NT_SHELL");
     /* Native shell COM registrations can also affect builtin explorer. Keep
      * recovery independent of both the XP files and their registry entries. */
     char *recovery = path(S.prefix, "recovery", NULL);
@@ -1946,17 +1946,17 @@ static void fallback(void)
     /* A Wine desktop plus file browser and a native terminal gives an escape route. */
     char *home = windows_path(g_get_home_dir());
     char **explorer = strv_new(S.wine, "explorer", home, NULL);
-    char **xterm = strv_new("xterm", "-title", "win4wine shell recovery", NULL);
+    char **xterm = strv_new("xterm", "-title", "yesterdesk-nt shell recovery", NULL);
     if (S.language_notice) {
         /* The reason first, then the shell as without one. */
         const char *more[] = { "-u8", "-fa", "Monospace:lang=en", "-fs", "10", "-e", "sh", "-c",
-                               "printf '\\n %s\\n\\n' \"$WIN4WINE_NOTICE\"; unset WIN4WINE_NOTICE; "
+                               "printf '\\n %s\\n\\n' \"$YESTERDESK_NT_NOTICE\"; unset YESTERDESK_NT_NOTICE; "
                                "exec \"${SHELL:-/bin/sh}\"", NULL };
         for (int i = 0; more[i]; i++)
             strv_append(&xterm, more[i]);
     }
     Proc *browser = spawn_env(explorer, "fallback", env);
-    char **terminal_env = S.language_notice ? env_set(g_strdupv(env), "WIN4WINE_NOTICE", S.language_notice) : NULL;
+    char **terminal_env = S.language_notice ? env_set(g_strdupv(env), "YESTERDESK_NT_NOTICE", S.language_notice) : NULL;
     Proc *terminal = spawn_env(xterm, "recovery-terminal", terminal_env ? terminal_env : env);
     g_strfreev(terminal_env);
     g_strfreev(explorer);
@@ -2045,7 +2045,7 @@ static void run(void)
         locale = getenv("LC_ALL");
     if (!locale || !*locale)
         locale = getenv("LANG");
-    char **stage_env = g_environ_setenv(g_get_environ(), "WIN4WINE_LOCALE", locale ? locale : "", TRUE);
+    char **stage_env = g_environ_setenv(g_get_environ(), "YESTERDESK_NT_LOCALE", locale ? locale : "", TRUE);
     int staged = run_command(command, stage_env, NULL, false, -1);
     g_strfreev(stage_env);
     g_strfreev(command);
@@ -2282,7 +2282,7 @@ static void setup(const char *config_path)
     if (!is_file(S.proxy))
         fatal("Build bridge-wm first");
     const char *state = json_str(S.config, "state", NULL);
-    S.state = state ? g_strdup(state) : path(g_get_home_dir(), ".local/state/win4wine", NULL);
+    S.state = state ? g_strdup(state) : path(g_get_home_dir(), ".local/state/yesterdesk-nt", NULL);
     g_mkdir_with_parents(S.state, 0700);
     /* The logs only grow while a session runs (Wine's debug channels and
      * restarts append). Each session starts them anew and keeps the previous
@@ -2302,7 +2302,7 @@ static void setup(const char *config_path)
     }
     const char *runtime = g_getenv("XDG_RUNTIME_DIR");
     {
-        char *template = g_strdup_printf("%s/win4wine-%d-XXXXXX", runtime ? runtime : "/tmp", getuid());
+        char *template = g_strdup_printf("%s/yesterdesk-nt-%d-XXXXXX", runtime ? runtime : "/tmp", getuid());
         if (!mkdtemp(template))
             fatal("%s: %s", template, strerror(errno));
         S.ipc = template;
@@ -2327,7 +2327,7 @@ static void setup(const char *config_path)
     /* The proxy snaps windows to half of the screen (Win+arrows, dragging to an
      * edge), as Windows 7 does: on by default in every shell, "window_snap": false turns it off. */
     if (window_snap(S.config))
-        S.env = env_set(S.env, "WIN4WINE_WINDOW_SNAP", "1");
+        S.env = env_set(S.env, "YESTERDESK_NT_WINDOW_SNAP", "1");
     S.tear_free = tear_free(S.config);
     Json *im = json_get(S.config, "input_method");
     if (im && im->type != J_NULL && !(im->type == J_STRING && !strcmp(im->string, "fcitx5")))
@@ -2362,7 +2362,7 @@ static void setup(const char *config_path)
     /* XP's cursors (greeter/install.sh installs them as an X cursor theme): winex11
      * shows Windows' standard cursors through the theme, Linux applications use it too. */
     Json *theme = json_get(S.config, "cursor_theme");
-    const char *theme_name = !theme ? "win4wine-xp" : theme->type == J_STRING ? theme->string : NULL;
+    const char *theme_name = !theme ? "yesterdesk-nt-xp" : theme->type == J_STRING ? theme->string : NULL;
     if (theme_name && *theme_name && find_cursor_theme(theme_name)) {
         S.cursor_theme = g_strdup(theme_name);
         S.env = env_set(S.env, "XCURSOR_THEME", theme_name);
@@ -2394,7 +2394,7 @@ static void setup(const char *config_path)
     if (S.removable->type != J_BOOL && S.removable->type != J_OBJECT)
         fatal("Invalid removable");
     if (S.removable->type == J_OBJECT && json_truthy(S.removable, "forget_autoplay", false))
-        S.env = env_set(S.env, "WIN4WINE_AUTOPLAY_FORGET", "1");
+        S.env = env_set(S.env, "YESTERDESK_NT_AUTOPLAY_FORGET", "1");
     S.composite = json_truthy(S.config, "composite", true);
     S.wm_starts = g_array_new(FALSE, FALSE, sizeof(double));
     S.due = g_array_new(FALSE, FALSE, sizeof(Due));
@@ -2405,7 +2405,7 @@ static void setup(const char *config_path)
     char *request_real = path(state_real ? state_real : S.state, "session-request", NULL);
     free(state_real);
     char *request_win = windows_path(request_real);
-    S.env = env_set(S.env, "WIN4WINE_SESSION_REQUEST", request_win);
+    S.env = env_set(S.env, "YESTERDESK_NT_SESSION_REQUEST", request_win);
     g_free(request_win);
     g_free(request_real);
     /* Without questions: nobody is left to answer one while the session ends. */
@@ -2437,7 +2437,7 @@ static void setup(const char *config_path)
     if (S.lock_screen) {
         char *request = path(S.ipc, "lock-request", NULL);
         char *request_windows = windows_path(request);
-        S.env = env_set(S.env, "WIN4WINE_LOCK_REQUEST", request_windows);
+        S.env = env_set(S.env, "YESTERDESK_NT_LOCK_REQUEST", request_windows);
         g_free(request_windows);
         g_free(request);
     }
@@ -2468,7 +2468,7 @@ static void setup(const char *config_path)
             digits = g_ascii_isdigit(*p);
         S.xsettings = xsettings_serve(S.x, S.screen_number, S.cursor_theme, digits ? atoi(size_text) : -1);
     }
-    S.class_atom = atom("_WIN4WINE_CLASS");
+    S.class_atom = atom("_YESTERDESK_NT_CLASS");
     /* The supervisor sleeps until a top-level window changes, a child exits
      * or a signal comes; signal handlers write to this pipe. */
     event_mask(S.root_window, XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY);
@@ -2508,7 +2508,7 @@ int main(int argc, char **argv)
         }
     }
     if (!config_path)
-        config_path = path(g_get_home_dir(), ".config/win4wine/session.json", NULL);
+        config_path = path(g_get_home_dir(), ".config/yesterdesk-nt/session.json", NULL);
     if (value) {
         Json *config = json_read_file(config_path, NULL);
         Json *v = config && config->type == J_OBJECT ? json_get(config, value) : NULL;

@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/wineinstall"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/wineinstall"
 )
 
 // Imported is what Import took over.

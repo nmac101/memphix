@@ -4,7 +4,7 @@
  * the other font size's LogPixels so). In the Windows 2000 and XP shell
  * sessions also: the default queue callback skips a file that is not on
  * its source when the owner window is hidden, instead of asking for the
- * same folder forever. Uses HKCU\Software\win4wine-test and the temporary
+ * same folder forever. Uses HKCU\Software\yesterdesk-nt-test and the temporary
  * folder. Prints PASS or FAIL for each check. */
 #include <windows.h>
 #include <setupapi.h>
@@ -36,7 +36,7 @@ static void check_missing_file(void)
     BOOL ret;
 
     GetTempPathA(sizeof(temp), temp);
-    snprintf(source, sizeof(source), "%swin4wine-no-such-folder", temp);
+    snprintf(source, sizeof(source), "%syesterdesk-nt-no-such-folder", temp);
     SetupQueueCopyA(queue, source, NULL, "no-such-file.fon", "Disk", NULL, temp, NULL, 0);
     inner = SetupInitDefaultQueueCallback(hidden);
     ret = SetupCommitFileQueueA(hidden, queue, count_media, NULL);
@@ -54,10 +54,10 @@ int main(void)
         "[Version]\r\nSignature=\"$CHICAGO$\"\r\n\r\n"
         "[Test]\r\nDelReg=Test.Del\r\n\r\n"
         "[Test.Del]\r\n"
-        "HKCU,Software\\win4wine-test,a,0x10003\r\n"
-        "HKCU,Software\\win4wine-test,b,0x10001\r\n"
-        "HKCU,Software\\win4wine-test,c,0x2\r\n"
-        "HKCU,Software\\win4wine-test,d\r\n";
+        "HKCU,Software\\yesterdesk-nt-test,a,0x10003\r\n"
+        "HKCU,Software\\yesterdesk-nt-test,b,0x10001\r\n"
+        "HKCU,Software\\yesterdesk-nt-test,c,0x2\r\n"
+        "HKCU,Software\\yesterdesk-nt-test,d\r\n";
     static const char *names[] = { "a", "b", "c", "d" };
     char path[MAX_PATH], shell[16] = "", what[64];
     DWORD written;
@@ -67,11 +67,11 @@ int main(void)
     int i;
 
     GetTempPathA(sizeof(path), path);
-    lstrcatA(path, "win4wine-delreg.inf");
+    lstrcatA(path, "yesterdesk-nt-delreg.inf");
     file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     WriteFile(file, inf, sizeof(inf) - 1, &written, NULL);
     CloseHandle(file);
-    RegCreateKeyA(HKEY_CURRENT_USER, "Software\\win4wine-test", &key);
+    RegCreateKeyA(HKEY_CURRENT_USER, "Software\\yesterdesk-nt-test", &key);
     for (i = 0; i < 4; i++) RegSetValueExA(key, names[i], 0, REG_SZ, (const BYTE *)"x", 2);
     hinf = SetupOpenInfFileA(path, NULL, INF_STYLE_WIN4, NULL);
     check(hinf != INVALID_HANDLE_VALUE, "the INF opens");
@@ -87,11 +87,11 @@ int main(void)
         check(RegQueryValueExA(key, names[i], NULL, NULL, NULL, NULL) == ERROR_FILE_NOT_FOUND, what);
     }
     RegCloseKey(key);
-    RegDeleteKeyA(HKEY_CURRENT_USER, "Software\\win4wine-test");
+    RegDeleteKeyA(HKEY_CURRENT_USER, "Software\\yesterdesk-nt-test");
     DeleteFileA(path);
 
-    if (GetEnvironmentVariableA("WIN4WINE_EXTERNAL_SHELL", NULL, 0) &&
-        (!GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell)) || !lstrcmpiA(shell, "win2k")))
+    if (GetEnvironmentVariableA("YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0) &&
+        (!GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell)) || !lstrcmpiA(shell, "win2k")))
         check_missing_file();
     printf("%s\n", failures ? "FAIL" : "PASS");
     return failures != 0;

@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <wchar.h>
 
-#define KEY L"Software\\win4wine-shreg-test"
+#define KEY L"Software\\yesterdesk-nt-shreg-test"
 
 static int check(const char *call, const WCHAR *path, LONG result)
 {
@@ -26,7 +26,7 @@ int main(void)
     int failed = 0;
     failed |= check("SHRegSetPathW", path, SHRegSetPathW(HKEY_CURRENT_USER, KEY, L"path", path, 0));
     RegDeleteKeyW(HKEY_CURRENT_USER, KEY);
-    failed |= check("SHRegSetPathA", path, SHRegSetPathA(HKEY_CURRENT_USER, "Software\\win4wine-shreg-test",
+    failed |= check("SHRegSetPathA", path, SHRegSetPathA(HKEY_CURRENT_USER, "Software\\yesterdesk-nt-shreg-test",
                                                          "path", "shimgvw.dll,1", 0));
     RegDeleteKeyW(HKEY_CURRENT_USER, KEY);
     if (!failed) puts("PASS");

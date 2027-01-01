@@ -113,7 +113,7 @@ index 0000000..457f15b
 +++ b/dlls/wlanapi/unixlib.c
 @@ -0,0 +1,142 @@
 +/*
-+ * The state of a wireless interface (win4wine)
++ * The state of a wireless interface (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public
@@ -261,7 +261,7 @@ index 0000000..cc3e271
 +++ b/dlls/wlanapi/unixlib.h
 @@ -0,0 +1,38 @@
 +/*
-+ * The state of a wireless interface (win4wine)
++ * The state of a wireless interface (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public
@@ -305,7 +305,7 @@ index 0000000..fc13a99
 +++ b/dlls/wlanapi/wireless.c
 @@ -0,0 +1,383 @@
 +/*
-+ * The Linux wireless interfaces for wlanapi.dll (win4wine)
++ * The Linux wireless interfaces for wlanapi.dll (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public
@@ -336,7 +336,7 @@ index 0000000..fc13a99
 +#include "iphlpapi.h"
 +#include "netioapi.h"
 +#include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +
 +#include "wlanapi.h"
 +#include "wireless.h"
@@ -381,7 +381,7 @@ index 0000000..fc13a99
 +{
 +    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
 +
-+    return win4wine_shell() == WIN4WINE_SHELL_WIN7 && InitOnceExecuteOnce( &once, init_unixlib, NULL, NULL );
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && InitOnceExecuteOnce( &once, init_unixlib, NULL, NULL );
 +}
 +
 +static unsigned int get_ifaces( struct iface *ifaces )
@@ -694,7 +694,7 @@ index 0000000..3b4042a
 +++ b/dlls/wlanapi/wireless.h
 @@ -0,0 +1,26 @@
 +/*
-+ * The Linux wireless interfaces for wlanapi.dll (win4wine)
++ * The Linux wireless interfaces for wlanapi.dll (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public

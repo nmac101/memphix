@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"win4wine/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/testkit"
 )
 
 // assets is an extraction whose shell32.dll has its version resource in LANGID.

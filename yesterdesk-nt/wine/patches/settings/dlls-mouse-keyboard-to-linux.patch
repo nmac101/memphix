@@ -14,7 +14,7 @@ Wine before: the values were stored for Windows programs only. The speed
 was taken from uiParam, so Mouse Properties (which passes 0 there) set it
 to 0. Wine swaps no button messages itself, only the MK_ flags of the key
 state.
-Change: with WIN4WINE_SETTINGS user32 passes all five values, after any of
+Change: with YESTERDESK_NT_SETTINGS user32 passes all five values, after any of
 them changes, to the session's settings helper ("input speed= accel= swap=
 delay= rate= seq=", in the background; seq, from the performance counter,
 lets the helper skip a change that arrives after a newer one). The helper
@@ -22,7 +22,7 @@ sets libinput's properties (xinput) and the autorepeat (xset), or labwc's
 rc.xml. Then the X server swaps the buttons, and win32u's key state no
 longer swaps them a second time. SPI_SETMOUSESPEED takes pvParam where
 uiParam is 0.
-Scope: only processes with WIN4WINE_SETTINGS (set by the session) pass the
+Scope: only processes with YESTERDESK_NT_SETTINGS (set by the session) pass the
 values on or leave the swap to the X server. The pvParam speed applies to
 every caller that passes 0 in uiParam, as on Windows.
 ---
@@ -39,9 +39,9 @@ index a410895..83945f8 100644
  /***********************************************************************
   *		SystemParametersInfoW (USER32.@)
   */
-+/* win4wine: the mouse and keyboard settings that the Linux system applies too
++/* yesterdesk-nt: the mouse and keyboard settings that the Linux system applies too
 + * (Mouse and Keyboard Properties), passed to the session's settings helper
-+ * (WIN4WINE_SETTINGS, session/settings.c), which sets the X server's or the
++ * (YESTERDESK_NT_SETTINGS, session/settings.c), which sets the X server's or the
 + * compositor's input. It gets them all, whichever changed. */
 +static void linux_input_settings( UINT action )
 +{
@@ -58,7 +58,7 @@ index a410895..83945f8 100644
 +    default:
 +        return;
 +    }
-+    if (!GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return;
++    if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return;
 +    NtUserSystemParametersInfo( SPI_GETMOUSESPEED, 0, &speed, 0 );
 +    NtUserSystemParametersInfo( SPI_GETMOUSE, 0, mouse, 0 );
 +    NtUserSystemParametersInfo( SPI_GETKEYBOARDDELAY, 0, &delay, 0 );
@@ -99,9 +99,9 @@ index eb0afe1..5b3df85 100644
      WORD ret = 0;
  
 -    if (get_system_metrics( SM_SWAPBUTTON ))
-+    /* win4wine: with the session's settings helper the X server swaps the
++    /* yesterdesk-nt: with the session's settings helper the X server swaps the
 +     * buttons itself (Mouse Properties), so the buttons already are the logical ones. */
-+    if (get_system_metrics( SM_SWAPBUTTON ) && !getenv( "WIN4WINE_SETTINGS" ))
++    if (get_system_metrics( SM_SWAPBUTTON ) && !getenv( "YESTERDESK_NT_SETTINGS" ))
      {
          if (NtUserGetAsyncKeyState(VK_RBUTTON) & 0x80) ret |= MK_LBUTTON;
          if (NtUserGetAsyncKeyState(VK_LBUTTON) & 0x80) ret |= MK_RBUTTON;
@@ -115,7 +115,7 @@ index 8c54810..1a42536 100644
      case SPI_SETMOUSESPEED:
 -        ret = set_entry( &entry_MOUSESPEED, val, ptr, winini );
 +        /* Windows takes the speed from pvParam (Mouse Properties passes 0 in uiParam);
-+         * win4wine: so does this, where uiParam has none. */
++         * yesterdesk-nt: so does this, where uiParam has none. */
 +        ret = set_entry( &entry_MOUSESPEED, val ? val : PtrToUlong( ptr ), ptr, winini );
          break;
      case SPI_GETSCREENSAVERRUNNING:

@@ -34,7 +34,7 @@ diff --git a/dlls/shell32/shell32_main.h b/dlls/shell32/shell32_main.h
 --- a/dlls/shell32/shell32_main.h
 +++ b/dlls/shell32/shell32_main.h
 @@ -278,4 +278,7 @@ WCHAR *shell_get_resource_string(UINT id);
- /* win4wine: Windows 7's shell32.dll.mui in its shell session (control.c) */
+ /* yesterdesk-nt: Windows 7's shell32.dll.mui in its shell session (control.c) */
  HMODULE win7_shell32_resources(void);
  
 +/* not in the headers of Windows: lpClass is the shortcut's path */
@@ -132,7 +132,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +#include <shlwapi.h>
  
  #include "wine/debug.h"
- #include "wine/win4wine.h"
+ #include "wine/yesterdesk_nt.h"
 @@ -2493,6 +2494,136 @@ void update_window_region( struct console *console, const RECT *update )
      update_window_config( console, TRUE );
  }
@@ -227,7 +227,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +
 +    /* All shells but Windows 7's are 32-bit programs: what they and their
 +     * shortcuts call system32 is syswow64 for this one. */
-+    if (win4wine_external_shell() && win4wine_shell() != WIN4WINE_SHELL_WIN7 &&
++    if (yesterdesk_nt_external_shell() && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7 &&
 +        (len = GetSystemDirectoryW( directory, MAX_PATH )) && len < MAX_PATH &&
 +        !wcsnicmp( path, directory, len ) && path[len] == '\\' &&
 +        (len = GetSystemWow64DirectoryW( redirected, MAX_PATH )) &&

@@ -10,7 +10,7 @@ window's ReBar closed its theme after explorer's SetWindowTheme(rebar,
 "ExplorerToolbar") and drew its band labels black on the classic face.
 Change: send -1.
 Evidence: the ReBar's labels and background match the reference XP machine.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0059.
 ---
  dlls/uxtheme/system.c | 8 +++++++-
@@ -24,7 +24,7 @@ index e959a23..bc1fe5e 100644
  #include "msstyles.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(uxtheme);
  
@@ -36,7 +36,7 @@ index e959a23..bc1fe5e 100644
 +    {
 +        /* XP's comctl32 v6 controls keep the change number from wParam and
 +         * reopen their theme only when it differs; a per-window change sends -1. */
-+        WPARAM change = win4wine_external_shell() ? (WPARAM)-1 : 0;
++        WPARAM change = yesterdesk_nt_external_shell() ? (WPARAM)-1 : 0;
 +        SendMessageW(hwnd, WM_THEMECHANGED, change, 0);
 +    }
      return hr;

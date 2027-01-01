@@ -9,7 +9,7 @@
  * one key, goes up and starts again from the lowest level. Without a backlight
  * (a desktop computer, a virtual machine) it does nothing.
  *
- * WIN4WINE_BACKLIGHTS names another directory than /sys/class/backlight (tests/brightness.py).
+ * YESTERDESK_NT_BACKLIGHTS names another directory than /sys/class/backlight (tests/brightness.py).
  * bridge-wm/build.sh builds it into .local/bridge/brightness.
  */
 #include <gio/gio.h>
@@ -49,7 +49,7 @@ static int rank(const char *directory, const char *device)
 
 int main(int argc, char **argv)
 {
-    const char *directory = g_getenv("WIN4WINE_BACKLIGHTS"), *name;
+    const char *directory = g_getenv("YESTERDESK_NT_BACKLIGHTS"), *name;
     g_autofree char *best = NULL, *lock_path = NULL;
     g_autoptr(GDBusConnection) bus = NULL;
     g_autoptr(GVariant) result = NULL;
@@ -64,7 +64,7 @@ int main(int argc, char **argv)
     }
     if (!directory) directory = "/sys/class/backlight";
     /* A held key starts this again before the last one is done: one after the other. */
-    lock_path = g_build_filename(g_get_user_runtime_dir(), "win4wine-brightness.lock", NULL);
+    lock_path = g_build_filename(g_get_user_runtime_dir(), "yesterdesk-nt-brightness.lock", NULL);
     lock = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock >= 0) flock(lock, LOCK_EX);
 

@@ -72,7 +72,7 @@ index a079334b8a80497dcb8576be2d33239a09e5b8d8..7063ec63782b8a709f57d757146f893a
              if (pushedState) OffsetRect(&labelRect, 1, 1);
 +            /* Windows 7's Classic Start button: the text a pixel higher than
 +             * centred, the focus rectangle around the text only */
-+            if (infoPtr->start_button && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++            if (infoPtr->start_button && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +            {
 +                OffsetRect(&textRect, 0, -1);
 +                win7_focus = TRUE;

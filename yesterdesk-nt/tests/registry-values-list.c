@@ -1,6 +1,6 @@
 /* Enumerates the values of a registry key in all ways: classes, buffer sizes, two keys in turn,
  * and changes meanwhile. Prints what it got, for a comparison of a session's environment (values
- * come in lists) with one without WIN4WINE_EXTERNAL_SHELL: tests/registry-values-list.sh. */
+ * come in lists) with one without YESTERDESK_NT_EXTERNAL_SHELL: tests/registry-values-list.sh. */
 #include <windows.h>
 #include <winternl.h>
 #include <stdio.h>
@@ -44,8 +44,8 @@ int main(void)
 
     enum_value = (enum_value_t)(void *)GetProcAddress( GetModuleHandleW( L"ntdll" ), "NtEnumerateValueKey" );
     for (i = 0; i < sizeof(data); i++) data[i] = i * 7 + (i >> 8);
-    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\Win4WineListTest" );
-    if (RegCreateKeyExW( HKEY_CURRENT_USER, L"Software\\Win4WineListTest", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &root, NULL ))
+    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\YesterDeskNtListTest" );
+    if (RegCreateKeyExW( HKEY_CURRENT_USER, L"Software\\YesterDeskNtListTest", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &root, NULL ))
         return 1;
     RegCreateKeyW( root, L"a", &key[0] );
     RegCreateKeyW( root, L"b", &key[1] );
@@ -90,7 +90,7 @@ int main(void)
     show( key[0], 1, 1, 1000 ); show( key[0], 2, 1, 1000 );
     RegCloseKey( key[1] );
     RegCloseKey( root );
-    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\Win4WineListTest" );
+    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\YesterDeskNtListTest" );
     printf( "drives %lx\n", GetLogicalDrives() );
     return 0;
 }

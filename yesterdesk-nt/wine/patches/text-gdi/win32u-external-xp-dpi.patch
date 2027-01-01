@@ -54,7 +54,7 @@ restart, nm.exe's metrics and fonts and sf.exe's stock fonts equal the
 Windows 2000 and XP reference machines' at 96 and 120 DPI, and so do
 Windows 2000's stored values (tests/stock-fonts-dpi.c for the Japanese
 stock fonts).
-Scope: only with WIN4WINE_EXTERNAL_SHELL; the stored metrics, the
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; the stored metrics, the
 machine's DPI and the stock fonts in the Windows 2000 and XP shell
 sessions.
 ---
@@ -72,7 +72,7 @@ index 0c7eaca..b640b1b 100644
  
  #include "wine/rbtree.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(gdi);
  
@@ -81,9 +81,9 @@ index 0c7eaca..b640b1b 100644
          if (GetDpiForSystem() != 96) obj = STOCK_LAST + 4;
          break;
 +    case DEVICE_DEFAULT_FONT:
-+        /* win4wine: scaled as the system font in Windows 2000's and XP's shells */
-+        if (GetDpiForSystem() != 96 && (win4wine_shell() == WIN4WINE_SHELL_XP ||
-+                                        win4wine_shell() == WIN4WINE_SHELL_WIN2K))
++        /* yesterdesk-nt: scaled as the system font in Windows 2000's and XP's shells */
++        if (GetDpiForSystem() != 96 && (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP ||
++                                        yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K))
 +            obj = STOCK_LAST + 5;
 +        break;
      }
@@ -97,7 +97,7 @@ index 37403eb..3489d36 100644
      pthread_mutex_unlock( &font_lock );
  }
  
-+/* win4wine: the bitmap fonts of 120 DPI. In the XP and Windows 2000 shells
++/* yesterdesk-nt: the bitmap fonts of 120 DPI. In the XP and Windows 2000 shells
 + * their font.inf (Font.CP932.120 and the like) sets these for Large Fonts,
 + * and the Fonts folder holds both sizes, as on Windows (from the user's
 + * medium); Wine wrote the 96 DPI ones back whatever the DPI. A Fonts folder
@@ -118,7 +118,7 @@ index 37403eb..3489d36 100644
 +    UINT i;
 +
 +    if (dpi <= 108 || !file) return file;
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP && win4wine_shell() != WIN4WINE_SHELL_WIN2K) return file;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN2K) return file;
 +    for (i = 0; i < ARRAY_SIZE(large); i++)
 +    {
 +        if (strcmp( file, large[i][0] )) continue;
@@ -162,9 +162,9 @@ index 37403eb..3489d36 100644
          if (get_key_value( key, "LogPixels", &val )) dpi = val;
          NtClose( key );
      }
-+    /* win4wine: the machine's DPI first in the XP and Windows 2000 shells,
++    /* yesterdesk-nt: the machine's DPI first in the XP and Windows 2000 shells,
 +     * as win32u's sysparams.c reads it */
-+    if (dpi && (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K) &&
++    if (dpi && (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) &&
 +        (key = reg_open_key( NULL, fonts_config_keyW, sizeof(fonts_config_keyW) )))
 +    {
 +        if (get_key_value( key, "LogPixels", &val ) && val) dpi = val;
@@ -181,7 +181,7 @@ index ff354a0..f5f4979 100644
  #include "ntgdi_private.h"
  #include "wine/debug.h"
  #include "wine/unixlib.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(gdi);
  
@@ -190,12 +190,12 @@ index ff354a0..f5f4979 100644
  
      lf = *deffont;
 -    lf.lfHeight = muldiv( lf.lfHeight, dpi, 96 );
-+    /* win4wine: Windows 2000's and XP's stock fonts at 120 DPI are scaled in
++    /* yesterdesk-nt: Windows 2000's and XP's stock fonts at 120 DPI are scaled in
 +     * width too, rounded down (System, Terminal, FixedSys: 18x8 at 96 DPI,
 +     * 22x10 at 120 on the Japanese reference machines, from j8514sys.fon and
 +     * the like); with the width of 96 DPI kept, they came out squeezed
 +     * (average width 8). */
-+    if (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        lf.lfHeight = lf.lfHeight * (int)dpi / 96;
 +        lf.lfWidth = lf.lfWidth * (int)dpi / 96;
@@ -209,8 +209,8 @@ index ff354a0..f5f4979 100644
          if (get_system_dpi() != 96) obj = STOCK_LAST + 4;
          break;
 +    case DEVICE_DEFAULT_FONT:
-+        if (get_system_dpi() != 96 && (win4wine_shell() == WIN4WINE_SHELL_XP ||
-+                                       win4wine_shell() == WIN4WINE_SHELL_WIN2K))
++        if (get_system_dpi() != 96 && (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP ||
++                                       yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K))
 +            obj = STOCK_LAST + 5;
 +        break;
      }
@@ -218,7 +218,7 @@ index ff354a0..f5f4979 100644
      return entry_to_handle( handle_entry( ULongToHandle( obj + FIRST_GDI_HANDLE )));
  }
  
-+/* win4wine: Japanese Windows 2000's and XP's stock fonts (GetObject on the
++/* yesterdesk-nt: Japanese Windows 2000's and XP's stock fonts (GetObject on the
 + * reference machines): the OEM and system fixed fonts are its Terminal and FixedSys
 + * bitmap fonts (vga932.fon, jvgafix.fon; j8514oem.fon, j8514fix.fon at 120
 + * DPI) in SHIFTJIS_CHARSET, and DEFAULT_GUI_FONT is MS UI Gothic. */
@@ -237,7 +237,7 @@ index ff354a0..f5f4979 100644
 +  OUT_STRING_PRECIS, CLIP_STROKE_PRECIS, PROOF_QUALITY, VARIABLE_PITCH,
 +  {'S','y','s','t','e','m'} };
 +
-+/* win4wine: Windows 2000's and XP's ANSI stock fonts (the same face and
++/* yesterdesk-nt: Windows 2000's and XP's ANSI stock fonts (the same face and
 + * height, the precisions, quality and pitch as GetObject gives them on the
 + * reference machines; their width of 9 is left out: Wine would stretch the
 + * bitmap fonts to it, Windows does not) */
@@ -273,7 +273,7 @@ index ff354a0..f5f4979 100644
 +    device_default = &deffonts->DeviceDefaultFont;
 +    system_fixed = &deffonts->SystemFixedFont;
 +    default_gui = &deffonts->DefaultGuiFont;
-+    if (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        ansi_fixed = &XPAnsiFixedFont;
 +        ansi_var = &XPAnsiVarFont;
@@ -324,7 +324,7 @@ index ff354a0..f5f4979 100644
 +    create_scaled_font( system, dpi );
 +    create_scaled_font( system_fixed, dpi );
 +    create_scaled_font( default_gui, dpi );
-+    /* win4wine: Windows 2000 and XP scale the device default font as the
++    /* yesterdesk-nt: Windows 2000 and XP scale the device default font as the
 +     * system font (22x10 at 120 DPI on the reference machines); GetStockObject
 +     * gives it in their shells only */
 +    create_scaled_font( device_default, dpi );
@@ -344,10 +344,10 @@ index 3fab1a2..d4e675b 100644
  {
      int val = int_param;
 -    if (val > 0) val = map_from_system_dpi( val );
-+    /* win4wine: Windows 2000 and XP store them as twips of the DPI they are
++    /* yesterdesk-nt: Windows 2000 and XP store them as twips of the DPI they are
 +     * set at (18 pixels: -270 at 96 DPI, 23: -276 at 120 DPI, on the
 +     * Windows 2000 reference machine), not as pixels of 96 DPI */
-+    if (val > 0 && (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K))
++    if (val > 0 && (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K))
 +        val = -muldiv( val, 1440, get_system_dpi() );
 +    else if (val > 0) val = map_from_system_dpi( val );
      return set_int_entry( entry, val, ptr_param, flags );
@@ -357,7 +357,7 @@ index 3fab1a2..d4e675b 100644
      release_display_dc( hdc );
  }
  
-+/* win4wine: XP keeps the fonts of WindowMetrics in pixels of the DPI they
++/* yesterdesk-nt: XP keeps the fonts of WindowMetrics in pixels of the DPI they
 + * were set at, and gives and takes them as they are. When the DPI changes,
 + * its themeui.dll scales them, at logon and in Display Properties (which
 + * write the fonts for the new DPI from the old one), and notes the DPI in
@@ -371,7 +371,7 @@ index 3fab1a2..d4e675b 100644
 + * -12 fonts at 120 DPI. */
 +static BOOL fonts_at_system_dpi(void)
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K;
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +/* a font height of a thread's system DPI (96 when DPI unaware) as stored */
@@ -443,10 +443,10 @@ index 3fab1a2..d4e675b 100644
      config_key = reg_create_ascii_key( NULL, config_keyA, 0, NULL );
  
 -    get_dword_entry( (union sysparam_all_entry *)&entry_LOGPIXELS, 0, &system_dpi, 0 );
-+    /* win4wine: Windows 2000 and XP keep one DPI for the machine, the
++    /* yesterdesk-nt: Windows 2000 and XP keep one DPI for the machine, the
 +     * Hardware Profiles key's; Display Properties' font size (font.inf)
 +     * changes only that one, so it comes first in their sessions */
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP && win4wine_shell() != WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN2K)
 +        get_dword_entry( (union sysparam_all_entry *)&entry_LOGPIXELS, 0, &system_dpi, 0 );
      if (!system_dpi)  /* check fallback key */
      {
@@ -466,7 +466,7 @@ index 3fab1a2..d4e675b 100644
 +
 +    /* XP has no DPI virtualization: every program draws at the system DPI
 +     * itself. Keep an explicit AppCompatFlags layer, ignore manifests. */
-+    if (win4wine_external_shell()) NtUserSetProcessDpiAwarenessContext( NTUSER_DPI_SYSTEM_AWARE, 0 );
++    if (yesterdesk_nt_external_shell()) NtUserSetProcessDpiAwarenessContext( NTUSER_DPI_SYSTEM_AWARE, 0 );
  }
  
  static BOOL update_desktop_wallpaper(void)
@@ -481,7 +481,7 @@ index 3fab1a2..d4e675b 100644
 + * cursors double above 144 DPI. */
 +static BOOL xp_dpi_metric( int index, UINT dpi, int *ret )
 +{
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    switch (index)
 +    {
 +    case SM_CXICON:
@@ -497,7 +497,7 @@ index 3fab1a2..d4e675b 100644
 +         * the caption height when lower: 10, 16, 18, 22 and 28 for widths 12,
 +         * 18, 20, 25 and 30 (heights 25 and 31 on XP, 18 on Windows 2000; the
 +         * menu buttons stayed 18 and 23) */
-+        if (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +        {
 +            get_entry_dpi( &entry_CAPTIONWIDTH, 0, &width, dpi );
 +            get_entry_dpi( &entry_CAPTIONHEIGHT, 0, &height, dpi );

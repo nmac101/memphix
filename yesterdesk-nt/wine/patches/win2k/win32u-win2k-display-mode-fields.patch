@@ -28,7 +28,7 @@ index 18342d0..d99aeda 100644
 +            /* Windows 2000 gives a listed mode's depth, size, flags and refresh
 +             * rate, 1 (the adapter's default) where the rate is not known: its
 +             * Display Properties needs the rate to list the modes. */
-+            if (win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++            if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +            {
 +                devmode->dmFields &= DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFLAGS |
 +                                     DM_DISPLAYFREQUENCY;

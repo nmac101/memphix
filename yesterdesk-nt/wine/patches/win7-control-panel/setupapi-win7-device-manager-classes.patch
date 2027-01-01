@@ -63,7 +63,7 @@ diff --git a/dlls/setupapi/stubs.c b/dlls/setupapi/stubs.c
   *
 - * The image list's first image is that of an unknown class.
 + * The image list's first image is that of an unknown class.  It is made with
-+ * Windows 7's comctl32 if the program has it (win4wine), which its Device
++ * Windows 7's comctl32 if the program has it (yesterdesk-nt), which its Device
 + * Manager's tree is of: that one does not take an image list of Wine's.
   */
  BOOL WINAPI SetupDiGetClassImageList(PSP_CLASSIMAGELIST_DATA ClassImageListData)

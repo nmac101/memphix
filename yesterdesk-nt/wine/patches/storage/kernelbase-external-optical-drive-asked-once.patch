@@ -95,7 +95,7 @@ diff --git a/dlls/kernelbase/volume.c b/dlls/kernelbase/volume.c
 +                                                     LPWSTR fsname, DWORD fsname_len )
 +{
 +    if (root && ((root[0] | 0x20) >= 'a' && (root[0] | 0x20) <= 'z') && root[1] == ':' && root[2] == '\\' &&
-+        !root[3] && win4wine_external_shell() && get_mountmgr_drive_type( root ) == DRIVE_CDROM)
++        !root[3] && yesterdesk_nt_external_shell() && get_mountmgr_drive_type( root ) == DRIVE_CDROM)
 +        return get_optical_volume_information( root[0], label, label_len, serial, filename_len, flags,
 +                                               fsname, fsname_len );
 +    return get_volume_information( root, label, label_len, serial, filename_len, flags, fsname, fsname_len );

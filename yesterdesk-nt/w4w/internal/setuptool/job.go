@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/exit"
 )
 
 // Job is an update or a new shell, and how far it is: .local/setup-tool/job.json.
@@ -198,7 +198,7 @@ func (t *Tool) seen() {
 
 var errCancelled = errors.New("cancelled")
 
-// broker is win4wine-setup-root (session/setup-root.c), which runs as root what
+// broker is yesterdesk-nt-setup-root (session/setup-root.c), which runs as root what
 // scripts/setup.sh gives sudo.
 type broker struct {
 	socket  *os.File // the end that the programs started here inherit
@@ -254,7 +254,7 @@ func (t *Tool) asRoot(b *broker, c *exec.Cmd) error {
 	if err := os.Symlink(t.helper(), link); err != nil {
 		return err
 	}
-	env := []string{fmt.Sprintf("WIN4WINE_ROOT_FD=%d", brokerFD)}
+	env := []string{fmt.Sprintf("YESTERDESK_NT_ROOT_FD=%d", brokerFD)}
 	for _, v := range c.Env {
 		if rest, ok := strings.CutPrefix(v, "PATH="); ok {
 			v = "PATH=" + bin + ":" + rest
@@ -367,7 +367,7 @@ func (t *Tool) setup(b *broker, j *Job, s *shell, k, n int) error {
 			args = append(args, "--dpi", strconv.Itoa(dpi))
 		}
 	}
-	// The login screen of this shell too, where win4wine's are used: also of a
+	// The login screen of this shell too, where yesterdesk-nt's are used: also of a
 	// shell set up without one, which could not be switched to with its screen.
 	// The one shown stays (the end of run changes it).
 	if t.exists(seat) {
@@ -477,7 +477,7 @@ func (t *Tool) run(j *Job) error {
 		write(t.state("next"), []byte(j.Session+"\n"))
 	}
 	if login != "" {
-		c := t.command("sudo", "/usr/bin/env", "WIN4WINE_TEST_ROOT="+t.System, t.helper(), "login-screen", login)
+		c := t.command("sudo", "/usr/bin/env", "YESTERDESK_NT_TEST_ROOT="+t.System, t.helper(), "login-screen", login)
 		if err := t.asRoot(b, c); err != nil {
 			return err
 		}

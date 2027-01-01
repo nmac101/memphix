@@ -1,11 +1,11 @@
 /* Wine's move loop reports drags for window snapping (patch win32u-external-window-snap): EVENT_SYSTEM_MOVESIZESTART
- * and EVENT_SYSTEM_MOVESIZEEND, "Win4WineSizeMove" (the hit test while the loop runs, then
- * with 0x1000 ended, 0x100 moved), and a window with "Win4WineSnapRestore" gets that size
+ * and EVENT_SYSTEM_MOVESIZEEND, "YesterDeskNtSizeMove" (the hit test while the loop runs, then
+ * with 0x1000 ended, 0x100 moved), and a window with "YesterDeskNtSnapRestore" gets that size
  * back on the first mouse move, the pointer staying on its caption. With
- * WIN4WINE_WINDOW_SNAP=1 a maximized window dragged by its caption is restored
+ * YESTERDESK_NT_WINDOW_SNAP=1 a maximized window dragged by its caption is restored
  * and moves on in its restored size; without it, it stays maximized.
- * Usage: size-move-snap-test. Run with WIN4WINE_EXTERNAL_SHELL, Luna or classic,
- * with and without WIN4WINE_WINDOW_SNAP=1. */
+ * Usage: size-move-snap-test. Run with YESTERDESK_NT_EXTERNAL_SHELL, Luna or classic,
+ * with and without YESTERDESK_NT_WINDOW_SNAP=1. */
 #define UNICODE
 #include <windows.h>
 #include <stdio.h>
@@ -21,8 +21,8 @@ static void CALLBACK on_event(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG o
 {
     (void)hook; (void)object; (void)child; (void)thread; (void)time;
     if (hwnd != window) return;
-    if (event == EVENT_SYSTEM_MOVESIZESTART) { starts++; start_state = (UINT_PTR)GetPropW(hwnd, L"Win4WineSizeMove"); }
-    if (event == EVENT_SYSTEM_MOVESIZEEND) { ends++; end_state = (UINT_PTR)GetPropW(hwnd, L"Win4WineSizeMove"); }
+    if (event == EVENT_SYSTEM_MOVESIZESTART) { starts++; start_state = (UINT_PTR)GetPropW(hwnd, L"YesterDeskNtSizeMove"); }
+    if (event == EVENT_SYSTEM_MOVESIZEEND) { ends++; end_state = (UINT_PTR)GetPropW(hwnd, L"YesterDeskNtSizeMove"); }
 }
 
 static void mouse(DWORD flags, int dx, int dy)
@@ -104,7 +104,7 @@ int main(void)
     if (!EqualRect(&before, &after)) { printf("FAIL: click moved the window\n"); failures++; }
 
     /* A drag of a snapped window: it gets its size back on the first move. */
-    SetPropW(window, L"Win4WineSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(200, 150));
+    SetPropW(window, L"YesterDeskNtSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(200, 150));
     starts = ends = 0;
     press_caption(TRUE);
     GetWindowRect(window, &after);
@@ -116,11 +116,11 @@ int main(void)
     if (!PtInRect(&moved_rect, moved_cursor) || moved_cursor.y - moved_rect.top > GetSystemMetrics(SM_CYFRAME) + GetSystemMetrics(SM_CYCAPTION))
     { printf("FAIL: drag: the pointer %ld,%ld left the caption of %ld,%ld-%ld,%ld\n", moved_cursor.x, moved_cursor.y,
              moved_rect.left, moved_rect.top, moved_rect.right, moved_rect.bottom); failures++; }
-    if (GetPropW(window, L"Win4WineSnapRestore")) { printf("FAIL: drag: Win4WineSnapRestore stayed\n"); failures++; }
+    if (GetPropW(window, L"YesterDeskNtSnapRestore")) { printf("FAIL: drag: YesterDeskNtSnapRestore stayed\n"); failures++; }
     if (!EqualRect(&moved_rect, &after)) { printf("FAIL: drag: the window changed after the release\n"); failures++; }
 
     /* A drag of a maximized window. */
-    GetEnvironmentVariableW(L"WIN4WINE_WINDOW_SNAP", value, ARRAYSIZE(value));
+    GetEnvironmentVariableW(L"YESTERDESK_NT_WINDOW_SNAP", value, ARRAYSIZE(value));
     window_snap = !wcscmp(value, L"1");
     SetWindowPos(window, NULL, 150, 120, 320, 240, SWP_NOZORDER);
     ShowWindow(window, SW_MAXIMIZE);
@@ -141,12 +141,12 @@ int main(void)
                  moved_cursor.y, moved_rect.left, moved_rect.top, moved_rect.right, moved_rect.bottom); failures++; }
     }
     else if (!IsZoomed(window) || !EqualRect(&before, &after))
-    { printf("FAIL: maximized drag without WIN4WINE_WINDOW_SNAP=1 changed the window\n"); failures++; }
+    { printf("FAIL: maximized drag without YESTERDESK_NT_WINDOW_SNAP=1 changed the window\n"); failures++; }
 
     if (!failures)
         printf("PASS: events and states for a click (1002) and a drag (1102); the snapped window became %ldx%ld; "
                "a dragged maximized window %s\n", after.right - after.left, after.bottom - after.top,
-               window_snap ? "was restored" : "stayed (no WIN4WINE_WINDOW_SNAP=1)");
+               window_snap ? "was restored" : "stayed (no YESTERDESK_NT_WINDOW_SNAP=1)");
     DestroyWindow(window);
     return failures != 0;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ReactOS's logon screen: its layout (greeter/rosdialog.c, through
 tests/ros-render.c) and the greeter (greeter/reactos-greeter.c) on an X server
-of its own (Xvfb), with a stand-in for LightDM (WIN4WINE_GREETER_FAKE,
+of its own (Xvfb), with a stand-in for LightDM (YESTERDESK_NT_GREETER_FAKE,
 greeter/ldm.c): Ctrl+Alt+Delete, the keyboard and the mouse, a wrong and a
 right password, the session it starts, Shut Down, and the usual greeter where
 it cannot run. What it shows is compared with the library's picture of that
@@ -15,9 +15,9 @@ Logon dialog's client is the banner's width, 413 pixels). With OUTDIR the
 pages are also written as PNG files, in English and Japanese.
 
 It runs .local/bridge/reactos-greeter, ros-splash and ros-render (bridge-wm/build.sh), or
-$WIN4WINE_REACTOS_GREETER, and needs Xvfb, xdotool and ImageMagick's import
+$YESTERDESK_NT_REACTOS_GREETER, and needs Xvfb, xdotool and ImageMagick's import
 for the greeter's part, which is skipped where the greeter is set up
-(/etc/win4wine/reactos-greeter.json): its files would be the ones drawn.
+(/etc/yesterdesk-nt/reactos-greeter.json): its files would be the ones drawn.
 """
 import json
 import os
@@ -35,7 +35,7 @@ import screens  # noqa: E402
 from screens import pixels  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-GREETER = os.environ.get('WIN4WINE_REACTOS_GREETER', str(ROOT / '.local/bridge/reactos-greeter'))
+GREETER = os.environ.get('YESTERDESK_NT_REACTOS_GREETER', str(ROOT / '.local/bridge/reactos-greeter'))
 RENDER = str(ROOT / '.local/bridge/ros-render')
 SPLASH = str(ROOT / '.local/bridge/ros-splash')
 ASSETS = OUT = None
@@ -72,7 +72,7 @@ class Splash(unittest.TestCase):
             # Another picture for each line (msgina's and winlogon's words) and for the bar moved.
             self.assertEqual(len(set(pictures.values())), len(pictures))
 
-    @unittest.skipIf(Path('/etc/win4wine/reactos-greeter.json').is_file(), 'the greeter is set up on this computer')
+    @unittest.skipIf(Path('/etc/yesterdesk-nt/reactos-greeter.json').is_file(), 'the greeter is set up on this computer')
     def test_without_the_files(self):
         with tempfile.TemporaryDirectory() as home:
             done = self.run_splash(home, '--assets', home)
@@ -171,7 +171,7 @@ class Layout(unittest.TestCase):
             self.assertIn('missing system32/msgina.dll, wallpaper/Nebula.bmp, fonts/tahoma.ttf', done.stderr)
 
 
-@unittest.skipIf(Path('/etc/win4wine/reactos-greeter.json').is_file(), 'the greeter is set up on this computer')
+@unittest.skipIf(Path('/etc/yesterdesk-nt/reactos-greeter.json').is_file(), 'the greeter is set up on this computer')
 @unittest.skipUnless(screens.TOOLS, 'no Xvfb, xdotool or ImageMagick')
 class Greeter(screens.Greeter):
     NAME = 'reactos-greeter'

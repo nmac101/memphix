@@ -29,7 +29,7 @@ index 1ddd302..2951452 100644
  #include "x11drv.h"
  #include "winreg.h"
  #include "wine/server.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "wine/debug.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(cursor);
@@ -40,7 +40,7 @@ index 1ddd302..2951452 100644
 +/***********************************************************************
 + *           X11DRV_LeaveNotify
 + *
-+ * win4wine: in an external shell session the pointer can leave a Wine
++ * yesterdesk-nt: in an external shell session the pointer can leave a Wine
 + * window for a Linux window, which sends Wine no motion. Windows sends the
 + * mouse move to the window the cursor is over now, so the window left gets
 + * WM_MOUSELEAVE and its tooltips close; without the move Wine kept the
@@ -51,7 +51,7 @@ index 1ddd302..2951452 100644
 +    XCrossingEvent *event = &xev->xcrossing;
 +    INPUT input;
 +
-+    if (win4wine_shell() == WIN4WINE_SHELL_NONE) return FALSE;
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_NONE) return FALSE;
 +
 +    TRACE( "hwnd %p/%lx pos %d,%d mode %d detail %d\n", hwnd, event->window,
 +           event->x, event->y, event->mode, event->detail );
@@ -83,8 +83,8 @@ index 1e21d1f..bab34d4 100644
      /* for transparent windows, exclude mouse events to allow mouse pass-through */
      if (!(ex_style & WS_EX_TRANSPARENT)) attr->event_mask |= (PointerMotionMask | ButtonPressMask |
                                                                ButtonReleaseMask | EnterWindowMask);
-+    /* win4wine: the pointer leaving for a Linux window (X11DRV_LeaveNotify) */
-+    if (!(ex_style & WS_EX_TRANSPARENT) && win4wine_shell() != WIN4WINE_SHELL_NONE)
++    /* yesterdesk-nt: the pointer leaving for a Linux window (X11DRV_LeaveNotify) */
++    if (!(ex_style & WS_EX_TRANSPARENT) && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_NONE)
 +        attr->event_mask |= LeaveWindowMask;
  
      return (CWSaveUnder | CWColormap | CWBorderPixel |

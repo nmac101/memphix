@@ -1,16 +1,16 @@
 /* Change this computer's accounts for XP's and Windows 7's User Accounts. Runs as root,
  * through pkexec.
  *
- *   win4wine-account add NAME FULLNAME       the password on stdin, one line; an empty
+ *   yesterdesk-nt-account add NAME FULLNAME       the password on stdin, one line; an empty
  *                                            one leaves the account locked (Windows 7's
  *                                            User Accounts makes it without one)
- *   win4wine-account delete NAME
- *   win4wine-account password NAME           the password on stdin, one line
- *   win4wine-account fullname NAME FULLNAME
- *   win4wine-account group add|remove sudo|users NAME
+ *   yesterdesk-nt-account delete NAME
+ *   yesterdesk-nt-account password NAME           the password on stdin, one line
+ *   yesterdesk-nt-account fullname NAME FULLNAME
+ *   yesterdesk-nt-account group add|remove sudo|users NAME
  *
- * Installed as /usr/local/libexec/win4wine-account, a root-owned copy of
- * .local/bridge/win4wine-account (session/account-setup.c makes it). It runs
+ * Installed as /usr/local/libexec/yesterdesk-nt-account, a root-owned copy of
+ * .local/bridge/yesterdesk-nt-account (session/account-setup.c makes it). It runs
  * only from there, as pkexec's caller: it refuses to run otherwise, so that no
  * file the user can write ever runs as root. The caller (PKEXEC_UID) must be
  * an administrator: in the group sudo, or wheel where there is no sudo (Arch,
@@ -30,11 +30,11 @@
  * Only the C library: nothing else is loaded into a program that runs as root.
  *
  * For tests, and only for a user who is not root (it then has no more rights
- * than its caller): with WIN4WINE_ACCOUNT_TEST=DIR the accounts are those of
+ * than its caller): with YESTERDESK_NT_ACCOUNT_TEST=DIR the accounts are those of
  * DIR/passwd and DIR/group, and the commands are run as DIR/usr/sbin/useradd
  * and so on. tests/account_root.py uses it.
  *
- * bridge-wm/build.sh builds it into .local/bridge/win4wine-account. */
+ * bridge-wm/build.sh builds it into .local/bridge/yesterdesk-nt-account. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -53,7 +53,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define INSTALLED "/usr/local/libexec/win4wine-account"
+#define INSTALLED "/usr/local/libexec/yesterdesk-nt-account"
 #define FIRST_UID 1000
 #define LAST_UID 59999
 /* The shell of an account for sharing only. LightDM hides it from the logon
@@ -121,7 +121,7 @@ static char *copy(const char *text)
 
 /* The machine: its accounts ------------------------------------------------------ */
 
-static const char *test_root;   /* WIN4WINE_ACCOUNT_TEST, for a user who is not root */
+static const char *test_root;   /* YESTERDESK_NT_ACCOUNT_TEST, for a user who is not root */
 
 typedef struct {
     char *name, *shell;
@@ -572,7 +572,7 @@ static bool group(const char *action, const char *group_name, const char *name)
         return false;
     /* The groups XP's accounts may be in: Power Users and Users are both "users". */
     if (strcmp(group_name, "sudo") && strcmp(group_name, "users"))
-        return refuse(INVALID_PARAMETER, "Not a group win4wine manages: %s", group_name);
+        return refuse(INVALID_PARAMETER, "Not a group yesterdesk-nt manages: %s", group_name);
     if (!(account = account_of(name)))
         return false;
     if (!strcmp(group_name, "sudo"))
@@ -616,7 +616,7 @@ static bool operate(uid_t caller_uid, int argc, char **argv, char *input)
         return fullname(argv[1], argv[2]);
     if (!strcmp(op, "group") && argc == 4)
         return group(argv[1], argv[2], argv[3]);
-    return refuse(INVALID_PARAMETER, "Not an operation of win4wine-account");
+    return refuse(INVALID_PARAMETER, "Not an operation of yesterdesk-nt-account");
 }
 
 /* Refuse to run unless this is the installed copy, as root, from pkexec. */
@@ -626,11 +626,11 @@ static void check_setup(void)
     ssize_t length = readlink("/proc/self/exe", self, sizeof(self) - 1);
     const char *problem = NULL;
     if (geteuid() != 0)
-        problem = "win4wine-account runs as root (through pkexec)";
+        problem = "yesterdesk-nt-account runs as root (through pkexec)";
     else if (length < 0 || (self[length] = 0, strcmp(self, INSTALLED)))
-        problem = "win4wine-account runs only from " INSTALLED;
+        problem = "yesterdesk-nt-account runs only from " INSTALLED;
     else if (!getenv("PKEXEC_UID"))
-        problem = "win4wine-account runs only through pkexec";
+        problem = "yesterdesk-nt-account runs only through pkexec";
     if (problem) {
         fprintf(stderr, "%s\n", problem);
         exit(1);
@@ -640,20 +640,20 @@ static void check_setup(void)
 int main(int argc, char **argv)
 {
     static char input[4096];
-    const char *test = getenv("WIN4WINE_ACCOUNT_TEST"), *caller = getenv("PKEXEC_UID");
+    const char *test = getenv("YESTERDESK_NT_ACCOUNT_TEST"), *caller = getenv("PKEXEC_UID");
     if (test && *test && geteuid() != 0 && getuid() != 0)
         test_root = test;
     else
         check_setup();
     if (!caller) {
-        fputs("win4wine-account runs only through pkexec\n", stderr);
+        fputs("yesterdesk-nt-account runs only through pkexec\n", stderr);
         return 1;
     }
     char *end;
     errno = 0;
     unsigned long uid = strtoul(caller, &end, 10);
     if (errno || !*caller || *end || uid > 0xfffffffeul) {
-        fputs("win4wine-account: PKEXEC_UID is not a user\n", stderr);
+        fputs("yesterdesk-nt-account: PKEXEC_UID is not a user\n", stderr);
         return 1;
     }
     signal(SIGPIPE, SIG_IGN);

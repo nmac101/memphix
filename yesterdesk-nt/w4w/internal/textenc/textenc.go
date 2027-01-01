@@ -129,7 +129,7 @@ func GBK(data []byte) string {
 	return b.String()
 }
 
-// Decode decodes DATA with one of Python's codec names used by win4wine:
+// Decode decodes DATA with one of Python's codec names used by yesterdesk-nt:
 // latin-1, cp1252, cp932, gbk (errors='replace' but for the first).
 func Decode(data []byte, encoding string) (string, error) {
 	switch strings.ToLower(strings.ReplaceAll(encoding, "_", "-")) {

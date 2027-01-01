@@ -53,7 +53,7 @@ static const char *const LAYOUTS[][3] = {
     { "00000439", "in", "" }, { "00000438", "fo", "" }, { "0000043f", "kz", "" },
 };
 #define LAYOUT_COUNT (sizeof(LAYOUTS) / sizeof(LAYOUTS[0]))
-#define MARKER "HKCU\\Software\\Win4Wine\\Profile"
+#define MARKER "HKCU\\Software\\YesterDeskNt\\Profile"
 
 typedef struct {
     char *layout, *model, *variant, *options;
@@ -371,9 +371,9 @@ static bool same_list(GPtrArray *a, GPtrArray *b)
 static bool seeded(const char *prefix)
 {
     char *hive = g_build_filename(prefix, "user.reg", NULL);
-    GPtrArray *keys = reg_read(hive, "Software\\Win4Wine\\Profile", false);
+    GPtrArray *keys = reg_read(hive, "Software\\YesterDeskNt\\Profile", false);
     g_free(hive);
-    bool found = reg_find(keys, "Software\\Win4Wine\\Profile", "KeyboardLayout") != NULL;
+    bool found = reg_find(keys, "Software\\YesterDeskNt\\Profile", "KeyboardLayout") != NULL;
     reg_keys_free(keys);
     return found;
 }

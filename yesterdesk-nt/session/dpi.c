@@ -88,7 +88,7 @@ char **dpi_environment(char **env, int dpi)
 /* The resources set for ClearType; the marker lets a later session with
  * standard smoothing on the same X server take them back. */
 static const char *const CLEARTYPE[][2] = {
-    { "Xft.rgba", "rgb" }, { "Xft.lcdfilter", "lcddefault" }, { "win4wine.cleartype", "1" } };
+    { "Xft.rgba", "rgb" }, { "Xft.lcdfilter", "lcddefault" }, { "yesterdesk-nt.cleartype", "1" } };
 
 /* xterm copies to and pastes from PRIMARY only, which no Windows program
  * reads or sets, and sends Ctrl+Shift+C on as Ctrl+C. These are the keys of
@@ -128,7 +128,7 @@ void dpi_set_resources(xcb_connection_t *c, xcb_window_t root, int dpi, bool cle
     bool marked = false;
     for (guint i = 0; i < count; i++) {
         char *n = resource_name(lines[i]);
-        marked = marked || !strcmp(n, "win4wine.cleartype");
+        marked = marked || !strcmp(n, "yesterdesk-nt.cleartype");
         g_free(n);
     }
     GString *out = g_string_new(NULL);

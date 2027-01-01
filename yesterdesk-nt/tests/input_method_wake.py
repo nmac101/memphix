@@ -17,7 +17,7 @@ wm = subprocess.Popen([os.environ.get('XP_WM', str(root_dir / '.local/bridge/wm'
 time.sleep(1)
 root = d.screen().root
 server = root.create_window(-5, -5, 1, 1, 0, X.CopyFromParent, override_redirect=True)
-selection, wake = d.intern_atom('@server=fcitx'), d.intern_atom('_WIN4WINE_WAKE')
+selection, wake = d.intern_atom('@server=fcitx'), d.intern_atom('_YESTERDESK_NT_WAKE')
 
 
 def make(title, x):

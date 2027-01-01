@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # Another output directory and MINGW_CC/MINGW_WINDRES build the probes for
 # x86_64 too, e.g. to check the patches from 64-bit applications.
-out=${WIN4WINE_PROBES:-$root/.local/bridge}
+out=${YESTERDESK_NT_PROBES:-$root/.local/bridge}
 mkdir -p "$out"
 compile() {
     local target=$1 temporary

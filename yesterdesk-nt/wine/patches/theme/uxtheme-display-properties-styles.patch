@@ -467,7 +467,7 @@ index 4eb7f9b..dbc9970 100644
              if(wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY
                 && !(wfd.cFileName[0] == '.' && ((wfd.cFileName[1] == '.' && wfd.cFileName[2] == 0) || wfd.cFileName[1] == 0))) {
                  wsprintfW(szPath, L"%s%s\\%s.msstyles", szDir, wfd.cFileName, wfd.cFileName);
-+                if (win4wine_shell() == WIN4WINE_SHELL_XP && wine_builtin_style(szPath)) continue;
++                if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP && wine_builtin_style(szPath)) continue;
  
                  hr = GetThemeDocumentationProperty(szPath, L"displayname", szName, ARRAY_SIZE(szName));
                  if(SUCCEEDED(hr))

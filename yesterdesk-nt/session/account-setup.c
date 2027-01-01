@@ -1,6 +1,6 @@
 /* Let XP's and Windows 7's User Accounts change this computer's accounts, XP's Network
- * Connections' Repair clear an interface's neighbour cache, and win4wine's settings tool
- * update win4wine and choose the login screen. Run as root.
+ * Connections' Repair clear an interface's neighbour cache, and yesterdesk-nt's settings tool
+ * update yesterdesk-nt and choose the login screen. Run as root.
  *
  *   sudo account-setup --user USER           apply it (scripts/setup.sh runs it)
  *   sudo account-setup --user USER --check   exit 1 when it needs applying
@@ -8,11 +8,11 @@
  *
  * USER is who logs on to the XP shell. It installs two files:
  *
- * - /usr/local/libexec/win4wine-account: a copy of the program of that name
+ * - /usr/local/libexec/yesterdesk-nt-account: a copy of the program of that name
  *   beside this one (session/account-root.c), owned by root, mode 0755. It is
  *   the only program polkit runs as root for accounts, and it runs only from
  *   there.
- * - /usr/share/polkit-1/actions/org.win4wine.account.policy: the action, which
+ * - /usr/share/polkit-1/actions/org.yesterdesk-nt.account.policy: the action, which
  *   pkexec may run only as that copy (`exec.path`), only in the active local
  *   session, and only after an administrator's password, which the session's
  *   permission prompt asks for (session/polkit-agent.c). That password then
@@ -20,15 +20,15 @@
  *   session/account.c's keeper).
  *
  * And the same for the Repair (session/network-root.c, session/settings.c
- * neigh-flush): /usr/local/libexec/win4wine-network and
- * /usr/share/polkit-1/actions/org.win4wine.network.policy.
+ * neigh-flush): /usr/local/libexec/yesterdesk-nt-network and
+ * /usr/share/polkit-1/actions/org.yesterdesk-nt.network.policy.
  *
- * And for the settings tool (session/setup-root.c): /usr/local/libexec/win4wine-setup-root
- * and /usr/share/polkit-1/actions/org.win4wine.setup.policy. Its update asks for the
+ * And for the settings tool (session/setup-root.c): /usr/local/libexec/yesterdesk-nt-setup-root
+ * and /usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy. Its update asks for the
  * password each time; choosing among the installed login screens asks for none.
  *
  * An earlier version also wrote
- * /etc/polkit-1/rules.d/50-win4wine-accounts.rules, which let USER change
+ * /etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules, which let USER change
  * accounts without a password: applying removes it, and so does --undo. USER
  * is still taken, as scripts/setup.sh gives it, and changes nothing.
  *
@@ -51,14 +51,14 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define HELPER "usr/local/libexec/win4wine-account"
-#define ACTION "usr/share/polkit-1/actions/org.win4wine.account.policy"
+#define HELPER "usr/local/libexec/yesterdesk-nt-account"
+#define ACTION "usr/share/polkit-1/actions/org.yesterdesk-nt.account.policy"
 /* An earlier version's rule, which let the changes through without a password. */
-#define OLD_RULE "etc/polkit-1/rules.d/50-win4wine-accounts.rules"
-#define NETWORK_HELPER "usr/local/libexec/win4wine-network"
-#define NETWORK_ACTION "usr/share/polkit-1/actions/org.win4wine.network.policy"
-#define SETUP_HELPER "usr/local/libexec/win4wine-setup-root"
-#define SETUP_ACTION "usr/share/polkit-1/actions/org.win4wine.setup.policy"
+#define OLD_RULE "etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules"
+#define NETWORK_HELPER "usr/local/libexec/yesterdesk-nt-network"
+#define NETWORK_ACTION "usr/share/polkit-1/actions/org.yesterdesk-nt.network.policy"
+#define SETUP_HELPER "usr/local/libexec/yesterdesk-nt-setup-root"
+#define SETUP_ACTION "usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy"
 #define PROGRAMS 3
 #define FILES (PROGRAMS * 2)
 
@@ -90,23 +90,23 @@
 #define ARGUMENT(text) "    <annotate key=\"org.freedesktop.policykit.exec.argv1\">" text "</annotate>\n"
 
 static const char ACTION_TEXT[] =
-    POLICY("org.win4wine.account", "Change user accounts from User Accounts",
+    POLICY("org.yesterdesk-nt.account", "Change user accounts from User Accounts",
            "[ユーザー アカウント] からユーザー アカウントを変更します",
            "Authentication is required to change user accounts", "ユーザー アカウントを変更するには認証が必要です",
-           "/usr/local/libexec/win4wine-account");
+           "/usr/local/libexec/yesterdesk-nt-account");
 static const char NETWORK_ACTION_TEXT[] =
-    POLICY("org.win4wine.network", "Repair a network connection from Network Connections",
+    POLICY("org.yesterdesk-nt.network", "Repair a network connection from Network Connections",
            "[ネットワーク接続] からネットワーク接続を修復します",
            "Authentication is required to repair a network connection", "ネットワーク接続を修復するには認証が必要です",
-           "/usr/local/libexec/win4wine-network");
+           "/usr/local/libexec/yesterdesk-nt-network");
 static const char SETUP_ACTION_TEXT[] = POLICY_FILE(
-    ONE_ACTION("org.win4wine.setup", "Update win4wine or add a shell", "win4wine の更新とシェルの追加をします",
-               "Authentication is required to update win4wine or add a shell",
-               "win4wine の更新とシェルの追加には認証が必要です",
-               "auth_admin", "/usr/local/libexec/win4wine-setup-root", ARGUMENT("broker"))
-    ONE_ACTION("org.win4wine.login-screen", "Choose the shell of the next login", "次のログインで使うシェルを選びます",
+    ONE_ACTION("org.yesterdesk-nt.setup", "Update yesterdesk-nt or add a shell", "yesterdesk-nt の更新とシェルの追加をします",
+               "Authentication is required to update yesterdesk-nt or add a shell",
+               "yesterdesk-nt の更新とシェルの追加には認証が必要です",
+               "auth_admin", "/usr/local/libexec/yesterdesk-nt-setup-root", ARGUMENT("broker"))
+    ONE_ACTION("org.yesterdesk-nt.login-screen", "Choose the shell of the next login", "次のログインで使うシェルを選びます",
                "Authentication is required to change the login screen", "ログイン画面を変更するには認証が必要です",
-               "yes", "/usr/local/libexec/win4wine-setup-root", ARGUMENT("login-screen")));
+               "yes", "/usr/local/libexec/yesterdesk-nt-setup-root", ARGUMENT("login-screen")));
 
 static const char *root_dir = "/";
 
@@ -148,7 +148,7 @@ typedef struct {
 static void wanted(const char *helpers, Wanted files[FILES])
 {
     static const char *const programs[PROGRAMS][2] = {
-        { HELPER, "win4wine-account" }, { NETWORK_HELPER, "win4wine-network" }, { SETUP_HELPER, "win4wine-setup-root" },
+        { HELPER, "yesterdesk-nt-account" }, { NETWORK_HELPER, "yesterdesk-nt-network" }, { SETUP_HELPER, "yesterdesk-nt-setup-root" },
     };
     for (int i = 0; i < PROGRAMS; i++) {
         char *source = g_build_filename(helpers, programs[i][1], NULL);
@@ -273,7 +273,7 @@ int main(int argc, char **argv)
         root_dir = root;
     if (take_back) {
         undo();
-        puts("Accounts: win4wine-account, win4wine-network, win4wine-setup-root and their polkit actions removed");
+        puts("Accounts: yesterdesk-nt-account, yesterdesk-nt-network, yesterdesk-nt-setup-root and their polkit actions removed");
         return 0;
     }
     if (!user) {
@@ -300,6 +300,6 @@ int main(int argc, char **argv)
     }
     /* polkit reads its rules and actions again on its own: nothing to restart. */
     puts("Accounts: User Accounts changes accounts, Network Connections repairs a connection, "
-         "and win4wine's settings update it, after an administrator's password");
+         "and yesterdesk-nt's settings update it, after an administrator's password");
     return 0;
 }

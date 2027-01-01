@@ -11,11 +11,11 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"win4wine/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pypath"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pe"
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pe"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 const usage = `w4w media [--warn] ASSETS    prints the language of w4w extract's output;

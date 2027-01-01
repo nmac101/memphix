@@ -17,7 +17,7 @@ and draw only the borders when the clip excludes the caption.
 Evidence: tests/wm_latency.py: a native client's frame follows a move in
 11 ms instead of 148 ms on the Debian VM, together with the event-driven
 bridge.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and themed frames.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and themed frames.
 Old patches: 0074, 0075.
 ---
  dlls/user32/defwnd.c  | 32 ++++++++++++++++++++++++++++++++
@@ -100,10 +100,10 @@ index a8fe3b4..2385d9a 100644
 -         msg == WM_THEMECHANGED) && GetPropW(hwnd, region_property) == (HANDLE)region && !region->updating)
 +         msg == WM_THEMECHANGED) && GetPropW(hwnd, region_property) == (HANDLE)region && !region->updating &&
 +        !moved_only(msg, lparam))
-         Win4WineDrawNonClient(hwnd, NULL);
+         YesterDeskNtDrawNonClient(hwnd, NULL);
      return result;
  }
-@@ -365,7 +374,7 @@ BOOL WINAPI Win4WineDrawNonClient(HWND hwnd, HDC target)
+@@ -365,7 +374,7 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
      DWORD style = GetWindowLongW(hwnd, GWL_STYLE), exstyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
      RECT window, client, caption, part, text, buttons[3];
      POINT origin;
@@ -112,7 +112,7 @@ index a8fe3b4..2385d9a 100644
      int saved, border_x, border_y, caption_height, state;
      LOGFONTW lf;
      HFONT font = NULL;
-@@ -436,13 +445,17 @@ BOOL WINAPI Win4WineDrawNonClient(HWND hwnd, HDC target)
+@@ -436,13 +445,17 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
       * row that would otherwise stay in the window colour above the client. */
      caption.bottom = max(caption.bottom, min(border_y + GetSystemMetrics(SM_CYCAPTION), client.top));
      if (!target) caption_region_update(hwnd, theme, &caption, maximized);
@@ -131,7 +131,7 @@ index a8fe3b4..2385d9a 100644
  
      text = caption;
      text.top = border_y;
-@@ -511,6 +524,7 @@ BOOL WINAPI Win4WineDrawNonClient(HWND hwnd, HDC target)
+@@ -511,6 +524,7 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
      text.bottom = text.top + GetSystemMetrics(SM_CYCAPTION);
      DrawThemeText(theme, dc, maximized ? WP_MAXCAPTION : WP_CAPTION, state, title, -1,
                    DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS, 0, &text);

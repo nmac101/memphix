@@ -46,7 +46,7 @@ def frame_for(w):
         return None
     for child in root.query_tree().children:
         try:
-            hwnd = prop(child, '_WIN4WINE_HWND')
+            hwnd = prop(child, '_YESTERDESK_NT_HWND')
             if hwnd and pairs.get(hwnd[0]) == w.id and child.get_attributes().map_state == X.IsViewable:
                 return child
         except error.BadWindow:

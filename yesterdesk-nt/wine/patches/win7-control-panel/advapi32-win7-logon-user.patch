@@ -13,7 +13,7 @@ AccountProviderLogonUser (session/account.c checks it with PAM, for the
 session's user); its error is returned, and on success the token is the
 process's own, as the stub's was. get_account_provider_proc is shared from
 security.c.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7), with
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7), with
 an account provider.
 ---
  dlls/advapi32/advapi.c        |   25 +++++++++++++++++++++++++
@@ -28,7 +28,7 @@ diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
  #include "appmgmt.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #include "advapi32_misc.h"
  
@@ -40,12 +40,12 @@ diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
 +    WCHAR computer[MAX_COMPUTERNAME_LENGTH + 1];
 +    DWORD size = ARRAY_SIZE(computer), err;
 +
-+    /* win4wine: in the Windows 7 shell, with an account provider
++    /* yesterdesk-nt: in the Windows 7 shell, with an account provider
 +     * (linuxaccounts.dll), a local account's password is checked with it:
 +     * Windows 7's User Accounts tells by a blank password's refusal whether an
 +     * account has one. The token is the process's own, as the stub's always
 +     * was a stand-in. */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && (!lpszDomain || !wcscmp( lpszDomain, L"." ) ||
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && (!lpszDomain || !wcscmp( lpszDomain, L"." ) ||
 +         (GetComputerNameW( computer, &size ) && !wcsicmp( lpszDomain, computer ))) &&
 +        (logon = get_account_provider_proc( "AccountProviderLogonUser" )))
 +    {
@@ -70,7 +70,7 @@ diff --git a/dlls/advapi32/advapi32_misc.h b/dlls/advapi32/advapi32_misc.h
      return dst;
  }
  
-+/* win4wine: a function of the account provider (security.c), or NULL. */
++/* yesterdesk-nt: a function of the account provider (security.c), or NULL. */
 +void *get_account_provider_proc( const char *name );
 +
  #endif /* __WINE_ADVAPI32MISC_H */
@@ -87,7 +87,7 @@ diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
  
 @@ -1181,7 +1180,7 @@ LookupAccountNameA(
   * netapi32-local-accounts). Only asked for the accounts that nothing else names: in the XP
-  * shell's processes, the DLL that AccountProvider of HKLM\Software\win4wine
+  * shell's processes, the DLL that AccountProvider of HKLM\Software\yesterdesk-nt
   * names. */
 -static void *get_account_provider_proc( const char *name )
 +void *get_account_provider_proc( const char *name )

@@ -11,7 +11,7 @@ assembly. A prefix that put Windows 7's comctl32.dll in that assembly's
 place broke Wine's programs: they load it with the builtin load order,
 which then gave them Wine's version 5 comctl32 (Wine's Notepad took no
 input and showed column 59057).
-Change: with WIN4WINE_SHELL=win7, when the SxS redirection resolves
+Change: with YESTERDESK_NT_SHELL=win7, when the SxS redirection resolves
 comctl32.dll in w7-explorer.exe (the name the shell has in the prefix)
 and a comctl32.dll that is not a Wine builtin lies beside it, that file
 is used (C:\w7\comctl32.dll, which the shell loads native). In other
@@ -27,7 +27,7 @@ and Wine's assembly (builtin) in Notepad, which takes input again. In a
 64-bit and a 32-bit program, IFileOpenDialog shows Windows 7's dialog
 with its icons (Windows 7's shell32 with Wine's comctl32 drew no icons)
 while the program's own controls stay Wine's.
-Scope: only with WIN4WINE_SHELL=win7 and only comctl32.dll: in
+Scope: only with YESTERDESK_NT_SHELL=win7 and only comctl32.dll: in
 w7-explorer.exe with a non-builtin copy beside it, elsewhere for
 non-builtin DLLs' manifests with a non-builtin copy in C:\w7.
 ---
@@ -111,7 +111,7 @@ index 5c32fb1..607a569 100644
 +    unsigned int dir;
 +    BOOL shell;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7 || !image->Buffer) return NULL;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7 || !image->Buffer) return NULL;
 +    for (dir = image->Length / sizeof(WCHAR); dir && image->Buffer[dir - 1] != '\\'; dir--);
 +    shell = image->Length / sizeof(WCHAR) - dir == 15 && !wcsnicmp( image->Buffer + dir, L"w7-explorer.exe", 15 );
 +    if (shell)

@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // Must panics with ERR (an uncaught Python exception).

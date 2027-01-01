@@ -11,7 +11,7 @@ timedate.cpl's manifest (#123) before the applet loads its helpers,
 whose windows are then of Common Controls 6.
 Wine before: such a DLL had no context, so its windows were created
 without Common Controls 6 and SysLink failed (error 1407).
-Change: in a Windows 7 session (WIN4WINE_SHELL=win7) the loader keeps
+Change: in a Windows 7 session (YESTERDESK_NT_SHELL=win7) the loader keeps
 the active context for a DLL without a manifest.
 Scope: Windows 7 sessions only.
 ---
@@ -26,9 +26,9 @@ index e6d4aa8..6890883 100644
          ctx.lpResourceName = (LPCWSTR)ISOLATIONAWARE_MANIFEST_RESOURCE_ID;
          status = RtlCreateActivationContext( &module->ActivationContext, &ctx );
      }
-+    else if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    else if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    {
-+        /* win4wine: as Windows, a module without a manifest of its own keeps
++        /* yesterdesk-nt: as Windows, a module without a manifest of its own keeps
 +         * the context active when it is loaded. Windows 7's applets ask for it
 +         * (by their address) when they have no manifest #3, and need the
 +         * Common Controls 6 that Control_RunDLL activates for them. */

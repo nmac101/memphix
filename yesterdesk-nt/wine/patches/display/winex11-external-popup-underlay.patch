@@ -13,7 +13,7 @@ root window pixels of the same depth and keep the X background None while
 mapping. Layered windows and ordinary painting are unchanged.
 Evidence: tests/no-redraw.c (underlay, owner drawing, return to normal
 painting, screen edges, layered exclusion).
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0042, 0055.
 ---
  dlls/winex11.drv/bitblt.c | 32 ++++++++++++++++++++++++++++++++
@@ -96,7 +96,7 @@ index c6a6fe9..6eb70e8 100644
 +    else if (swp_flags & SWP_SHOWWINDOW)
 +        /* A popup whose class has no background brush never erases what lies
 +         * under it either; XP's shut down screen reads that back to dim it. */
-+        data->preserve_no_redraw = win4wine_external_shell() &&
++        data->preserve_no_redraw = yesterdesk_nt_external_shell() &&
 +            ((swp_flags & SWP_NOREDRAW) || !NtUserGetClassLongPtrW( hwnd, GCLP_HBRBACKGROUND ));
  
      ret = !!data->whole_window; /* use default surface if we don't have a window */

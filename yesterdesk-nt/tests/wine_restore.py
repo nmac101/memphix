@@ -14,7 +14,7 @@ from Xlib import X, display, error
 ROOT = Path(__file__).resolve().parents[1]
 d = display.Display()
 root = d.screen().root
-hwnd_atom = d.intern_atom('_WIN4WINE_HWND')
+hwnd_atom = d.intern_atom('_YESTERDESK_NT_HWND')
 
 
 def x_window(hwnd):
@@ -38,7 +38,7 @@ def wait(predicate, label, timeout=5):
 
 
 probe = subprocess.Popen([os.environ.get('WINE', 'wine'), str(ROOT / '.local/bridge/wine-restore-test.exe')],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=dict(os.environ, WIN4WINE_EXTERNAL_SHELL='1'))
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=dict(os.environ, YESTERDESK_NT_EXTERNAL_SHELL='1'))
 try:
     hwnd = int(probe.stdout.readline().split()[1], 16)
     wait(lambda: x_window(hwnd) is not None, 'X window of the probe')

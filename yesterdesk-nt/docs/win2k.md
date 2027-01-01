@@ -5,7 +5,7 @@ XP のシェルの代わりに動かすセッションです。XP のシェル�
 トレイ）、同じ supervisor で動きます。
 
 yuyukkuri さんの PR #14（Windows 2000 のシェル）を引き継ぎ、今の master の作り（C のセッション、1 本のパッチ列と
-`WIN4WINE_SHELL=win2k` での切り替え）に合わせて移したものです。取り出し（`w4w extract-win2k`）、prefix
+`YESTERDESK_NT_SHELL=win2k` での切り替え）に合わせて移したものです。取り出し（`w4w extract-win2k`）、prefix
 （`w4w win2k`、`prefix/win2k-defaults.c`）と Wine のパッチの多くは、PR のものを元にしています。
 
 ```sh
@@ -92,7 +92,7 @@ Windows 2000 Professional SP4（SP4 を統合したもの）の ISO か、イン
   と同じ既定です
 - 起動と終了の音（Windows 2000 の「Windows の起動」と「Windows の終了」。ログオフでも「Windows の終了」）、メッセージ
   ボックスの音（Wine `message-beep-sound-scheme`、`winmm-expand-sound-paths`）、入力言語（Wine `win32u-external-input-languages`）、Linux のアプリのスタート メニュー、セッションの外からの
-  `win4wine-wine`
+  `yesterdesk-nt-wine`
 
 ## ログオン画面とロック
 
@@ -104,7 +104,7 @@ Windows のセキュリティ、ログオフの各ダイアログは PR の Pyth
 - **ログオン画面**（`greeter/win2k-greeter.c`、`greeter/install.sh --win2k`）: 「Windows へログオン」のダイアログが
   最初から出て、この画面から前回ログオンしたユーザーの名前が入り、パスワードの欄に入力できます。「オプション」で広がり、「シャットダウン」で
   シャットダウン、再起動、スタンバイ（休止状態）を選べます。パスワードが違うと msgina のメッセージが出ます。
-  `/etc/win4wine/win2k-greeter.json` の `"ctrl_alt_del": true` で、先に「Ctrl+Alt+Del キーを押してログオンしてください」
+  `/etc/yesterdesk-nt/win2k-greeter.json` の `"ctrl_alt_del": true` で、先に「Ctrl+Alt+Del キーを押してログオンしてください」
   を出します（既定は出さない。DisableCAD の Windows 2000 と同じ）。
 - **起動と終了の画面**（`greeter/w2k-splash.c`）: 「お待ちください...」のダイアログで、帯が流れ、「個人設定を適用しています...」
   「ログオフ スクリプトを実行しています...」「設定を保存しています...」「Windows をシャットダウンしています...」を出します。

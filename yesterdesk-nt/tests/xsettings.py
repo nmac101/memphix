@@ -79,7 +79,7 @@ class XSettings(unittest.TestCase):
         self.addCleanup(xsettings.close)
 
     def test_settings(self):
-        wanted = {'Gtk/CursorThemeName': 'win4wine-xp', 'Gtk/CursorThemeSize': 32}
+        wanted = {'Gtk/CursorThemeName': 'yesterdesk-nt-xp', 'Gtk/CursorThemeSize': 32}
         window = xsettings.serve(wanted)
         self.assertIsNotNone(window)
         other = display.Display()
@@ -96,13 +96,13 @@ class XSettings(unittest.TestCase):
                  'print(Gtk.Settings.get_default().props.gtk_cursor_theme_name)')
         if subprocess.run([sys.executable, '-c', probe], capture_output=True).returncode:
             self.skipTest('no GTK 3 bindings')
-        xsettings.serve({'Gtk/CursorThemeName': 'win4wine-xp'})
+        xsettings.serve({'Gtk/CursorThemeName': 'yesterdesk-nt-xp'})
         with tempfile.TemporaryDirectory() as config:
             (Path(config) / 'gtk-3.0').mkdir()
             (Path(config) / 'gtk-3.0/settings.ini').write_text('[Settings]\ngtk-cursor-theme-name=breeze_cursors\n')
             done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True,
                                   env=dict(os.environ, XDG_CONFIG_HOME=config, GDK_BACKEND='x11'))
-        self.assertEqual(done.stdout.strip(), 'win4wine-xp', done.stderr)
+        self.assertEqual(done.stdout.strip(), 'yesterdesk-nt-xp', done.stderr)
 
 
 if __name__ == '__main__':

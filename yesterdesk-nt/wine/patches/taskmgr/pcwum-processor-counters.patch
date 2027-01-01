@@ -54,7 +54,7 @@ new file mode 100644
 +++ b/dlls/pcwum/main.c
 @@ -0,0 +1,293 @@
 +/*
-+ * Performance counters of the kernel (win4wine)
++ * Performance counters of the kernel (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public

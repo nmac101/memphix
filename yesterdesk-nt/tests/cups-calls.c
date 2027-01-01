@@ -13,7 +13,7 @@
  * Built in the Wine build image (wine/container-build.sh makes it, with libcups2-dev) and copied into
  * a bench container, from the checkout's top folder:
  *
- *   docker run --rm --network none -v "$PWD:/w" -w /w win4wine-wine-build:trixie \
+ *   docker run --rm --network none -v "$PWD:/w" -w /w yesterdesk-nt-wine-build:trixie \
  *       sh -c 'gcc -Wall -o .local/cups-calls tests/cups-calls.c -lcups && chown --reference=/w .local/cups-calls'
  *   docker cp .local/cups-calls NAME:/usr/local/bin/cups-calls
  *   docker exec -u tester NAME cups-calls dests

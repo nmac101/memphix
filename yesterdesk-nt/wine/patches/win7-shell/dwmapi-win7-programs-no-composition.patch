@@ -9,7 +9,7 @@ band below the title bar.
 Change: DwmIsCompositionEnabled gives FALSE to every program that does not
 declare support for Windows 8.1 or later, where composition is always on;
 those keep Wine's answer.
-Scope: WIN4WINE_SHELL=win7.
+Scope: YESTERDESK_NT_SHELL=win7.
 ---
 diff --git a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
 --- a/dlls/dwmapi/dwmapi_main.c
@@ -18,11 +18,11 @@ diff --git a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
  
  WINE_DEFAULT_DEBUG_CHANNEL(dwmapi);
  
--/* Windows 7's shell (w7-explorer.exe) in win4wine's session: as on Windows 7
+-/* Windows 7's shell (w7-explorer.exe) in yesterdesk-nt's session: as on Windows 7
 - * Basic, there is no desktop composition, so it chooses its basic looks (the
 - * taskbar's window list shows as "BasicMenuMode", not over glass). */
 -static BOOL win7_shell_process(void)
-+/* Windows 7's shell and programs in win4wine's session: as on Windows 7
++/* Windows 7's shell and programs in yesterdesk-nt's session: as on Windows 7
 + * Basic, there is no desktop composition, so they choose their basic looks
 + * (the taskbar's window list shows as "BasicMenuMode", not over glass; a
 + * ribbon leaves no room for a glass title bar). A program that declares
@@ -42,8 +42,8 @@ diff --git a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
 +        OSVERSIONINFOW version = {sizeof(version)};
  
 -        while (name > path && name[-1] != '\\' && name[-1] != '/') name--;
--        shell = win4wine_shell() == WIN4WINE_SHELL_WIN7 && !wcsicmp( name, L"w7-explorer.exe" );
-+        basic = win4wine_shell() == WIN4WINE_SHELL_WIN7 && GetVersionExW( &version ) &&
+-        shell = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && !wcsicmp( name, L"w7-explorer.exe" );
++        basic = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && GetVersionExW( &version ) &&
 +                (version.dwMajorVersion < 6 || (version.dwMajorVersion == 6 && version.dwMinorVersion < 3));
      }
 -    return shell;

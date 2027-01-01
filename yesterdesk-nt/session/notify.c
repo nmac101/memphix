@@ -1014,7 +1014,7 @@ static void method_call(GDBusConnection *bus, const char *sender, const char *pa
     }
     if (!strcmp(method, "GetServerInformation"))
     {
-        g_dbus_method_invocation_return_value(invocation, g_variant_new("(ssss)", "win4wine", "win4wine",
+        g_dbus_method_invocation_return_value(invocation, g_variant_new("(ssss)", "yesterdesk-nt", "yesterdesk-nt",
                                                                         VERSION, "1.2"));
         return;
     }

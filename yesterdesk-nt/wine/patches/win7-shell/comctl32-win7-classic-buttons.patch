@@ -40,7 +40,7 @@ index 7063ec63782b8a709f57d757146f893a8ec20cd9..d2e2bee96db01f07bc2e92af282e6c22
 + * machine; the Start menu's Shut down button). */
 +static BOOL win7_classic_button(const BUTTON_INFO *infoPtr)
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_WIN7 && !GetWindowTheme(infoPtr->hwnd);
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && !GetWindowTheme(infoPtr->hwnd);
 +}
 +
  static BOOL PB_GetIdealSize(BUTTON_INFO *infoPtr, SIZE *size)

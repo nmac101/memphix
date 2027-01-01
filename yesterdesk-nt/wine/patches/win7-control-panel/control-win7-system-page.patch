@@ -12,7 +12,7 @@ Change: in the Windows 7 shell's session, when Windows 7's systemcpl.dll is
 in system32, "control system" opens shell:::{BB06C0E4-D293-4f75-8A90-CB05B6477EEE}
 (the System page) through explorer.exe, like the XP shells' Control Panel
 folders.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  programs/control/control.c | 17 +++++++++++++++++
  1 file changed, 17 insertions(+)
@@ -33,7 +33,7 @@ index 1bcf1b3..7c3bd8e 100644
 +    WCHAR path[MAX_PATH];
 +    UINT length = GetSystemDirectoryW(path, ARRAY_SIZE(path));
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return;
 +    if (!length || length + ARRAY_SIZE(L"\\systemcpl.dll") > ARRAY_SIZE(path)) return;
 +    lstrcatW(path, L"\\systemcpl.dll");
 +    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return;

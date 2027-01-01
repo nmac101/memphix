@@ -49,7 +49,7 @@ int xwin_ignore_error(Display *d, XErrorEvent *event);
 /* The theme's arrow and hand. */
 void xwin_cursors(Display *d, Cursor *arrow, Cursor *hand);
 
-/* The log-off screens' line while win4wine is being updated ("updating"), in
+/* The log-off screens' line while yesterdesk-nt is being updated ("updating"), in
  * Japanese or English; to be freed. */
 char *updating_line(int japanese);
 /* Whether TEXT, a line of the shell's own, is in Japanese. */

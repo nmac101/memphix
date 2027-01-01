@@ -21,7 +21,7 @@ diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
   ***********************************************************************/
  
  
-+/* win4wine: changes when a font was added or removed */
++/* yesterdesk-nt: changes when a font was added or removed */
 +LONG font_list_serial = 0;
 +
  static int add_system_font_resource( const WCHAR *file, DWORD flags )
@@ -70,7 +70,7 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
      return (sz.cx / 26 + 1) / 2;
  }
  
-+/* win4wine: GetSystemMetrics and AdjustWindowRect ask for the heights of the
++/* yesterdesk-nt: GetSystemMetrics and AdjustWindowRect ask for the heights of the
 + * same three fonts each time, about 60 times for one step of resizing a folder
 + * window, and each took a new font, two selections and two measurements. The
 + * metrics of a font on the display depend on the LOGFONT and the fonts only. */
@@ -125,7 +125,7 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
 -    UINT ret;
 +    UINT ret, dpi = 0;
 +    LONG serial = 0;
-+    BOOL cache = metric && !psz && win4wine_external_shell();
++    BOOL cache = metric && !psz && yesterdesk_nt_external_shell();
 +
 +    if (cache)
 +    {

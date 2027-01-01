@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """session/smb-connect.c (.local/bridge/smb-connect, bridge-wm/build.sh, or
-$WIN4WINE_SMB_CONNECT) with a stand-in for gvfs and a made-up prefix. No Wine,
+$YESTERDESK_NT_SMB_CONNECT) with a stand-in for gvfs and a made-up prefix. No Wine,
 no gvfs, no server: its functions through --check, and requests with
-WIN4WINE_SMB_GVFS.
+YESTERDESK_NT_SMB_GVFS.
 
     tests/smb_connect.py
 """
@@ -16,7 +16,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-CONNECT = os.environ.get('WIN4WINE_SMB_CONNECT', str(ROOT / '.local/bridge/smb-connect'))
+CONNECT = os.environ.get('YESTERDESK_NT_SMB_CONNECT', str(ROOT / '.local/bridge/smb-connect'))
 
 # Windows' error codes.
 ACCESS_DENIED, BAD_NETPATH, UNEXP_NET_ERR, BAD_NET_NAME, INVALID_PARAMETER = 5, 53, 59, 67, 87
@@ -116,7 +116,7 @@ class Answering(unittest.TestCase):
         self.assertEqual(self.ask(errno.EIO, seconds=20), (1, BAD_NETPATH))
 
 
-# gvfs' stand-in (WIN4WINE_SMB_GVFS): mounts folders under its "gvfs", notes its
+# gvfs' stand-in (YESTERDESK_NT_SMB_GVFS): mounts folders under its "gvfs", notes its
 # calls in "calls", and refuses with the first line of "errors", if there is one.
 GVFS = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -154,7 +154,7 @@ class Connections(unittest.TestCase):
         self.gvfs.write_text(GVFS)
         self.gvfs.chmod(0o755)
         self.env = dict(os.environ, XDG_RUNTIME_DIR=str(self.root), WINEPREFIX=str(self.prefix),
-                        WIN4WINE_SMB_GVFS=str(self.gvfs))
+                        YESTERDESK_NT_SMB_GVFS=str(self.gvfs))
         self.number = 0
         self.log = ''
 
@@ -256,7 +256,7 @@ class Connections(unittest.TestCase):
 
     def test_list_waits_for_no_connection(self):
         import fcntl
-        with open(self.root / f'win4wine-smb-{os.getuid()}.lock', 'w') as lock:
+        with open(self.root / f'yesterdesk-nt-smb-{os.getuid()}.lock', 'w') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)  # a mount that takes long, or the drive watch
             self.assertEqual(self.answer(op='list', server='laptop')[0], 'ok')
 

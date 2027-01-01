@@ -12,27 +12,27 @@ Wine before: the loop sent neither, and another process could not tell a
 drag of a caption from a resize or a click, nor change a dragged window's
 size: the loop moves it with SWP_NOSIZE from the rectangle it started with.
 Change: for top-level windows, the loop sends the two WinEvents and keeps
-the hit test in the "Win4WineSizeMove" property while it runs, then the hit
+the hit test in the "YesterDeskNtSizeMove" property while it runs, then the hit
 test with 0x1000 (ended), 0x100 (moved) and 0x200 (cancelled). At the first
-mouse move of a caption drag, a window with "Win4WineSnapRestore" (width in
+mouse move of a caption drag, a window with "YesterDeskNtSnapRestore" (width in
 the low word, height in the high word; the proxy sets it when it snaps the
 window) gets that size, the pointer keeping its place along the caption,
-and the property is removed. With WIN4WINE_WINDOW_SNAP=1 the loop also
+and the property is removed. With YESTERDESK_NT_WINDOW_SNAP=1 the loop also
 runs for a maximized window's caption: once the pointer leaves the drag
 rectangle, it sends SC_RESTORE, gives the restored size the same way and
-keeps where the window was restored to in "Win4WineSizeMoveRestored" (left
+keeps where the window was restored to in "YesterDeskNtSizeMoveRestored" (left
 and top plus 0x8000), since GetWindowPlacement gives other processes no
 normal position.
 Evidence: tests/size-move-snap.c (a click: 2, then 1002; a drag: 2, then
 1102, the snapped 400x300 window became 200x150 under the pointer; before:
 no events and the size kept; a maximized window dragged: restored to its
-320x240 under the pointer with WIN4WINE_WINDOW_SNAP=1, still maximized
+320x240 under the pointer with YESTERDESK_NT_WINDOW_SNAP=1, still maximized
 without it). In the test VM with window_snap, Notepad and
 Mousepad's frame snap by dragging to the left, right and top edges, under
 the XP shell (Luna) and the ReactOS shell, and maximized ones come out of
 maximization by a drag, on X11 and Wayland.
-Scope: only with WIN4WINE_EXTERNAL_SHELL; restoring a maximized window only
-with WIN4WINE_WINDOW_SNAP=1 too. The Wayland session's labwc moves restored
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; restoring a maximized window only
+with YESTERDESK_NT_WINDOW_SNAP=1 too. The Wayland session's labwc moves restored
 Wine windows itself (_NET_WM_MOVERESIZE) and snaps them with its own
 snapping; maximized ones, which winex11 does not hand to the window
 manager, go through this loop there too.
@@ -48,31 +48,31 @@ index 58c7004..280f1f3 100644
      return hit == HTBOTTOM || hit == HTBOTTOMLEFT || hit == HTBOTTOMRIGHT;
  }
  
-+/* win4wine: with WIN4WINE_EXTERNAL_SHELL, the bridge's proxy snaps windows
++/* yesterdesk-nt: with YESTERDESK_NT_EXTERNAL_SHELL, the bridge's proxy snaps windows
 + * to half of the screen (an opt-in, like Windows 7's Aero Snap). It reads
-+ * "Win4WineSizeMove" (the hit test while a move or size runs; after it, the
++ * "YesterDeskNtSizeMove" (the hit test while a move or size runs; after it, the
 + * hit test with SIZE_MOVE_ENDED, SIZE_MOVE_MOVED and SIZE_MOVE_CANCELLED)
 + * when EVENT_SYSTEM_MOVESIZESTART and EVENT_SYSTEM_MOVESIZEEND arrive, as on
-+ * Windows. A window it snapped has "Win4WineSnapRestore" (width in the low
++ * Windows. A window it snapped has "YesterDeskNtSnapRestore" (width in the low
 + * word, height in the high word): dragging its caption away gives that size
 + * back, the pointer staying at the same place along the caption. With
-+ * WIN4WINE_WINDOW_SNAP=1 (the session's window_snap), a maximized window
++ * YESTERDESK_NT_WINDOW_SNAP=1 (the session's window_snap), a maximized window
 + * can be dragged by its caption too: past the drag rectangle it is restored
 + * (SC_RESTORE) and moves on in its restored size, as on Windows 7; where it
-+ * was restored to is in "Win4WineSizeMoveRestored" (left and top plus 0x8000
++ * was restored to is in "YesterDeskNtSizeMoveRestored" (left and top plus 0x8000
 + * in the low and high word), as other processes get no normal position. */
 +#define SIZE_MOVE_ENDED     0x1000
 +#define SIZE_MOVE_MOVED     0x0100
 +#define SIZE_MOVE_CANCELLED 0x0200
-+static const WCHAR size_moveW[] = {'W','i','n','4','W','i','n','e','S','i','z','e','M','o','v','e',0};
++static const WCHAR size_moveW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','S','i','z','e','M','o','v','e',0};
 +static const WCHAR snap_restoreW[] =
-+    {'W','i','n','4','W','i','n','e','S','n','a','p','R','e','s','t','o','r','e',0};
++    {'Y','e','s','t','e','r','D','e','s','k','N','t','S','n','a','p','R','e','s','t','o','r','e',0};
 +static const WCHAR size_move_restoredW[] =
-+    {'W','i','n','4','W','i','n','e','S','i','z','e','M','o','v','e','R','e','s','t','o','r','e','d',0};
++    {'Y','e','s','t','e','r','D','e','s','k','N','t','S','i','z','e','M','o','v','e','R','e','s','t','o','r','e','d',0};
 +
 +static BOOL window_snap(void)
 +{
-+    const char *value = getenv( "WIN4WINE_WINDOW_SNAP" );
++    const char *value = getenv( "YESTERDESK_NT_WINDOW_SNAP" );
 +    return value && !strcmp( value, "1" );
 +}
 +
@@ -129,7 +129,7 @@ index 58c7004..280f1f3 100644
 -    if (is_zoomed( hwnd ) || !is_window_visible( hwnd )) return;
 +    zoomed = is_zoomed( hwnd );
 +    if ((zoomed && !(syscommand == SC_MOVE && hittest == HTCAPTION && !(style & WS_CHILD) &&
-+                     win4wine_external_shell() && window_snap())) || !is_window_visible( hwnd ))
++                     yesterdesk_nt_external_shell() && window_snap())) || !is_window_visible( hwnd ))
 +        return;
  
      thickframe = (style & WS_THICKFRAME) && !((style & (WS_DLGFRAME | WS_BORDER)) == WS_DLGFRAME);
@@ -138,7 +138,7 @@ index 58c7004..280f1f3 100644
      send_message( hwnd, WM_ENTERSIZEMOVE, 0, 0 );
      set_capture_window( hwnd, GUI_INMOVESIZE, NULL );
  
-+    snap = !parent && win4wine_external_shell();
++    snap = !parent && yesterdesk_nt_external_shell();
 +    if (snap)
 +    {
 +        NtUserSetProp( hwnd, size_moveW, UlongToHandle( hittest ) );

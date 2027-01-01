@@ -8,7 +8,7 @@
 #
 # JOBS compilers run at once (default: one per processor).
 #
-# .local/bridge/win4wine-sources has the digest that it was built from.
+# .local/bridge/yesterdesk-nt-sources has the digest that it was built from.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 sources=(bridge-wm session greeter prefix xp-explorer/helpers resources/iso-disc.ico
@@ -22,7 +22,7 @@ if [[ ${1:-} == --state ]]; then
     exit
 fi
 mkdir -p "$root/.local/bridge"
-rm -f "$root/.local/bridge/win4wine-sources"
+rm -f "$root/.local/bridge/yesterdesk-nt-sources"
 # Objects, resources and unfinished programs. In .local/bridge, so that a finished
 # program is moved into place as a new inode.
 work=$(mktemp -d "$root/.local/bridge/build.XXXXXX")
@@ -172,10 +172,10 @@ root_helper() {
     job native "$1" "$2" -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie \
         -Wl,-z,relro,-z,now "$root/$2"
 }
-root_helper win4wine-account session/account-root.c
-root_helper win4wine-network session/network-root.c
+root_helper yesterdesk-nt-account session/account-root.c
+root_helper yesterdesk-nt-network session/network-root.c
 # And the settings tool's (w4w setup-tool): the update, and the login screen.
-root_helper win4wine-setup-root session/setup-root.c
+root_helper yesterdesk-nt-setup-root session/setup-root.c
 helper account-setup session/account-setup.c glib-2.0
 # Samba set up for XP's folder sharing (scripts/setup.sh runs it as root).
 helper samba-setup session/samba-setup.c glib-2.0
@@ -263,11 +263,11 @@ helper supervisor session/supervisor.c "xcb xcb-randr glib-2.0" -I"$root/session
 # supervisor, proxy.exe and w4w extras.
 helper keyboard session/keyboard.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 # What Windows' settings dialogs change on the Linux system (session/settings.c),
-# which Wine runs (WIN4WINE_SETTINGS) and the supervisor at logon.
+# which Wine runs (YESTERDESK_NT_SETTINGS) and the supervisor at logon.
 helper settings session/settings.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm
-# win4wine-wine (session/wine.c): "wine" as the session runs it, from outside
+# yesterdesk-nt-wine (session/wine.c): "wine" as the session runs it, from outside
 # the session; session/install.sh puts it into ~/.local/bin.
-helper win4wine-wine session/wine.c glib-2.0 -I"$root/session" "$root/session/shells.c" \
+helper yesterdesk-nt-wine session/wine.c glib-2.0 -I"$root/session" "$root/session/shells.c" \
     "$root/session/prefix-update.c" "$root/session/w4w.c" -lm
 # The screen savers' idle time (session/idle-watch.c), a native program too;
 # not -Werror, as the WM (GCC 15 with glibc 2.43's fortified read() warns).
@@ -298,10 +298,10 @@ job compile linux-launch.exe "$root/session/linux-launch.c" "$work/linux-launch.
 # Its helper for "Mount" on disc images (--mount-iso) is iso-mount above.
 # The icon of .iso files (w4w extras).
 install -m 644 "$root/resources/iso-disc.ico" "$root/.local/bridge/iso-disc.ico"
-# win4wine's settings window (the update and the shells); session/linux-apps.c
+# yesterdesk-nt's settings window (the update and the shells); session/linux-apps.c
 # puts it into the Start menu.
 i686-w64-mingw32-windres -I "$root/session" "$root/session/setup-window.rc" -O coff -o "$work/setup-window.res"
-job compile win4wine-settings.exe -std=gnu11 -I"$root/xp-explorer/helpers" "$root/session/setup-window.c" \
+job compile yesterdesk-nt-settings.exe -std=gnu11 -I"$root/xp-explorer/helpers" "$root/session/setup-window.c" \
     "$work/setup-window.res" -mwindows -lcomctl32 -lcomdlg32 -lgdi32 -lshell32 -luxtheme -ladvapi32
 job compile linux-links.exe "$root/session/linux-links.c" -lole32 -lshell32 -luuid
 # Windows 7's default taskbar pin (w4w win7, once from RunOnce).
@@ -380,4 +380,4 @@ job compile systray.exe -std=gnu11 "$helpers/systray.c" -mwindows -luser32 -ladv
 link_helpers
 finish
 # For scripts/setup.sh, which builds again only after a change
-if built=$(state); then echo "$built" > "$root/.local/bridge/win4wine-sources"; fi
+if built=$(state); then echo "$built" > "$root/.local/bridge/yesterdesk-nt-sources"; fi

@@ -28,7 +28,7 @@ index b0a3e98..1827f2c 100644
  /***********************************************************************
   *           ExtTextOutW    (GDI32.@)
   */
-+/* win4wine: the bidi format controls (LRM, RLM, embeddings, isolates), which
++/* yesterdesk-nt: the bidi format controls (LRM, RLM, embeddings, isolates), which
 + * Windows' language processing (LPK) does not draw. Windows 7's comctl32 puts
 + * an LRM before each number of its month calendar, and fonts such as Meiryo
 + * and Segoe UI give it a visible outline of zero advance. */

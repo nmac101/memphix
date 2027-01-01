@@ -100,7 +100,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +/*******************************************************************
 + *           flush_window_surface
 + *
-+ * win4wine: show what has been drawn into HWND, for a program that draws
++ * yesterdesk-nt: show what has been drawn into HWND, for a program that draws
 + * again and again without waiting for messages.
 + */
 +void flush_window_surface( HWND hwnd )

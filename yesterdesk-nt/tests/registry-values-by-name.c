@@ -1,7 +1,7 @@
 /* Reads the values of registry keys by name in all ways: classes, buffer sizes, other case, names that
  * are not there, more keys than are kept, and changes meanwhile, also by another process. Prints what it
  * got, for a comparison of a session's environment (the second value brings all of the key's) with one
- * without WIN4WINE_EXTERNAL_SHELL: tests/registry-values-list.sh WINE registry-values-by-name.exe. */
+ * without YESTERDESK_NT_EXTERNAL_SHELL: tests/registry-values-list.sh WINE registry-values-by-name.exe. */
 #include <windows.h>
 #include <winternl.h>
 #include <stdio.h>
@@ -9,7 +9,7 @@
 typedef NTSTATUS (WINAPI *query_value_t)( HANDLE, const UNICODE_STRING *, int, void *, ULONG, ULONG * );
 static query_value_t query_value;
 static BYTE data[70000], buffer[80000];
-#define KEY L"Software\\Win4WineNameTest"
+#define KEY L"Software\\YesterDeskNtNameTest"
 
 static unsigned int sum( const BYTE *p, ULONG len )
 {

@@ -19,7 +19,7 @@ the item by its System.ApplicationName in the Control Panel's namespace
 and opens "shell:::{26EE0668-...}\0\::{CLSID}\page" in the shell's
 explorer; Control_RunDLL opens Microsoft.Display's Settings page for
 desk.cpl without parameters or with 3 or 4.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  dlls/shell32/control.c      | 173 ++++++++++++++++++++++++++++++++++++++++++++
  dlls/shell32/shell32_main.h |   1 +
@@ -34,7 +34,7 @@ index 6eb2dd7..ed2bad9 100644
      return stub;
  }
  
-+/* win4wine: the parsing path of a Control Panel item by its canonical name
++/* yesterdesk-nt: the parsing path of a Control Panel item by its canonical name
 + * (the System.ApplicationName of a class in the Control Panel's namespace),
 + * with PAGE after it, under All Control Panel Items as Windows 7's
 + * IOpenControlPanel opens it ("::{26EE0668-...}\0\::{CLSID}\PAGE"); the
@@ -74,7 +74,7 @@ index 6eb2dd7..ed2bad9 100644
 +    return S_OK;
 +}
 +
-+/* win4wine: opens a Control Panel item (and its page) in the shell's
++/* yesterdesk-nt: opens a Control Panel item (and its page) in the shell's
 + * Control Panel window, as Windows 7's IOpenControlPanel::Open. */
 +static HRESULT win7_open_cp_item(const WCHAR *name, const WCHAR *page)
 +{
@@ -88,14 +88,14 @@ index 6eb2dd7..ed2bad9 100644
 +    return S_OK;
 +}
 +
- /* win4wine: opens Windows 7's Power Options page (powercpl.dll's Control
+ /* yesterdesk-nt: opens Windows 7's Power Options page (powercpl.dll's Control
   * Panel item) in the shell's Control Panel window, when it is registered. */
  static BOOL win7_power_options_page(void)
 @@ -968,6 +1022,14 @@ static	void	Control_DoLaunch(CPanel* panel, HWND hWnd, LPCWSTR wszCmd)
                      extraPmts = (WCHAR *)L"3";
              }
  
-+            /* win4wine: Display without parameters, or with its old Settings
++            /* yesterdesk-nt: Display without parameters, or with its old Settings
 +             * tabs (3, 4), is the screen resolution page of Display's Control
 +             * Panel item on Windows 7 (measured: the applet itself opens Window
 +             * Color and Appearance for these). */
@@ -111,7 +111,7 @@ index 6eb2dd7..ed2bad9 100644
      return hr;
  }
 +
-+/* win4wine: Windows 7's Open Control Panel object
++/* yesterdesk-nt: Windows 7's Open Control Panel object
 + * ({06622D85-6856-4460-8DE1-A81921B41C4B}, IOpenControlPanel, documented in
 + * the Windows SDK), with which Windows 7's applets (desk.cpl: Personalization)
 + * open Control Panel items by their canonical names. Windows 7 registers it
@@ -212,7 +212,7 @@ index 6eb2dd7..ed2bad9 100644
 +    HRESULT hr;
 +
 +    *out = NULL;
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return CLASS_E_CLASSNOTAVAILABLE;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return CLASS_E_CLASSNOTAVAILABLE;
 +    if (outer) return CLASS_E_NOAGGREGATION;
 +    if (!(ocp = calloc(1, sizeof(*ocp)))) return E_OUTOFMEMORY;
 +    ocp->IOpenControlPanel_iface.lpVtbl = &ocp_vtbl;

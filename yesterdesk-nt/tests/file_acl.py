@@ -147,7 +147,7 @@ class Probe:
     """The probe, with one command per line and one answer per command."""
 
     def __init__(self, command, log):
-        env = dict(os.environ, WIN4WINE_EXTERNAL_SHELL='1')
+        env = dict(os.environ, YESTERDESK_NT_EXTERNAL_SHELL='1')
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=log, env=env, text=True, bufsize=1)
 

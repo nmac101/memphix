@@ -8,7 +8,7 @@
 // place; elsewhere a line is printed for each step and every 10 percent. The
 // exit status is the command's. The build scripts announce their steps with
 // lines starting with ">>> "; ">>> Compiling N files" gives the number of
-// compiler runs to count (WIN4WINE_PROGRESS is set for them, so they count
+// compiler runs to count (YESTERDESK_NT_PROGRESS is set for them, so they count
 // only then), and ninja's own "[n/m]" counts are used as they are.
 package progress
 
@@ -24,10 +24,10 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // monotonic is time.monotonic(); tests replace it.
@@ -313,7 +313,7 @@ func Main(args []string) int {
 	}
 	defer out.Close()
 	cmd := exec.Command(command[0], command[1:]...)
-	cmd.Env = winerun.Env(nil, "WIN4WINE_PROGRESS=1")
+	cmd.Env = winerun.Env(nil, "YESTERDESK_NT_PROGRESS=1")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		panic(err)

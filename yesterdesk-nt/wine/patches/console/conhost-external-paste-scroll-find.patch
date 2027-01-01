@@ -171,9 +171,9 @@ diff --git a/programs/conhost/conhost.c b/programs/conhost/conhost.c
                              (ENABLE_INSERT_MODE | ENABLE_EXTENDED_FLAGS))
              ^ ctx->insert_key;
  
-+        /* win4wine: Ctrl+Enter, and a pasted LF, are no part of a line */
++        /* yesterdesk-nt: Ctrl+Enter, and a pasted LF, are no part of a line */
 +        if (!func && (console->mode & ENABLE_LINE_INPUT) && ir.Event.KeyEvent.uChar.UnicodeChar == '\n' &&
-+            win4wine_external_shell()) continue;
++            yesterdesk_nt_external_shell()) continue;
 +
          if (func) func( console );
          else if (ir.Event.KeyEvent.uChar.UnicodeChar)
@@ -182,8 +182,8 @@ diff --git a/programs/conhost/conhost.c b/programs/conhost/conhost.c
  {
      if (record->EventType == KEY_EVENT)
      {
-+        /* win4wine: a pasted character 3 is only a character (pasted_char_input) */
-+        if (win4wine_external_shell() && record->Event.KeyEvent.uChar.UnicodeChar == 3 &&
++        /* yesterdesk-nt: a pasted character 3 is only a character (pasted_char_input) */
++        if (yesterdesk_nt_external_shell() && record->Event.KeyEvent.uChar.UnicodeChar == 3 &&
 +            record->Event.KeyEvent.wVirtualKeyCode == VK_CANCEL && !record->Event.KeyEvent.dwControlKeyState)
 +            return FALSE;
          if ((console->mode & ENABLE_PROCESSED_INPUT) &&
@@ -318,7 +318,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +static BOOL windows_words(void)
 +{
 +    WORD language = PRIMARYLANGID( GetUserDefaultUILanguage() );
-+    return win4wine_external_shell() && (language == LANG_ENGLISH || language == LANG_JAPANESE);
++    return yesterdesk_nt_external_shell() && (language == LANG_ENGLISH || language == LANG_JAPANESE);
 +}
 +
 +/* Show the screen buffer from column x and row y on, as far as it goes. */
@@ -543,7 +543,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
              /* strip spaces from the end of the line */
              while (end > p && *(end - 1) == ' ')
                  end--;
-+            if (y < c.Y + h - 1 && win4wine_external_shell()) *end++ = '\r';  /* as on Windows */
++            if (y < c.Y + h - 1 && yesterdesk_nt_external_shell()) *end++ = '\r';  /* as on Windows */
              *end = (y < c.Y + h - 1) ? '\n' : '\0';
              p = end + 1;
          }
@@ -621,7 +621,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          INPUT_RECORD ir[2];
          SHORT sh;
  
-+        if (win4wine_external_shell())
++        if (yesterdesk_nt_external_shell())
 +        {
 +            paste_text( console, ptr, len );
 +            len = 0;
@@ -635,15 +635,15 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
      }
  
 -    if (wparam < VK_SPACE)  /* Shift, Alt, Ctrl, Num Lock etc. */
-+    if (wparam < VK_SPACE && !(wparam == VK_ESCAPE && win4wine_external_shell()))  /* Shift, Alt, Ctrl, Num Lock etc. */
++    if (wparam < VK_SPACE && !(wparam == VK_ESCAPE && yesterdesk_nt_external_shell()))  /* Shift, Alt, Ctrl, Num Lock etc. */
          return;
-+    if (console->window->marking && wparam != VK_ESCAPE && win4wine_external_shell()) return;
++    if (console->window->marking && wparam != VK_ESCAPE && yesterdesk_nt_external_shell()) return;
  
      update_selection( console, 0 );
      console->window->in_selection = FALSE;
 @@ -2101,16 +2383,8 @@ static void set_menu_details( struct console *console, HMENU menu )
      EnableMenuItem( menu, IDS_PASTE, MF_BYCOMMAND |
-                     (win4wine_external_shell() /* as on Windows */ ||
+                     (yesterdesk_nt_external_shell() /* as on Windows */ ||
                       IsClipboardFormatAvailable(CF_UNICODETEXT) ? MF_ENABLED : MF_GRAYED) );
 -    EnableMenuItem( menu, IDS_SCROLL, MF_BYCOMMAND | MF_GRAYED );
 -    EnableMenuItem( menu, IDS_SEARCH, MF_BYCOMMAND | MF_GRAYED );
@@ -654,9 +654,9 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 -static BOOL windows_words(void)
 -{
 -    WORD language = PRIMARYLANGID( GetUserDefaultUILanguage() );
--    return win4wine_external_shell() && (language == LANG_ENGLISH || language == LANG_JAPANESE);
-+    EnableMenuItem( menu, IDS_SCROLL, MF_BYCOMMAND | (win4wine_external_shell() ? MF_ENABLED : MF_GRAYED) );
-+    EnableMenuItem( menu, IDS_SEARCH, MF_BYCOMMAND | (win4wine_external_shell() ? MF_ENABLED : MF_GRAYED) );
+-    return yesterdesk_nt_external_shell() && (language == LANG_ENGLISH || language == LANG_JAPANESE);
++    EnableMenuItem( menu, IDS_SCROLL, MF_BYCOMMAND | (yesterdesk_nt_external_shell() ? MF_ENABLED : MF_GRAYED) );
++    EnableMenuItem( menu, IDS_SEARCH, MF_BYCOMMAND | (yesterdesk_nt_external_shell() ? MF_ENABLED : MF_GRAYED) );
  }
  
  static HMENU create_edit_menu(void)
@@ -685,7 +685,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
              break;
          }
 +        /* Alt+Enter is the full screen on Windows, and nothing where there is none */
-+        if (win4wine_external_shell() && wparam == VK_RETURN && console->window) break;
++        if (yesterdesk_nt_external_shell() && wparam == VK_RETURN && console->window) break;
          record_key_input( console, msg == WM_SYSKEYDOWN, wparam, lparam );
          break;
  
@@ -702,7 +702,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
              console->window->selection_start.X = console->window->selection_start.Y = 0;
              console->window->selection_end.X = console->active->width - 1;
 -            console->window->selection_end.Y = console->active->height - 1;
-+            console->window->selection_end.Y = win4wine_external_shell() ? last_text_row( console )
++            console->window->selection_end.Y = yesterdesk_nt_external_shell() ? last_text_row( console )
 +                                                                         : console->active->height - 1;
              update_selection( console, 0 );
              console->window->in_selection = TRUE;
@@ -726,7 +726,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +    struct console *console = (struct console *)GetWindowLongPtrW( hwnd, 0 );
 +    struct console_window *window = console ? console->window : NULL;
 +
-+    if (window && console->win && win4wine_external_shell())
++    if (window && console->win && yesterdesk_nt_external_shell())
 +    {
 +        unsigned int states = (!window->in_selection ? 0 : window->marking ? 1 : 2) | (window->scrolling ? 4 : 0);
 +        if (!window->in_selection) window->marking = FALSE;

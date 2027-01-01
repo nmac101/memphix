@@ -16,7 +16,7 @@ component. Unix names (\??\unix\...) are not checked, as before.
 Evidence: Japanese XP session, a folder with two pictures in the filmstrip view:
 before, Thumbs.db and Thumbs.db:encryptable; after, Thumbs.db only, and the
 thumbnails show as before.
-Scope: only the XP shell session (win4wine_shell() == XP).
+Scope: only the XP shell session (yesterdesk_nt_shell() == XP).
 ---
  dlls/ntdll/unix/file.c | 4 ++++
  1 file changed, 4 insertions(+)
@@ -31,7 +31,7 @@ index 8604096..2ac693a 100644
              if (*ptr < 32 || wcschr( invalid_charsW, *ptr )) return STATUS_OBJECT_NAME_INVALID;
 +            /* In the XP session a name with a stream ("Thumbs.db:encryptable") is refused, as on a file
 +             * system without streams (FAT), instead of becoming a Linux file of that name. */
-+            if (*ptr == ':' && (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K))
++            if (*ptr == ':' && (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K))
 +                return STATUS_OBJECT_NAME_INVALID;
          }
      }

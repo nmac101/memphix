@@ -1,10 +1,10 @@
-/* win4wine's account provider: XP's User Accounts over the Linux users.
+/* yesterdesk-nt's account provider: XP's User Accounts over the Linux users.
  *
  * XP's User Accounts (netplwiz.dll) lists, adds, removes and changes the
  * computer's accounts with netapi32's NetUser*, NetLocalGroup* and
  * NetUserGetLocalGroups, and names their SIDs with advapi32's LookupAccount*.
  * Wine's netapi32 passes those calls for the local computer to this DLL
- * (patch netapi32-local-accounts), named by the value AccountProvider of HKLM\Software\win4wine,
+ * (patch netapi32-local-accounts), named by the value AccountProvider of HKLM\Software\yesterdesk-nt,
  * and advapi32 asks it for names of accounts (patch advapi32-local-account-names).
  *
  * An account is a Linux user with a uid from 1000 to 59999 and a login shell,
@@ -16,7 +16,7 @@
  * as on Arch and Fedora; "sudo" in the requests names it), and Power Users every
  * other account, whether or not it is in the group users (Fedora's and Arch's
  * users are not); Users lists nobody (XP's "Standard user" is Power Users).
- * In Windows 7's shell (WIN4WINE_SHELL=win7) every account is in Users, as on
+ * In Windows 7's shell (YESTERDESK_NT_SHELL=win7) every account is in Users, as on
  * Windows, and Power Users lists nobody: its "Standard user" is anyone not in
  * sudo, and adding to or removing from Users or Power Users changes nothing
  * (its User Accounts adds to Users, then removes from Power Users).
@@ -103,7 +103,7 @@ static const struct group_info groups[] =
 static BOOL win7(void)
 {
     WCHAR shell[8];
-    DWORD size = GetEnvironmentVariableW(L"WIN4WINE_SHELL", shell, (DWORD)(sizeof(shell) / sizeof(shell[0])));
+    DWORD size = GetEnvironmentVariableW(L"YESTERDESK_NT_SHELL", shell, (DWORD)(sizeof(shell) / sizeof(shell[0])));
     return size && size < (DWORD)(sizeof(shell) / sizeof(shell[0])) && !wcscmp(shell, L"win7");
 }
 
@@ -610,7 +610,7 @@ NET_API_STATUS WINAPI AccountProviderUserDel(const WCHAR *name)
     if ((ret = run_account(&request))) return ret;
     /* What Wine's samlib keeps of it (a picture, a password's hint) goes too,
      * so that another account with its uid does not find it. */
-    swprintf(path, (sizeof(path) / sizeof(path[0])), L"Software\\win4wine\\SAM\\%lu", rid_of(&account));
+    swprintf(path, (sizeof(path) / sizeof(path[0])), L"Software\\yesterdesk-nt\\SAM\\%lu", rid_of(&account));
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, path);
     RegDeleteKeyW(HKEY_LOCAL_MACHINE, path);
     return NERR_Success;

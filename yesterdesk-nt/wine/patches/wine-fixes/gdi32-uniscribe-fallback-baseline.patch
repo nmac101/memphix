@@ -27,7 +27,7 @@ index e6152f1..319b859 100644
      }
      if (analysis->glyphs[iItem].fallbackFont)
 +    {
-+        /* win4wine: the fallback font's text stands on the string's baseline,
++        /* yesterdesk-nt: the fallback font's text stands on the string's baseline,
 +         * as Windows draws it, also where the text is aligned by its top or
 +         * its bottom (an edit control's FixedSys with Japanese, for one). */
 +        TEXTMETRICW base, fallback;

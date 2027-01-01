@@ -2,8 +2,8 @@
 
 The package yesterdesk-nt has Windows 2000, Windows XP, Windows 7 and ReactOS, with or without
 yesterdesk-9x, which has Windows 98. Each is a desktop of its own, chosen for the login, with its own Start menu,
-taskbar and tray for Windows and Linux programs. They are [win4wine](https://github.com/win4wine/win4wine),
-which runs the real shell of each on Wine; our version of it is the folder `yesterdesk-nt`.
+taskbar and tray for Windows and Linux programs. They are based on
+[win4wine](https://github.com/win4wine/win4wine), which runs the real shell of each on Wine.
 
 ## Using them
 
@@ -36,7 +36,7 @@ yesterdesk-nt --window=1280x960 win2k
 `yesterdesk-session --window` does for Windows 98. Shut Down and closing the window end only what is
 in it. Use one version either so or from the login screen, not both at a time: its files are the same.
 
-There is no seamless mode, with single windows of it on the desktop of Linux: win4wine is the
+There is no seamless mode, with single windows of it on the desktop of Linux: yesterdesk-nt is the
 window manager itself. Windows 98 has one.
 
 ## How it works
@@ -44,15 +44,15 @@ window manager itself. Windows 98 has one.
 - The entries are `/usr/share/xsessions/yesterdesk-*.desktop`. They start
   `yesterdesk-nt VERSION`, which shows Setup (`package/setup-screen.cpp`) when this user does not have that version, and then the desktop.
   `yesterdesk-nt --install win2k FILE.iso` does it without the screen of Setup.
-- Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
-  `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).
+- Each user has them apart: programs and Windows files in `~/.local/share/yesterdesk-nt`, settings in
+  `~/.config/yesterdesk-nt`, logs in `~/.local/state/yesterdesk-nt` (`install.log` is that of the installation).
 - `package/build.sh` builds the programs into `/opt/yesterdesk-nt`, with the Wine of our
-  [releases](https://github.com/nmac101/yesterdesk/releases), which has win4wine's patches and fixes for the common controls from [LiberNT](https://github.com/LiberNT/LiberNT).
+  [releases](https://github.com/nmac101/yesterdesk/releases), which has yesterdesk-nt's patches and fixes for the common controls from [LiberNT](https://github.com/LiberNT/LiberNT).
 
 ## Limits
 
 - Programs, files on drive C: and settings are not shared with Windows 98. The home folder is.
-- What win4wine does as root is not there: User Accounts, folder sharing, updates from its Settings.
+- What yesterdesk-nt does as root is not there: User Accounts, folder sharing, updates from its Settings.
   Updates come with YesterDesk.
 - X11 only, 64-bit x86 only.
 - Tried in YesterDesk: ReactOS. The others need an ISO of yours and were not.

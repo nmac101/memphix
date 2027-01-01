@@ -28,7 +28,7 @@ index 1555a66..afd3e58 100644
      return ERROR_SUCCESS;
  }
  
-+/* win4wine: Windows XP's TCP/IP properties (netcfgx.dll) tell DHCP of an
++/* yesterdesk-nt: Windows XP's TCP/IP properties (netcfgx.dll) tell DHCP of an
 + * adapter's changed addresses, and of its alternate configuration, when they
 + * are applied. The adapters' settings go to NetworkManager (setupapi's
 + * netadapters.c), which takes the addresses again itself: there is nothing
@@ -53,7 +53,7 @@ index 1555a66..afd3e58 100644
 +    return ERROR_SUCCESS;
 +}
 +
- /* win4wine: Windows 7's TCP/IP configuration (tcpipcfg.dll) tells DHCP of an
+ /* yesterdesk-nt: Windows 7's TCP/IP configuration (tcpipcfg.dll) tells DHCP of an
   * adapter's changed settings; the adapters' settings go to NetworkManager
   * (setupapi's netadapters.c), which takes the addresses again itself. */
 diff --git a/dlls/dhcpcsvc/dhcpcsvc.spec b/dlls/dhcpcsvc/dhcpcsvc.spec

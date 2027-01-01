@@ -12,7 +12,7 @@ functions use the same visibility rule.
 Evidence: tests/halftone-clip.c (1408 cases of formats, stretch directions,
 mirroring, clips and viewports); Luna's caption keeps its pixels under
 partial WM_PAINT updates.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0036.
 ---
  dlls/win32u/bitblt.c            |  12 ++-
@@ -29,7 +29,7 @@ index 7721d3b..95e6246 100644
  #include "wingdi.h"
  #include "ntgdi_private.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(bitblt);
  
@@ -51,8 +51,8 @@ index 7721d3b..95e6246 100644
 +        /* HALFTONE needs the next sample for bilinear interpolation. The
 +         * right/bottom coordinates are exclusive, so rounding alone is not
 +         * enough when the visible destination ends inside a source pixel. */
-+        rect.right += halftone && win4wine_external_shell() ? 2 : 1;
-+        rect.bottom += halftone && win4wine_external_shell() ? 2 : 1;
++        rect.right += halftone && yesterdesk_nt_external_shell() ? 2 : 1;
++        rect.bottom += halftone && yesterdesk_nt_external_shell() ? 2 : 1;
          if (!intersect_rect( &src->visrect, &rect, &src->visrect )) return FALSE;
      }
      return TRUE;
@@ -86,7 +86,7 @@ index 3633c68..250115e 100644
  #include "dibdrv.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(dib);
  
@@ -103,7 +103,7 @@ index 3633c68..250115e 100644
      int src_width, src_height, dst_width, dst_height;
      BOOL mirrored_x, mirrored_y;
 +    RECT full_src, full_dst, visible_dst;
-+    BOOL stable = win4wine_external_shell();
++    BOOL stable = yesterdesk_nt_external_shell();
  
 +    get_bounding_rect(&full_src, src->x, src->y, src->width, src->height);
 +    get_bounding_rect(&full_dst, dst->x, dst->y, dst->width, dst->height);

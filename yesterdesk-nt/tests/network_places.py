@@ -2,9 +2,9 @@
 """Check My Network Places without Wine, Avahi or a network: what is made of
 announcements, hostile ones included, and which files are touched.
 session/network-shortcuts.c (.local/bridge/network-shortcuts, or
-$WIN4WINE_NETWORK_SHORTCUTS) through its --check calls, with a stand-in for
+$YESTERDESK_NT_NETWORK_SHORTCUTS) through its --check calls, with a stand-in for
 Wine; session/network-places.c (.local/bridge/network-places, bridge-wm/build.sh,
-or $WIN4WINE_NETWORK_PLACES) with its check options, a local HTTP server, and a
+or $YESTERDESK_NT_NETWORK_PLACES) with its check options, a local HTTP server, and a
 stand-in for Avahi on a private bus (needs dbus-daemon and python3-gi).
 
   tests/network_places.py
@@ -22,7 +22,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-SHORTCUTS = os.environ.get('WIN4WINE_NETWORK_SHORTCUTS', str(ROOT / '.local/bridge/network-shortcuts'))
+SHORTCUTS = os.environ.get('YESTERDESK_NT_NETWORK_SHORTCUTS', str(ROOT / '.local/bridge/network-shortcuts'))
 
 
 class Shortcuts:
@@ -88,7 +88,7 @@ class Shortcuts:
 
 np = Shortcuts()
 
-WATCH = os.environ.get('WIN4WINE_NETWORK_PLACES', str(ROOT / '.local/bridge/network-places'))
+WATCH = os.environ.get('YESTERDESK_NT_NETWORK_PLACES', str(ROOT / '.local/bridge/network-places'))
 
 
 def ssdp_event(data, source):
@@ -312,7 +312,7 @@ def check_folder(base):
     wine = tools / 'wine'
     wine.write_text(FAKE_WINE)
     wine.chmod(0o755)
-    env = dict(os.environ, WIN4WINE_BRIDGE=str(tools / 'bridge'), LINKS=str(links))
+    env = dict(os.environ, YESTERDESK_NT_BRIDGE=str(tools / 'bridge'), LINKS=str(links))
     env.pop('WINEDLLOVERRIDES', None)
 
     def folder(*args):

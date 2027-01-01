@@ -44,9 +44,9 @@ def main():
         env = os.environ.copy()
         env.update(WINEPREFIX=str(prefix), WINEARCH="win64", WINEDEBUG="-all",
                    WINEDLLOVERRIDES="mscoree,mshtml=")
-        env.pop("WIN4WINE_EXTERNAL_SHELL", None)
+        env.pop("YESTERDESK_NT_EXTERNAL_SHELL", None)
         if not args.opt_out:
-            env["WIN4WINE_EXTERNAL_SHELL"] = "1"
+            env["YESTERDESK_NT_EXTERNAL_SHELL"] = "1"
         read_fd, write_fd = os.pipe()
         with (base / "xvfb.log").open("w") as xlog:
             xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write_fd), "-screen", "0",

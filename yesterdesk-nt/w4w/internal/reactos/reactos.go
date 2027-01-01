@@ -15,17 +15,17 @@ import (
 	"strings"
 	"time"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/fontreg"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xpreg"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/fontreg"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xpreg"
 )
 
 const description = `Create or stage a dedicated 64-bit (WoW64) prefix for ReactOS's shell.
@@ -250,7 +250,7 @@ func (p *prefix) placeSettings(assets string) {
 	}
 	for _, name := range []string{"msmouse.inf", "keyboard.inf", "input.inf"} {
 		if shellprefix.IsFile(pypath.Join(assets, "inf", name)) {
-			p.place(pypath.Join(assets, "inf", name), filepath.Join(p.Path, "drive_c/windows/inf/win4wine", name))
+			p.place(pypath.Join(assets, "inf", name), filepath.Join(p.Path, "drive_c/windows/inf/yesterdesk-nt", name))
 		}
 	}
 	if shellprefix.IsFile(pypath.Join(assets, "resources/setupapi.dll")) {
@@ -773,7 +773,7 @@ func (p *prefix) setTheme(name string) {
 		}
 		args = []string{"msstyles", path, t.color, t.size}
 	}
-	_, err := winerun.Run(winerun.Opts{Env: winerun.Env(p.Env, "WIN4WINE_EXTERNAL_SHELL=1"), Check: true,
+	_, err := winerun.Run(winerun.Opts{Env: winerun.Env(p.Env, "YESTERDESK_NT_EXTERNAL_SHELL=1"), Check: true,
 		Stdout: winerun.Discard, Timeout: 300 * time.Second}, append([]string{p.Wine, helper}, args...)...)
 	shellprefix.Must(err)
 }

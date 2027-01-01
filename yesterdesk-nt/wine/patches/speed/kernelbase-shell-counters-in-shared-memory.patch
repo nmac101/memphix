@@ -71,7 +71,7 @@ diff --git a/dlls/kernelbase/sync.c b/dlls/kernelbase/sync.c
 +    {
 +        /* the handle stays open, so that the name does */
 +        HANDLE mapping = CreateFileMappingW( INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
-+                                             count * sizeof(*shared), L"win4wine-shell-counters" );
++                                             count * sizeof(*shared), L"yesterdesk-nt-shell-counters" );
 +        if (!mapping) return NULL;
 +        if (!(shared = MapViewOfFile( mapping, FILE_MAP_WRITE, 0, 0, 0 )))
 +        {

@@ -21,7 +21,7 @@ Evidence: the Start menu's search box on Windows 7 SP1 with Microsoft
 IME ("kouho", then converted): in the session with Mozc the underline
 rows are the same pixels as Windows 7's. Committing, cancelling and
 typing after a composition work.
-Scope: external shells (WIN4WINE_EXTERNAL_SHELL).
+Scope: external shells (YESTERDESK_NT_EXTERNAL_SHELL).
 ---
  dlls/riched20/editor.c  | 103 +++++++++++++++++++++++++++++++++++++++++++++++-
  dlls/riched20/editstr.h |   1 +
@@ -36,7 +36,7 @@ index 1a0c444..f39f07b 100644
  #include "rtf.h"
  #include "imm.h"
  #include "res.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #define STACK_SIZE_DEFAULT  100
  #define STACK_SIZE_MAX     1000
@@ -53,7 +53,7 @@ index 1a0c444..f39f07b 100644
   * The LRESULT that is returned is a return value for window procs,
   * and the phresult parameter is the COM return code needed by the
   * text services interface. */
-+/* win4wine: with an external shell the composition string is shown as in
++/* yesterdesk-nt: with an external shell the composition string is shown as in
 + * Windows: underlined in the text (dotted while not converted, thick in the
 + * clause being converted, thin in the other clauses), with the caret at the
 + * IME's cursor, instead of selected. */
@@ -151,7 +151,7 @@ index 1a0c444..f39f07b 100644
      return 0;
    }
    case WM_IME_COMPOSITION:
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +    {
 +      ime_composition( editor, lParam );
 +      return 0;
@@ -164,7 +164,7 @@ index 1a0c444..f39f07b 100644
    case WM_IME_ENDCOMPOSITION:
    {
 -    ME_DeleteSelection(editor);
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +    {
 +      /* a composition that was cancelled */
 +      ime_remove_composition( editor );
@@ -183,7 +183,7 @@ index 1f766a3..213d053 100644
    DWORD freeze_count;
    /*for IME */
    int imeStartIndex;
-+  int imeLength; /* win4wine: the composition string's length, in the text */
++  int imeLength; /* yesterdesk-nt: the composition string's length, in the text */
    DWORD selofs; /* The size of the selection bar on the left side of control */
    ME_SelectionType nSelectionType;
  
@@ -195,7 +195,7 @@ index 0182e54..405b6d0 100644
   */
  
  #include "editor.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(richedit);
  
@@ -203,7 +203,7 @@ index 0182e54..405b6d0 100644
      return NULL;
  }
  
-+/* win4wine: an IME's composition string (editor.c) with an external shell,
++/* yesterdesk-nt: an IME's composition string (editor.c) with an external shell,
 + * as Windows 7 draws it: thick, two pixels from the baseline, and wavy,
 + * every other pixel below the baseline and every fourth one in the row
 + * below that. */
@@ -211,7 +211,7 @@ index 0182e54..405b6d0 100644
 +{
 +    int i;
 +
-+    if (!(run->style->fmt.dwEffects & CFE_UNDERLINE) || !win4wine_external_shell()) return FALSE;
++    if (!(run->style->fmt.dwEffects & CFE_UNDERLINE) || !yesterdesk_nt_external_shell()) return FALSE;
 +    switch (run->style->fmt.bUnderlineType)
 +    {
 +    case CFU_UNDERLINETHICK:

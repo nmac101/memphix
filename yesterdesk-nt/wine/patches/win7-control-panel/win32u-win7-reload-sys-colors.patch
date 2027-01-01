@@ -49,13 +49,13 @@ index 1f63970..3ae3e7a 100644
          if (colors[i] >= 0 && colors[i] < ARRAY_SIZE( system_colors ))
              set_entry( &system_colors[colors[i]], values[i], 0, 0 );
  
-+    /* win4wine: Windows keeps one set of system colors; each Wine process
++    /* yesterdesk-nt: Windows keeps one set of system colors; each Wine process
 +     * keeps the colors it read first. In the Windows 7 shell, Personalization
 +     * sets the colors of a theme from a process of its own, and the desktop
 +     * kept painting the color it read at logon (Windows 7's default, black).
 +     * The Display Properties of XP, ReactOS and Windows 2000 (Appearance) set
 +     * them from their own process too. */
-+    if (win4wine_shell() != WIN4WINE_SHELL_NONE && win4wine_shell() != WIN4WINE_SHELL_OTHER)
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_NONE && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_OTHER)
 +    {
 +        HWND *list;
 +        if ((list = list_window_children( get_desktop_window() )))
@@ -72,7 +72,7 @@ index 1f63970..3ae3e7a 100644
      return TRUE;
  }
  
-+/* WM_WINE_SYSCOLORS (win4wine), in the window's thread: read the system
++/* WM_WINE_SYSCOLORS (yesterdesk-nt), in the window's thread: read the system
 + * colors again. A brush or pen of a changed color is replaced, not deleted:
 + * programs may still hold the old one (GetSysColorBrush). */
 +void reload_sys_colors(void)

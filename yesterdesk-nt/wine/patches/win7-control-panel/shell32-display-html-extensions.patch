@@ -14,7 +14,7 @@ needs no page from it.
 Wine before: no such class.
 Change: a class with IBasePropPage (no pages, no advanced dialog) and
 IObjectWithSite, created only in the Windows 7 shell.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  dlls/shell32/control.c      | 165 ++++++++++++++++++++++++++++++++++++++++++++
  dlls/shell32/shell32_main.h |   1 +
@@ -184,7 +184,7 @@ index 53e3377..6eb2dd7 100644
 +    HRESULT hr;
 +
 +    *out = NULL;
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return CLASS_E_CLASSNOTAVAILABLE;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return CLASS_E_CLASSNOTAVAILABLE;
 +    if (outer) return CLASS_E_NOAGGREGATION;
 +    if (!(ext = calloc(1, sizeof(*ext)))) return E_OUTOFMEMORY;
 +    ext->IBasePropPage_iface.lpVtbl = &html_ext_vtbl;

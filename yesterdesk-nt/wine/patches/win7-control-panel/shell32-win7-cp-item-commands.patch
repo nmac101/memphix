@@ -48,9 +48,9 @@ index 6788396..4bc9ff3 100644
      return S_OK;
  }
  
--/* win4wine: opens a Control Panel item (and its page) in the shell's
+-/* yesterdesk-nt: opens a Control Panel item (and its page) in the shell's
 - * Control Panel window, as Windows 7's IOpenControlPanel::Open. */
-+/* win4wine: runs the command of a Control Panel item that has one (its
++/* yesterdesk-nt: runs the command of a Control Panel item that has one (its
 + * class's Shell\Open\Command, such as Sound's "rundll32 shell32.dll,
 + * Control_RunDLL mmsys.cpl"), with " ,PAGE" after it as Windows 7 does
 + * (IOpenControlPanel::Open(L"Microsoft.Sound", L"2") runs
@@ -96,11 +96,11 @@ index 6788396..4bc9ff3 100644
 +    return TRUE;
 +}
 +
-+/* win4wine: the copy of Wine's control.exe that the prefix keeps under a name
++/* yesterdesk-nt: the copy of Wine's control.exe that the prefix keeps under a name
 + * that gets Windows 7's DLLs (w4w win7 stage). */
 +static const WCHAR win7_control[] = L"C:\\w7\\w7-control.exe";
 +
-+/* win4wine: runs applet INDEX of FILE with PARAMS in win7_control
++/* yesterdesk-nt: runs applet INDEX of FILE with PARAMS in win7_control
 + * ("/applet"), and waits for it as for an applet run here. */
 +static BOOL win7_run_applet_in_shell(const WCHAR *file, int index, const WCHAR *params)
 +{
@@ -124,7 +124,7 @@ index 6788396..4bc9ff3 100644
 +    return TRUE;
 +}
 +
-+/* win4wine: opens a Control Panel item (and its page) as Windows 7's
++/* yesterdesk-nt: opens a Control Panel item (and its page) as Windows 7's
 + * IOpenControlPanel::Open: an item with a command runs it, the others open
 + * in the shell's Control Panel window. */
  static HRESULT win7_open_cp_item(const WCHAR *name, const WCHAR *page)
@@ -169,7 +169,7 @@ index 6788396..4bc9ff3 100644
                      && (!extraPmts || !*extraPmts || !wcscmp(extraPmts, L"3") || !wcscmp(extraPmts, L"4")))
                  handled = SUCCEEDED(win7_open_cp_item(L"Microsoft.Display", L"Settings"));
  
-+            /* win4wine: Display opening a .theme or .themepack file
++            /* yesterdesk-nt: Display opening a .theme or .themepack file
 +             * ("/Action:OpenTheme /file:...") runs in Windows 7's shell32:
 +             * its themeui.dll creates classes that only that shell32 has, and
 +             * crashed here without them (with a slide show theme current). */

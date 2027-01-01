@@ -10,7 +10,7 @@ normal rectangle.
 Change: accept the owner's position and size for maximized windows.
 Minimizing keeps the existing policy.
 Evidence: tests/wine-maximize.c, including a custom WM_GETMINMAXINFO limit.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0041.
 ---
  dlls/winex11.drv/window.c | 13 +++++++++----
@@ -24,7 +24,7 @@ index 308a76b..c6a6fe9 100644
  
  #include "wine/debug.h"
  #include "wine/server.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(x11drv);
  WINE_DECLARE_DEBUG_CHANNEL(systray);
@@ -36,7 +36,7 @@ index 308a76b..c6a6fe9 100644
 -    if ((style & WS_MAXIMIZE) && data->managed)
 +    /* The companion WM delegates maximized geometry to the Wine owner thread.
 +     * Other WMs retain the usual managed-window resize policy. */
-+    if ((style & WS_MAXIMIZE) && data->managed && !win4wine_external_shell())
++    if ((style & WS_MAXIMIZE) && data->managed && !yesterdesk_nt_external_shell())
      {
          new_rect->right = new_rect->left + old_rect->right - old_rect->left;
          new_rect->bottom = new_rect->top + old_rect->bottom - old_rect->top;
@@ -50,7 +50,7 @@ index 308a76b..c6a6fe9 100644
 +     * maximized position/size, including application WM_GETMINMAXINFO limits. */
 +    if (!(data->managed && (swp_flags & SWP_STATECHANGED) &&
 +          ((new_style & WS_MINIMIZE) ||
-+           ((new_style & WS_MAXIMIZE) && !win4wine_external_shell()))))
++           ((new_style & WS_MAXIMIZE) && !yesterdesk_nt_external_shell()))))
      {
          sync_window_position( data, swp_flags, &old_rects );
  #ifdef HAVE_LIBXSHAPE

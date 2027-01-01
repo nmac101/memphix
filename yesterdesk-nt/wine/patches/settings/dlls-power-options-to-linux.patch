@@ -21,7 +21,7 @@ The capabilities were a fixed desktop's (S1 and S4); IsPwrSuspendAllowed
 wanted all of S1, S2 and S3. SetSuspendState did nothing.
 Change: the scheme functions read and write the registry as above, and
 ValidatePowerPolicies is added. IsPwrSuspendAllowed takes any of S1-S3.
-With WIN4WINE_SETTINGS, SystemPowerCapabilities reports Linux's: S3 where
+With YESTERDESK_NT_SETTINGS, SystemPowerCapabilities reports Linux's: S3 where
 /sys/power/state has "mem", S4 and the hibernation file where it has "disk"
 and there is a swap area, the lid, and batteries from
 /sys/class/power_supply; SetSuspendState runs the session's settings
@@ -29,7 +29,7 @@ helper ("sleep suspend" or "sleep hibernate"), which asks logind.
 Scope: the scheme functions need the schemes in the registry (the session
 writes XP's own from the user's media); without them they fail as before.
 The capabilities and SetSuspendState change only in processes with
-WIN4WINE_SETTINGS (set by the session).
+YESTERDESK_NT_SETTINGS (set by the session).
 ---
  dlls/ntdll/unix/system.c    |  45 +++++++
  dlls/powrprof/powrprof.c    | 282 +++++++++++++++++++++++++++++++++++++-------
@@ -45,10 +45,10 @@ index b6ef18b..f9cc2a1 100644
          PowerCaps->RtcWake = PowerSystemSleeping1;
          PowerCaps->MinDeviceWakeState = PowerSystemUnspecified;
          PowerCaps->DefaultLowLatencyWake = PowerSystemUnspecified;
-+        /* win4wine: what Linux can do, so that Power Options offers it: standby
++        /* yesterdesk-nt: what Linux can do, so that Power Options offers it: standby
 +         * (S3) where the kernel suspends to memory, hibernation (S4) where it
 +         * writes to disk and there is a swap area, the lid and the batteries. */
-+        if (getenv( "WIN4WINE_SETTINGS" ))
++        if (getenv( "YESTERDESK_NT_SETTINGS" ))
 +        {
 +            char states[128] = "";
 +            FILE *file;
@@ -101,7 +101,7 @@ index c1b71b5..5b805b3 100644
  static const WCHAR szPowerCfgSubKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Controls Folder\\PowerCfg";
  static HANDLE PPRegSemaphore = NULL;
  
-+/* win4wine: Windows XP's power schemes, kept in the registry as XP keeps them:
++/* yesterdesk-nt: Windows XP's power schemes, kept in the registry as XP keeps them:
 + * the user's part of each scheme (USER_POWER_POLICY, with its Name and
 + * Description) in HKCU\Control Panel\PowerCfg\PowerPolicies\N, the machine's
 + * (MACHINE_POWER_POLICY) in HKLM\...\Controls Folder\PowerCfg\PowerPolicies\N,
@@ -322,7 +322,7 @@ index c1b71b5..5b805b3 100644
     return TRUE;
  }
  
-+/* win4wine: what XP's Power Options asks before it writes a scheme; the values
++/* yesterdesk-nt: what XP's Power Options asks before it writes a scheme; the values
 + * the user chose stay as they are. */
 +BOOLEAN WINAPI ValidatePowerPolicies(PGLOBAL_POWER_POLICY pGlobalPowerPolicy, PPOWER_POLICY pPowerPolicy)
 +{
@@ -344,7 +344,7 @@ index c1b71b5..5b805b3 100644
     SYSTEM_POWER_CAPABILITIES PowerCaps;
     NtPowerInformation(SystemPowerCapabilities, NULL, 0, &PowerCaps, sizeof(PowerCaps));
 -   return PowerCaps.SystemS1 && PowerCaps.SystemS2 && PowerCaps.SystemS3;
-+   /* Any of the sleeping states (win4wine: Wine wanted all three). */
++   /* Any of the sleeping states (yesterdesk-nt: Wine wanted all three). */
 +   return PowerCaps.SystemS1 || PowerCaps.SystemS2 || PowerCaps.SystemS3;
  }
  
@@ -403,10 +403,10 @@ index c1b71b5..5b805b3 100644
 +   char helper[1024], sleep[] = "sleep", suspend[] = "suspend", hibernate[] = "hibernate";
 +   char *argv[] = { helper, sleep, Hibernate ? hibernate : suspend, NULL };
 +
-+   /* win4wine: the system goes to standby or hibernates (XP's Turn Off
++   /* yesterdesk-nt: the system goes to standby or hibernates (XP's Turn Off
 +    * Computer, its shell asks here): session/settings.c asks logind, which
 +    * locks the screen first. */
-+   if (GetEnvironmentVariableA("WIN4WINE_SETTINGS", helper, sizeof(helper)) && helper[0])
++   if (GetEnvironmentVariableA("YESTERDESK_NT_SETTINGS", helper, sizeof(helper)) && helper[0])
 +   {
 +      TRACE("(%d, %d, %d)\n", Hibernate, ForceCritical, DisableWakeEvent);
 +      if (__wine_unix_spawnvp(argv, TRUE)) return failed(ERROR_ACCESS_DENIED);

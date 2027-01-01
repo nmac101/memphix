@@ -202,7 +202,7 @@ diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
      POINT old_brush_org;
 +    RECT part;
  
-+    if (win4wine_external_shell() && nWidthDst > 0 && nHeightDst > 0)
++    if (yesterdesk_nt_external_shell() && nWidthDst > 0 && nHeightDst > 0)
 +    {
 +        if (!visible_part(hdcDst, nXOriginDst, nYOriginDst, nWidthDst, nHeightDst, &part)) return TRUE;
 +        /* TransparentBlt makes several bitmaps for each part, however small. */
@@ -212,7 +212,7 @@ diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
 +                              nYOriginSrc, nWidthSrc, nHeightSrc, transparent, transcolor);
 +    }
      if ((nWidthDst != nWidthSrc || nHeightDst != nHeightSrc) && nWidthDst > 0 && nHeightDst > 0
-         && nWidthSrc > 0 && nHeightSrc > 0 && win4wine_external_shell())
+         && nWidthSrc > 0 && nHeightSrc > 0 && yesterdesk_nt_external_shell())
          return xp_stretch(hdcDst, nXOriginDst, nYOriginDst, nWidthDst, nHeightDst, hdcSrc, nXOriginSrc,
 @@ -1050,6 +1144,182 @@ static HRESULT get_image_part_size(HTHEME hTheme, int iPartId, int iStateId, REC
      return hr;
@@ -332,7 +332,7 @@ diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
 +    int src_x[4], src_y[4], dst_x[4], dst_y[4], i, j, sizing = ST_STRETCH;
 +    int width = rect->right - rect->left, height = rect->bottom - rect->top;
 +    int src_width = image->right - image->left, src_height = image->bottom - image->top;
-+    BOOL border_only = FALSE, shrink_x, shrink_y, xp = win4wine_shell() == WIN4WINE_SHELL_XP;
++    BOOL border_only = FALSE, shrink_x, shrink_y, xp = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP;
 +    struct piece pieces[9];
 +    unsigned int count = 0;
 +    COLORREF key = 0;
@@ -340,7 +340,7 @@ diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
 +    DIBSECTION dib;
 +    MARGINS sm;
 +
-+    if (!win4wine_external_shell() || width <= 0 || height <= 0) return FALSE;
++    if (!yesterdesk_nt_external_shell() || width <= 0 || height <= 0) return FALSE;
 +    GetThemeEnumValue(theme, part, state, TMT_SIZINGTYPE, &sizing);
 +    if (sizing != ST_STRETCH && sizing != ST_TILE) return FALSE;
 +    if (!keyed_blend_target(hdc) && !keyed_copy_target(hdc)) return FALSE;
@@ -402,7 +402,7 @@ diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
      BOOL hasAlpha, hasDefaultTransparentColour;
  
 +    /* A part that is sized to its rectangle draws nothing outside it. */
-+    if (win4wine_external_shell() && pRect->right > pRect->left && pRect->bottom > pRect->top)
++    if (yesterdesk_nt_external_shell() && pRect->right > pRect->left && pRect->bottom > pRect->top)
 +    {
 +        GetThemeEnumValue(hTheme, iPartId, iStateId, TMT_SIZINGTYPE, &sizingtype);
 +        if (sizingtype != ST_TRUESIZE && !visible_part(hdc, pRect->left, pRect->top, pRect->right - pRect->left,
@@ -424,7 +424,7 @@ diff --git a/dlls/uxtheme/msstyles.c b/dlls/uxtheme/msstyles.c
 @@ -1672,8 +1672,10 @@ static HBITMAP screen_format_image(HBITMAP bmp)
      int lines;
  
-     if (!win4wine_external_shell() || !bmp || GetObjectW(bmp, sizeof(dib), &dib) != sizeof(dib) ||
+     if (!yesterdesk_nt_external_shell() || !bmp || GetObjectW(bmp, sizeof(dib), &dib) != sizeof(dib) ||
 -        dib.dsBm.bmBitsPixel >= 32 || dib.dsBmih.biCompression != BI_RGB)
 +        dib.dsBmih.biCompression != BI_RGB)
          return bmp;
@@ -480,9 +480,9 @@ diff --git a/dlls/win32u/cursoricon.c b/dlls/win32u/cursoricon.c
  
      TRACE( "%p\n", cursor );
  
-+    /* win4wine: the same cursor again, as windows set at each WM_SETCURSOR,
++    /* yesterdesk-nt: the same cursor again, as windows set at each WM_SETCURSOR,
 +     * needs no request to the server */
-+    if (win4wine_external_shell() && cursor && is_current_cursor( cursor ))
++    if (yesterdesk_nt_external_shell() && cursor && is_current_cursor( cursor ))
 +    {
 +        check_for_events( QS_INPUT );
 +        return cursor;
@@ -498,7 +498,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
  }
  
  
-+/* win4wine: whether the thread's caret is in a window (or it is for the server
++/* yesterdesk-nt: whether the thread's caret is in a window (or it is for the server
 + * to say), without a request to the server: few painted windows have it. */
 +static BOOL has_caret( HWND hwnd )
 +{
@@ -552,7 +552,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 +    return ret;
 +}
 +
- /* WM_WINE_SURFACEREGION (win4wine), in the toplevel's thread; CHILD: for a
+ /* WM_WINE_SURFACEREGION (yesterdesk-nt), in the toplevel's thread; CHILD: for a
   * child of another process, else for a change of the monitors */
  void update_window_surface_region( HWND hwnd, BOOL child )
 @@ -2297,7 +2308,9 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO
@@ -560,8 +560,8 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
      else monitor_dpi_from_rect( rects->window, get_thread_dpi(), &raw_dpi );
  
 -    if (get_window_region( hwnd, FALSE, &shape, &dummy )) shaped = FALSE;
-+    /* win4wine: no driver window or surface depends on the shape of a child */
-+    if (is_child && win4wine_external_shell()) shaped = FALSE;
++    /* yesterdesk-nt: no driver window or surface depends on the shape of a child */
++    if (is_child && yesterdesk_nt_external_shell()) shaped = FALSE;
 +    else if (get_window_region( hwnd, FALSE, &shape, &dummy )) shaped = FALSE;
      else if ((shaped = !!shape)) NtGdiDeleteObjectApp( shape );
  
@@ -588,7 +588,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
      if (ret)
      {
 -        update_surface_region( surface_win );
-+        if (surface_clip || !win4wine_external_shell() || has_other_process_child( surface_win ))
++        if (surface_clip || !yesterdesk_nt_external_shell() || has_other_process_child( surface_win ))
 +            update_surface_region( surface_win );
          if (((swp_flags & SWP_AGG_NOPOSCHANGE) != SWP_AGG_NOPOSCHANGE) ||
              (swp_flags & (SWP_HIDEWINDOW | SWP_SHOWWINDOW | SWP_STATECHANGED | SWP_FRAMECHANGED)))
@@ -598,11 +598,11 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
          }
  
 -        owner_hint = NtUserGetWindowRelative(hwnd, GW_OWNER);
-+        /* win4wine: drivers use it for toplevels only; the search sends WM_NCHITTEST */
-+        owner_hint = is_child && win4wine_external_shell() ? 0 : NtUserGetWindowRelative(hwnd, GW_OWNER);
++        /* yesterdesk-nt: drivers use it for toplevels only; the search sends WM_NCHITTEST */
++        owner_hint = is_child && yesterdesk_nt_external_shell() ? 0 : NtUserGetWindowRelative(hwnd, GW_OWNER);
          /* fallback to any window that is right below our top left corner */
 -        if (!owner_hint) owner_hint = NtUserWindowFromPoint(new_rects->window.left - 1, new_rects->window.top - 1);
-+        if (!owner_hint && !(is_child && win4wine_external_shell())) owner_hint = NtUserWindowFromPoint(new_rects->window.left - 1, new_rects->window.top - 1);
++        if (!owner_hint && !(is_child && yesterdesk_nt_external_shell())) owner_hint = NtUserWindowFromPoint(new_rects->window.left - 1, new_rects->window.top - 1);
          if (owner_hint) owner_hint = NtUserGetAncestor(owner_hint, GA_ROOT);
  
          user_driver->pWindowPosChanged( hwnd, insert_after, owner_hint, swp_flags, &monitor_rects,
@@ -613,7 +613,7 @@ diff --git a/dlls/win32u/winstation.c b/dlls/win32u/winstation.c
      return ret;
  }
  
-+/* win4wine: the process's window station, once known; only the process itself
++/* yesterdesk-nt: the process's window station, once known; only the process itself
 + * changes it. XP's Explorer asks for it with each message of some windows. */
 +static void *process_winstation;
 +
@@ -653,7 +653,7 @@ diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
  }
  #endif
  
-+/* win4wine: a resized window with round corners exposes its new edge in many
++/* yesterdesk-nt: a resized window with round corners exposes its new edge in many
 + * strips of one or two rows; each took a request to the server and a transfer
 + * of its own. Adds the first event's area to the second one if they are close. */
 +static BOOL merge_expose_events( const XEvent *prev, XEvent *next )
@@ -663,7 +663,7 @@ diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
 +    int left, top, right, bottom;
 +
 +    if (prev->type != Expose || next->type != Expose || a->window != b->window) return FALSE;
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +
 +    left = min( a->x, b->x );
 +    top = min( a->y, b->y );
@@ -743,7 +743,7 @@ diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
              prev_event = event;
              break;
          case MERGE_KEEP:  /* handle new, keep prev for future merging */
-+            if (event.type == Expose && win4wine_external_shell())
++            if (event.type == Expose && yesterdesk_nt_external_shell())
 +            {
 +                /* the next events may expose more of the same edge */
 +                if (!merge_expose_events( &held_expose, &event ))
@@ -759,10 +759,10 @@ diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
      long len = 0;
  
      if (!(data = get_win_data( hwnd ))) return;
-+    /* win4wine: this answers our own request, and the value is known: don't
++    /* yesterdesk-nt: this answers our own request, and the value is known: don't
 +     * wait for the X server at each step of a resize */
 +    if (event->state == PropertyNewValue && data->wm_normal_hints_serial &&
-+        event->serial <= data->wm_normal_hints_serial && win4wine_external_shell())
++        event->serial <= data->wm_normal_hints_serial && yesterdesk_nt_external_shell())
 +    {
 +        if (event->serial == data->wm_normal_hints_serial)
 +        {
@@ -852,7 +852,7 @@ diff --git a/server/window.c b/server/window.c
  
      top = get_top_clipping_window( win );
      if (is_visible( top ) && (top->paint_flags & PAINT_HAS_SURFACE)) reply->surface_win = top->handle;
-+    /* win4wine: a child changes the region only where children have pixel formats */
++    /* yesterdesk-nt: a child changes the region only where children have pixel formats */
 +    reply->surface_clip = win == top || ((old_paint_flags | top->paint_flags | win->paint_flags) &
 +                                         (PAINT_HAS_PIXEL_FORMAT | PAINT_PIXEL_FORMAT_CHILD));
  }

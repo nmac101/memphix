@@ -1,20 +1,20 @@
 #!/bin/bash
 # Fetch, patch, build and install Wine.
 #
-#   [WINE_SOURCE=DIR] [WINE_BUILD=DIR] [WINE_INSTALL=DIR] [JOBS=N] [WIN4WINE_RELEASE=1] wine/build.sh
+#   [WINE_SOURCE=DIR] [WINE_BUILD=DIR] [WINE_INSTALL=DIR] [JOBS=N] [YESTERDESK_NT_RELEASE=1] wine/build.sh
 #
 # The default is a development build, with debug symbols (about 1.4 GB
-# installed). WIN4WINE_RELEASE=1, which scripts/setup.sh sets, builds a release:
+# installed). YESTERDESK_NT_RELEASE=1, which scripts/setup.sh sets, builds a release:
 # the same optimisation without debug symbols, installed stripped (about
 # 420 MB), in its own build directory, .local/wine-build-release, because make
-# does not compile again when only the flags change. The file win4wine-build in
+# does not compile again when only the flags change. The file yesterdesk-nt-build in
 # the install says which one it is.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 source "$root/wine/upstream.env"
 src=${WINE_SOURCE:-$root/.local/wine-upstream}
 kind=debug flags=() install_flags=()
-if [[ ${WIN4WINE_RELEASE:-} == 1 ]]; then
+if [[ ${YESTERDESK_NT_RELEASE:-} == 1 ]]; then
     kind=release
     flags=(CFLAGS=-O2 CROSSCFLAGS=-O2)  # configure's own default is "-g -O2"
     # Wine's own way to strip: its PE modules keep the "Wine builtin DLL" signature.
@@ -33,12 +33,12 @@ patches=$("$w4w" patch-state --digest "$root/wine/patches")
 # This checkout's own source has the series it was last patched with; when
 # that differs (an update or another branch), it goes back to upstream first.
 # A source given with WINE_SOURCE keeps its edits.
-if [[ -z ${WINE_SOURCE:-} && $(cat "$src/.git/win4wine-patches" 2>/dev/null) != "$patches" ]]; then
+if [[ -z ${WINE_SOURCE:-} && $(cat "$src/.git/yesterdesk-nt-patches" 2>/dev/null) != "$patches" ]]; then
     git -C "$src" reset -q --hard
     git -C "$src" clean -q -f -d
 fi
 "$w4w" patch-state "$src" "$root/wine/patches" --apply
-[[ -n ${WINE_SOURCE:-} ]] || echo "$patches" > "$src/.git/win4wine-patches"
+[[ -n ${WINE_SOURCE:-} ]] || echo "$patches" > "$src/.git/yesterdesk-nt-patches"
 mkdir -p "$build" "$install"
 cd "$build"
 # DirectX helper version copies are outside the XP desktop milestones.
@@ -73,7 +73,7 @@ grep -q '^GSTREAMER_LIBS = .*-lgstreamer' Makefile ||
 # games) never reach the screen.
 grep -q '^#define SONAME_LIBXCOMPOSITE' include/config.h ||
     { echo 'Wine would not show 3D drawn into child windows: install libxcomposite-dev (Arch: libxcomposite)' >&2; exit 1; }
-if [[ -n ${WIN4WINE_PROGRESS:-} ]]; then
+if [[ -n ${YESTERDESK_NT_PROGRESS:-} ]]; then
     # For w4w progress: the compiler runs that make has left to do
     echo '>>> Counting the files to compile'
     echo ">>> Compiling $(make -n 2>/dev/null | grep -c -- ' -c -o ') files"
@@ -99,9 +99,9 @@ fi
 # Wine 11 they are in comctl32_v6; comctl32 is the version 5 module.
 # Every architecture: 64-bit applications in the session load it too.
 for arch in "${archs[@]}"; do
-    controls_tmp=$(mktemp "$install/lib/wine/$arch-windows/win4wine-controls.dll.XXXXXX")
+    controls_tmp=$(mktemp "$install/lib/wine/$arch-windows/yesterdesk-nt-controls.dll.XXXXXX")
     cp -p -- "$install/lib/wine/$arch-windows/comctl32_v6.dll" "$controls_tmp"
-    mv -f -- "$controls_tmp" "$install/lib/wine/$arch-windows/win4wine-controls.dll"
+    mv -f -- "$controls_tmp" "$install/lib/wine/$arch-windows/yesterdesk-nt-controls.dll"
 done
 # Every PE module needs the file alignment of a page (4096): Wine cannot map
 # another, and each program would read its own copy into memory. Stripping has
@@ -116,8 +116,8 @@ for module in "$install"/lib/wine/*-windows/*; do
 done
 ((unaligned == 0)) || { echo "$unaligned modules would not be shared between programs" >&2; exit 1; }
 # The patches this install was built with, for scripts/setup.sh
-echo "$patches" > "$install/win4wine-patches"
-echo "$kind" > "$install/win4wine-build"  # no such file: made before releases, "debug"
+echo "$patches" > "$install/yesterdesk-nt-patches"
+echo "$kind" > "$install/yesterdesk-nt-build"  # no such file: made before releases, "debug"
 if [[ -n $waiting ]]; then
     mv "$install" "$waiting"
     install=$waiting

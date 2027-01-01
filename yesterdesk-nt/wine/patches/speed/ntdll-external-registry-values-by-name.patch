@@ -61,7 +61,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
 +{
 +    UINT_PTR index = (UINT_PTR)handle >> 2;
 +
-+    if (index >= KEY_HANDLES || !win4wine_external_shell()) return;
++    if (index >= KEY_HANDLES || !yesterdesk_nt_external_shell()) return;
 +    missing_keys_forget_root( handle );  /* another process may have closed the one before */
 +    __atomic_store_n( &key_handle_states[index], KEY_HANDLE_READ, __ATOMIC_SEQ_CST );
 +}
@@ -78,7 +78,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
      case KEY_HANDLE_ASIDE:
          *status = STATUS_INVALID_HANDLE;
 @@ -402,8 +417,12 @@ static BOOL known_value_init( struct known_value *value, HANDLE handle, const UN
-     if (!win4wine_external_shell()) return FALSE;
+     if (!yesterdesk_nt_external_shell()) return FALSE;
      if (!index || index >= KEY_HANDLES || ((UINT_PTR)handle & 3)) return FALSE;
      if (name->Length > sizeof(value->name)) return FALSE;
 -    /* closed, as far as the caller should know */
@@ -96,7 +96,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
      pthread_mutex_unlock( &missing_keys_mutex );
  }
  
-+/* The values of keys that are read by name (win4wine). Who reads a second value
++/* The values of keys that are read by name (yesterdesk-nt). Who reads a second value
 + * of a key will read more, and as many that are not there: Windows 7's Explorer
 + * reads some seventeen of each folder type. They come in one reply too. */
 +

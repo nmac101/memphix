@@ -18,7 +18,7 @@ Wine program that sets its icon with WM_SETICON rather than in its class. A
 changed icon was not announced to the shell hooks.
 Change: with an external shell, a window's owner also keeps its icons
 in two window properties on the server when they change
-(Win4WineIcon, Win4WineIconSm), and the caption code reads them for
+(YesterDeskNtIcon, YesterDeskNtIconSm), and the caption code reads them for
 another process's window before the class icons; the handles are drawn
 through win32u-external-foreign-icons's foreign icons. When a top-level
 window's icons change, the windows registered with RegisterShellHookWindow
@@ -30,7 +30,7 @@ default icon before, their own icons after; Notepad (class icon)
 unchanged. A Windows 2000 session from stock SP4 media: Mousepad, the
 terminal and Firefox show their icons (X11 and Wayland); XP's and
 Windows 7's taskbars unchanged.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
  dlls/win32u/defwnd.c          | 28 ++++++++++++++++++++++++++++
  dlls/win32u/message.c         | 13 +++++++++++++
@@ -46,8 +46,8 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
  
 +/* The window properties that share a window's icons with other processes
 + * (external shell; set_window_icon, get_nc_icon_for_window). */
-+static const WCHAR win4wine_iconW[] = {'W','i','n','4','W','i','n','e','I','c','o','n',0};
-+static const WCHAR win4wine_icon_smW[] = {'W','i','n','4','W','i','n','e','I','c','o','n','S','m',0};
++static const WCHAR yesterdesk_nt_iconW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','I','c','o','n',0};
++static const WCHAR yesterdesk_nt_icon_smW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','I','c','o','n','S','m',0};
 +
  static HICON set_window_icon( HWND hwnd, WPARAM type, HICON icon )
  {
@@ -62,14 +62,14 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 +     * Windows keeps a window's icons in the kernel; here they are window
 +     * properties on the server, whose handles other processes can draw
 +     * (foreign icons). */
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +    {
-+        BOOL changed = NtUserGetProp( hwnd, win4wine_iconW ) != icon ||
-+                       NtUserGetProp( hwnd, win4wine_icon_smW ) != icon_small;
-+        if (icon) NtUserSetProp( hwnd, win4wine_iconW, icon );
-+        else NtUserRemoveProp( hwnd, win4wine_iconW );
-+        if (icon_small) NtUserSetProp( hwnd, win4wine_icon_smW, icon_small );
-+        else NtUserRemoveProp( hwnd, win4wine_icon_smW );
++        BOOL changed = NtUserGetProp( hwnd, yesterdesk_nt_iconW ) != icon ||
++                       NtUserGetProp( hwnd, yesterdesk_nt_icon_smW ) != icon_small;
++        if (icon) NtUserSetProp( hwnd, yesterdesk_nt_iconW, icon );
++        else NtUserRemoveProp( hwnd, yesterdesk_nt_iconW );
++        if (icon_small) NtUserSetProp( hwnd, yesterdesk_nt_icon_smW, icon_small );
++        else NtUserRemoveProp( hwnd, yesterdesk_nt_icon_smW );
 +        /* As Windows does, a top-level window's new icon is news for the
 +         * shell hooks (HSHELL_REDRAW), and the taskbar draws its button again. */
 +        if (changed && !is_child) post_shell_redraw( hwnd );
@@ -83,10 +83,10 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
          release_win_ptr( win );
      }
 +    /* Another process's window: the icons its owner shared (set_window_icon). */
-+    else if (win == WND_OTHER_PROCESS && win4wine_external_shell())
++    else if (win == WND_OTHER_PROCESS && yesterdesk_nt_external_shell())
 +    {
-+        icon = NtUserGetProp( hwnd, win4wine_icon_smW );
-+        if (!icon) icon = NtUserGetProp( hwnd, win4wine_iconW );
++        icon = NtUserGetProp( hwnd, yesterdesk_nt_icon_smW );
++        if (!icon) icon = NtUserGetProp( hwnd, yesterdesk_nt_iconW );
 +    }
      if (!icon) icon = (HICON) get_class_long_ptr( hwnd, GCLP_HICONSM, FALSE );
      if (!icon) icon = (HICON) get_class_long_ptr( hwnd, GCLP_HICON, FALSE );

@@ -64,10 +64,10 @@ index 1b456a3..8f33c80 100644
 + * are user32's cursors). */
 +static BOOL scheme_shell(void)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
 +
-+    return shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_REACTOS ||
-+           shell == WIN4WINE_SHELL_WIN2K;
++    return shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_REACTOS ||
++           shell == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +/* Windows 7's system cursors follow the user's pointer scheme, the files in
@@ -233,7 +233,7 @@ index 14ad331..93f9f7f 100644
      DPI_AWARENESS_CONTEXT context = SetThreadDpiAwarenessContext( ULongToHandle( params->dpi_context ) );
      LRESULT result = 0;
  
-+    /* win4wine: a new pointer scheme, before the window sees it */
++    /* yesterdesk-nt: a new pointer scheme, before the window sees it */
 +    if (params->msg == WM_SETTINGCHANGE && params->wparam == SPI_SETCURSORS) reload_scheme_cursors();
 +
      if (!params->ansi)
@@ -247,14 +247,14 @@ index 217ac59..7211053 100644
      return TRUE;
  }
  
-+/* win4wine: Windows 7's session gives a system cursor the picture of a new
++/* yesterdesk-nt: Windows 7's session gives a system cursor the picture of a new
 + * pointer scheme in place, as the handle stays in window classes; the old
 + * picture goes to the source, which user32 then destroys */
 +BOOL replace_cursor( HCURSOR target, HCURSOR source )
 +{
 +    struct cursoricon_object *dst, *src, tmp;
 +
-+    if (win4wine_shell() == WIN4WINE_SHELL_NONE || win4wine_shell() == WIN4WINE_SHELL_OTHER ||
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_NONE || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_OTHER ||
 +        target == source) return FALSE;
 +    if (!(dst = get_icon_ptr( target ))) return FALSE;
 +    if (!(src = get_icon_ptr( source )))
@@ -302,12 +302,12 @@ index 3ae3e7a..e9ea80b 100644
  
 -    WINE_SPI_FIXME(SPI_SETCURSORS);
 +    case SPI_SETCURSORS:
-+        /* win4wine: Windows 7's session reloads the system cursors from the
++        /* yesterdesk-nt: Windows 7's session reloads the system cursors from the
 +         * user's pointer scheme; each process does so for its own when the
 +         * broadcast reaches it (user32). Windows changes them in all programs
 +         * whatever the flags (the Mouse dialog passes only SPIF_SENDCHANGE).
 +         * XP's, ReactOS's and Windows 2000's sessions too. */
-+        if (win4wine_shell() != WIN4WINE_SHELL_NONE && win4wine_shell() != WIN4WINE_SHELL_OTHER)
++        if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_NONE && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_OTHER)
 +        {
 +            static const WCHAR emptyW[1];
 +            send_message_timeout( HWND_BROADCAST, WM_SETTINGCHANGE, SPI_SETCURSORS, (LPARAM)emptyW,

@@ -20,13 +20,13 @@ are stubs that return nothing, NetUserGetLocalGroups says every user is
 Administrators, and NetUserSetInfo is a spec stub. So the list stayed empty and
 every name was taken.
 Change: in processes of the XP shell the local computer's account functions call
-the DLL that AccountProvider of HKLM\Software\win4wine names
-(win4wine's xp-explorer/helpers/linuxaccounts.c, which reads the Linux users
+the DLL that AccountProvider of HKLM\Software\yesterdesk-nt names
+(yesterdesk-nt's xp-explorer/helpers/linuxaccounts.c, which reads the Linux users
 and changes them through session/account.c). NetUserSetInfo is new.
 Evidence: tests/accounts.c in the XP session on the bench (the reads, and with
-WIN4WINE_ACCOUNT_TEST=1 the changes), and tests/accounts-provider.c, which calls
+YESTERDESK_NT_ACCOUNT_TEST=1 the changes), and tests/accounts-provider.c, which calls
 the provider itself.
-Scope: opt-in (WIN4WINE_EXTERNAL_SHELL), only with a provider registered; other
+Scope: opt-in (YESTERDESK_NT_EXTERNAL_SHELL), only with a provider registered; other
 programs keep the old behaviour.
 ---
  dlls/netapi32/netapi32.c    | 107 ++++++++++++++++++++++++++++++++++++++++++++
@@ -43,7 +43,7 @@ index 9a29b9c..78e37e3 100644
  
 +/* A function of the provider of this computer's accounts, with which the XP
 + * shell's User Accounts works: in the XP shell's processes, the DLL that
-+ * AccountProvider of HKLM\Software\win4wine names. */
++ * AccountProvider of HKLM\Software\yesterdesk-nt names. */
 +static void *get_account_provider_proc( const char *name )
 +{
 +    static HMODULE provider;
@@ -51,10 +51,10 @@ index 9a29b9c..78e37e3 100644
 +    DWORD size = sizeof(path);
 +    HMODULE module;
 +
-+    if (!win4wine_external_shell()) return NULL;
++    if (!yesterdesk_nt_external_shell()) return NULL;
 +    if (!provider)
 +    {
-+        if (RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\win4wine", L"AccountProvider", RRF_RT_REG_SZ, NULL,
++        if (RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\yesterdesk-nt", L"AccountProvider", RRF_RT_REG_SZ, NULL,
 +                          path, &size ) || !(module = LoadLibraryW( path ))) return NULL;
 +        if (InterlockedCompareExchangePointer( (void **)&provider, module, NULL )) FreeLibrary( module );
 +    }

@@ -10,7 +10,7 @@ from Xlib import X, display
 rootdir = Path(__file__).resolve().parents[1]
 wine = os.environ['WINE']
 ipc = Path(os.environ['XP_BRIDGE_DIR'])
-env = dict(os.environ, WIN4WINE_EXTERNAL_SHELL='1', WINEDEBUG='-all',
+env = dict(os.environ, YESTERDESK_NT_EXTERNAL_SHELL='1', WINEDEBUG='-all',
            WINEDLLOVERRIDES='explorer=b;mscoree,mshtml=')
 log = (ipc / 'shellhook.log').open('w')
 proxy = subscriber = None
@@ -46,24 +46,24 @@ try:
     captured = []
     def find_proxy():
         for line in inspect('dump').splitlines():
-            if 'class=Win4WineProxy title=Linux proxy integration' in line:
+            if 'class=YesterDeskNtProxy title=Linux proxy integration' in line:
                 captured[:] = [line.split()[0]]
                 assert 'visible=1' in line
                 return True
         return False
     wait(find_proxy, 'Win32 proxy creation and visibility')
     hwnd = captured[0]
-    wait(lambda: 'class=Win4WineProxy' in (ipc / 'shellhook.log').read_text(), 'shell created notification')
+    wait(lambda: 'class=YesterDeskNtProxy' in (ipc / 'shellhook.log').read_text(), 'shell created notification')
     inspect('minimize', hwnd)
     wait(lambda: prop(w, 'WM_STATE')[:1] == [3], 'proxy minimize -> X11')
     inspect('restore', hwnd)
     wait(lambda: prop(d.screen().root, '_NET_ACTIVE_WINDOW') == [w.id] and w.get_attributes().map_state == X.IsViewable,
          'proxy restore -> X11 focus')
-    wait(lambda: 'class=Win4WineProxy title=Linux proxy integration' in inspect('foreground'),
+    wait(lambda: 'class=YesterDeskNtProxy title=Linux proxy integration' in inspect('foreground'),
          'native focus mirrors Win32 foreground identity')
     w.set_wm_name('Linux renamed')
     d.flush()
-    wait(lambda: 'class=Win4WineProxy title=Linux renamed' in inspect('dump'), 'title propagation')
+    wait(lambda: 'class=YesterDeskNtProxy title=Linux renamed' in inspect('dump'), 'title propagation')
     inspect('close', hwnd)
     received = []
     def closed():
@@ -76,7 +76,7 @@ try:
     w.destroy()
     w = None
     d.flush()
-    wait(lambda: 'class=Win4WineProxy title=Linux renamed' not in inspect('dump'), 'proxy destruction')
+    wait(lambda: 'class=YesterDeskNtProxy title=Linux renamed' not in inspect('dump'), 'proxy destruction')
     wait(lambda: re.search(r'event=2 hwnd=' + hwnd, (ipc / 'shellhook.log').read_text(), re.I), 'shell destroyed notification')
     # A Win32 window's new title reaches the taskbar through WinEvents, not polling.
     task = subprocess.run([wine, str(rootdir / '.local/bridge/title-change-test.exe')], env=env,

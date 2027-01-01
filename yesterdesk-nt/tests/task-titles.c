@@ -52,12 +52,12 @@ static void expect(int ok, const char *what)
 
 static HWND window(DWORD ex, DWORD style, int n)
 {
-    return CreateWindowExW(ex, L"Win4WineTaskTitles", L"first", style, 40 + n * 12, 40 + n * 10, 260, 90, 0, 0, 0, 0);
+    return CreateWindowExW(ex, L"YesterDeskNtTaskTitles", L"first", style, 40 + n * 12, 40 + n * 10, 260, 90, 0, 0, 0, 0);
 }
 
 int wmain(void)
 {
-    WNDCLASSW cls = {.lpfnWndProc = proc, .lpszClassName = L"Win4WineTaskTitles"};
+    WNDCLASSW cls = {.lpfnWndProc = proc, .lpszClassName = L"YesterDeskNtTaskTitles"};
     HWND listener, many[MANY], tool, hidden, late;
     WCHAR title[64];
     int i, ok;

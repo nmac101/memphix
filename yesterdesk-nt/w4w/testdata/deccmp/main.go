@@ -10,7 +10,7 @@ package main
 import (
 	"os"
 
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 func main() {

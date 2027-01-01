@@ -13,7 +13,7 @@ empty.
 Change: comdlg32 makes this dialog in its own activation context, as it does
 for the item dialog, and the own context of one of Wine's DLLs resolves
 comctl32.dll to Wine's assembly in Windows 7's programs as well.
-Scope: WIN4WINE_SHELL=win7.
+Scope: YESTERDESK_NT_SHELL=win7.
 ---
 diff --git a/dlls/comdlg32/filedlg.c b/dlls/comdlg32/filedlg.c
 --- a/dlls/comdlg32/filedlg.c
@@ -22,7 +22,7 @@ diff --git a/dlls/comdlg32/filedlg.c b/dlls/comdlg32/filedlg.c
  #include "filedlgbrowser.h"
  #include "shlwapi.h"
  
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "wine/debug.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(commdlg);
@@ -39,13 +39,13 @@ diff --git a/dlls/comdlg32/filedlg.c b/dlls/comdlg32/filedlg.c
        fodInfos->HookMsg.sharevistring = RegisterWindowMessageW(SHAREVISTRINGW);
      }
  
-+    /* win4wine: in the Windows 7 shell's session the dialog is made in
++    /* yesterdesk-nt: in the Windows 7 shell's session the dialog is made in
 +     * comdlg32's own activation context, as the item dialog is (itemdlg.c):
 +     * Windows 7's programs and DLLs have Windows 7's Common Controls (ntdll's
 +     * shell_comctl32), and a caller's context (UIRibbon.dll's, from which
 +     * Paint opens files) gave this dialog their ComboBoxEx32 around Wine's
 +     * ComboBox, which left the file name's edit control no width. */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && COMDLG32_hActCtx != INVALID_HANDLE_VALUE)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && COMDLG32_hActCtx != INVALID_HANDLE_VALUE)
 +        own_context = ActivateActCtx(COMDLG32_hActCtx, &cookie);
 +
      if (fodInfos->unicode)
@@ -124,7 +124,7 @@ diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
 @@ -3474,7 +3497,7 @@
          wcscpy( path + dir, L"comctl32.dll" );
      }
-     else if (kind == WIN4WINE_SHELL_WIN7 && ((native_module_context() && !builtin_comctl32( image, dir )) ||
+     else if (kind == YESTERDESK_NT_SHELL_WIN7 && ((native_module_context() && !builtin_comctl32( image, dir )) ||
 -                                             windows_program( image )))
 +                                             (windows_program( image ) && !builtin_module_context())))
      {

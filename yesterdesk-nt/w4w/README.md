@@ -1,6 +1,6 @@
 # w4w
 
-One Go binary for win4wine's tools. They were Python scripts once: each
+One Go binary for yesterdesk-nt's tools. They were Python scripts once: each
 subcommand took the place of one, with the same arguments and the same
 results (stdout, exit status, files and registry contents, byte for byte),
 and the scripts are gone. `w4w` with no argument lists the subcommands.

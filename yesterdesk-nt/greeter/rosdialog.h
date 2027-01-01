@@ -10,7 +10,7 @@
 
 #include "welcome.h"
 
-#define ROS_CONFIG "/etc/win4wine/reactos-greeter.json"
+#define ROS_CONFIG "/etc/yesterdesk-nt/reactos-greeter.json"
 
 enum {
     ROS_IDD_STATUS = 1000, ROS_IDD_WELCOME = 1100, ROS_IDD_LOGON = 1200, ROS_IDD_SHUTDOWN = 1800,

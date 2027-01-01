@@ -39,7 +39,7 @@ index bef7dbb4..2b5b8d44 100644
  }
  
 +#if __WINE_COMCTL32_VERSION == 6
-+/* win4wine: comctl32 6 tells the sheet's callback which button was pressed
++/* yesterdesk-nt: comctl32 6 tells the sheet's callback which button was pressed
 + * (PSCB_BUTTONPRESSED, documented): for OK and Apply once the active page
 + * accepted PSN_KILLACTIVE and before PSN_APPLY, for Cancel once it accepted
 + * PSN_QUERYCANCEL and before PSN_RESET, as on Windows 7 (message hook and

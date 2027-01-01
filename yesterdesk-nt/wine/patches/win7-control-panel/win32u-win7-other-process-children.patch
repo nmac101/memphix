@@ -56,14 +56,14 @@ index 02bf2e3..9818c11 100644
              dce->count = 0;
              set_dc_pixel_format_internal( hdc, 0, &drawables );
              set_dce_flags( dce->hdc, DCHF_DISABLEDC );
-+            foreign = (win4wine_shell() == WIN4WINE_SHELL_WIN7 ||
-+                       win4wine_shell() == WIN4WINE_SHELL_WIN2K) && dce->hwnd == hwnd;
++            foreign = (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ||
++                       yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) && dce->hwnd == hwnd;
          }
          ret = TRUE;
      }
      user_unlock();
  
-+    /* win4wine: a child of another process's window, as a screen saver's
++    /* yesterdesk-nt: a child of another process's window, as a screen saver's
 +     * preview, paints straight on that window's X window: no window surface
 +     * flushes it, so the driver must (X11DRV_ReleaseDC) */
 +    if (foreign)
@@ -100,7 +100,7 @@ index 0ec7c8f..36cfc98 100644
  #define WIN_NEEDS_SHOW_OWNEDPOPUP 0x0020 /* WM_SHOWWINDOW:SC_SHOW must be sent in the next ShowOwnedPopup call */
  #define WIN_CHILDREN_MOVED        0x0040 /* children may have moved, ignore stored positions */
  #define WIN_HAS_IME_WIN           0x0080 /* the window has been registered with imm32 */
-+#define WIN_OTHER_PROCESS_CHILD   0x0100 /* win4wine: has had a child of another process */
++#define WIN_OTHER_PROCESS_CHILD   0x0100 /* yesterdesk-nt: has had a child of another process */
  
  #define WND_OTHER_PROCESS ((WND *)1)  /* returned by get_win_ptr on unknown window handles */
  #define WND_DESKTOP       ((WND *)2)  /* returned by get_win_ptr on the desktop window */
@@ -124,7 +124,7 @@ index 9085483..cbef7f7 100644
      return status;
  }
  
-+/* win4wine: a child of another process's window draws on its toplevel's X
++/* yesterdesk-nt: a child of another process's window draws on its toplevel's X
 + * window itself (X11DRV_GetDC), so the toplevel's own surface must leave its
 + * place alone, as it does for children with a pixel format; otherwise each
 + * flush of the toplevel paints over it. In Windows 7's Screen Saver Settings
@@ -156,7 +156,7 @@ index 9085483..cbef7f7 100644
 +    free( list );
 +}
 +
- /* win4wine: a layered window whose constant alpha is 0 (SetLayeredWindowAttributes
+ /* yesterdesk-nt: a layered window whose constant alpha is 0 (SetLayeredWindowAttributes
   * with LWA_ALPHA) shows nothing on Windows, and mouse input goes through it. winex11
   * gives that alpha to the window manager as _NET_WM_WINDOW_OPACITY, which the
 @@ -2095,6 +2127,29 @@ static void update_surface_region( HWND hwnd )
@@ -193,7 +193,7 @@ index 9085483..cbef7f7 100644
      release_win_ptr( win );
  }
  
-+/* WM_WINE_SURFACEREGION (win4wine), in the toplevel's thread */
++/* WM_WINE_SURFACEREGION (yesterdesk-nt), in the toplevel's thread */
 +void update_window_surface_region( HWND hwnd )
 +{
 +    WND *win = get_win_ptr( hwnd );
@@ -211,10 +211,10 @@ index 9085483..cbef7f7 100644
  
      release_win_ptr( win );
  
-+    /* win4wine: a child of this process in another process's window; the
++    /* yesterdesk-nt: a child of this process in another process's window; the
 +     * USER lock is released now, as sending needs */
 +    if (ret && is_child && surface_win &&
-+        (win4wine_shell() == WIN4WINE_SHELL_WIN7 || win4wine_shell() == WIN4WINE_SHELL_WIN2K))
++        (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K))
 +    {
 +        DWORD process;
 +        if (get_window_thread( surface_win, &process ) && process != GetCurrentProcessId())
@@ -232,8 +232,8 @@ index 1e21d1f..9d9ac61 100644
      escape.dc_rect = NtUserGetVirtualScreenRect( MDT_DEFAULT );
      OffsetRect( &escape.dc_rect, -2 * escape.dc_rect.left, -2 * escape.dc_rect.top );
      NtGdiExtEscape( hdc, NULL, 0, X11DRV_ESCAPE, sizeof(escape), (LPSTR)&escape, 0, NULL );
-+    /* win4wine: see release_dc (win32u) */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 || win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++    /* yesterdesk-nt: see release_dc (win32u) */
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +        XFlush( gdi_display );
  }
  

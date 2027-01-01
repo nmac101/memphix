@@ -29,7 +29,7 @@ index 6ce5632..0b37a65 100644
    HIMAGELIST hImageList;
    BOOL ended;
    INT result;
-+  /* win4wine: while the frame is created in Common Controls 6's own
++  /* yesterdesk-nt: while the frame is created in Common Controls 6's own
 +   * context, the caller's, in which its pages are created */
 +  BOOL in_own_actctx;
 +  HANDLE caller_actctx;
@@ -41,7 +41,7 @@ index 6ce5632..0b37a65 100644
   * Creates the actual property sheet.
   */
 +#if __WINE_COMCTL32_VERSION == 6
-+/* win4wine: Common Controls 6's own activation context (its assembly
++/* yesterdesk-nt: Common Controls 6's own activation context (its assembly
 + * manifest), in which the sheet's frame is created. */
 +static HANDLE PROPSHEET_GetOwnActCtx(void)
 +{

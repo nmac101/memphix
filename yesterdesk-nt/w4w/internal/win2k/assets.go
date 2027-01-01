@@ -9,12 +9,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/xputil"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/xputil"
 )
 
 // jsonRepr is repr() of a JSON value as Python holds it.

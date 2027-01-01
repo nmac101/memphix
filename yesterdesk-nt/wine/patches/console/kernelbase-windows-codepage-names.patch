@@ -23,7 +23,7 @@ diff --git a/dlls/kernelbase/locale.c b/dlls/kernelbase/locale.c
  
 +/* The names as Windows writes them, "932   (ANSI/OEM - Japanese Shift-JIS)";
 + * in Japanese for the code pages that the console's property sheet shows there */
-+static void win4wine_codepage_name( UINT cp, const WCHAR *name, WCHAR *buffer, size_t size )
++static void yesterdesk_nt_codepage_name( UINT cp, const WCHAR *name, WCHAR *buffer, size_t size )
 +{
 +    static const WCHAR *kinds[] = { L"ANSI/OEM ", L"ANSI ", L"OEM " };
 +    unsigned int i, len;
@@ -54,8 +54,8 @@ diff --git a/dlls/kernelbase/locale.c b/dlls/kernelbase/locale.c
          else
          {
 -            wcscpy( cpinfo->CodePageName, codepage_names[pos].name );
-+            if (win4wine_external_shell())
-+                win4wine_codepage_name( cpinfo->CodePage, codepage_names[pos].name, cpinfo->CodePageName,
++            if (yesterdesk_nt_external_shell())
++                yesterdesk_nt_codepage_name( cpinfo->CodePage, codepage_names[pos].name, cpinfo->CodePageName,
 +                                        ARRAY_SIZE(cpinfo->CodePageName) );
 +            else wcscpy( cpinfo->CodePageName, codepage_names[pos].name );
              break;

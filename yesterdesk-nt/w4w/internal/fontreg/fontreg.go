@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"win4wine/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/shellprefix"
 )
 
 const fontsKey = `Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts`

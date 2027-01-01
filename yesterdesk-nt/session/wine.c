@@ -1,18 +1,18 @@
-/* win4wine-wine [--shell xp|reactos|win7|win2k] [WINE ARGUMENTS...]
+/* yesterdesk-nt-wine [--shell xp|reactos|win7|win2k] [WINE ARGUMENTS...]
  *
  * Run "wine" as the session runs it: in the shell's prefix, with the session's
- * Wine and its opt-ins (WIN4WINE_EXTERNAL_SHELL and the rest, session/shells.c),
+ * Wine and its opt-ins (YESTERDESK_NT_EXTERNAL_SHELL and the rest, session/shells.c),
  * so that a program started from outside the session, for example over ssh or
  * from another desktop, looks and behaves as one started from the shell.
  * Without them Wine runs the program with its own look (no Windows 7 Basic or
  * Luna frames), and plain "wine" uses ~/.wine and the first Wine in PATH.
  *
- * The shell is the one set up with setup.sh (~/.config/win4wine); with more
+ * The shell is the one set up with setup.sh (~/.config/yesterdesk-nt); with more
  * than one, the one used last, or --shell's (not another's while a session
  * runs). In a terminal of the session, plain "wine" has all
  * this already; this runs it unchanged there.
  *
- * Built as .local/bridge/win4wine-wine; session/install.sh puts a wrapper
+ * Built as .local/bridge/yesterdesk-nt-wine; session/install.sh puts a wrapper
  * into ~/.local/bin. */
 #define _GNU_SOURCE
 #include "prefix-update.h"
@@ -27,16 +27,16 @@
 #include <unistd.h>
 
 static const char HELP[] =
-    "win4wine-wine [--shell xp|reactos|win7|win2k] [WINE ARGUMENTS...]\n"
+    "yesterdesk-nt-wine [--shell xp|reactos|win7|win2k] [WINE ARGUMENTS...]\n"
     "\n"
     "Run \"wine\" as the session runs it: in the shell's prefix, with the session's\n"
-    "Wine and its opt-ins (WIN4WINE_EXTERNAL_SHELL and the rest, session/shells.c),\n"
+    "Wine and its opt-ins (YESTERDESK_NT_EXTERNAL_SHELL and the rest, session/shells.c),\n"
     "so that a program started from outside the session, for example over ssh or\n"
     "from another desktop, looks and behaves as one started from the shell.\n"
     "Without them Wine runs the program with its own look (no Windows 7 Basic or\n"
     "Luna frames), and plain \"wine\" uses ~/.wine and the first Wine in PATH.\n"
     "\n"
-    "The shell is the one set up with setup.sh (~/.config/win4wine); with more\n"
+    "The shell is the one set up with setup.sh (~/.config/yesterdesk-nt); with more\n"
     "than one, the one used last, or --shell's (not another's while a session\n"
     "runs). In a terminal of the session, plain \"wine\" has all\n"
     "this already; this runs it unchanged there.\n";
@@ -46,7 +46,7 @@ static int fail(const char *format, ...)
 {
     va_list ap;
     va_start(ap, format);
-    fputs("win4wine-wine: ", stderr);
+    fputs("yesterdesk-nt-wine: ", stderr);
     vfprintf(stderr, format, ap);
     fputc('\n', stderr);
     va_end(ap);
@@ -64,8 +64,8 @@ static char *shell_names(const char *separator)
 static char *config_dir(void)
 {
     const char *config = g_getenv("XDG_CONFIG_HOME");
-    return config && *config ? g_build_filename(config, "win4wine", NULL)
-                             : g_build_filename(g_get_home_dir(), ".config/win4wine", NULL);
+    return config && *config ? g_build_filename(config, "yesterdesk-nt", NULL)
+                             : g_build_filename(g_get_home_dir(), ".config/yesterdesk-nt", NULL);
 }
 
 /* VALUE as an existing path, resolved (~/ is the home folder); NULL with errno. */
@@ -88,7 +88,7 @@ static char *resolve(const char *value)
 
 static const Shell *active_in(const char *prefix)
 {
-    char *file = g_build_filename(prefix, ".win4wine/state.json", NULL), *problem = NULL;
+    char *file = g_build_filename(prefix, ".yesterdesk-nt/state.json", NULL), *problem = NULL;
     Json *state = json_read_file(file, &problem);
     const char *key = state ? json_str(state, "active", NULL) : NULL;
     const Shell *shell = key ? shell_find(key) : NULL;
@@ -171,7 +171,7 @@ int main(int argc, char **argv)
         g_free(names);
     }
 
-    const char *external = g_getenv("WIN4WINE_EXTERNAL_SHELL"), *prefix_env = g_getenv("WINEPREFIX");
+    const char *external = g_getenv("YESTERDESK_NT_EXTERNAL_SHELL"), *prefix_env = g_getenv("WINEPREFIX");
     if (external && prefix_env && *prefix_env && !wanted) {
         /* Started from the session: its environment is the session's own. */
         char **command = strv_new("wine", NULL);
@@ -226,7 +226,7 @@ int main(int argc, char **argv)
     char **env = g_get_environ();
     char **base = g_new0(char *, g_strv_length(env) + 1);
     for (size_t i = 0, n = 0; env[i]; i++)
-        if (!g_str_has_prefix(env[i], "WIN4WINE_"))
+        if (!g_str_has_prefix(env[i], "YESTERDESK_NT_"))
             base[n++] = g_strdup(env[i]);
     g_strfreev(env);
     const char *names[] = { "wine", "prefix" };
@@ -243,19 +243,19 @@ int main(int argc, char **argv)
     base = shell_environment(base, shell, paths[0], paths[1], json_str(config, "locale", NULL), settings);
     PrefixUpdate update = prefix_update(paths[0], paths[1]);
     if (update == PREFIX_UPDATING)
-        fprintf(stderr, "win4wine-wine: the update of %s to this Wine is not finished; the next login finishes it\n",
+        fprintf(stderr, "yesterdesk-nt-wine: the update of %s to this Wine is not finished; the next login finishes it\n",
                 paths[1]);
     if (update == PREFIX_OUTDATED) {
         /* Wine would update the prefix by itself and put its registrations over
          * the shell's: the update is the next login's (the supervisor's note). */
         if (hold_update(paths[0], paths[1])) {
-            fprintf(stderr, "win4wine-wine: %s is not up to date with this Wine; Wine updates it now\n", paths[1]);
+            fprintf(stderr, "yesterdesk-nt-wine: %s is not up to date with this Wine; Wine updates it now\n", paths[1]);
             /* Registering mscoree would offer to install Wine Mono. */
             char *overrides = g_strconcat("mscoree=;", g_environ_getenv(base, "WINEDLLOVERRIDES"), NULL);
             base = g_environ_setenv(base, "WINEDLLOVERRIDES", overrides, TRUE);
             g_free(overrides);
         } else
-            fprintf(stderr, "win4wine-wine: %s is not up to date with this Wine; the next login updates it\n",
+            fprintf(stderr, "yesterdesk-nt-wine: %s is not up to date with this Wine; the next login updates it\n",
                     paths[1]);
     }
     char *marker = g_build_filename(paths[1], shell->marker, NULL);

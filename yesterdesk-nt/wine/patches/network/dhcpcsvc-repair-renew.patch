@@ -27,9 +27,9 @@ index d3d798d..1555a66 100644
      return err;
  }
  
-+/* win4wine: an adapter's lease taken again, as Windows XP's Network
++/* yesterdesk-nt: an adapter's lease taken again, as Windows XP's Network
 + * Connections' Repair asks for it: the session's settings helper
-+ * (WIN4WINE_SETTINGS) has the Linux interface's NetworkManager device connect
++ * (YESTERDESK_NT_SETTINGS) has the Linux interface's NetworkManager device connect
 + * again ("device NAME renew"), which takes its addresses again. */
 +static DWORD renew_adapter( const WCHAR *adapter )
 +{
@@ -42,7 +42,7 @@ index d3d798d..1555a66 100644
 +    if ((err = get_adapter_luid( adapter, &row.InterfaceLuid ))) return err;
 +    if ((err = GetIfEntry2( &row ))) return err;
 +    if (!WideCharToMultiByte( CP_UTF8, 0, row.Alias, -1, name, sizeof(name), NULL, NULL )) return GetLastError();
-+    len = GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) );
++    len = GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) );
 +    if (!len || len >= sizeof(helper))
 +    {
 +        FIXME( "(%s) stub\n", debugstr_w(adapter) );
@@ -70,7 +70,7 @@ index d3d798d..1555a66 100644
 +    return renew_adapter( adapter );
 +}
 +
-+/* win4wine: Windows XP's Repair has an adapter with static addresses
++/* yesterdesk-nt: Windows XP's Repair has an adapter with static addresses
 + * register its name in DNS again. Linux registers no names in DNS
 + * dynamically: there is nothing to do. */
 +DWORD WINAPI DhcpStaticRefreshParams( WCHAR *adapter )
@@ -79,7 +79,7 @@ index d3d798d..1555a66 100644
 +    return ERROR_SUCCESS;
 +}
 +
- /* win4wine: Windows 7's TCP/IP configuration (tcpipcfg.dll) tells DHCP of an
+ /* yesterdesk-nt: Windows 7's TCP/IP configuration (tcpipcfg.dll) tells DHCP of an
   * adapter's changed settings; the adapters' settings go to NetworkManager
   * (setupapi's netadapters.c), which takes the addresses again itself. */
 diff --git a/dlls/dhcpcsvc/dhcpcsvc.spec b/dlls/dhcpcsvc/dhcpcsvc.spec

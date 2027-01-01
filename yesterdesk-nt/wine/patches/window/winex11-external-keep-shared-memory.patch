@@ -16,7 +16,7 @@ diff --git a/dlls/winex11.drv/bitblt.c b/dlls/winex11.drv/bitblt.c
      return 1;  /* FIXME: should check event contents */
  }
  
-+/* win4wine: shared memory of surfaces that are gone, still attached here and in
++/* yesterdesk-nt: shared memory of surfaces that are gone, still attached here and in
 + * the X server. A window that is maximized and restored gets a new surface each
 + * time, and the first touch of new memory took longer than drawing in it. */
 +#define KEPT_SEGMENTS 3
@@ -62,7 +62,7 @@ diff --git a/dlls/winex11.drv/bitblt.c b/dlls/winex11.drv/bitblt.c
 +/* keeps a segment, or frees it; the largest ones, which cost the most, stay */
 +static void release_segment( XShmSegmentInfo *info )
 +{
-+    size_t size = win4wine_external_shell() ? get_segment_size( info->shmid ) : 0;
++    size_t size = yesterdesk_nt_external_shell() ? get_segment_size( info->shmid ) : 0;
 +    unsigned int i, slot = 0;
 +    size_t total = size;
 +

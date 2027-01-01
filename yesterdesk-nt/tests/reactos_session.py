@@ -22,13 +22,13 @@ config = json.loads(args.config.read_text())
 if config.get('shell') != 'reactos':
     raise SystemExit('Expected a ReactOS shell session configuration')
 prefix = Path(config['prefix']).resolve(strict=True)
-state = Path(config.get('state', str(Path.home() / '.local/state/win4wine')))
-env = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG='-all', WIN4WINE_EXTERNAL_SHELL='1',
-           WIN4WINE_FOLDER_SHELL=r'C:\ros\ros-explorer.exe',
-           WIN4WINE_SESSION_REQUEST='Z:' + str((state / 'session-request').resolve()).replace('/', '\\'))
+state = Path(config.get('state', str(Path.home() / '.local/state/yesterdesk-nt')))
+env = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG='-all', YESTERDESK_NT_EXTERNAL_SHELL='1',
+           YESTERDESK_NT_FOLDER_SHELL=r'C:\ros\ros-explorer.exe',
+           YESTERDESK_NT_SESSION_REQUEST='Z:' + str((state / 'session-request').resolve()).replace('/', '\\'))
 env.pop('WINEARCH', None)
 d = display.Display()
-class_atom = d.intern_atom('_WIN4WINE_CLASS')
+class_atom = d.intern_atom('_YESTERDESK_NT_CLASS')
 
 
 def wait(predicate, label, timeout=60):

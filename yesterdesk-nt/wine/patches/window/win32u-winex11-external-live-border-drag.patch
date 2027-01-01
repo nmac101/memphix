@@ -59,7 +59,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
      if (msg) NtUserPostMessage( lost, msg, 0, 0 );
  }
  
-+/* win4wine: the window whose border the user drags, while it gets its new size */
++/* yesterdesk-nt: the window whose border the user drags, while it gets its new size */
 +HWND sizing_window;
 +/* a second surface with the picture shown until it has painted, and whether that is
 + * newer than what is in the window's own surface */
@@ -234,7 +234,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +/*******************************************************************
 + *           stretch_sized_surface
 + *
-+ * win4wine: make the picture of a window whose border the user drags, in its new
++ * yesterdesk-nt: make the picture of a window whose border the user drags, in its new
 + * size, before the window paints: the old one with the frame and the caption's
 + * buttons at the new edges, and the pixels next to them repeated in between.
 + * The new part of a surface is white otherwise. It goes to a surface of its own:
@@ -324,7 +324,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    return TRUE;
 +}
 +
-+/* win4wine: show that picture; all of SURFACE, the window's own, follows when it has painted */
++/* yesterdesk-nt: show that picture; all of SURFACE, the window's own, follows when it has painted */
 +void show_stretched_surface( struct window_surface *surface )
 +{
 +    forget_surface_shape( sizing_surface );
@@ -335,7 +335,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    window_surface_unlock( surface );
 +}
 +
-+/* win4wine: before a step of the drag, and with HWND 0 after the last one */
++/* yesterdesk-nt: before a step of the drag, and with HWND 0 after the last one */
 +void start_sizing_window( HWND hwnd )
 +{
 +    if (hwnd) sizing_unpainted = has_paint_pending( hwnd );
@@ -350,7 +350,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +/*******************************************************************
 + *           paint_sized_window
 + *
-+ * win4wine: after a step of the drag. The next mouse move comes before WM_PAINT;
++ * yesterdesk-nt: after a step of the drag. The next mouse move comes before WM_PAINT;
 + * paint when the last time (LAST) is long ago, or the contents would only
 + * follow when the pointer stops.
 + */
@@ -366,7 +366,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    *last = NtGetTickCount();
 +}
 +
-+/* win4wine: while the user drags a border with the mouse, the screen shows the window as
++/* yesterdesk-nt: while the user drags a border with the mouse, the screen shows the window as
 + * large as the pointer has it, and the program gets a new size when it is done with the last
 + * one. PICTURE is what the window last painted; the screen has that, stretched to RECTS. */
 +static struct
@@ -520,7 +520,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    return ret;
 +}
 +
-+/* win4wine: the program gives HWND a new size: until each part has painted, also one that
++/* yesterdesk-nt: the program gives HWND a new size: until each part has painted, also one that
 + * does so later on, its surface has the picture there and not white or the old border.
 + * What the surface has of the old client area (OLD_RECTS, if it is the same surface)
 + * stays: the window keeps it, and child windows that move take their pixels from there. */
@@ -544,7 +544,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +/*******************************************************************
 + *           show_followed_window
 + *
-+ * win4wine: show the window as if WINDOW_RECT were its rectangle (NULL: where the screen
++ * yesterdesk-nt: show the window as if WINDOW_RECT were its rectangle (NULL: where the screen
 + * has it, with a new picture). The program does not notice.
 + */
 +BOOL show_followed_window( const RECT *window_rect )
@@ -598,13 +598,13 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    return ret;
 +}
 +
-+/* win4wine: show what the window has painted since the last picture, if it has */
++/* yesterdesk-nt: show what the window has painted since the last picture, if it has */
 +void update_followed_window(void)
 +{
 +    if (followed.hwnd && followed.shown && take_followed_picture()) show_followed_window( NULL );
 +}
 +
-+/* win4wine: the window has the size that the screen shows, and has painted: show it itself */
++/* yesterdesk-nt: the window has the size that the screen shows, and has painted: show it itself */
 +BOOL settle_followed_window(void)
 +{
 +    struct window_surface *surface;
@@ -629,7 +629,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    return TRUE;
 +}
 +
-+/* win4wine: from now on show_followed_window sets what the screen shows of HWND; not
++/* yesterdesk-nt: from now on show_followed_window sets what the screen shows of HWND; not
 + * where the driver cannot tell where the pointer is and do so */
 +BOOL start_followed_window( HWND hwnd )
 +{
@@ -652,7 +652,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    return FALSE;
 +}
 +
-+/* win4wine: the screen shows the window itself again, in its own size */
++/* yesterdesk-nt: the screen shows the window itself again, in its own size */
 +void stop_followed_window(void)
 +{
 +    struct window_surface *surface;
@@ -681,7 +681,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    window_surface_release( surface );
 +}
 +
-+/* win4wine: the rectangles that the screen shows HWND with, when it is not at its own */
++/* yesterdesk-nt: the rectangles that the screen shows HWND with, when it is not at its own */
 +BOOL get_followed_window_rects( HWND hwnd, struct window_rects *rects )
 +{
 +    if (!hwnd || hwnd != followed.hwnd) return FALSE;
@@ -689,7 +689,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    return TRUE;
 +}
 +
-+/* win4wine: let a window whose border the user drags paint now */
++/* yesterdesk-nt: let a window whose border the user drags paint now */
 +void paint_followed_window( HWND hwnd )
 +{
 +    sizing_painter = hwnd;
@@ -727,11 +727,11 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
      BOOL flushed = FALSE;
      void *color_bits;
  
-+    /* win4wine: the screen shows a picture of the window in another size */
++    /* yesterdesk-nt: the screen shows a picture of the window in another size */
 +    if (followed.shown && surface->hwnd == followed.hwnd && surface != sizing_surface) return;
      /* the bounds stay dirty, for the flush after its paint */
--    if (win4wine_external_shell() && (frame_held( surface ) || surface_held( surface ))) return;
-+    if (win4wine_external_shell() && surface != sizing_surface && (frame_held( surface ) || surface_held( surface ))) return;
+-    if (yesterdesk_nt_external_shell() && (frame_held( surface ) || surface_held( surface ))) return;
++    if (yesterdesk_nt_external_shell() && surface != sizing_surface && (frame_held( surface ) || surface_held( surface ))) return;
  
      window_surface_lock( surface );
  
@@ -739,7 +739,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
      RECT rect;
      UINT flags = UPDATE_NONCLIENT | UPDATE_ERASE | UPDATE_PAINT | UPDATE_INTERNALPAINT | UPDATE_NOCHILDREN;
  
-+    if (win4wine_external_shell()) follow_pointer();
++    if (yesterdesk_nt_external_shell()) follow_pointer();
      if (has_caret( hwnd )) NtUserHideCaret( hwnd );
  
      if (!(hrgn = send_ncpaint( hwnd, NULL, &flags ))) return 0;
@@ -750,7 +750,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
      return TRUE;
  }
  
-+/* win4wine: the border that the user drags with the mouse, for follow_pointer */
++/* yesterdesk-nt: the border that the user drags with the mouse, for follow_pointer */
 +static struct
 +{
 +    HWND hwnd;
@@ -807,7 +807,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 +/***********************************************************************
 + *           follow_pointer
 + *
-+ * win4wine: show the border that the user drags where the pointer is now. The program can
++ * yesterdesk-nt: show the border that the user drags where the pointer is now. The program can
 + * take longer over a new size than the screen shows a picture: also called while it does.
 + */
 +void follow_pointer(void)
@@ -865,7 +865,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 +/***********************************************************************
 + *           get_dragged_message
 + *
-+ * win4wine: the next message while a border follows the pointer. When there is none, the
++ * yesterdesk-nt: the next message while a border follows the pointer. When there is none, the
 + * program gets the size (RECT) that the screen has, REST_MS after the last one (at *LAST).
 + * 1: a message, 0: WM_QUIT, -1: the program chose another size.
 + */
@@ -934,7 +934,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
      }
      pointer_rect = sizing_rect;
 +    can_follow = !parent && syscommand == SC_SIZE && thickframe && !outside_work_area && !dragged.hwnd &&
-+                 (NtUserGetKeyState( VK_LBUTTON ) & 0x8000) && win4wine_external_shell();
++                 (NtUserGetKeyState( VK_LBUTTON ) & 0x8000) && yesterdesk_nt_external_shell();
  
      if (on_left_border( hittest ))
      {
@@ -957,7 +957,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 +        }
 +        else
 +        {
-+            if (moved && syscommand == SC_SIZE && win4wine_external_shell()) keep_drag_capture( hwnd );
++            if (moved && syscommand == SC_SIZE && yesterdesk_nt_external_shell()) keep_drag_capture( hwnd );
 +            if (!NtUserGetMessage( &msg, 0, 0, 0 )) break;
 +        }
          if (NtUserCallMsgFilter( &msg, MSGF_SIZE )) continue;
@@ -1056,7 +1056,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
                  else
                  {
                      RECT rect = sizing_rect;
-+                    BOOL whole = !parent && syscommand == SC_SIZE && win4wine_external_shell();
++                    BOOL whole = !parent && syscommand == SC_SIZE && yesterdesk_nt_external_shell();
 +
                      map_window_points( 0, parent, (POINT *)&rect, 2, get_thread_dpi() );
 +                    if (whole) start_sizing_window( hwnd );
@@ -1091,7 +1091,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 +        }
 +        end_dragged_window();
 +    }
-+    if (win4wine_external_shell()) start_sizing_window( 0 );
++    if (yesterdesk_nt_external_shell()) start_sizing_window( 0 );
  
      set_capture_window( 0, GUI_INMOVESIZE, NULL );
      NtUserReleaseDC( parent, hdc );
@@ -1102,7 +1102,7 @@ diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
  LRESULT WINAPI NtUserMessageCall( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
                                    void *result_info, DWORD type, BOOL ansi )
  {
-+    if (win4wine_external_shell()) follow_pointer();
++    if (yesterdesk_nt_external_shell()) follow_pointer();
      switch (type)
      {
      case NtUserScrollBarWndProc:
@@ -1168,13 +1168,13 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
      toplevel = NtUserGetAncestor( hwnd, GA_ROOT );
 @@ -2797,7 +2797,8 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
           * is set, which sends the whole new surface, still white */
-         if (win4wine_external_shell() && !is_child && new_surface && new_surface != &dummy_surface && !is_layered &&
+         if (yesterdesk_nt_external_shell() && !is_child && new_surface && new_surface != &dummy_surface && !is_layered &&
              ((swp_flags & SWP_SHOWWINDOW) ||
 -             ((swp_flags & SWP_STATECHANGED) && old_surface && old_surface != new_surface)))
 +             ((swp_flags & SWP_STATECHANGED) && old_surface && old_surface != new_surface) ||
 +             (hwnd == sizing_window && !(swp_flags & SWP_NOSIZE))))
              hold_window_surface( new_surface, hwnd );
-         if (surface_clip || !win4wine_external_shell() || has_other_process_child( surface_win ))
+         if (surface_clip || !yesterdesk_nt_external_shell() || has_other_process_child( surface_win ))
              update_surface_region( surface_win );
 @@ -2854,6 +2855,11 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
              copy_screen_to_new_surface( hwnd, &new_rects->window );
@@ -1189,7 +1189,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
              {
                  RECT rects[2] = {valid_rects[0], valid_rects[1]};
 @@ -2913,8 +2919,21 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
-         if (!owner_hint && !win4wine_external_shell()) owner_hint = NtUserWindowFromPoint(new_rects->window.left - 1, new_rects->window.top - 1);
+         if (!owner_hint && !yesterdesk_nt_external_shell()) owner_hint = NtUserWindowFromPoint(new_rects->window.left - 1, new_rects->window.top - 1);
          if (owner_hint) owner_hint = NtUserGetAncestor(owner_hint, GA_ROOT);
  
 +        /* made smaller: the picture first, or the window loses its edges for a moment */
@@ -1200,7 +1200,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 +            show_stretched_surface( new_surface );
 +            stretched = FALSE;
 +        }
-+        /* win4wine: the screen has the size of the pointer, not yet the program's */
++        /* yesterdesk-nt: the screen has the size of the pointer, not yet the program's */
 +        if (!is_child && get_followed_window_rects( hwnd, &followed_rects ))
 +            monitor_rects = map_window_rects_virt_to_raw( followed_rects, dpi );
          user_driver->pWindowPosChanged( hwnd, insert_after, owner_hint, swp_flags, &monitor_rects,
@@ -1214,7 +1214,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
              winpos->hwndInsertAfter = swp_owner_popups( winpos->hwnd, winpos->hwndInsertAfter );
      }
  
-+    /* win4wine: child windows that move as the user drags the border may lie over each
++    /* yesterdesk-nt: child windows that move as the user drags the border may lie over each
 +     * other's old place, not painted yet: they paint again instead of taking their pixels along */
 +    if (sizing_window && !(winpos->flags & SWP_NOMOVE) && winpos->hwnd != sizing_window &&
 +        NtUserGetAncestor( winpos->hwnd, GA_ROOT ) == sizing_window)
@@ -1228,7 +1228,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
      }
  
 -    if(!(orig_flags & SWP_DEFERERASE))
-+    /* win4wine: while the user drags the border, the background waits for the paint */
++    /* yesterdesk-nt: while the user drags the border, the background waits for the paint */
 +    if (!(orig_flags & SWP_DEFERERASE) &&
 +        !(sizing_window && NtUserGetAncestor( winpos->hwnd, GA_ROOT ) == sizing_window))
      {
@@ -1238,7 +1238,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
  
      TRACE( "hwnd %p, after %p, %d,%d (%dx%d), flags %08x\n", hwnd, after, x, y, cx, cy, flags );
      if(TRACE_ON(win)) dump_winpos_flags(flags);
-+    if (win4wine_external_shell()) follow_pointer();
++    if (yesterdesk_nt_external_shell()) follow_pointer();
  
      if (is_broadcast( hwnd ))
      {
@@ -1249,9 +1249,9 @@ diff --git a/dlls/winex11.drv/bitblt.c b/dlls/winex11.drv/bitblt.c
      }
  }
  
-+/* win4wine: the window that has the shape of its new, smaller size until it has that size */
++/* yesterdesk-nt: the window that has the shape of its new, smaller size until it has that size */
 +Window sized_shape_window;
-+/* win4wine: the window that gets this place and size (in the root window) with its next picture */
++/* yesterdesk-nt: the window that gets this place and size (in the root window) with its next picture */
 +Window followed_window;
 +RECT followed_rect;
 +
@@ -1270,7 +1270,7 @@ diff --git a/dlls/winex11.drv/bitblt.c b/dlls/winex11.drv/bitblt.c
                  ptr[x] |= alpha_bits;
      }
  
-+    /* win4wine: place, size, shape and picture change at once, or the edges are cut for a moment */
++    /* yesterdesk-nt: place, size, shape and picture change at once, or the edges are cut for a moment */
 +    if ((grabbed = (followed_window && followed_window == surface->window)))
 +    {
 +        XGrabServer( gdi_display );
@@ -1287,7 +1287,7 @@ diff --git a/dlls/winex11.drv/bitblt.c b/dlls/winex11.drv/bitblt.c
  #endif /* HAVE_LIBXSHAPE */
      }
 +#ifdef HAVE_LIBXSHAPE
-+    /* win4wine: the window gets this size next; until then its old edges would stay visible */
++    /* yesterdesk-nt: the window gets this size next; until then its old edges would stay visible */
 +    if (!shape_bits && window_is_sizing( window_surface->hwnd ) == 2)
 +    {
 +        XRectangle size = { 0, 0, window_surface->bounds.right, window_surface->bounds.bottom };
@@ -1312,7 +1312,7 @@ diff --git a/dlls/winex11.drv/mouse.c b/dlls/winex11.drv/mouse.c
          POINT old = *pos;
          *pos = root_to_virtual_screen( winX, winY );
          TRACE( "pointer at %s server pos %s\n", wine_dbgstr_point(pos), wine_dbgstr_point(&old) );
-+        /* win4wine: a window's border no longer follows the pointer once the button is up,
++        /* yesterdesk-nt: a window's border no longer follows the pointer once the button is up,
 +         * also before this thread has read that event */
 +        if (window_is_sizing( 0 ) && !(xstate & (Button1Mask | Button2Mask | Button3Mask))) ret = FALSE;
      }
@@ -1326,7 +1326,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
      if (!data->managed || data->embedded) return FALSE; /* window is not managed or is embedded, safe to make changes */
      if (data->pending_state.wm_state == WithdrawnState) return FALSE; /* window is unmapped, should be safe to make any change */
 -    if (data->configure_serial) return TRUE; /* another config update is pending, wait for it to complete */
-+    /* another config update is pending, wait for it to complete; win4wine: not while the
++    /* another config update is pending, wait for it to complete; yesterdesk-nt: not while the
 +     * user drags the border, as the picture in the new size is drawn right away */
 +    if (data->configure_serial && !window_is_sizing( data->hwnd )) return TRUE;
      /* delay any config request when a _NET_WM_STATE or _MOTIF_WM_HINTS change which might trigger a ConfigureNotify is in flight */
@@ -1336,7 +1336,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
      UINT flags;
  
      if (!data->managed) return 0; /* unmanaged windows are managed by the Win32 side */
-+    if (data->followed) return 0; /* win4wine: so is this one, for now */
++    if (data->followed) return 0; /* yesterdesk-nt: so is this one, for now */
      if (is_virtual_desktop()) return 0; /* ignore window manager config changes in virtual desktop mode */
      if (data->desired_state.wm_state != NormalState) return 0; /* ignore config changes on invisible/minimized windows */
  
@@ -1344,7 +1344,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
  
      TRACE( "hwnd %p, swp_flags %#x, shaped %u, rects %s\n", hwnd, swp_flags, shaped, debugstr_window_rects( rects ) );
  
-+    /* win4wine: win32u makes the picture in the new size next; the X server may not
++    /* yesterdesk-nt: win32u makes the picture in the new size next; the X server may not
 +     * have read the last one from that shared memory yet */
 +    if (window_is_sizing( hwnd )) XSync( gdi_display, False );
      if (!data && !(data = X11DRV_create_win_data( hwnd, rects ))) return FALSE; /* use default surface */
@@ -1354,7 +1354,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
  }
  
  
-+/* win4wine: wait until the window manager has given the window the size that
++/* yesterdesk-nt: wait until the window manager has given the window the size that
 + * was asked for: about 1 ms, and 50 ms at most. What is drawn outside of the
 + * old size before that is lost. */
 +static void wait_window_size( HWND hwnd )
@@ -1378,7 +1378,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
 +    }
 +}
 +
-+/* win4wine: the border of a window that the user drags follows the pointer, more often than
++/* yesterdesk-nt: the border of a window that the user drags follows the pointer, more often than
 + * its program gets a new size. Until that ends the window manager is not asked, as the
 + * answers come too late to change the size, the shape and the picture at once. */
 +static BOOL follow_window( struct x11drv_win_data *data, UINT swp_flags )
@@ -1423,7 +1423,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
      struct window_rects old_rects;
      BOOL is_managed, was_fullscreen, activate = !(swp_flags & SWP_NOACTIVATE), fullscreen = !!(swp_flags & WINE_SWP_FULLSCREEN);
  
-+    /* win4wine: a window made smaller already got its picture, on the other connection:
++    /* yesterdesk-nt: a window made smaller already got its picture, on the other connection:
 +     * the X server must have drawn it before the window loses its old edges */
 +    if (window_is_sizing( hwnd ) == 2) XSync( gdi_display, False );
 +
@@ -1434,7 +1434,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
          new_style &= ~WS_VISIBLE;
      }
  
-+    if (win4wine_external_shell() && follow_window( data, swp_flags ))
++    if (yesterdesk_nt_external_shell() && follow_window( data, swp_flags ))
 +    {
 +        release_win_data( data );
 +        return;
@@ -1514,7 +1514,7 @@ diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
      unsigned long net_wm_icon_serial;  /* serial of last pending _NET_WM_ICON request */
      BOOL preserve_no_redraw;          /* opt-in popup shown without redrawing */
      BOOL show_through;                /* opt-in popup: no X background */
-+    BOOL followed;                    /* win4wine: its border follows the pointer, without the window manager */
++    BOOL followed;                    /* yesterdesk-nt: its border follows the pointer, without the window manager */
      Window shadows[2];                /* opt-in drop shadow windows: right and bottom, or one for a region */
      BOOL shadow_pending;              /* mapped before its class asked for the shadow */
      RECT no_redraw_rect;              /* pending raw visible rectangle */

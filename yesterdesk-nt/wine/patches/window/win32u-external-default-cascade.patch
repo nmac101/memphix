@@ -11,7 +11,7 @@ size of three quarters of its width by three quarters of its height minus
 take precedence.
 Change: the same, with the slot kept in a property of the desktop window so
 that all processes share it.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0049.
 ---
  dlls/win32u/window.c | 37 +++++++++++++++++++++++++++++++++++--
@@ -25,7 +25,7 @@ index 6c2c0cb..51d5084 100644
  #include "wine/opengl_driver.h"
  #include "wine/server.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  
@@ -40,7 +40,7 @@ index 6c2c0cb..51d5084 100644
 + * through the desktop window, as XP keeps one sequence per desktop. */
 +static void external_cascade_position( const RECT *work, int *x, int *y )
 +{
-+    static const WCHAR prop[] = {'_','_','w','i','n','4','w','i','n','e','_','c','a','s','c','a','d','e',0};
++    static const WCHAR prop[] = {'_','_','y','e','s','t','e','r','d','e','s','k','_','n','t','_','c','a','s','c','a','d','e',0};
 +    HWND desktop = get_desktop_window();
 +    int step_x = muldiv( 22, get_system_dpi(), 96 );
 +    int step_y = get_system_metrics( SM_CYSIZE ) + get_system_metrics( SM_CYFRAME );
@@ -62,7 +62,7 @@ index 6c2c0cb..51d5084 100644
              if (!is_default_coord( cs->y )) *sw = cs->y;
 -            cs->x = (params->dwFlags & STARTF_USEPOSITION) ? params->dwX : mon_info.rcWork.left;
 -            cs->y = (params->dwFlags & STARTF_USEPOSITION) ? params->dwY : mon_info.rcWork.top;
-+            if (!(params->dwFlags & STARTF_USEPOSITION) && win4wine_external_shell())
++            if (!(params->dwFlags & STARTF_USEPOSITION) && yesterdesk_nt_external_shell())
 +                external_cascade_position( &mon_info.rcWork, &cs->x, &cs->y );
 +            else
 +            {
@@ -76,7 +76,7 @@ index 6c2c0cb..51d5084 100644
                  cs->cx = params->dwXSize;
                  cs->cy = params->dwYSize;
              }
-+            else if (win4wine_external_shell())
++            else if (yesterdesk_nt_external_shell())
 +            {
 +                /* XP: three quarters of the work area, independent of the
 +                 * cascade slot, and 23px (96 DPI) shorter in both themes. */

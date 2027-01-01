@@ -166,10 +166,10 @@ struct client
     X_(_NET_CURRENT_DESKTOP) X_(_NET_WM_STATE) X_(_NET_WM_STATE_HIDDEN) X_(_NET_WM_STATE_MAXIMIZED_VERT) \
     X_(_NET_WM_STATE_MAXIMIZED_HORZ) X_(_NET_WM_STATE_ABOVE) X_(_NET_WM_STATE_FULLSCREEN) X_(_NET_WM_STATE_MODAL) X_(_NET_WM_WINDOW_TYPE) \
     X_(_NET_WM_WINDOW_TYPE_DESKTOP) X_(_NET_WM_WINDOW_TYPE_DOCK) X_(_NET_WM_ICON) X_(_NET_FRAME_EXTENTS) \
-    X_(_NET_CLOSE_WINDOW) X_(_NET_WM_STRUT) X_(_NET_WM_STRUT_PARTIAL) X_(_WIN4WINE_CLASS) X_(_WIN4WINE_HWND) \
+    X_(_NET_CLOSE_WINDOW) X_(_NET_WM_STRUT) X_(_NET_WM_STRUT_PARTIAL) X_(_YESTERDESK_NT_CLASS) X_(_YESTERDESK_NT_HWND) \
     X_(WM_STATE) X_(WM_PROTOCOLS) X_(WM_TAKE_FOCUS) X_(WM_DELETE_WINDOW) X_(WM_CHANGE_STATE) \
-    X_(_MOTIF_WM_HINTS) X_(_NET_WM_PING) X_(_WIN4WINE_LOCK) \
-    X_(_NET_WM_USER_TIME) X_(_WIN4WINE_WAKE) X_(_NET_WM_PID) X_(_NET_WM_MOVERESIZE)
+    X_(_MOTIF_WM_HINTS) X_(_NET_WM_PING) X_(_YESTERDESK_NT_LOCK) \
+    X_(_NET_WM_USER_TIME) X_(_YESTERDESK_NT_WAKE) X_(_NET_WM_PID) X_(_NET_WM_MOVERESIZE)
 
 static struct
 {
@@ -824,7 +824,7 @@ static void free_client(struct client *c)
  * window to stack, but the desktop to the user. */
 static enum kind window_kind(xcb_window_t w, int *show_desktop)
 {
-    xcb_get_property_reply_t *r = get_property(w, A._WIN4WINE_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+    xcb_get_property_reply_t *r = get_property(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
     char cls[256] = "";
     uint32_t *types;
     int type_count, is_desktop = 0, is_dock = 0;
@@ -850,7 +850,7 @@ static enum kind window_kind(xcb_window_t w, int *show_desktop)
     }
     free(r);
     if (!strcmp(cls, "dv2controlhost")) return KIND_POPUP;
-    if (!strcmp(cls, "win4wineproxy")) return KIND_PROXY;
+    if (!strcmp(cls, "yesterdesk-ntproxy")) return KIND_PROXY;
     /* A top-level WorkerW is not the desktop: XP's Show Desktop moves the
      * desktop's icons into one and raises it over the minimized windows,
      * just below the taskbar (measured on the reference XP machine). */
@@ -894,9 +894,9 @@ static int wants_decorations(xcb_window_t w)
 static void refresh(struct client *c, xcb_atom_t atom)
 {
     xcb_get_property_reply_t *r;
-    if (!atom || atom == A._WIN4WINE_HWND)
+    if (!atom || atom == A._YESTERDESK_NT_HWND)
     {
-        r = get_property(c->id, A._WIN4WINE_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        r = get_property(c->id, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
         c->hwnd = 0;
         if (r && r->type != XCB_ATOM_NONE && xcb_get_property_value_length(r) > 0)
         {
@@ -2680,8 +2680,8 @@ static void manage_window(xcb_window_t w, int iconic)
         if (!g) return;
         /* First: what changes after the questions below is notified. */
         xcb_change_window_attributes(conn, w, XCB_CW_EVENT_MASK, &mask);
-        ask_property(w, A._WIN4WINE_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
-        ask_property(w, A._WIN4WINE_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        ask_property(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        ask_property(w, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
         ask_property(w, A._NET_WM_NAME, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
         ask_property(w, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 1 << 16);
         ask_property(w, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
@@ -3197,7 +3197,7 @@ static int security_dialog(void)
 {
     static pid_t running;
     static char program[PATH_MAX];
-    const char *shell = getenv("WIN4WINE_SHELL");
+    const char *shell = getenv("YESTERDESK_NT_SHELL");
     if (!shell || strcmp(shell, "win2k")) return 0;
     if (!program[0])
     {
@@ -4223,8 +4223,8 @@ static int changes_bridge(xcb_generic_event_t *e)
         xcb_property_notify_event_t *notify = (xcb_property_notify_event_t *)e;
         if (notify->window == root) return 0;
         c = find_client(notify->window);
-        if (c && c->hwnd && c->kind == KIND_NORMAL && notify->atom != A._WIN4WINE_HWND &&
-            notify->atom != A._WIN4WINE_CLASS && notify->atom != A._NET_WM_WINDOW_TYPE)
+        if (c && c->hwnd && c->kind == KIND_NORMAL && notify->atom != A._YESTERDESK_NT_HWND &&
+            notify->atom != A._YESTERDESK_NT_CLASS && notify->atom != A._NET_WM_WINDOW_TYPE)
             return 0;
     }
     return 2;
@@ -4275,7 +4275,7 @@ static int wake_input_method(int wait)
         if (reply && reply->owner)
         {
             xcb_client_message_event_t event = {.response_type = XCB_CLIENT_MESSAGE, .format = 32,
-                                                .window = reply->owner, .type = A._WIN4WINE_WAKE};
+                                                .window = reply->owner, .type = A._YESTERDESK_NT_WAKE};
             xcb_send_event(conn, 0, reply->owner, 0, (const char *)&event);
         }
         free(reply);
@@ -4428,7 +4428,7 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->override_redirect)
         {
             xcb_get_property_reply_t *r =
-                get_property(e->window, A._WIN4WINE_LOCK, XCB_GET_PROPERTY_TYPE_ANY, 1);
+                get_property(e->window, A._YESTERDESK_NT_LOCK, XCB_GET_PROPERTY_TYPE_ANY, 1);
             if (r && r->type != XCB_ATOM_NONE) lock_window = e->window;
             free(r);
             if (lock_window) end_program_drag(); /* it takes the pointer */
@@ -4437,7 +4437,7 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->override_redirect && !in_list(overlays, overlay_count, e->window))
         {
             xcb_get_property_reply_t *r =
-                get_property(e->window, A._WIN4WINE_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+                get_property(e->window, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
             char cls[64] = "";
             if (r && r->type != XCB_ATOM_NONE && r->format == 8)
             {
@@ -4452,7 +4452,7 @@ static void handle_event(xcb_generic_event_t *ev)
                 if (length - start >= (int)sizeof(cls)) cls[0] = 0;
             }
             free(r);
-            if (!strcmp(cls, "win4winestartbutton") || !strcmp(cls, "desktop user picture"))
+            if (!strcmp(cls, "yesterdesk-ntstartbutton") || !strcmp(cls, "desktop user picture"))
             {
                 GROW(overlays, overlay_count, overlay_capacity);
                 overlays[overlay_count++] = e->window;
@@ -4577,10 +4577,10 @@ static void handle_event(xcb_generic_event_t *ev)
         if (!c) break;
         if (e->atom == A._NET_WM_ICON || e->atom == XCB_ATOM_WM_HINTS) c->icon_dirty = 1;
         refresh(c, e->atom ? e->atom : (xcb_atom_t)-1);
-        if (e->atom == A._WIN4WINE_CLASS || e->atom == A._NET_WM_WINDOW_TYPE) c->kind = window_kind(e->window, &c->show_desktop);
-        if (e->atom == A._WIN4WINE_CLASS || e->atom == A._WIN4WINE_HWND) update_redirect(c);
+        if (e->atom == A._YESTERDESK_NT_CLASS || e->atom == A._NET_WM_WINDOW_TYPE) c->kind = window_kind(e->window, &c->show_desktop);
+        if (e->atom == A._YESTERDESK_NT_CLASS || e->atom == A._YESTERDESK_NT_HWND) update_redirect(c);
         if (c->kind == KIND_PROXY && !is_frame(e->window)) xcb_unmap_window(conn, e->window);
-        if (c->kind == KIND_DOCK || e->atom == A._WIN4WINE_CLASS || e->atom == A._NET_WM_WINDOW_TYPE) workarea();
+        if (c->kind == KIND_DOCK || e->atom == A._YESTERDESK_NT_CLASS || e->atom == A._NET_WM_WINDOW_TYPE) workarea();
         break;
     }
     case XCB_BUTTON_PRESS:
@@ -4937,7 +4937,7 @@ static void setup_wm(void)
                       XCB_COPY_FROM_PARENT, 0, NULL);
     set_one(root, A._NET_SUPPORTING_WM_CHECK, XCB_ATOM_WINDOW, support);
     set_one(support, A._NET_SUPPORTING_WM_CHECK, XCB_ATOM_WINDOW, support);
-    xcb_change_property(conn, XCB_PROP_MODE_REPLACE, support, A._NET_WM_NAME, A.UTF8_STRING, 8, 8, "win4wine");
+    xcb_change_property(conn, XCB_PROP_MODE_REPLACE, support, A._NET_WM_NAME, A.UTF8_STRING, 8, 8, "yesterdesk-nt");
     {
         uint32_t supported[] = {
             A._NET_SUPPORTED, A._NET_SUPPORTING_WM_CHECK, A._NET_CLIENT_LIST, A._NET_CLIENT_LIST_STACKING,

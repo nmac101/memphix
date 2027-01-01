@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"win4wine/w4w/internal/omap"
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/omap"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // Default names a key's default value (None in Python) in Reg.Add.

@@ -223,7 +223,7 @@ static guint letters(const char *server, const char *share)
 static int take_lock(void)
 {
     const char *runtime = g_getenv("XDG_RUNTIME_DIR");
-    char *path = g_strdup_printf("%s/win4wine-smb-%u.lock", runtime && *runtime ? runtime : g_get_tmp_dir(),
+    char *path = g_strdup_printf("%s/yesterdesk-nt-smb-%u.lock", runtime && *runtime ? runtime : g_get_tmp_dir(),
                                  (unsigned)getuid());
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
 
@@ -307,8 +307,8 @@ static gboolean mount_again(const char *server, const char *share, const char *t
 {
     const char *runtime = g_getenv("XDG_RUNTIME_DIR");
     char *directory = g_strdup(runtime && *runtime ? runtime : g_get_tmp_dir());
-    char *request = g_strdup_printf("%s/win4wine-netdrive-%u.request", directory, (unsigned)getpid());
-    char *result = g_strdup_printf("%s/win4wine-netdrive-%u.result", directory, (unsigned)getpid());
+    char *request = g_strdup_printf("%s/yesterdesk-nt-netdrive-%u.request", directory, (unsigned)getpid());
+    char *result = g_strdup_printf("%s/yesterdesk-nt-netdrive-%u.result", directory, (unsigned)getpid());
     char *user = link_login(target, "user"), *domain = link_login(target, "domain");
     char *text = g_strdup_printf("op=mount\nresult=%s\nserver=%s\nshare=%s\nuser=%s\ndomain=%s\n", result, server,
                                  share, user, domain);

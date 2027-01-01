@@ -109,8 +109,8 @@ int main(int argc, char **argv)
     int size, win7;
 
     if (argc > 1) lstrcpynA(shell, argv[1], sizeof(shell));
-    else if (!GetEnvironmentVariableA("WIN4WINE_EXTERNAL_SHELL", NULL, 0)) shell[0] = 0;
-    else if (GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell)) - 1 >= sizeof(shell) - 1) lstrcpyA(shell, "xp");
+    else if (!GetEnvironmentVariableA("YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0)) shell[0] = 0;
+    else if (GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell)) - 1 >= sizeof(shell) - 1) lstrcpyA(shell, "xp");
     if (lstrcmpiA(shell, "xp") && lstrcmpiA(shell, "win2k") && lstrcmpiA(shell, "win7"))
     {
         printf("SKIP: not the Windows 2000, XP or Windows 7 shell session\n");

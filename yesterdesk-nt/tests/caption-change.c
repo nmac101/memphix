@@ -94,7 +94,7 @@ int main(int argc, char **argv)
     static const WCHAR *titles[] = {L"a much longer title than before, which does not fit into the window at all, never",
                                     L"b", L"", L"\x65e5\x672c\x8a9e title"};
     BITMAPINFO info = {{sizeof(BITMAPINFOHEADER), WIDTH, -HEIGHT, 1, 32, BI_RGB, 0, 0, 0, 0, 0}, {{0}}};
-    WNDCLASSW cls = {.lpfnWndProc = proc, .lpszClassName = L"Win4WineCaptionChange", .hbrBackground = (HBRUSH)(COLOR_WINDOW + 1)};
+    WNDCLASSW cls = {.lpfnWndProc = proc, .lpszClassName = L"YesterDeskNtCaptionChange", .hbrBackground = (HBRUSH)(COLOR_WINDOW + 1)};
     HWND hwnd;
     int k, i;
 

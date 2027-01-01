@@ -31,7 +31,7 @@ inserted and edited in the command line without overlapping. A probe that
 writes Japanese, full-width and half-width text with WriteConsoleW gives
 the same pixels on the reference XP and in Wine (8x18 cells, text and
 cursor); GetConsoleFontSize and GetTextMetrics were measured on both.
-Scope: only with WIN4WINE_EXTERNAL_SHELL in the console's environment.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL in the console's environment.
 ---
  programs/conhost/conhost.c |  67 +++++++++++++++++----
  programs/conhost/conhost.h |   7 ++-
@@ -46,7 +46,7 @@ index 8298743..348b6a8 100644
  
  #include "wine/server.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(console);
  
@@ -67,7 +67,7 @@ index 8298743..348b6a8 100644
 +    static BOOL last_dbcs;
 +    CPINFO info;
 +
-+    if (enabled < 0) enabled = win4wine_external_shell();
++    if (enabled < 0) enabled = yesterdesk_nt_external_shell();
 +    if (!enabled || !console->window || console->tty_output) return FALSE;
 +    if (console->output_cp != last_cp)
 +    {
@@ -204,7 +204,7 @@ index d348515..55cd99c 100644
  }
  
 +
-+/* win4wine: double-width cells for DBCS code pages (conhost.c) */
++/* yesterdesk-nt: double-width cells for DBCS code pages (conhost.c) */
 +BOOL wide_cells( struct console *console );
 +unsigned int char_cells( struct console *console, WCHAR ch );
 +
@@ -219,7 +219,7 @@ index f8fc701..c52b706 100644
  #include <winreg.h>
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(console);
  
@@ -343,7 +343,7 @@ index f8fc701..c52b706 100644
          if (!ptr) return;
          nbl = max( (console->active->font.height * size) / 100, 1 );
 +        /* XP rounds up: 25% of an 18-pixel cell is 5 rows (reference machine). */
-+        if (win4wine_external_shell())
++        if (yesterdesk_nt_external_shell())
 +            nbl = min( max( (console->active->font.height * size + 99) / 100, 1 ), console->active->font.height );
          for (j = console->active->font.height - nbl; j < console->active->font.height; j++)
          {
@@ -354,7 +354,7 @@ index f8fc701..c52b706 100644
      /* FIXME: use maximum width for DBCS codepages since some chars take two cells */
 -    if (GetCPInfo( cp, &cpinfo ) && cpinfo.MaxCharSize == 2)
 +    /* (an external shell gives such characters two cells, see wide_cells) */
-+    if (GetCPInfo( cp, &cpinfo ) && cpinfo.MaxCharSize == 2 && !win4wine_external_shell())
++    if (GetCPInfo( cp, &cpinfo ) && cpinfo.MaxCharSize == 2 && !yesterdesk_nt_external_shell())
          config->cell_width  = tm.tmMaxCharWidth;
  
      return font;
@@ -473,7 +473,7 @@ index f8fc701..c52b706 100644
 +     * reach the reader (external shell only). */
 +    if (sh == ~0)
 +    {
-+        if (!win4wine_external_shell()) return;
++        if (!yesterdesk_nt_external_shell()) return;
 +        sh = 0;
 +    }
      ir.EventType = KEY_EVENT;

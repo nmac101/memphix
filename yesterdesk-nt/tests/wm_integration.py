@@ -29,8 +29,8 @@ def make(title, x, y, width, height, cls=None):
                            background_pixel=0x406080, event_mask=X.StructureNotifyMask)
     w.set_wm_name(title)
     if cls:
-        w.change_property(atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, cls.encode())
-        w.change_property(atom('_WIN4WINE_HWND'), Xatom.CARDINAL, 32, [w.id])
+        w.change_property(atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, cls.encode())
+        w.change_property(atom('_YESTERDESK_NT_HWND'), Xatom.CARDINAL, 32, [w.id])
     w.map()
     d.flush()
     return w
@@ -89,8 +89,8 @@ try:
     # puts in full screen: it stays below the taskbar, and Alt+F4 on it is
     # the desktop's, as closing it would take the icons with it.
     worker = root.create_window(0, 0, g.width, g.height, 0, X.CopyFromParent, X.InputOutput, X.CopyFromParent)
-    worker.change_property(atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, b'WorkerW')
-    worker.change_property(atom('_WIN4WINE_HWND'), Xatom.CARDINAL, 32, [worker.id])
+    worker.change_property(atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, b'WorkerW')
+    worker.change_property(atom('_YESTERDESK_NT_HWND'), Xatom.CARDINAL, 32, [worker.id])
     worker.change_property(atom('_NET_WM_STATE'), Xatom.ATOM, 32, [atom('_NET_WM_STATE_FULLSCREEN')])
     worker.map()
     windows.append(worker)
@@ -139,8 +139,8 @@ try:
         windows.append(dialog)
         dialog.set_wm_transient_for(owner)
         if kind == 'Wine':
-            dialog.change_property(atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, b'#32770')
-            dialog.change_property(atom('_WIN4WINE_HWND'), Xatom.CARDINAL, 32, [dialog.id])
+            dialog.change_property(atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, b'#32770')
+            dialog.change_property(atom('_YESTERDESK_NT_HWND'), Xatom.CARDINAL, 32, [dialog.id])
             hints = atom('_MOTIF_WM_HINTS')
             owner.change_property(hints, hints, 32, [3, 4, 0, 0, 0])
             dialog.change_property(hints, hints, 32, [3, 4 | 32, 0, 0, 0])

@@ -31,7 +31,7 @@ computer's name was its flat domain name, and services.exe started a new
 svchost.exe for each service of a shared group.
 Change: the functions above, as XP answers them; DsRole levels 2 and 3
 (Wine's tests no longer todo). SetComputerNameExW for the DNS host name
-runs the session's settings helper ("hostname", WIN4WINE_SETTINGS; it asks
+runs the session's settings helper ("hostname", YESTERDESK_NT_SETTINGS; it asks
 systemd-hostnamed, polkit asks for a password) unless the name is
 already the registry's, and fails with ERROR_INVALID_COMPUTERNAME
 (exit status 3) or ERROR_ACCESS_DENIED. NetServerGetInfo 101's comment
@@ -47,7 +47,7 @@ binary, so the group shares one svchost.exe. wineboot writes
 Tcpip\Linkage Bind, Export and Route for each adapter. The boot status
 functions answer as without bootstat.dat; DeleteProfile refuses (a
 profile is a Linux home).
-Scope: the Linux rename and description only with WIN4WINE_SETTINGS (set
+Scope: the Linux rename and description only with YESTERDESK_NT_SETTINGS (set
 by the session); without it the registry is changed as before. The
 workgroup does not reach Samba.
 ---
@@ -87,7 +87,7 @@ index 8c349a4..10bf6c1 100644
      if (!ptr)
      {
 -        ptr = calloc(1, sz + sizeof(L"DOMAIN"));
-+        /* win4wine: Windows XP's workgroup until another is chosen */
++        /* yesterdesk-nt: Windows XP's workgroup until another is chosen */
 +        ptr = calloc(1, sz + sizeof(L"WORKGROUP"));
          if (!ptr) return NULL;
          ustr = (UNICODE_STRING*)(ptr + ofs);
@@ -232,7 +232,7 @@ index 0f9875f..03b8187 100644
          if (j > 62) state |= HAS_LONG_LABEL;
  
 -        if (wcschr( invalid, *p )) state |= HAS_INVALID;
-+        /* win4wine: Windows XP also takes control characters as invalid. */
++        /* yesterdesk-nt: Windows XP also takes control characters as invalid. */
 +        if (wcschr( invalid, *p ) || *p < 0x20) state |= HAS_INVALID;
          else if ((unsigned)*p > 127) state |= HAS_EXTENDED;
          else if (*p == ' ') state |= HAS_SPACE;
@@ -256,7 +256,7 @@ index f4be8e7..a4678be 100644
 @@ -7263,16 +7263,17 @@ BOOL WINAPI DECLSPEC_HOTPATCH SetThreadPreferredUILanguages( DWORD flags, PCZZWS
  
  
- /* win4wine: the session's settings helper (WIN4WINE_SETTINGS), which makes the
+ /* yesterdesk-nt: the session's settings helper (YESTERDESK_NT_SETTINGS), which makes the
 - * change on the Linux system, run with ARG and VALUE; whether it did. */
 -static BOOL linux_setting( const char *arg, const WCHAR *value )
 + * change on the Linux system, run with ARG and VALUE: its exit status, or -1
@@ -267,8 +267,8 @@ index f4be8e7..a4678be 100644
      int len;
      NTSTATUS status;
  
--    if (!GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return FALSE;
-+    if (!GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return -1;
+-    if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return FALSE;
++    if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return -1;
      len = WideCharToMultiByte( CP_UTF8, 0, value, -1, NULL, 0, NULL, NULL );
 -    if (!(utf8 = HeapAlloc( GetProcessHeap(), 0, len ))) return FALSE;
 +    if (!(utf8 = HeapAlloc( GetProcessHeap(), 0, len ))) return -1;
@@ -299,7 +299,7 @@ index 238da3f..04930d3 100644
  }
  
  
-+/* win4wine: System Properties' Computer Name renames the Linux system too,
++/* yesterdesk-nt: System Properties' Computer Name renames the Linux system too,
 + * through the session's settings helper (session/settings.c), which asks
 + * systemd-hostnamed; the registry follows only when it did. A name that is
 + * already the computer's is left alone: wineboot sets the Linux one at each
@@ -359,7 +359,7 @@ index 253b13b..beebd8a 100644
      return memset(str, c, num);
  }
  
-+/* win4wine: the older form, the character passed by reference, which
++/* yesterdesk-nt: the older form, the character passed by reference, which
 + * Windows XP's netid.dll calls */
 +/* ?assign@?$char_traits@D@std@@SAPADPADIABD@Z */
 +/* ?assign@?$char_traits@D@std@@SAPEADPEAD_KAEBD@Z */
@@ -375,7 +375,7 @@ index 253b13b..beebd8a 100644
      return str;
  }
  
-+/* win4wine: the same, the character passed by reference */
++/* yesterdesk-nt: the same, the character passed by reference */
 +/* ?assign@?$char_traits@G@std@@SAPAGPAGIABG@Z */
 +/* ?assign@?$char_traits@G@std@@SAPEAGPEAG_KAEBG@Z */
 +wchar_t* CDECL MSVCP_char_traits_wchar_assignn_ref(wchar_t *str, size_t num, const wchar_t *c)
@@ -394,7 +394,7 @@ index 78e37e3..788dd78 100644
  /************************************************************
   *                NetServerGetInfo  (NETAPI32.@)
   */
-+/* win4wine: the computer's description (System Properties' "Computer
++/* yesterdesk-nt: the computer's description (System Properties' "Computer
 + * description"), in the registry where Windows keeps it, and in the session
 + * the Linux system's "pretty" host name, which session/settings.c sets
 + * through systemd-hostnamed. */
@@ -403,7 +403,7 @@ index 78e37e3..788dd78 100644
 +static BOOL settings_helper(void)
 +{
 +    char helper[8];
-+    return GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) ) > 0;
++    return GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) > 0;
 +}
 +
 +/* The value of PRETTY_HOSTNAME in /etc/machine-info, which systemd writes
@@ -483,7 +483,7 @@ index 78e37e3..788dd78 100644
 +    int len;
 +
 +    if (!comment) comment = L"";
-+    if (GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) ) && helper[0])
++    if (GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) && helper[0])
 +    {
 +        WCHAR *current = pretty_hostname();
 +        BOOL same = !wcscmp( current ? current : L"", comment );
@@ -508,7 +508,7 @@ index 78e37e3..788dd78 100644
 +/************************************************************
 + *                NetServerSetInfo  (NETAPI32.@)
 + *
-+ * win4wine: the description of this computer (levels 101, 102 and 1005),
++ * yesterdesk-nt: the description of this computer (levels 101, 102 and 1005),
 + * which System Properties' Computer Name sets.
 + */
 +NET_API_STATUS WINAPI NetServerSetInfo(LMSTR servername, DWORD level, LPBYTE buf, LPDWORD parm_err)
@@ -549,7 +549,7 @@ index 78e37e3..788dd78 100644
  
 -            /* Plus 1 for empty comment */
 -            size = sizeof(SERVER_INFO_101) + (computerNameLen + 1) * sizeof(WCHAR);
-+            /* Plus the comment, the description (win4wine), or 1 for an empty one */
++            /* Plus the comment, the description (yesterdesk-nt), or 1 for an empty one */
 +            size = sizeof(SERVER_INFO_101) + (computerNameLen + 1 + (comment ? lstrlenW(comment) : 0)) * sizeof(WCHAR);
              ret = NetApiBufferAllocate(size, (LPVOID *)bufptr);
              if (ret == NERR_Success)
@@ -570,7 +570,7 @@ index 78e37e3..788dd78 100644
  }
  
 -/* The kind of name that I_NetNameValidate is asked about (icanon.h). */
-+/* win4wine: the characters that NetBIOS names may not have, as Windows XP
++/* yesterdesk-nt: the characters that NetBIOS names may not have, as Windows XP
 + * refuses them. */
 +static const WCHAR netbios_invalid[] = L"\"*+,/:;<=>?[\\]|";
 +
@@ -609,7 +609,7 @@ index 78e37e3..788dd78 100644
              if (*p < ' ') return ERROR_INVALID_NAME;
          return NERR_Success;
      }
-+    /* win4wine: as Windows XP answers, which netid.dll asks for a computer's name */
++    /* yesterdesk-nt: as Windows XP answers, which netid.dll asks for a computer's name */
 +    switch (PtrToUlong(p3))
 +    {
 +    case NAMETYPE_COMPUTER:
@@ -628,7 +628,7 @@ index 78e37e3..788dd78 100644
      return ret;
  }
  
-+/* win4wine: the workgroup this computer is in (the LSA's primary domain, kept
++/* yesterdesk-nt: the workgroup this computer is in (the LSA's primary domain, kept
 + * as Windows 9x did, HKLM\System\CurrentControlSet\Services\VxD\VNETSUP),
 + * in a buffer from NetApiBufferAllocate. */
 +static NET_API_STATUS get_workgroup( WCHAR **name )
@@ -656,7 +656,7 @@ index 78e37e3..788dd78 100644
  /************************************************************
   *                NetGetJoinInformation (NETAPI32.@)
 + *
-+ * win4wine: the workgroup that System Properties' Computer Name set, not a
++ * yesterdesk-nt: the workgroup that System Properties' Computer Name set, not a
 + * fixed "Workgroup"; never a domain.
   */
  NET_API_STATUS NET_API_FUNCTION NetGetJoinInformation(
@@ -695,7 +695,7 @@ index 78e37e3..788dd78 100644
 +/************************************************************
 + *                NetValidateName (NETAPI32.@)
 + *
-+ * win4wine: as Windows XP answers for a computer that is in no domain and
++ * yesterdesk-nt: as Windows XP answers for a computer that is in no domain and
 + * reaches no domain controller.
 + */
 +NET_API_STATUS NET_API_FUNCTION NetValidateName(LPCWSTR server, LPCWSTR name, LPCWSTR account,
@@ -737,7 +737,7 @@ index 78e37e3..788dd78 100644
 +/************************************************************
 + *                NetJoinDomain (NETAPI32.@)
 + *
-+ * win4wine: joins a workgroup, which System Properties' Computer Name does;
++ * yesterdesk-nt: joins a workgroup, which System Properties' Computer Name does;
 + * there is no domain to join.
 + */
 +NET_API_STATUS NET_API_FUNCTION NetJoinDomain(LPCWSTR server, LPCWSTR domain, LPCWSTR account_ou,
@@ -810,7 +810,7 @@ index 78e37e3..788dd78 100644
 -            NTSTATUS NtStatus;
 -            int logon_domain_sz;
 -            DWORD size;
-+            /* win4wine: as Windows XP, the workgroup, not the computer's name */
++            /* yesterdesk-nt: as Windows XP, the workgroup, not the computer's name */
              PDSROLE_PRIMARY_DOMAIN_INFO_BASIC basic;
 +            WCHAR *workgroup;
 +            DWORD size;
@@ -851,13 +851,13 @@ index 78e37e3..788dd78 100644
          }
          break;
 +    case DsRoleUpgradeStatus:
-+        /* win4wine: as Windows XP, no upgrade going on */
++        /* yesterdesk-nt: as Windows XP, no upgrade going on */
 +        if (!(*Buffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(DSROLE_UPGRADE_STATUS_INFO))))
 +            return ERROR_OUTOFMEMORY;
 +        ret = ERROR_SUCCESS;
 +        break;
 +    case DsRoleOperationState:
-+        /* win4wine: as Windows XP, idle */
++        /* yesterdesk-nt: as Windows XP, idle */
 +        if (!(*Buffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(DSROLE_OPERATION_STATE_INFO))))
 +            return ERROR_OUTOFMEMORY;
 +        ret = ERROR_SUCCESS;
@@ -972,7 +972,7 @@ index ca77e82..2afbaa4 100644
 +/*********************************************************************
 + *	RtlLockBootStatusData  (NTDLL.@)
 + *
-+ * win4wine: there is no boot status file (bootstat.dat), which Windows XP's
++ * yesterdesk-nt: there is no boot status file (bootstat.dat), which Windows XP's
 + * Startup and Recovery asks for: answered as Windows does without one.
 + */
 +NTSTATUS WINAPI RtlLockBootStatusData( HANDLE *handle )
@@ -1030,7 +1030,7 @@ index 3b2b563..e317e1a 100644
  
 -static SERVICE_STATUS_HANDLE svc_handle;
 -static HANDLE done_event;
-+/* win4wine: the Workstation service (LanmanWorkstation) too, which does
++/* yesterdesk-nt: the Workstation service (LanmanWorkstation) too, which does
 + * nothing more either; each its own state, in case they share a process. */
 +struct service
 +{
@@ -1143,7 +1143,7 @@ index 2d9f245..ba5b951 100644
 +/******************************************************************************
 + *              DeleteProfileW   [USERENV.@]
 + *
-+ * win4wine: a profile is a Linux account's home, which is not deleted from
++ * yesterdesk-nt: a profile is a Linux account's home, which is not deleted from
 + * here (Windows XP's User Profiles offers it): refused.
 + */
 +BOOL WINAPI DeleteProfileW( LPCWSTR sid, LPCWSTR path, LPCWSTR computer )
@@ -1311,7 +1311,7 @@ index 80a4a06..7699b90 100644
  HKR,Parameters,"ServiceDll",,"%11%\srvsvc.dll"
  HKLM,%CurrentVersionNT%\SvcHost,"netsvcs",0x00010008,"lanmanserver"
  
-+; win4wine: Windows XP's System Properties lets the workgroup change only
++; yesterdesk-nt: Windows XP's System Properties lets the workgroup change only
 +; while the Workstation service runs. In the group of EventLog, which starts
 +; anyway: no process more.
 +[LanmanWorkstationService]
@@ -1338,7 +1338,7 @@ index b3e542e..04bb2ba 100644
      return NULL;
  }
  
-+/* win4wine: the running process of another service that shares its process
++/* yesterdesk-nt: the running process of another service that shares its process
 + * and has the same command line (svchost -k GROUP), as Windows starts the
 + * services of an svchost group in one process; svchost dispatches them all. */
 +static struct process_entry *get_shared_process(struct service_entry *service_entry)
@@ -1426,7 +1426,7 @@ index da1d759..7e23967 100644
      RegCloseKey( key );
  }
  
-+/* win4wine: TCP/IP's bindings to the network adapters, as Windows keeps them,
++/* yesterdesk-nt: TCP/IP's bindings to the network adapters, as Windows keeps them,
 + * written again at each start (adapters come and go). Windows XP's System
 + * Properties offers the full computer name and its DNS suffix only when TCP/IP
 + * exports a device. The loopback adapter counts: TCP/IP is there anyway. */

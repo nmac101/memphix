@@ -16,11 +16,11 @@
 #                 BOX64_LD_LIBRARY_PATH)
 #   --box64 PATH  the box64 program (default: box64 in PATH)
 #
-# The session, win4wine-wine and the prefix tools resolve the "wine" they are
+# The session, yesterdesk-nt-wine and the prefix tools resolve the "wine" they are
 # given (following links), take wineserver beside it and Wine's lib/ and share/
 # beside its bin/, and put its directory first in PATH. So bin/wine and
 # bin/wineserver here are files: a link to Wine's own would resolve to the
-# x86-64 program and leave Box64 out. lib/, share/ and win4wine-patches are
+# x86-64 program and leave Box64 out. lib/, share/ and yesterdesk-nt-patches are
 # links to WINE_INSTALL's. Wine starts its other processes and wineserver
 # through WINELOADER and WINESERVER, which name these files too.
 set -euo pipefail
@@ -45,20 +45,20 @@ while (($#)); do
 done
 [[ -n $install && -n $directory ]] || { printf '%s\n' "$usage" >&2; exit 2; }
 install=$(realpath -e -- "$install")
-[[ -f $install/lib/wine/x86_64-windows/win4wine-controls.dll && -x $install/bin/wine && -x $install/bin/wineserver ]] ||
+[[ -f $install/lib/wine/x86_64-windows/yesterdesk-nt-controls.dll && -x $install/bin/wine && -x $install/bin/wineserver ]] ||
     { printf '%s is not a Wine install built by wine/build.sh\n' "$install" >&2; exit 1; }
 box64=$(command -v -- "${box64:-box64}") || { printf 'box64 not found; give it with --box64\n' >&2; exit 1; }
 box64=$(realpath -e -- "$box64")
 [[ ! -e $directory && ! -L $directory ]] || { printf 'Refusing existing %s\n' "$directory" >&2; exit 1; }
 mkdir -p -- "$directory/bin"
 directory=$(realpath -e -- "$directory")
-for name in lib share win4wine-patches; do
+for name in lib share yesterdesk-nt-patches; do
     [[ ! -e $install/$name ]] || ln -s -- "$install/$name" "$directory/$name"
 done
 for name in wine wineserver; do
     {
         printf '#!/bin/bash\n'
-        printf '# Written by win4wine'"'"'s scripts/box64-wine.sh: %s under Box64.\n' "$install/bin/$name"
+        printf '# Written by yesterdesk-nt'"'"'s scripts/box64-wine.sh: %s under Box64.\n' "$install/bin/$name"
         if [[ -n $libs ]]; then
             printf 'BOX64_LD_LIBRARY_PATH=%q${BOX64_LD_LIBRARY_PATH:+:$BOX64_LD_LIBRARY_PATH}\n' "$libs"
             printf 'export BOX64_LD_LIBRARY_PATH\n'

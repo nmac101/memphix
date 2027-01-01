@@ -3,7 +3,7 @@
  *
  *   account REQUEST
  *
- * win4wine's account provider (xp-explorer/helpers/linuxaccounts.c) runs it as
+ * yesterdesk-nt's account provider (xp-explorer/helpers/linuxaccounts.c) runs it as
  * C:\xp\bin\account. REQUEST is a file of "key=value" lines, as
  * session/smb-connect.c's (request.h), with result=FILE; it is deleted as soon
  * as it is read, since it may hold a password, which never goes on a command
@@ -15,7 +15,7 @@
  *   op=fullname  name=, fullname=
  *   op=group     action=add|remove, group=sudo|users, name=
  *
- * The change is made by /usr/local/libexec/win4wine-account
+ * The change is made by /usr/local/libexec/yesterdesk-nt-account
  * (session/account-root.c, installed by session/account-setup.c), through
  * pkexec: polkit asks for an administrator's password first, in the session's
  * permission prompt. The result is written in one piece:
@@ -54,9 +54,9 @@
  * keeper is gone then, or does not finish in time, the answer is an error that
  * says that the change may have been made or may still happen.
  *
- * For tests: WIN4WINE_ACCOUNT_HELPER stands for the root helper's path, and
- * WIN4WINE_ACCOUNT_TIMEOUT, WIN4WINE_ACCOUNT_KEEP_IDLE and
- * WIN4WINE_ACCOUNT_KEEP_MOST for the times below, in seconds.
+ * For tests: YESTERDESK_NT_ACCOUNT_HELPER stands for the root helper's path, and
+ * YESTERDESK_NT_ACCOUNT_TIMEOUT, YESTERDESK_NT_ACCOUNT_KEEP_IDLE and
+ * YESTERDESK_NT_ACCOUNT_KEEP_MOST for the times below, in seconds.
  *
  * bridge-wm/build.sh builds it into .local/bridge/account. */
 #define _GNU_SOURCE
@@ -79,7 +79,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-static const char *HELPER = "/usr/local/libexec/win4wine-account";
+static const char *HELPER = "/usr/local/libexec/yesterdesk-nt-account";
 /* Seconds a change may take, and this program waits for it: up to 120 s in the
  * permission prompt's queue, 120 s for the prompt without input, and the time
  * for typing and three attempts. The provider (linuxaccounts.c) waits longer. */
@@ -87,8 +87,8 @@ static double TIMEOUT = 400;
 /* The keeper: seconds without a request, and at most after the first one. */
 static double KEEP_IDLE = 10, KEEP_MOST = 60;
 #define ATTEMPTS 20   /* keepers that may go without taking a request, before it is given up */
-#define SOCKET "win4wine-account.sock"
-#define LOCK "win4wine-account.lock"
+#define SOCKET "yesterdesk-nt-account.sock"
+#define LOCK "yesterdesk-nt-account.lock"
 /* The name of the process that runs pkexec, which the permission prompt shows
  * as the program (Linux keeps 15 characters). */
 #define PROGRAM_NAME "User Accounts"
@@ -696,17 +696,17 @@ int main(int argc, char **argv)
     if (argc != 2 || argv[1][0] == '-') {
         fputs("usage: account REQUEST\n\n"
               "Change this computer's accounts for XP's and Windows 7's User Accounts, through the root helper\n"
-              "(/usr/local/libexec/win4wine-account, with pkexec). REQUEST is a file of\n"
+              "(/usr/local/libexec/yesterdesk-nt-account, with pkexec). REQUEST is a file of\n"
               "\"key=value\" lines (op=add, delete, password, fullname, group or verify; name=, fullname=,\n"
               "password=, action=, group=, result=), deleted as soon as it is read.\n", stderr);
         return 2;
     }
-    const char *helper = g_getenv("WIN4WINE_ACCOUNT_HELPER");
+    const char *helper = g_getenv("YESTERDESK_NT_ACCOUNT_HELPER");
     if (helper && *helper)
         HELPER = helper;
-    TIMEOUT = seconds_of("WIN4WINE_ACCOUNT_TIMEOUT", TIMEOUT);
-    KEEP_IDLE = seconds_of("WIN4WINE_ACCOUNT_KEEP_IDLE", KEEP_IDLE);
-    KEEP_MOST = seconds_of("WIN4WINE_ACCOUNT_KEEP_MOST", KEEP_MOST);
+    TIMEOUT = seconds_of("YESTERDESK_NT_ACCOUNT_TIMEOUT", TIMEOUT);
+    KEEP_IDLE = seconds_of("YESTERDESK_NT_ACCOUNT_KEEP_IDLE", KEEP_IDLE);
+    KEEP_MOST = seconds_of("YESTERDESK_NT_ACCOUNT_KEEP_MOST", KEEP_MOST);
     signal(SIGPIPE, SIG_IGN);
     /* Read the request, which goes at once, and see to it. */
     GHashTable *request = request_read(argv[1]);

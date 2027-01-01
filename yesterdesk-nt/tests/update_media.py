@@ -23,7 +23,7 @@ class UpdateMedia(unittest.TestCase):
         self.top = Path(temporary.name)
         self.checkout, self.home = self.top / 'checkout', self.top / 'home'
         for name in ('win7', 'win2k'):
-            self.put(self.home / f'.config/win4wine/{name}-session.json', '{}')
+            self.put(self.home / f'.config/yesterdesk-nt/{name}-session.json', '{}')
             path = f'w4w/internal/extract{name}/extract{name}.go'
             self.put(self.checkout / path, (ROOT / path).read_text())
         self.version = int(re.search(r'^const ExtractVersion = (\d+)$',
@@ -62,7 +62,7 @@ class UpdateMedia(unittest.TestCase):
 
     def run_setup(self, shell, tool=False, **env):
         if tool:
-            env['WIN4WINE_ROOT_FD'] = '9'
+            env['YESTERDESK_NT_ROOT_FD'] = '9'
         done = subprocess.run(['bash', str(self.checkout / 'scripts/setup.sh'), '--shell', shell], timeout=60,
                               env={**self.env, **env}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         return done.returncode, (done.stdout + done.stderr).strip()

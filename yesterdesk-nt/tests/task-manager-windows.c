@@ -4,7 +4,7 @@
  * opens and ends them as it does Windows processes. Other programs do not see
  * them. (This program runs itself again under that name.)
  *
- * Without the external shell (WIN4WINE_EXTERNAL_SHELL) no program does.
+ * Without the external shell (YESTERDESK_NT_EXTERNAL_SHELL) no program does.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -135,7 +135,7 @@ int main(void)
     query = (void *)GetProcAddress(GetModuleHandleW(L"ntdll"), "NtQuerySystemInformation");
     GetModuleFileNameW(NULL, self, MAX_PATH);
     if (!lstrcmpiW(wcsrchr(self, '\\') + 1, L"taskmgr.exe")) return task_manager(started);
-    if (!GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL", copy, MAX_PATH))
+    if (!GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL", copy, MAX_PATH))
     {
         printf("no external shell: skipped\n");
         return 0;

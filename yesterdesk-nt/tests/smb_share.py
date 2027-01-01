@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """session/smb-share.c (.local/bridge/smb-share, bridge-wm/build.sh, or
-$WIN4WINE_SMB_SHARE) with stand-ins for "net" and systemctl and a made-up
+$YESTERDESK_NT_SMB_SHARE) with stand-ins for "net" and systemctl and a made-up
 usershare folder, home folder and account for the visitors. No Samba, no root.
 Needs a file system with POSIX ACLs and user attributes.
 
@@ -17,7 +17,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SHARE = os.environ.get('WIN4WINE_SMB_SHARE', str(ROOT / '.local/bridge/smb-share'))
+SHARE = os.environ.get('YESTERDESK_NT_SMB_SHARE', str(ROOT / '.local/bridge/smb-share'))
 # Samba's services as the helper names them on this machine: Debian's smbd and
 # nmbd when their unit is installed, smb and nmb (Arch Linux, Fedora) otherwise.
 DEBIAN = any(Path(d, 'smbd.service').exists()
@@ -65,7 +65,7 @@ error = ''
 if command[:2] == ['net', 'usershare']:
     verb, dash, name, *rest = command[2:]
     assert dash == '--'
-    file = Path(os.environ['WIN4WINE_USERSHARES']) / name.lower()
+    file = Path(os.environ['YESTERDESK_NT_USERSHARES']) / name.lower()
     if word('net_error'):
         error = word('net_error')
     elif verb == 'add':
@@ -130,11 +130,11 @@ class Sharing(unittest.TestCase):
         self.home = self.root / 'home' / 'cr'
         self.home.mkdir(parents=True)
         os.chmod(self.home, 0o700)
-        self.state = self.root / 'state' / 'win4wine' / 'share-entries.json'
+        self.state = self.root / 'state' / 'yesterdesk-nt' / 'share-entries.json'
         # Only the stand-ins are in $PATH: no "net" of a Samba that is installed.
         self.env = dict(os.environ, PATH=str(self.bin), XDG_RUNTIME_DIR=str(self.root),
-                        XDG_STATE_HOME=str(self.root / 'state'), WIN4WINE_USERSHARES=str(self.usershares),
-                        WIN4WINE_SHARE_HOME=str(self.home), WIN4WINE_SHARE_VISITOR=f'{VISITOR}:{VISITOR}')
+                        XDG_STATE_HOME=str(self.root / 'state'), YESTERDESK_NT_USERSHARES=str(self.usershares),
+                        YESTERDESK_NT_SHARE_HOME=str(self.home), YESTERDESK_NT_SHARE_VISITOR=f'{VISITOR}:{VISITOR}')
         self.number = 0
         self.log = ''
 
@@ -385,7 +385,7 @@ class Sharing(unittest.TestCase):
         vault.mkdir()
         os.chmod(vault, 0o700)
         (vault / 'x').mkdir()
-        self.env['WIN4WINE_SHARE_UID'] = str(os.getuid() + 1)  # the folder is not this account's
+        self.env['YESTERDESK_NT_SHARE_UID'] = str(os.getuid() + 1)  # the folder is not this account's
         reply = self.answer(op='add', name='x', path=str(vault / 'x'))
         self.assertEqual(reply[:2], ['error', str(ACCESS_DENIED)])
         self.assertIn('belongs to another user', reply[2])

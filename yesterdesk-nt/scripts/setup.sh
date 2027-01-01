@@ -131,9 +131,9 @@ lacks_media() {
 # of them are looked at in the first run, and the checkout, which the tool has
 # brought to the new version, goes back to the one that is set up. The tool's
 # window shows the last line.
-if [[ -n ${WIN4WINE_ROOT_FD:-} ]]; then
+if [[ -n ${YESTERDESK_NT_ROOT_FD:-} ]]; then
     for updated in win7 win2k; do
-        [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/win4wine/$updated-session.json ]] || continue
+        [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk-nt/$updated-session.json ]] || continue
         was=$(lacks_media "$updated") || continue
         [[ $updated == win7 ]] && name='Windows 7' || name='Windows 2000'
         # (in one piece: the checkout replaces this file)
@@ -228,7 +228,7 @@ fi
 # A warning, not an error: developers and testers set up from master too.
 if command -v git >/dev/null && git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
     if release=$(git -C "$root" describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null); then
-        printf 'win4wine %s\n' "$release"
+        printf 'yesterdesk-nt %s\n' "$release"
     else
         printf 'Warning: this checkout (%s) is not a release, and may not work yet.\n' \
             "$(git -C "$root" describe --tags --always 2>/dev/null)" >&2
@@ -244,10 +244,10 @@ if [[ -e /run/ostree-booted ]]; then
         "$(. /etc/os-release; echo "$PRETTY_NAME")" >&2
     exit 2
 fi
-# The packaged copy: win4wine-setup (package/setup.sh) runs this in the user's copy
-# of the sources with everything built, which .win4wine-packaged marks, and this
+# The packaged copy: yesterdesk-nt-setup (package/setup.sh) runs this in the user's copy
+# of the sources with everything built, which .yesterdesk-nt-packaged marks, and this
 # makes only what is the user's: the files of the medium and the prefixes.
-if [[ -f $root/.win4wine-packaged ]]; then
+if [[ -f $root/.yesterdesk-nt-packaged ]]; then
     distro=packaged
     [[ $greeter == no ]] || { printf -- '--greeter is not available in the package\n' >&2; exit 2; }
 elif command -v pacman >/dev/null && ! command -v apt-get >/dev/null; then
@@ -672,7 +672,7 @@ step 'Tools'
 # Anything else, or a failed download, builds them here.
 w4w=$local/bin/w4w
 release_tag=$(git -C "$root" describe --tags --exact-match 2>/dev/null) || release_tag=
-release_url=https://github.com/win4wine/win4wine/releases/download/$release_tag
+release_url=https://github.com/nmac101/yesterdesk/releases/download/$release_tag
 # release_asset NAME DEST: the release's file NAME at DEST, checked against the
 # release's SHA256SUMS
 release_asset() {
@@ -799,8 +799,8 @@ case $(uname -m) in
 esac
 # wine_built DIR: DIR is a Wine install made by wine/build.sh
 wine_built() {
-    [[ -x $1/bin/wine ]] && [[ -f $1/lib/wine/x86_64-windows/win4wine-controls.dll ||
-                               -f $1/lib/wine/i386-windows/win4wine-controls.dll ]]
+    [[ -x $1/bin/wine ]] && [[ -f $1/lib/wine/x86_64-windows/yesterdesk-nt-controls.dll ||
+                               -f $1/lib/wine/i386-windows/yesterdesk-nt-controls.dll ]]
 }
 # A session that runs keeps the Wine it runs from: a new one waits beside it,
 # as .local/wine-install.next, and the next login takes it (w4w wine-install).
@@ -858,7 +858,7 @@ in_use() {
 prepare_template() {
     [[ -n $template && $wine_waits == no ]] || return 0
     printf 'Preparing the shell (log: %s)\n' "$prefix_log"
-    WIN4WINE_LOCALE=$locale xvfb-run -a -s '-screen 0 1280x800x24' "$w4w" "$@" "$prefix" --wine "$wine" >> "$prefix_log" 2>&1 ||
+    YESTERDESK_NT_LOCALE=$locale xvfb-run -a -s '-screen 0 1280x800x24' "$w4w" "$@" "$prefix" --wine "$wine" >> "$prefix_log" 2>&1 ||
         { tail -20 "$prefix_log" >&2; printf 'Preparing the shell failed; see %s\n' "$prefix_log" >&2; exit 1; }
     WINEPREFIX=$prefix "$(dirname "$wine")/wineserver" -w 2>/dev/null || true
 }
@@ -894,7 +894,7 @@ wine_runs() {
 }
 # The release's Wine, built with this checkout's patches, as .local/wine-install
 wine_release() {
-    local name=win4wine-wine-$release_tag archive unpack
+    local name=yesterdesk-nt-wine-$release_tag archive unpack
     [[ -n $release_tag && $build_wine == no && -n $wine_arch ]] || return 1
     git -C "$root" diff --quiet HEAD -- wine || return 1
     archive=$local/release-wine/$name-linux-$wine_arch.tar.xz
@@ -905,7 +905,7 @@ wine_release() {
     mkdir -p "$unpack"
     tar -C "$unpack" -xJf "$archive" || { rm -rf "$unpack"; return 1; }
     if ! wine_built "$unpack/$name" ||
-          [[ $(cat "$unpack/$name/win4wine-patches" 2>/dev/null) != "$patches" ]]; then
+          [[ $(cat "$unpack/$name/yesterdesk-nt-patches" 2>/dev/null) != "$patches" ]]; then
         printf 'The release'"'"'s Wine was not built with the patches of this checkout\n' >&2
         rm -rf "$unpack"
         return 1
@@ -944,7 +944,7 @@ box64_wine() {
     wine=$local/wine-box64/bin/wine
 }
 # wine_current DIR: DIR is a Wine with this checkout's patches
-wine_current() { wine_built "$1" && [[ $(cat "$1/win4wine-patches" 2>/dev/null) == "$patches" ]]; }
+wine_current() { wine_built "$1" && [[ $(cat "$1/yesterdesk-nt-patches" 2>/dev/null) == "$patches" ]]; }
 wine_waits=no
 if wine_current "$local/wine-install"; then
     rm -rf "$wine_next"  # of another checkout
@@ -956,13 +956,13 @@ if [[ -n $prebuilt ]]; then
         { printf '%s is not a Wine install built by wine/build.sh\n' "$prebuilt" >&2; exit 1; }
     wine=$prebuilt/bin/wine
     printf 'Using %s: %s\n' "$prebuilt" "$("$wine" --version)"
-    [[ $(cat "$prebuilt/win4wine-patches" 2>/dev/null) == "$patches" ]] ||
+    [[ $(cat "$prebuilt/yesterdesk-nt-patches" 2>/dev/null) == "$patches" ]] ||
         printf 'Warning: %s was not built with the patches of this checkout\n' "$prebuilt" >&2
 elif [[ $wine_waits == yes ]] || wine_current "$local/wine-install" || wine_release; then
     # Kept whatever its kind: a rebuild takes hours on a slow machine.
     new=$local/wine-install
     [[ $wine_waits == no ]] || new=$wine_next
-    kind=$(cat "$new/win4wine-build" 2>/dev/null || echo debug)
+    kind=$(cat "$new/yesterdesk-nt-build" 2>/dev/null || echo debug)
     box64_wine
     if [[ -n ${wine_downloaded:-} ]]; then
         printf 'Downloaded: %s (the %s release'"'"'s build)\n' "$("$wine" --version)" "$release_tag"
@@ -983,7 +983,7 @@ else
     build_packages
     printf 'Building Wine with %s jobs (log: .local/wine-build.log); this takes a long time\n' "$jobs"
     # Optimised, without debug symbols (wine/build.sh)
-    JOBS=$jobs WIN4WINE_RELEASE=1 "$w4w" progress "$local/wine-build.log" Wine -- "$root/wine/build.sh" ||
+    JOBS=$jobs YESTERDESK_NT_RELEASE=1 "$w4w" progress "$local/wine-build.log" Wine -- "$root/wine/build.sh" ||
         { tail -20 "$local/wine-build.log" >&2; printf 'Wine build failed; see .local/wine-build.log\n' >&2; exit 1; }
     "$w4w" wine-install --take "$local/wine-install" || wine_waits=yes
     "$wine" --version
@@ -998,7 +998,7 @@ step 'Bridge'
 bridge_state=$("$root/bridge-wm/build.sh" --state) || bridge_state=
 bridge_current() {
     local program magic found
-    [[ -n $bridge_state && $(cat "$1/win4wine-sources" 2>/dev/null) == "$bridge_state" ]] || return 1
+    [[ -n $bridge_state && $(cat "$1/yesterdesk-nt-sources" 2>/dev/null) == "$bridge_state" ]] || return 1
     for program in "$1"/*; do
         magic=
         [[ ! -f $program ]] || IFS= read -r -N 4 magic 2>/dev/null < "$program" || true
@@ -1010,7 +1010,7 @@ bridge_current() {
 # The release's .local/bridge. Each program is replaced by a new file: a
 # running session keeps its own.
 bridge_release() {
-    local name=win4wine-bridge-$release_tag arch archive unpack=$local/bridge.unpack
+    local name=yesterdesk-nt-bridge-$release_tag arch archive unpack=$local/bridge.unpack
     [[ -n $release_tag && -n $bridge_state ]] || return 1
     case $(uname -m) in
         x86_64) arch=amd64 ;;
@@ -1027,10 +1027,10 @@ bridge_release() {
         rm -rf "$unpack"
         return 1
     fi
-    rm -f "$local/bridge/win4wine-sources"
-    mv "$unpack/$name/win4wine-sources" "$unpack/"
+    rm -f "$local/bridge/yesterdesk-nt-sources"
+    mv "$unpack/$name/yesterdesk-nt-sources" "$unpack/"
     mv -f "$unpack/$name"/* "$local/bridge/"
-    mv "$unpack/win4wine-sources" "$local/bridge/"  # last: all of it is there
+    mv "$unpack/yesterdesk-nt-sources" "$local/bridge/"  # last: all of it is there
     rm -rf "$unpack" "$local/release-bridge"
 }
 if [[ $distro == packaged ]] || bridge_current "$local/bridge"; then
@@ -1052,11 +1052,11 @@ if [[ ( $shell == xp || $shell == win2k ) && -f /etc/samba/smb.conf ]] && ! sudo
     sudo "$local/bridge/samba-setup" --user "$(id -un)"
 fi
 # XP's and Windows 7's User Accounts and Windows 2000's Users and Passwords
-# change accounts, and XP's Network Connections repairs a connection, through root copies of .local/bridge/win4wine-account
-# and win4wine-network (session/account-root.c, session/network-root.c), which
+# change accounts, and XP's Network Connections repairs a connection, through root copies of .local/bridge/yesterdesk-nt-account
+# and yesterdesk-nt-network (session/account-root.c, session/network-root.c), which
 # polkit runs after an administrator's password. account-setup
 # (session/account-setup.c) installs them, now that they are built.
-# The settings tool (w4w setup-tool) updates with another, win4wine-setup-root, from every shell.
+# The settings tool (w4w setup-tool) updates with another, yesterdesk-nt-setup-root, from every shell.
 if ! sudo "$local/bridge/account-setup" --user "$(id -un)" --check; then
     sudo "$local/bridge/account-setup" --user "$(id -un)"
 fi
@@ -1289,7 +1289,7 @@ if [[ -n $template ]]; then
     mkdir -p "$shared"
     moved=no
     if [[ -f $old/system.reg ]]; then
-        [[ -f $shared/.win4wine/import.json ]] && grep -qF "\"$old\"" "$shared/.win4wine/import.json" || moved=yes
+        [[ -f $shared/.yesterdesk-nt/import.json ]] && grep -qF "\"$old\"" "$shared/.yesterdesk-nt/import.json" || moved=yes
         "$w4w" shared later "$shared" "$shell" "$template" "$old"
     fi
     # What was asked for, also where the user has changed it since
@@ -1338,7 +1338,7 @@ case $shell in
     win7) config_name=win7-session.json ;;
     win2k) config_name=win2k-session.json ;;
 esac
-config=${XDG_CONFIG_HOME:-$HOME/.config}/win4wine/$config_name
+config=${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk-nt/$config_name
 # Kept, with the Wine and the language of the prefix brought up to date (a
 # new prefix may be made with another Wine, or in another language); else new.
 if [[ -n $template ]]; then
@@ -1372,7 +1372,7 @@ for card in /sys/class/drm/card*/device/driver; do
         bochs-drm|bochs|hyperv_drm|vboxvideo|cirrus|cirrus-qemu) drivers+=("$driver") ;;
     esac
 done
-xorg_conf=/etc/X11/xorg.conf.d/20-win4wine-shadowfb.conf
+xorg_conf=/etc/X11/xorg.conf.d/20-yesterdesk-nt-shadowfb.conf
 if [[ $distro == packaged ]]; then
     printf 'Nothing changed\n'
 elif [[ ${#drivers[@]} -eq 0 ]]; then
@@ -1382,11 +1382,11 @@ elif [[ $shadowfb == no ]]; then
 else
     sudo mkdir -p /etc/X11/xorg.conf.d
     sudo tee "$xorg_conf" >/dev/null <<EOF
-# Written by win4wine's scripts/setup.sh: X draws in memory first on virtual
+# Written by yesterdesk-nt's scripts/setup.sh: X draws in memory first on virtual
 # graphics cards whose memory is slow to read back (moving windows). Remove
 # this file to undo; it applies to every X session from the next start of X.
 Section "OutputClass"
-    Identifier "win4wine: shadow framebuffer on virtual graphics cards"
+    Identifier "yesterdesk-nt: shadow framebuffer on virtual graphics cards"
     MatchDriver "$(IFS='|'; echo "${drivers[*]}")"
     Driver "modesetting"
     Option "ShadowFB" "true"
@@ -1398,11 +1398,11 @@ fi
 step 'Login screen and cursors'
 # A Python logon screen of an earlier version, whichever shell's, becomes the C one.
 [[ $distro == packaged ]] || "$root/greeter/install.sh" --update
-# install_cursors NAME ARGUMENTS...: the cursor theme win4wine-NAME that
+# install_cursors NAME ARGUMENTS...: the cursor theme yesterdesk-nt-NAME that
 # cursor-theme makes from ARGUMENTS ("THEME" is its folder), for all users; from
 # the package, which changes nothing of the system, for this user
 install_cursors() {
-    local name=win4wine-$1 theme icons=/usr/share/icons run=sudo
+    local name=yesterdesk-nt-$1 theme icons=/usr/share/icons run=sudo
     shift
     [[ $distro != packaged ]] || { icons=${XDG_DATA_HOME:-$HOME/.local/share}/icons run=env; mkdir -p "$icons"; }
     theme=$(mktemp -d)
@@ -1442,7 +1442,7 @@ elif [[ $greeter == yes ]]; then
     "$root/greeter/install.sh" "${greeter_keep[@]}" "$assets" xp-shell
     if [[ -n $dpi ]]; then
         # XP's Welcome screen takes the machine's DPI.
-        sudo "$w4w" greeter-dpi /etc/win4wine/greeter.json "$dpi"
+        sudo "$w4w" greeter-dpi /etc/yesterdesk-nt/greeter.json "$dpi"
     fi
 else
     # XP's cursors for the session only; LightDM, if any, keeps its own greeter.
@@ -1454,7 +1454,7 @@ step 'Done'
 if [[ $distro == packaged ]]; then
     printf 'Log out and choose the session of this shell at the login screen.\n'
 elif [[ ${#greeter_keep[@]} -gt 0 ]]; then
-    printf 'The login screen stays the one it was: "Shell" in win4wine Settings changes it.\n'
+    printf 'The login screen stays the one it was: "Shell" in yesterdesk-nt Settings changes it.\n'
 elif [[ $shell == reactos && $greeter == yes ]]; then
     printf 'Restart the display manager (or reboot): the ReactOS logon screen logs in to the ReactOS shell.\n'
 elif [[ $shell == reactos ]]; then
@@ -1477,7 +1477,7 @@ if [[ $distro != packaged ]] && head=$(git -C "$root" rev-parse HEAD 2>/dev/null
     mkdir -p "$local/setup-tool"
     printf '%s\n' "$head" > "$local/setup-tool/installed"
 fi
-printf 'Logs of the session: ~/.local/state/win4wine/\n'
+printf 'Logs of the session: ~/.local/state/yesterdesk-nt/\n'
 # Last, so that it is not missed
 if [[ $wine_waits == yes || $additions_wait == yes || $import_waits == yes ]]; then
     printf '\n*** The next login%s takes longer than usual ***\n' "$([[ $wine_waits == yes || $import_waits == yes ]] || echo ' to the XP shell')"

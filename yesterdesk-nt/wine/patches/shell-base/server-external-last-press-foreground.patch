@@ -34,7 +34,7 @@ index 455b9dd..ff20db6 100644
             monotonic_time - process->create_time < 30 * TICKS_PER_SEC;
  }
  
-+/* win4wine: as on Windows, the process that got the user's last key or button
++/* yesterdesk-nt: as on Windows, the process that got the user's last key or button
 + * press may set the foreground, also when another window has been given it since:
 + * Start, Run on a folder that is open had the program below the closed dialog
 + * active before Explorer brought the folder's window up. Not for long, as a
@@ -42,7 +42,7 @@ index 455b9dd..ff20db6 100644
 + * it owns the dialog, and would get the foreground as that closes. */
 +static int may_set_foreground_after_press( struct desktop *desktop, struct process *process, user_handle_t win )
 +{
-+    return win4wine_external_shell() && last_press_process == process->id &&
++    return yesterdesk_nt_external_shell() && last_press_process == process->id &&
 +           monotonic_time - last_press_time < 10 * TICKS_PER_SEC &&
 +           get_user_object( win, NTUSER_OBJ_WINDOW ) != desktop->shell_window;
 +}

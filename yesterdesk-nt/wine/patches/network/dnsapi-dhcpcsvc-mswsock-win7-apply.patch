@@ -27,7 +27,7 @@ index 3709861..d3d798d 100644
      return err;
  }
 +
-+/* win4wine: Windows 7's TCP/IP configuration (tcpipcfg.dll) tells DHCP of an
++/* yesterdesk-nt: Windows 7's TCP/IP configuration (tcpipcfg.dll) tells DHCP of an
 + * adapter's changed settings; the adapters' settings go to NetworkManager
 + * (setupapi's netadapters.c), which takes the addresses again itself. */
 +DWORD WINAPI DhcpHandlePnPEvent( DWORD flags, DWORD caller, WCHAR *adapter, void *change, void *reserved )
@@ -68,7 +68,7 @@ index 9b057a0..bbf4b99 100644
      return ERROR_SUCCESS;
  }
 +
-+/* win4wine: what Windows 7's TCP/IP configuration (tcpipcfg.dll) imports for
++/* yesterdesk-nt: what Windows 7's TCP/IP configuration (tcpipcfg.dll) imports for
 + * its DNS page. */
 +
 +/******************************************************************************
@@ -109,7 +109,7 @@ index c53ecab..a61314c 100644
 +/***********************************************************************
 + *		MigrateWinsockConfiguration  (MSWSOCK.@)
 + *
-+ * win4wine: Windows 7's TCP/IP configuration (tcpipcfg.dll) calls it when an
++ * yesterdesk-nt: Windows 7's TCP/IP configuration (tcpipcfg.dll) calls it when an
 + * adapter's settings are applied; Wine's Winsock has no providers'
 + * configuration to migrate.
 + */

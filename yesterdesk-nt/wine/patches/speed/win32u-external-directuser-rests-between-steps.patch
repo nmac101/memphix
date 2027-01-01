@@ -65,10 +65,10 @@ diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
  
 -    return wait_objects( count+1, wait_handles, timeout,
 -                         (flags & MWMO_INPUTAVAILABLE) ? mask : 0, mask, flags );
-+    if (flags & WIN4WINE_MWMO_ANIMATION) timeout = get_animation_rest();
++    if (flags & YESTERDESK_NT_MWMO_ANIMATION) timeout = get_animation_rest();
 +    ret = wait_objects( count+1, wait_handles, timeout,
 +                        (flags & MWMO_INPUTAVAILABLE) ? mask : 0, mask, flags );
-+    if (flags & WIN4WINE_MWMO_ANIMATION) count_idle_poll( ret );
++    if (flags & YESTERDESK_NT_MWMO_ANIMATION) count_idle_poll( ret );
 +    return ret;
  }
  
@@ -78,10 +78,10 @@ diff --git a/dlls/win32u/ntuser_private.h b/dlls/win32u/ntuser_private.h
 +++ b/dlls/win32u/ntuser_private.h
 @@ -131,6 +131,8 @@ struct user_thread_info
      struct mouse_tracking_info   *mouse_tracking_info;    /* NtUserTrackMouseEvent handling */
-     DWORD                         foreground_time;        /* win4wine: when the thread last made one of its windows the foreground window */
-     BOOL                          classic_menu_bar;       /* win4wine: DrawMenuBarTemp from a program draws a classic menu bar */
-+    LONGLONG                      last_idle_poll;         /* win4wine: when DirectUser last asked for a message without waiting */
-+    UINT                          idle_polls;             /* win4wine: how often it did in a row, with nothing there, up to 4 */
+     DWORD                         foreground_time;        /* yesterdesk-nt: when the thread last made one of its windows the foreground window */
+     BOOL                          classic_menu_bar;       /* yesterdesk-nt: DrawMenuBarTemp from a program draws a classic menu bar */
++    LONGLONG                      last_idle_poll;         /* yesterdesk-nt: when DirectUser last asked for a message without waiting */
++    UINT                          idle_polls;             /* yesterdesk-nt: how often it did in a row, with nothing there, up to 4 */
  };
  
  C_ASSERT( sizeof(struct user_thread_info) <= sizeof(((TEB *)0)->Win32ClientInfo) );
@@ -92,7 +92,7 @@ diff --git a/dlls/user32/message.c b/dlls/user32/message.c
  #include "controls.h"
  #include "dde.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "wine/exception.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(msg);
@@ -101,20 +101,20 @@ diff --git a/dlls/user32/message.c b/dlls/user32/message.c
                                                             DWORD mask, DWORD flags )
  {
 +    /* only DirectUser asks here */
-+    if (!timeout && win4wine_external_shell()) flags |= WIN4WINE_MWMO_ANIMATION;
++    if (!timeout && yesterdesk_nt_external_shell()) flags |= YESTERDESK_NT_MWMO_ANIMATION;
      return NtUserMsgWaitForMultipleObjectsEx( count, handles, timeout, mask, flags );
  }
  
-diff --git a/include/wine/win4wine.h b/include/wine/win4wine.h
---- a/include/wine/win4wine.h
-+++ b/include/wine/win4wine.h
-@@ -27,6 +27,9 @@ enum win4wine_shell
-     WIN4WINE_SHELL_OTHER,
+diff --git a/include/wine/yesterdesk_nt.h b/include/wine/yesterdesk_nt.h
+--- a/include/wine/yesterdesk_nt.h
++++ b/include/wine/yesterdesk_nt.h
+@@ -27,6 +27,9 @@ enum yesterdesk_nt_shell
+     YESTERDESK_NT_SHELL_OTHER,
  };
  
 +/* NtUserMsgWaitForMultipleObjectsEx: DirectUser asks, between the steps of its animations */
-+#define WIN4WINE_MWMO_ANIMATION 0x40000000
++#define YESTERDESK_NT_MWMO_ANIMATION 0x40000000
 +
- /* NAME is WIN4WINE_SHELL's value, LEN characters */
- #define WIN4WINE_SHELL_KIND(name, len) \
-     (win4wine_shell_name_is( (name), (len), "win7" ) ? WIN4WINE_SHELL_WIN7 : \
+ /* NAME is YESTERDESK_NT_SHELL's value, LEN characters */
+ #define YESTERDESK_NT_SHELL_KIND(name, len) \
+     (yesterdesk_nt_shell_name_is( (name), (len), "win7" ) ? YESTERDESK_NT_SHELL_WIN7 : \

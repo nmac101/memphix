@@ -2,7 +2,7 @@
  * them: XP's own pages from the user's XP files (C:\xp\tray, extracted from
  * their ISO), filled from and saved to the connection's NetworkManager
  * profile through the session's settings helper (session/settings.c
- * ipv4-get and ipv4-set, WIN4WINE_SETTINGS).
+ * ipv4-get and ipv4-set, YESTERDESK_NT_SETTINGS).
  *
  *   netshell.dll 16004  the connection's General page: its adapter, the
  *                       items it uses (named from XP's network INFs) and
@@ -98,7 +98,7 @@ static DWORD class_mask(DWORD ip)
 static BOOL settings_run(const WCHAR *arguments, char *out, DWORD size, DWORD wait)
 {
     WCHAR script[2048];
-    swprintf(script, ARRAYSIZE(script), L"[ -n \"$WIN4WINE_SETTINGS\" ] || exit 9; \"$WIN4WINE_SETTINGS\" %ls; "
+    swprintf(script, ARRAYSIZE(script), L"[ -n \"$YESTERDESK_NT_SETTINGS\" ] || exit 9; \"$YESTERDESK_NT_SETTINGS\" %ls; "
              L"echo \"status=$?\"", arguments);
     return capture_wait(script, out, size, wait);
 }

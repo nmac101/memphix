@@ -7,7 +7,7 @@ Windows behavior: a module's manifest redirects common control class names
 to the version of comctl32 it names, which registers them under that name.
 Wine before: browseui's manifest made it create "6.0.2600.2982!ReBarWindow32"
 (Wine's assembly) while the comctl32 in use was XP's, loaded from beside the
-program (win4wine patch ntdll-external-comctl32-search and
+program (yesterdesk-nt patch ntdll-external-comctl32-search and
 ntdll-external-xp-comctl32-beside-exe): it registers plain names and has no
 RegisterClassNameW, so the rebar and status bar could not be created and IE's
 window was empty.
@@ -43,7 +43,7 @@ index 910fb33..c6ab40e 100644
 +        WCHAR path[MAX_PATH], system[MAX_PATH], *slash;
 +        DWORD length = GetModuleFileNameW( NULL, path, ARRAY_SIZE(path) - 13 );
 +        beside = 0;
-+        if (win4wine_shell() == WIN4WINE_SHELL_XP && length && length < ARRAY_SIZE(path) - 13 &&
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP && length && length < ARRAY_SIZE(path) - 13 &&
 +            (slash = wcsrchr( path, '\\' )))
 +        {
 +            char header[0x40 + sizeof(signature)];

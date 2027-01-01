@@ -2,7 +2,7 @@
  *
  *   smb-connect REQUEST
  *
- * win4wine's network provider (xp-explorer/helpers/linuxnp.c) runs it as
+ * yesterdesk-nt's network provider (xp-explorer/helpers/linuxnp.c) runs it as
  * C:\xp\bin\smb-connect, and so does the watch over the drives
  * (session/netdrive-watch.c). REQUEST is a file it wrote into the user's
  * runtime directory, of UTF-8 lines "key=value"; it is deleted as soon as it
@@ -28,7 +28,7 @@
  *
  * For tests: --check reads calls of its functions as JSON lines on its input
  * ({"f": NAME, "a": [ARGUMENTS]}) and answers each with a JSON line; with
- * WIN4WINE_SMB_GVFS=PROGRAM no name is looked up and PROGRAM stands for gvfs:
+ * YESTERDESK_NT_SMB_GVFS=PROGRAM no name is looked up and PROGRAM stands for gvfs:
  * it gets one argument, ["mount", URI, USER, DOMAIN, PASSWORD or null, SAVE],
  * ["list", ...the same] or ["unmount", PATH, FORCE], and prints {"path": ...},
  * {"shares": [[NAME, COMMENT], ...]}, {} or {"error": [CODE, MESSAGE]}.
@@ -72,7 +72,7 @@
  * logon in gvfs, and takes no empty password: a server that lets guests in
  * (Samba's "map to guest = Bad User", Windows' Guest account) takes a name it
  * does not know for a guest. */
-#define GUEST "win4wine-guest"
+#define GUEST "yesterdesk-nt-guest"
 /* How long a share just mounted may take to answer: gvfsd-fuse gives I/O errors
  * for some 2 s after the same share was unmounted. */
 #define SETTLE_SECONDS 5
@@ -315,7 +315,7 @@ static void real_sleep(double seconds, void *data)
  * stays mounted ("already mounted"), and is not one to link. */
 static bool wait_for_answer(const char *path, const Asking *ask, Refusal *why)
 {
-    char *probe = g_build_filename(path, ".win4wine-probe", NULL);
+    char *probe = g_build_filename(path, ".yesterdesk-nt-probe", NULL);
     double start = ask->clock(ask->data);
     for (;;) {
         /* The folder itself may be answered without the server: ask for a
@@ -594,7 +594,7 @@ static bool gvfs_unmount(const char *path, bool force, Refusal *why)
     return ok;
 }
 
-/* gvfs' stand-in for tests (WIN4WINE_SMB_GVFS): its answer, or NULL with WHY. */
+/* gvfs' stand-in for tests (YESTERDESK_NT_SMB_GVFS): its answer, or NULL with WHY. */
 static Json *stand_in(const char *program, const char *call, Refusal *why)
 {
     char *argv[] = { (char *)program, (char *)call, NULL };
@@ -642,7 +642,7 @@ static char *login_call(const char *verb, const char *uri, const char *user, con
 
 static const char *fake(void)
 {
-    const char *program = g_getenv("WIN4WINE_SMB_GVFS");
+    const char *program = g_getenv("YESTERDESK_NT_SMB_GVFS");
     return program && *program ? program : NULL;
 }
 
@@ -866,7 +866,7 @@ static bool answer(GHashTable *request, char **reply, Refusal *why)
     /* One at a time: two connections to one share, or one and the watch over
      * them (session/netdrive-watch.c), must not race on its link. A listing
      * touches no link: a server slow to answer holds up no drive. */
-    int lock = operation == browse ? -1 : lock_runtime("win4wine-smb");
+    int lock = operation == browse ? -1 : lock_runtime("yesterdesk-nt-smb");
     bool ok = operation(request, prefix, reply, why);
     unlock_runtime(lock);
     return ok;

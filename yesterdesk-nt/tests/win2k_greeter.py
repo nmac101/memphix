@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Windows 2000's logon screens: their layout (greeter/w2kdialog.c, through
 tests/w2k-render.c), the greeter (greeter/win2k-greeter.c) on an X server of
-its own (Xvfb) with a stand-in for LightDM (WIN4WINE_GREETER_FAKE,
+its own (Xvfb) with a stand-in for LightDM (YESTERDESK_NT_GREETER_FAKE,
 greeter/ldm.c), the session's Ctrl+Alt+Delete dialog
 (greeter/win2k-security.c) and the other programs' pictures: the status
 dialog (greeter/w2k-splash.c), the lock screen (greeter/shell-lock.c --shell
@@ -18,7 +18,7 @@ that state. With OUTDIR the pages are also written as PNG files.
 It runs .local/bridge/{win2k-greeter,w2k-render,win2k-security,w2k-splash,
 shell-lock,xp-permission} (bridge-wm/build.sh) and needs Xvfb, xdotool and
 ImageMagick's import for the greeter's part, which is skipped where the
-greeter is set up (/etc/win4wine/win2k-greeter.json): its files would be the
+greeter is set up (/etc/yesterdesk-nt/win2k-greeter.json): its files would be the
 ones drawn.
 """
 import json
@@ -37,7 +37,7 @@ import screens  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / '.local/bridge'
-GREETER = os.environ.get('WIN4WINE_WIN2K_GREETER', str(BRIDGE / 'win2k-greeter'))
+GREETER = os.environ.get('YESTERDESK_NT_WIN2K_GREETER', str(BRIDGE / 'win2k-greeter'))
 RENDER = str(BRIDGE / 'w2k-render')
 ASSETS = OUT = None
 LANG = 'ja'
@@ -159,12 +159,12 @@ class Programs(unittest.TestCase):
             done = subprocess.run([str(BRIDGE / 'w2k-splash'), 'logon'], capture_output=True, text=True,
                                   env=dict({k: v for k, v in os.environ.items() if k != 'WINEPREFIX'}, HOME=home,
                                            XDG_CONFIG_HOME=home))
-        if Path('/etc/win4wine/win2k-greeter.json').is_file():
+        if Path('/etc/yesterdesk-nt/win2k-greeter.json').is_file():
             self.skipTest('the greeter is set up on this computer')
         self.assertEqual(done.returncode, 2)
 
 
-@unittest.skipIf(Path('/etc/win4wine/win2k-greeter.json').is_file(), 'the greeter is set up on this computer')
+@unittest.skipIf(Path('/etc/yesterdesk-nt/win2k-greeter.json').is_file(), 'the greeter is set up on this computer')
 @unittest.skipUnless(screens.TOOLS, 'no Xvfb, xdotool or ImageMagick')
 class Greeter(screens.Greeter):
     NAME = 'win2k-greeter'

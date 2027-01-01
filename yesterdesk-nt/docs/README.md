@@ -12,4 +12,4 @@
 | [win2k.md](win2k.md) | Windows 2000 のシェル（試作、PR #14 の引き継ぎ）。SP4 のメディアから作るセッション、できることとまだ無いもの |
 | [original-features.md](original-features.md) | XP には無いオリジナル機能。「ファイル名を指定して実行」から Linux のコマンド、窓の寄せ（`window_snap`、既定でオン） |
 
-win4wine は YesterDesk の一部です。概要とパッケージは [README](../README.md)、使い方は [WINDOWS-VERSIONS.md](WINDOWS-VERSIONS.md) にあります。
+yesterdesk-nt は YesterDesk の一部です。概要とパッケージは [README](../README.md)、使い方は [WINDOWS-VERSIONS.md](WINDOWS-VERSIONS.md) にあります。

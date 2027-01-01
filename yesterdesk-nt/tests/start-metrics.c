@@ -70,7 +70,7 @@ int wmain(int argc,WCHAR **argv)
     BUTTON_IMAGELIST images={0};RECT margin={0};const LONG widths[]={0,99,112,200};int i;HDC dc;
     if (!open_output(argc > 1 ? argv[1] : NULL)) return 2;
     tray=FindWindowW(L"Shell_TrayWnd",NULL);button=FindWindowExW(tray,NULL,L"Button",NULL);
-    if(!button)button=FindWindowExW(tray,NULL,L"Win4WineStartButton",NULL);
+    if(!button)button=FindWindowExW(tray,NULL,L"YesterDeskNtStartButton",NULL);
     fprintf(out,"START-METRICS theme=%d app-themed=%d screen=%dx%d\n",IsThemeActive(),IsAppThemed(),GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN));
     if(button)
     {

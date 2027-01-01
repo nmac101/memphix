@@ -20,7 +20,7 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
      window_set_config( data, data->desired_state.rect, FALSE );
  }
  
-+/* win4wine: whether the window manager has not shown HWND's window yet */
++/* yesterdesk-nt: whether the window manager has not shown HWND's window yet */
 +static BOOL window_awaits_map( HWND hwnd )
 +{
 +    struct x11drv_win_data *data;
@@ -44,13 +44,13 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
      current_hwnd = hwnd_from_window( data->display, value );
      pending_hwnd = hwnd_from_window( data->display, *pending );
  
-+    /* win4wine: the window manager activates a window when it maps. When that
++    /* yesterdesk-nt: the window manager activates a window when it maps. When that
 +     * window owns the one that is to be active and is not mapped yet (its
 +     * request was skipped in set_net_active_window), this is not the answer
 +     * to it, however late it comes: the owned window stays the foreground
 +     * one. XP's log off dialog, shown over its dimmed screen, closes when it
 +     * loses the activation. */
-+    if (win4wine_external_shell() && *expect_serial && serial >= *expect_serial && current_hwnd && pending_hwnd &&
++    if (yesterdesk_nt_external_shell() && *expect_serial && serial >= *expect_serial && current_hwnd && pending_hwnd &&
 +        current_hwnd != pending_hwnd && window_awaits_map( pending_hwnd ))
 +    {
 +        HWND owner = pending_hwnd;

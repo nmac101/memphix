@@ -3,11 +3,11 @@ userenv: DeleteProfileW succeeds in the Windows 7 shell, leaving the home
 Purpose: Windows 7's User Accounts did not delete an account.
 Windows behavior: before NetUserDel, User Accounts deletes the account's
 profile with DeleteProfileW, and stops when that fails.
-Wine before: DeleteProfileW was refused (win4wine: a profile is a Linux
+Wine before: DeleteProfileW was refused (yesterdesk-nt: a profile is a Linux
 account's home, which is not deleted from here).
 Change: in the Windows 7 shell it succeeds without deleting anything: the
 account's deletion leaves its home, as session/account-root.c does.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  dlls/userenv/userenv_main.c | 12 +++++++++++-
  1 file changed, 11 insertions(+), 1 deletion(-)
@@ -20,14 +20,14 @@ index ba5b951..4130401 100644
  #include "userenv.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL( userenv );
  
 @@ -702,10 +703,19 @@ HRESULT WINAPI CreateAppContainerProfile(PCWSTR container_name, PCWSTR display_n
   *              DeleteProfileW   [USERENV.@]
   *
-  * win4wine: a profile is a Linux account's home, which is not deleted from
+  * yesterdesk-nt: a profile is a Linux account's home, which is not deleted from
 - * here (Windows XP's User Profiles offers it): refused.
 + * here (Windows XP's User Profiles offers it): refused. Windows 7's User
 + * Accounts deletes an account's profile before the account, and goes no
@@ -37,7 +37,7 @@ index ba5b951..4130401 100644
   */
  BOOL WINAPI DeleteProfileW( LPCWSTR sid, LPCWSTR path, LPCWSTR computer )
  {
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    {
 +        FIXME( "(%s, %s, %s): the home stays\n", debugstr_w(sid), debugstr_w(path), debugstr_w(computer) );
 +        return TRUE;

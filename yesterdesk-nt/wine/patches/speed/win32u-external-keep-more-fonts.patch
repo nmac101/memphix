@@ -24,7 +24,7 @@ diff --git a/dlls/win32u/dibdrv/graphics.c b/dlls/win32u/dibdrv/graphics.c
  #include "dibdrv.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(dib);
  
@@ -32,14 +32,14 @@ diff --git a/dlls/win32u/dibdrv/graphics.c b/dlls/win32u/dibdrv/graphics.c
      LOGFONTW              lf;
      XFORM                 xform;
      UINT                  aa_flags;
-+    LONG                  list_serial;  /* win4wine: of the font that the glyphs are from */
-+    LONG                  size;         /* win4wine: memory used by the glyphs */
++    LONG                  list_serial;  /* yesterdesk-nt: of the font that the glyphs are from */
++    LONG                  size;         /* yesterdesk-nt: memory used by the glyphs */
      struct cached_glyph **glyphs[GLYPH_NBTYPES][GLYPH_CACHE_PAGES];
  };
  
  static struct list font_cache = LIST_INIT( font_cache );
  
-+/* win4wine: more unused fonts are kept, as long as their glyphs do not use much memory */
++/* yesterdesk-nt: more unused fonts are kept, as long as their glyphs do not use much memory */
 +#define UNUSED_FONTS           5
 +#define UNUSED_FONTS_EXTERNAL  48
 +#define UNUSED_FONTS_SIZE      (2 * 1024 * 1024)
@@ -81,7 +81,7 @@ diff --git a/dlls/win32u/dibdrv/graphics.c b/dlls/win32u/dibdrv/graphics.c
 -    struct cached_font font, *ptr, *last_unused = NULL;
 -    UINT i = 0, j, k;
 +    struct cached_font font, *ptr, *next;
-+    UINT unused = 0, max_unused = win4wine_external_shell() ? UNUSED_FONTS_EXTERNAL : UNUSED_FONTS;
++    UINT unused = 0, max_unused = yesterdesk_nt_external_shell() ? UNUSED_FONTS_EXTERNAL : UNUSED_FONTS;
 +    SIZE_T size = 0;
  
      NtGdiExtGetObjectW( hfont, sizeof(font.lf), &font.lf );
@@ -179,11 +179,11 @@ diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
  #define UNUSED_CACHE_SIZE 10
 +#define UNUSED_CACHE_SIZE_EXTERNAL 48
 +
-+/* win4wine: fonts are kept for longer than in Wine, so those that were chosen
++/* yesterdesk-nt: fonts are kept for longer than in Wine, so those that were chosen
 + * before a font was added or removed must not be found any more */
 +static LONG current_font_serial(void)
 +{
-+    return win4wine_external_shell() ? ReadAcquire( &font_list_serial ) : 0;
++    return yesterdesk_nt_external_shell() ? ReadAcquire( &font_list_serial ) : 0;
 +}
 +
 +/* the same for what is drawn with the font that is selected in a DC */
@@ -215,7 +215,7 @@ diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
      {
          list_add_head( &unused_gdi_font_list, &font->unused_entry );
 -        if (unused_font_count > UNUSED_CACHE_SIZE)
-+        if (unused_font_count > (win4wine_external_shell() ? UNUSED_CACHE_SIZE_EXTERNAL : UNUSED_CACHE_SIZE))
++        if (unused_font_count > (yesterdesk_nt_external_shell() ? UNUSED_CACHE_SIZE_EXTERNAL : UNUSED_CACHE_SIZE))
          {
              font = LIST_ENTRY( list_tail( &unused_gdi_font_list ), struct gdi_font, unused_entry );
              TRACE( "freeing %p\n", font );
@@ -250,7 +250,7 @@ diff --git a/dlls/win32u/ntgdi_private.h b/dlls/win32u/ntgdi_private.h
      struct list            child_fonts;
      DWORD                  handle;
      DWORD                  cache_num;
-+    LONG                   list_serial; /* win4wine: font_list_serial when the font was chosen */
++    LONG                   list_serial; /* yesterdesk-nt: font_list_serial when the font was chosen */
      DWORD                  hash;
      UINT                   charset;
      UINT                   codepage;

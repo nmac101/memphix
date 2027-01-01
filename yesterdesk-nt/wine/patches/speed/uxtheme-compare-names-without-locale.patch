@@ -20,7 +20,7 @@ diff --git a/dlls/uxtheme/msstyles.c b/dlls/uxtheme/msstyles.c
  #include "wine/exception.h"
 +#include "names.h"
  #include "wine/debug.h"
- #include "wine/win4wine.h"
+ #include "wine/yesterdesk_nt.h"
  #include "ntuser.h"
 @@ -145,7 +146,7 @@ HRESULT MSSTYLES_OpenThemeFile(LPCWSTR lpThemeFile, LPCWSTR pszColorName, LPCWST
      if(pszColorName) {
@@ -84,7 +84,7 @@ diff --git a/dlls/uxtheme/msstyles.c b/dlls/uxtheme/msstyles.c
          value->section = dup_trimmed(at + 2, close);
 @@ -1160,7 +1161,7 @@ static void load_localized_values(PTHEME_FILE tf, LPCWSTR ini_name)
      tf->localized_loaded = TRUE;
-     if (!ini_name || !win4wine_external_shell()) return;
+     if (!ini_name || !yesterdesk_nt_external_shell()) return;
      len = lstrlenW(ini_name);
 -    if (len > 4 && !lstrcmpiW(ini_name + len - 4, L"_INI")) len -= 4;
 +    if (len > 4 && theme_names_equal(ini_name + len - 4, L"_INI")) len -= 4;

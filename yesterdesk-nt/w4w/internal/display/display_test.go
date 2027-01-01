@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"win4wine/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/testkit"
 )
 
 // run is `w4w display ARGS` in a prefix with MARKER and a stand-in wine:

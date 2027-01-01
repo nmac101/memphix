@@ -62,7 +62,7 @@ index d7baed6..6fce435 100644
 +    win2k_taskbar = module == NtCurrentTeb()->Peb->ImageBaseAddress &&
 +                   !wcsicmp( wm->ldr.BaseDllName.Buffer, L"w2k-explorer.exe" ) &&
 +                   !wcsicmp( wmImp->ldr.BaseDllName.Buffer, L"comctl32.dll" ) &&
-+                   win4wine_shell() == WIN4WINE_SHELL_WIN2K;
++                   yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K;
 +
      /* unprotect the import address table since it can be located in
       * readonly section */

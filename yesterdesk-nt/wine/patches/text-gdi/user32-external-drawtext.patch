@@ -29,7 +29,7 @@ tests/text-underline.c gives XP's underline for ten strings in five fonts
 and five clipped or aligned cases, and four lone-& and five tab cases;
 Wine now gives the same ends, apart from the cases whose fonts' advances
 differ.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0031, 0066.
 ---
  dlls/user32/text.c | 69 ++++++++++++++++++++++++++++++++++++++++++++++++++++--
@@ -43,7 +43,7 @@ index b757109..8b18023 100644
  #include "usp10.h"
  #include "user_private.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(text);
  
@@ -74,7 +74,7 @@ index b757109..8b18023 100644
 +{
 +    unsigned int b = chars_fit;
 +
-+    if (!chars_fit || GetACP() != 932 || !win4wine_external_shell())
++    if (!chars_fit || GetACP() != 932 || !yesterdesk_nt_external_shell())
 +        return FALSE;
 +    while (b > 0 && str[b] != SPACE && str[b - 1] != SPACE && !xp_double_byte( str[b - 1] ) &&
 +           !xp_double_byte( str[b] ) && !wcschr( L"!%),.:;?]}", str[b - 1] ))
@@ -114,7 +114,7 @@ index b757109..8b18023 100644
                 ((str[i] != CR && str[i] != LF) || (format & DT_SINGLELINE)))
          {
 +            /* XP drops a lone prefix at the end of the text (tests/text-underline.c). */
-+            if (!(format & DT_NOPREFIX) && *count == 1 && str[i] == PREFIX && win4wine_external_shell())
++            if (!(format & DT_NOPREFIX) && *count == 1 && str[i] == PREFIX && yesterdesk_nt_external_shell())
 +            {
 +                (*count)--, i++;
 +                continue;
@@ -127,7 +127,7 @@ index b757109..8b18023 100644
      GetTextExtentPointW (hdc, str, offset+1, &size);
      prefix_end = x + size.cx - 1;
 +    /* XP's underline covers the character's whole advance (tests/text-underline.c). */
-+    if (win4wine_external_shell()) prefix_end++;
++    if (yesterdesk_nt_external_shell()) prefix_end++;
      /* The above method may eventually be slightly wrong due to kerning etc. */
  
      /* Check for clipping */
@@ -139,7 +139,7 @@ index b757109..8b18023 100644
 -	    	(rect->bottom - rect->top) / 2 - size.cy / 2;
 +	    if (flags & DT_VCENTER)
 +            {
-+                if (win4wine_external_shell())
++                if (yesterdesk_nt_external_shell())
 +                    y = rect->top + (rect->bottom - rect->top - size.cy) / 2;
 +                else
 +                    y = rect->top + (rect->bottom - rect->top) / 2 - size.cy / 2;
@@ -152,7 +152,7 @@ index b757109..8b18023 100644
                              prefix_offset = -1;
                          }
 +                        /* The tab is not drawn but is in the line too. */
-+                        else if (win4wine_external_shell())
++                        else if (yesterdesk_nt_external_shell())
 +                            prefix_offset -= len_seg + 1;
                          else
                              prefix_offset -= len_seg;

@@ -12,7 +12,7 @@ Change: with the opt-in, a UI window handle that is no longer a window is
 dropped and a new UI window made.
 Evidence: in the test VM, the second and third Run dialogs of a session
 showed no composition before the change and show it after it.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
  dlls/imm32/imm.c | 4 ++++
  1 file changed, 4 insertions(+)
@@ -25,7 +25,7 @@ index 0b2814d..a6577a3 100644
  #define COBJMACROS
  #include "initguid.h"
  #include "imm_private.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(imm);
  
@@ -33,9 +33,9 @@ index 0b2814d..a6577a3 100644
  
      if (!(ime = imc_select_ime( imc ))) return 0;
  
-+    /* win4wine: the UI window goes with the default IME window that owns it,
++    /* yesterdesk-nt: the UI window goes with the default IME window that owns it,
 +     * as when XP's Run dialog closes; a later one gets a new UI window */
-+    if (imc->ui_hwnd && win4wine_external_shell() && !IsWindow( imc->ui_hwnd )) imc->ui_hwnd = 0;
++    if (imc->ui_hwnd && yesterdesk_nt_external_shell() && !IsWindow( imc->ui_hwnd )) imc->ui_hwnd = 0;
      if (!imc->ui_hwnd)
      {
          imc->ui_hwnd = CreateWindowExW( WS_EX_TOOLWINDOW, ime->ui_class, NULL, WS_POPUP, 0, 0, 1, 1,

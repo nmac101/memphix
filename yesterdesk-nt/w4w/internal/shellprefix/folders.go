@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 const dosAttributes = "user.DOSATTRIB"

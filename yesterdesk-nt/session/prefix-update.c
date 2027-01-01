@@ -1,5 +1,5 @@
 /* Whether Wine updates a prefix when its next program starts there, for the
- * session (session/supervisor.c) and win4wine-wine (session/wine.c).
+ * session (session/supervisor.c) and yesterdesk-nt-wine (session/wine.c).
  *
  * .update-timestamp has the time of the wine.inf the prefix was last updated
  * from, or "disable". While w4w updates a prefix (shellprefix.UpdateWine) it

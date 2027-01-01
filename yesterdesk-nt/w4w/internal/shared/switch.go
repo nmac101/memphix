@@ -20,15 +20,15 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/wineinstall"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/wineinstall"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 const patience = 10 * time.Second
 
-const stateDir = ".win4wine"
+const stateDir = ".yesterdesk-nt"
 
 // updateRecord is where Wine notes the wine.inf a prefix was updated from.
 const updateRecord = ".update-timestamp"
@@ -267,10 +267,10 @@ func (p Prefix) record(template string) error {
 	if err == nil && (own(had) || string(had) == string(want)) {
 		return nil
 	}
-	if err := writeSynced(file+".win4wine", want); err != nil {
+	if err := writeSynced(file+".yesterdesk-nt", want); err != nil {
 		return err
 	}
-	return os.Rename(file+".win4wine", file)
+	return os.Rename(file+".yesterdesk-nt", file)
 }
 
 // spell gives the shell's files and folders the upper and lower case of its
@@ -360,14 +360,14 @@ func (p Prefix) change(active, shell, template string, next map[string]*Registry
 			}
 		}
 		result, saved := m.Run()
-		if err := writeSynced(filepath.Join(p.Dir, name+".win4wine"), result.Bytes()); err != nil {
+		if err := writeSynced(filepath.Join(p.Dir, name+".yesterdesk-nt"), result.Bytes()); err != nil {
 			return err
 		}
 		if saved != nil && active != "" {
 			if err := os.MkdirAll(p.layer(active, "saved"), 0o755); err != nil {
 				return err
 			}
-			if err := writeSynced(p.layer(active, "saved", name+".win4wine"), saved.Bytes()); err != nil {
+			if err := writeSynced(p.layer(active, "saved", name+".yesterdesk-nt"), saved.Bytes()); err != nil {
 				return err
 			}
 		}
@@ -377,14 +377,14 @@ func (p Prefix) change(active, shell, template string, next map[string]*Registry
 		if err := os.MkdirAll(p.layer(shell), 0o755); err != nil {
 			return err
 		}
-		if err := writeSynced(p.layer(shell, name+".win4wine"), text); err != nil {
+		if err := writeSynced(p.layer(shell, name+".yesterdesk-nt"), text); err != nil {
 			return err
 		}
 	}
 	if !changed {
 		return p.sweep(shell)
 	}
-	if err := writeJSON(p.layer(shell, "files.json.win4wine"), manifest); err != nil {
+	if err := writeJSON(p.layer(shell, "files.json.yesterdesk-nt"), manifest); err != nil {
 		return err
 	}
 	// With the plan the change has begun, and nothing works before its end.
@@ -440,8 +440,8 @@ func syncDisk(dir string) error {
 // sweep removes the new files of a change that is not needed.
 func (p Prefix) sweep(shell string) error {
 	for _, name := range hives {
-		os.Remove(filepath.Join(p.Dir, name+".win4wine"))
-		os.Remove(p.layer(shell, name+".win4wine"))
+		os.Remove(filepath.Join(p.Dir, name+".yesterdesk-nt"))
+		os.Remove(p.layer(shell, name+".yesterdesk-nt"))
 	}
 	return nil
 }
@@ -750,7 +750,7 @@ func (p Prefix) finish() error {
 }
 
 func renameNew(path string) error {
-	if err := os.Rename(path+".win4wine", path); err != nil && !os.IsNotExist(err) {
+	if err := os.Rename(path+".yesterdesk-nt", path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil

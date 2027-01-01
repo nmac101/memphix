@@ -18,7 +18,7 @@ controls to the logical client rectangle directly.
 Evidence: tests/print-window.c (children, grandchildren, owned and hidden
 windows, overflowing children, overlap, frames, viewport and clip
 preservation, owner-drawn builtin controls).
-Scope: only with WIN4WINE_EXTERNAL_SHELL; same-process windows only.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; same-process windows only.
 Old patches: 0012, 0017.
 ---
  dlls/user32/defwnd.c  | 98 +++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -34,7 +34,7 @@ index fd45c78..6069166 100644
  #include "user_private.h"
  #include "controls.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  
@@ -133,7 +133,7 @@ index fd45c78..6069166 100644
      switch(msg)
      {
 +    case WM_PRINT:
-+        if (win4wine_external_shell() && (lParam & (PRF_CHILDREN | PRF_OWNED)))
++        if (yesterdesk_nt_external_shell() && (lParam & (PRF_CHILDREN | PRF_OWNED)))
 +            result = external_shell_print( hwnd, (HDC)wParam, lParam );
 +        else
 +            result = NtUserMessageCall( hwnd, msg, wParam, lParam, 0, NtUserDefWindowProc, TRUE );
@@ -147,7 +147,7 @@ index fd45c78..6069166 100644
      switch(msg)
      {
 +    case WM_PRINT:
-+        if (win4wine_external_shell() && (lParam & (PRF_CHILDREN | PRF_OWNED)))
++        if (yesterdesk_nt_external_shell() && (lParam & (PRF_CHILDREN | PRF_OWNED)))
 +            result = external_shell_print( hwnd, (HDC)wParam, lParam );
 +        else
 +            result = NtUserMessageCall( hwnd, msg, wParam, lParam, 0, NtUserDefWindowProc, FALSE );
@@ -164,7 +164,7 @@ index a8f3a0a..d4b51a9 100644
  #include "user_private.h"
  #include "controls.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(graphics);
  
@@ -177,7 +177,7 @@ index a8f3a0a..d4b51a9 100644
 +     * Converting their coordinates again subtracts the snapshot viewport and
 +     * can intersect the control's clip with an unrelated, empty rectangle. */
 +    if (GetMapMode( hdc ) != MM_TEXT ||
-+        !win4wine_external_shell())
++        !yesterdesk_nt_external_shell())
 +        DPtoLP( hdc, (POINT *)&rc, 2 );
      if (GetLayout( hdc ) & LAYOUT_RTL)  /* compensate for the shifting done by IntersectClipRect */
      {
@@ -283,7 +283,7 @@ index 7b12d55..d3798ed 100644
          if ((lparam & PRF_CHECKVISIBLE) && !is_window_visible ( hwnd )) break;
          result = 1;
  
-+        if ((lparam & PRF_NONCLIENT) && win4wine_external_shell())
++        if ((lparam & PRF_NONCLIENT) && yesterdesk_nt_external_shell())
 +            nc_paint( hwnd, 0, (HDC)wparam );
 +
          if (lparam & (PRF_OWNED | PRF_NONCLIENT))

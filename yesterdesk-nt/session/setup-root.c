@@ -1,6 +1,6 @@
-/* What win4wine's settings tool (w4w setup-tool) does as root.
+/* What yesterdesk-nt's settings tool (w4w setup-tool) does as root.
  *
- *   win4wine-setup-root broker
+ *   yesterdesk-nt-setup-root broker
  *       Run by pkexec after an administrator's password, once for an update or
  *       a new shell. Its standard input is a socket of the program that asked:
  *       each message there is a command to run as root, with the files that are
@@ -9,19 +9,19 @@
  *   sudo COMMAND [ARGUMENTS...]
  *       The same program under the name "sudo", first in the PATH of the
  *       scripts/setup.sh that the tool runs: it hands COMMAND to the broker,
- *       through the inherited socket $WIN4WINE_ROOT_FD, so that one password
+ *       through the inherited socket $YESTERDESK_NT_ROOT_FD, so that one password
  *       is enough for the whole run. sudo's own options are not known here.
- *   win4wine-setup-root login-screen SESSION
+ *   yesterdesk-nt-setup-root login-screen SESSION
  *       Run by pkexec without a password: the next login starts SESSION
  *       (xp-shell, windows7-shell, ...), one that is installed, and
- *       where win4wine's login screens are used, that of its shell shows.
+ *       where yesterdesk-nt's login screens are used, that of its shell shows.
  *
  * The broker runs what it is given: whoever has the socket is root. Only the
  * tool's own children inherit it, and scripts/setup.sh is as trusted with sudo.
  *
  * account-setup (session/account-setup.c) installs it as
- * /usr/local/libexec/win4wine-setup-root with its polkit actions. Only the C
- * library, as the other root programs. For tests, WIN4WINE_TEST_ROOT stands
+ * /usr/local/libexec/yesterdesk-nt-setup-root with its polkit actions. Only the C
+ * library, as the other root programs. For tests, YESTERDESK_NT_TEST_ROOT stands
  * for / while it does not run as root. */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -44,7 +44,7 @@
 
 static int fail(const char *what)
 {
-    fprintf(stderr, "win4wine-setup-root: %s: %s\n", what, strerror(errno));
+    fprintf(stderr, "yesterdesk-nt-setup-root: %s: %s\n", what, strerror(errno));
     return 1;
 }
 
@@ -52,12 +52,12 @@ static int fail(const char *what)
 
 static int client(int argc, char **argv)
 {
-    const char *number = getenv("WIN4WINE_ROOT_FD");
+    const char *number = getenv("YESTERDESK_NT_ROOT_FD");
     int broker = number ? atoi(number) : -1, pair[2];
     static char text[LONGEST];
     size_t length = 0;
     if (argc < 2 || argv[1][0] == '-' || broker < 3) {
-        fprintf(stderr, "sudo: only COMMAND [ARGUMENTS...], from win4wine's settings tool\n");
+        fprintf(stderr, "sudo: only COMMAND [ARGUMENTS...], from yesterdesk-nt's settings tool\n");
         return 1;
     }
     for (int i = 1; i < argc; i++) {
@@ -163,7 +163,7 @@ static int broker(void)
     socklen_t type_size = sizeof(type);
     if (getsockopt(0, SOL_SOCKET, SO_TYPE, &type, &type_size) || type != SOCK_SEQPACKET ||
         getsockopt(0, SOL_SOCKET, SO_PEERCRED, &peer, &size)) {
-        fprintf(stderr, "win4wine-setup-root: its standard input is not the settings tool's socket\n");
+        fprintf(stderr, "yesterdesk-nt-setup-root: its standard input is not the settings tool's socket\n");
         return 2;
     }
     /* The program that made the socket: what it started may outlive it. */
@@ -273,22 +273,22 @@ static int login_screen(const char *session)
     if (greeter)
         snprintf(path, sizeof(path), "/usr/share/xsessions/%s.desktop", base);
     if (!greeter || !exists(path)) {
-        fprintf(stderr, "win4wine-setup-root: no session %s\n", session);
+        fprintf(stderr, "yesterdesk-nt-setup-root: no session %s\n", session);
         return 2;
     }
     if (!exists(SEAT))
         return 0; /* another login screen, which has its own list of sessions */
     snprintf(text, sizeof(text), "%s\n", session);
-    if (!put("/etc/win4wine/login-session", text))
-        return fail("/etc/win4wine/login-session");
+    if (!put("/etc/yesterdesk-nt/login-session", text))
+        return fail("/etc/yesterdesk-nt/login-session");
     snprintf(path, sizeof(path), GREETERS "%s-greeter.desktop", greeter);
     if (!exists(path))
         return NO_SCREEN; /* the present one stays, and starts this session */
     snprintf(text, sizeof(text),
-             "[Desktop Entry]\nName=win4wine logon screen\nComment=LightDM greeter drawn like the shell in use\n"
-             "Exec=/usr/local/libexec/win4wine-%s-greeter\nType=Application\n", greeter);
-    if (!put(GREETERS "win4wine-greeter.desktop", text))
-        return fail(GREETERS "win4wine-greeter.desktop");
+             "[Desktop Entry]\nName=yesterdesk-nt logon screen\nComment=LightDM greeter drawn like the shell in use\n"
+             "Exec=/usr/local/libexec/yesterdesk-nt-%s-greeter\nType=Application\n", greeter);
+    if (!put(GREETERS "yesterdesk-nt-greeter.desktop", text))
+        return fail(GREETERS "yesterdesk-nt-greeter.desktop");
     /* Up to v0.20 greeter-session named a shell's own file. A LightDM started
      * then, and not since the update, still reads that one: which of them is
      * not known here, so all those present say the same. Their presence, not
@@ -299,7 +299,7 @@ static int login_screen(const char *session)
             return fail(path);
     }
     /* What LightDM reads when it starts. */
-    snprintf(text, sizeof(text), "[Seat:*]\ngreeter-session=win4wine-greeter\nuser-session=%s\n", session);
+    snprintf(text, sizeof(text), "[Seat:*]\ngreeter-session=yesterdesk-nt-greeter\nuser-session=%s\n", session);
     return put(SEAT, text) ? 0 : fail(SEAT);
 }
 
@@ -308,12 +308,12 @@ int main(int argc, char **argv)
     const char *name = strrchr(argv[0], '/');
     if (!strcmp(name ? name + 1 : argv[0], "sudo"))
         return client(argc, argv);
-    if (geteuid() && getenv("WIN4WINE_TEST_ROOT"))
-        root = getenv("WIN4WINE_TEST_ROOT");
+    if (geteuid() && getenv("YESTERDESK_NT_TEST_ROOT"))
+        root = getenv("YESTERDESK_NT_TEST_ROOT");
     if (argc == 2 && !strcmp(argv[1], "broker"))
         return broker();
     if (argc == 3 && !strcmp(argv[1], "login-screen"))
         return login_screen(argv[2]);
-    fprintf(stderr, "usage: win4wine-setup-root broker | login-screen SESSION\n");
+    fprintf(stderr, "usage: yesterdesk-nt-setup-root broker | login-screen SESSION\n");
     return 2;
 }

@@ -8,14 +8,14 @@ XP behavior: public GetThemeFont and SPI calls on the Japanese XP reference
 system fonts, TaskBand::Toolbar at -12 (part zero, normal and checked),
 the Clock, the StartPanel user name (-19 bold) and More Programs (-12 bold).
 Change: read user-owned LOGFONT values from
-HKCU\Software\Win4Wine\ThemeProfiles\JapaneseXPLuna (Enabled and Version 1,
+HKCU\Software\YesterDeskNt\ThemeProfiles\JapaneseXPLuna (Enabled and Version 1,
 matching theme path, colour and size, values at 96 DPI) for these
 class/part/state queries and the six system fonts, which are applied
 through the existing theme metrics save and classic restore. Missing or
 invalid values keep the original result; the DLL contains no font names.
 Evidence: tests/font-profile.c at 96, 144 and 192 DPI, with and without the
 opt-in, disabled, missing and invalid profiles.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and the matching active theme.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and the matching active theme.
 Old patches: 0026, 0035, 0040, 0057 (its font profile part).
 ---
  dlls/uxtheme/Makefile.in    |   1 +
@@ -65,7 +65,7 @@ index 0000000..7a20762
 +#include "uxtheme.h"
 +#include "vssym32.h"
 +#include "msstyles.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +
 +static BOOL read_dword(HKEY key, const WCHAR *name, DWORD *value)
 +{
@@ -86,12 +86,12 @@ index 0000000..7a20762
 +
 +static HKEY open_profile(PTHEME_FILE file)
 +{
-+    static const WCHAR path[] = L"Software\\Win4Wine\\ThemeProfiles\\JapaneseXPLuna";
++    static const WCHAR path[] = L"Software\\YesterDeskNt\\ThemeProfiles\\JapaneseXPLuna";
 +    DWORD value;
 +    HKEY key;
 +
 +    if (!file || !IsThemeActive()
-+        || !win4wine_external_shell()) return NULL;
++        || !yesterdesk_nt_external_shell()) return NULL;
 +    if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_QUERY_VALUE, &key)) return NULL;
 +    if (!read_dword(key, L"Enabled", &value) || value != 1
 +        || !read_dword(key, L"Version", &value) || value != 1

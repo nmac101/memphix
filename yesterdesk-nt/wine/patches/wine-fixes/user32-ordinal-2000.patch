@@ -38,7 +38,7 @@ index 1d18f99..3139d4f 100644
 +/***********************************************************************
 + *		User32Ordinal2000 (USER32.2000)
 + *
-+ * win4wine: an unnamed export of Windows 7's user32, which Windows 7's
++ * yesterdesk-nt: an unnamed export of Windows 7's user32, which Windows 7's
 + * shell32 imports. Its desktop view calls it without arguments when it
 + * picks the background of the desktop's list view, and keeps the list view
 + * transparent over the desktop window when it returns TRUE. It returns TRUE

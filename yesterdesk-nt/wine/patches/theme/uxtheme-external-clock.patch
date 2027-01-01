@@ -10,7 +10,7 @@ the formatted window text, then draw the notification area background and
 the text with a theme handle of our own. Input and timers stay native; the
 subclass and theme are revalidated after the original paint.
 Evidence: tests/clock-theme.c, tests/clock-metrics.c, tests/clock-pixels.c.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0019.
 ---
  dlls/uxtheme/Makefile.in  |   1 +
@@ -57,9 +57,9 @@ index 0000000..5646972
 +#include "uxtheme.h"
 +#include "vssym32.h"
 +#include "uxthemedll.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +
-+static const WCHAR clock_property[] = L"Win4WineClockTheme";
++static const WCHAR clock_property[] = L"YesterDeskNtClockTheme";
 +
 +struct external_clock
 +{
@@ -170,7 +170,7 @@ index 0000000..5646972
 +        return;
 +    }
 +
-+    if (!win4wine_external_shell() ||
++    if (!yesterdesk_nt_external_shell() ||
 +        !enabled ||
 +        !GetClassNameW(hwnd, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayClockWClass") ||
 +        !GetClassNameW(parent, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayNotifyWnd") ||

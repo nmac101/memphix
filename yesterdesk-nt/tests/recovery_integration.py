@@ -15,7 +15,7 @@ config = json.loads(args.config.read_text())
 prefix = Path(config['prefix']).resolve(strict=True)
 if not (prefix / 'xp-shell.json').is_file():
     raise SystemExit('Expected a dedicated test prefix')
-state = Path(config.get('state', str(Path.home() / '.local/state/win4wine'))) / 'status.json'
+state = Path(config.get('state', str(Path.home() / '.local/state/yesterdesk-nt'))) / 'status.json'
 env = dict(os.environ, WINEPREFIX=str(prefix),
            WINEDLLOVERRIDES='mscoree,mshtml=', WINEDEBUG='-all')
 env.pop('WINEARCH', None)  # The existing prefix decides.
@@ -38,7 +38,7 @@ def visible_recovery():
         try:
             if w.get_attributes().map_state != X.IsViewable:
                 continue
-            p = w.get_full_property(d.intern_atom('_WIN4WINE_CLASS'), X.AnyPropertyType)
+            p = w.get_full_property(d.intern_atom('_YESTERDESK_NT_CLASS'), X.AnyPropertyType)
             browser |= bool(p and bytes(p.value).rstrip(b'\0').lower() == b'explorerwclass')
             terminal |= 'XTerm' in (w.get_wm_class() or ())
         except error.XError:

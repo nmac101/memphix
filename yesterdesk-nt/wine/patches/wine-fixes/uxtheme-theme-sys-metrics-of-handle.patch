@@ -52,7 +52,7 @@ index c2edc1f..d6e6e8e 100644
  #include "vssym32.h"
  
  #include "msstyles.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #include "wine/debug.h"
  
@@ -117,7 +117,7 @@ index c2edc1f..d6e6e8e 100644
 +    int dpi;
 +
 +    TRACE("(%p, %d)\n", theme, id);
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP) return GetThemeSysFont(theme, id, font);
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return GetThemeSysFont(theme, id, font);
 +    if (!theme) return E_HANDLE;
 +    if (FAILED(hr = GetThemeSysFont(theme, id, font))) return hr;
 +    if ((dpi = screen_dpi()) != 96 && font->lfHeight < 0) font->lfHeight = MulDiv(font->lfHeight, 96, dpi);
@@ -137,7 +137,7 @@ index c2edc1f..d6e6e8e 100644
 +                    /* XP gives a style's sizes for the DPI: Luna's scroll
 +                     * bar width of 17 is 21 at 120 DPI on the reference XP
 +                     * machine (GetThemeSysSize96 gives 17) */
-+                    if (win4wine_shell() == WIN4WINE_SHELL_XP) i = MulDiv(i, screen_dpi(), 96);
++                    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP) i = MulDiv(i, screen_dpi(), 96);
                      return i;
                  }
              }
@@ -167,7 +167,7 @@ index c2edc1f..d6e6e8e 100644
 +    int size, dpi;
 +
 +    TRACE("(%p, %d)\n", theme, id);
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP) return GetThemeSysSize(theme, id);
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return GetThemeSysSize(theme, id);
 +    if (!theme) return 0;
 +    size = GetThemeSysSize(theme, id);
 +    if ((dpi = screen_dpi()) != 96) size = MulDiv(size, 96, dpi);
@@ -243,7 +243,7 @@ index 99caa0c..40dbd3c 100644
                      TRACE("Unknown system metric %s\n", debugstr_w(szPropertyName));
                  }
              }
-+            if (win4wine_shell() == WIN4WINE_SHELL_XP) add_xp_default_sizes(tf);
++            if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP) add_xp_default_sizes(tf);
              if (setMetrics) 
              {
                  parse_apply_color (&colorState);
@@ -255,7 +255,7 @@ index 99caa0c..40dbd3c 100644
 +    /* XP takes a style's font in pixels at 96 DPI and scales those: Luna's
 +     * 10 point caption font is -13, and -16 at 120 DPI (GetThemeSysFont
 +     * on the reference XP machine), where 10 points are 16.7 pixels */
-+    if (SUCCEEDED (hr) && win4wine_shell() == WIN4WINE_SHELL_XP)
++    if (SUCCEEDED (hr) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +        pFont->lfHeight = -MulDiv(MulDiv(pFont->lfHeight, 96, 72), GetDeviceCaps(hdc, LOGPIXELSY), 96);
 +    else if (SUCCEEDED (hr))
          pFont->lfHeight = -MulDiv(pFont->lfHeight, GetDeviceCaps(hdc, LOGPIXELSY), 72);

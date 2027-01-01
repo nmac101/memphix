@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/testkit"
 )
 
 // SP2 media is refused before anything is written, for a new extraction and for

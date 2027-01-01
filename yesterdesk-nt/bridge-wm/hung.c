@@ -21,7 +21,7 @@
  * holds the mouse, so that no click reaches the WM: such a loop is watched
  * from its start (WinEvents). Nothing is polled while all programs answer.
  *
- * Wine's user32 (user32-hung-windows) posts to the window Win4WineHungWindows: WM_APP for
+ * Wine's user32 (user32-hung-windows) posts to the window YesterDeskNtHungWindows: WM_APP for
  * EndTask ("Close" on a hung window's taskbar button, "End Task" in Task
  * Manager), WM_APP + 1 for a window that SwitchToThisWindow (the taskbar) got
  * no answer from.
@@ -32,7 +32,7 @@
  * pings, and lists one that does not in hung.tsv with HWND 0. "End Program"
  * shows for one that is listed, or that is still there after CLOSE_TIMEOUT,
  * and "End Now" has the WM end the window's Linux process (the frame's
- * property Win4WineUnixPid). Without a known process it is refused as the
+ * property YesterDeskNtUnixPid). Without a known process it is refused as the
  * shell's windows are. The proxy's process is never ended.
  *
  * All of this has a thread of its own, which never waits for another one:
@@ -141,7 +141,7 @@ static unsigned long frame_xid(HWND hwnd)
 {
     WCHAR name[32];
     if (!hwnd || window_process(hwnd) != GetCurrentProcessId() || !GetClassNameW(hwnd, name, ARRAYSIZE(name)) ||
-        wcscmp(name, L"Win4WineProxy"))
+        wcscmp(name, L"YesterDeskNtProxy"))
         return 0;
     return (unsigned long)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
 }
@@ -149,7 +149,7 @@ static unsigned long frame_xid(HWND hwnd)
 static HWND find_frame(unsigned long xid)
 {
     HWND hwnd = NULL;
-    while (xid && (hwnd = FindWindowExW(NULL, hwnd, L"Win4WineProxy", NULL)))
+    while (xid && (hwnd = FindWindowExW(NULL, hwnd, L"YesterDeskNtProxy", NULL)))
         if (frame_xid(hwnd) == xid) return hwnd;
     return NULL;
 }
@@ -157,7 +157,7 @@ static HWND find_frame(unsigned long xid)
 /* The Linux process of a frame's window, or 0 when it is not known. */
 static unsigned long unix_pid(HWND hwnd)
 {
-    return (unsigned long)(ULONG_PTR)GetPropW(hwnd, L"Win4WineUnixPid");
+    return (unsigned long)(ULONG_PTR)GetPropW(hwnd, L"YesterDeskNtUnixPid");
 }
 
 static struct ghost *find_ghost(HWND hung, HWND window)
@@ -485,7 +485,7 @@ static BOOL end_task_dialog(HWND hwnd, HWND owner, const WCHAR *title)
 static BOOL shell_is_win7(void)
 {
     WCHAR shell[16];
-    return GetEnvironmentVariableW(L"WIN4WINE_SHELL", shell, ARRAYSIZE(shell)) == 4 && !_wcsicmp(shell, L"win7");
+    return GetEnvironmentVariableW(L"YESTERDESK_NT_SHELL", shell, ARRAYSIZE(shell)) == 4 && !_wcsicmp(shell, L"win7");
 }
 
 static void end_program(HWND hwnd, BOOL responding)
@@ -832,7 +832,7 @@ static DWORD WINAPI hung_thread(void *unused)
     cls.lpszClassName = L"Ghost";
     RegisterClassW(&cls);
     cls.lpfnWndProc = helper_proc;
-    cls.lpszClassName = L"Win4WineHungWindows";
+    cls.lpszClassName = L"YesterDeskNtHungWindows";
     RegisterClassW(&cls);
     /* Not message-only: FindWindow must find it. */
     helper = CreateWindowExW(WS_EX_TOOLWINDOW, cls.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL,

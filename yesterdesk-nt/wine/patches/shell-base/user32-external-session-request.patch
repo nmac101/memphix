@@ -5,11 +5,11 @@ Purpose: end the Linux session when the user logs off, shuts down or
 restarts from the XP shell.
 Wine before: ExitWindowsEx asked Wine's processes to end; the session
 supervisor saw the shell disappear and restarted it as after a crash.
-Change: when WIN4WINE_SESSION_REQUEST names a file, write "logoff",
+Change: when YESTERDESK_NT_SESSION_REQUEST names a file, write "logoff",
 "shutdown" or "reboot" there first. The supervisor reads it, does not
 restart the shell, and ends the session (or asks the system to power off
 or restart).
-Scope: only when WIN4WINE_SESSION_REQUEST is set, which the session does
+Scope: only when YESTERDESK_NT_SESSION_REQUEST is set, which the session does
 for the XP shell; without it ExitWindowsEx is unchanged.
 Old patches: 0054.
 ---
@@ -27,7 +27,7 @@ index 73ab53b..b484590 100644
 +    /* An external shell session ends the Linux session itself. Record what
 +     * was requested before the Wine processes are asked to end, so that the
 +     * session supervisor does not treat the shell's exit as a crash. */
-+    if (GetEnvironmentVariableW( L"WIN4WINE_SESSION_REQUEST", app, MAX_PATH ) - 1 < MAX_PATH - 1)
++    if (GetEnvironmentVariableW( L"YESTERDESK_NT_SESSION_REQUEST", app, MAX_PATH ) - 1 < MAX_PATH - 1)
 +    {
 +        const char *request = (flags & EWX_REBOOT) ? "reboot\n" :
 +                              (flags & (EWX_SHUTDOWN | EWX_POWEROFF)) ? "shutdown\n" : "logoff\n";

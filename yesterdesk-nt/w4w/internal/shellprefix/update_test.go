@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"win4wine/w4w/internal/testkit"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // updateRig is a stand-in Wine with a wine.inf, a prefix path and the run

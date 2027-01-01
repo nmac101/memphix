@@ -65,9 +65,9 @@ int main(void)
     unsigned int i;
 
     ReleaseDC(NULL, dc);
-    GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell));
+    GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell));
     win7 = !lstrcmpiA(shell, "win7");
-    if (!GetEnvironmentVariableA("WIN4WINE_EXTERNAL_SHELL", NULL, 0) || (shell[0] && !win7) || !IsThemeActive())
+    if (!GetEnvironmentVariableA("YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0) || (shell[0] && !win7) || !IsThemeActive())
     {
         printf("SKIP: not the XP or Windows 7 shell session with a visual style\n");
         return 0;

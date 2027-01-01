@@ -1,6 +1,6 @@
 /* Share folders with Samba's usershares, for XP's Sharing tab.
  *
- *   smb-share REQUEST    as win4wine's share provider runs it
+ *   smb-share REQUEST    as yesterdesk-nt's share provider runs it
  *                        (xp-explorer/helpers/linuxshare.c)
  *   smb-share --start    start Samba if something is shared (the session, at
  *                        logon); puts back what the folders above need
@@ -24,11 +24,11 @@
  * stopped with the last one. session/samba-setup.c sets it up and lets the
  * session's user do both; the user must be in the group sambashare.
  *
- * Visitors act as the account win4wine-net (samba-setup makes it). To reach
+ * Visitors act as the account yesterdesk-nt-net (samba-setup makes it). To reach
  * a share they must pass through the folders above it, so each of those gets
  * an entry for that account in its POSIX ACL that lets it pass (execute,
  * nothing else), unless it can pass already. Entries are kept in
- * ~/.local/state/win4wine/share-entries.json with the shares that need them,
+ * ~/.local/state/yesterdesk-nt/share-entries.json with the shares that need them,
  * and only those are ever removed. A folder that is private (is_private) gets
  * no entry, and loses its entry at logon.
  *
@@ -36,9 +36,9 @@
  * format Wine's server reads and writes too (patch server-external-unix-rights), and a folder's stored
  * Windows list is user.wine.dacl (patch server-external-stored-dacl); tests/lib has both in Python.
  *
- * For tests: WIN4WINE_USERSHARES is the folder of the usershares,
- * WIN4WINE_SHARE_HOME the home folder, WIN4WINE_SHARE_UID the user's ID and
- * WIN4WINE_SHARE_VISITOR the visitors' "UID:GID,GID..."; "net" and systemctl
+ * For tests: YESTERDESK_NT_USERSHARES is the folder of the usershares,
+ * YESTERDESK_NT_SHARE_HOME the home folder, YESTERDESK_NT_SHARE_UID the user's ID and
+ * YESTERDESK_NT_SHARE_VISITOR the visitors' "UID:GID,GID..."; "net" and systemctl
  * are found in $PATH. --can-pass FOLDER UID [GID...] says whether that user
  * may pass through FOLDER (exit code 0), and --set-user FOLDER UID PERM sets
  * the user's entry.
@@ -62,7 +62,7 @@
 
 #define USERSHARES "/var/lib/samba/usershares"
 /* The account visitors act as (session/samba-setup.c makes it). */
-#define ACCOUNT "win4wine-net"
+#define ACCOUNT "yesterdesk-nt-net"
 /* What a visitor's entry on a folder above a share gives: passing through, nothing else. */
 #define EXECUTE 1
 
@@ -399,8 +399,8 @@ static Samba S;
 
 static void samba_init(void)
 {
-    const char *directory = g_getenv("WIN4WINE_USERSHARES"), *home = g_getenv("WIN4WINE_SHARE_HOME");
-    const char *uid = g_getenv("WIN4WINE_SHARE_UID"), *visitor = g_getenv("WIN4WINE_SHARE_VISITOR");
+    const char *directory = g_getenv("YESTERDESK_NT_USERSHARES"), *home = g_getenv("YESTERDESK_NT_SHARE_HOME");
+    const char *uid = g_getenv("YESTERDESK_NT_SHARE_UID"), *visitor = g_getenv("YESTERDESK_NT_SHARE_VISITOR");
     const char *state = g_getenv("XDG_STATE_HOME");
     struct passwd *entry = getpwuid(getuid());
     S.directory = g_strdup(directory && *directory ? directory : USERSHARES);
@@ -409,7 +409,7 @@ static void samba_init(void)
     S.home = real ? real : g_strdup(folder);
     S.uid = uid && *uid ? (uid_t)strtoul(uid, NULL, 10) : getuid();
     char *base = state && *state ? g_strdup(state) : g_build_filename(g_get_home_dir(), ".local", "state", NULL);
-    S.state = g_build_filename(base, "win4wine", "share-entries.json", NULL);
+    S.state = g_build_filename(base, "yesterdesk-nt", "share-entries.json", NULL);
     g_free(base);
     S.groups = g_array_new(FALSE, FALSE, sizeof(gid_t));
     if (visitor && *visitor) {
@@ -957,7 +957,7 @@ static bool answer(GHashTable *request, char **reply, Refusal *why)
     }
     /* One at a time: a share made while the last is removed must not find Samba
      * stopped after it. */
-    int lock = lock_runtime("win4wine-share");
+    int lock = lock_runtime("yesterdesk-nt-share");
     bool ok = operation(request, reply, why);
     unlock_runtime(lock);
     return ok;
@@ -971,7 +971,7 @@ static char *subject(GHashTable *request)
 /* At logon: Samba runs if something is shared. */
 static int start(void)
 {
-    int lock = lock_runtime("win4wine-share");
+    int lock = lock_runtime("yesterdesk-nt-share");
     tidy();
     GPtrArray *names = shares();
     guint count = names->len;
@@ -1009,7 +1009,7 @@ static int start(void)
 /* Takes back every entry this made (for samba-setup --undo). */
 static int clear(void)
 {
-    int lock = lock_runtime("win4wine-share");
+    int lock = lock_runtime("yesterdesk-nt-share");
     GPtrArray *folders = folders_load(), *none = folders_new();
     for (guint i = 0; i < folders->len; i++)
         take_back(((Folder *)folders->pdata[i])->folder);

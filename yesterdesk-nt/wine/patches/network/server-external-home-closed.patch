@@ -40,7 +40,7 @@ index 2e522e4..4ad9705 100644
  #include "process.h"
  #include "security.h"
  #include "winternl.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  /* dnotify support */
  
@@ -56,7 +56,7 @@ index 2e522e4..4ad9705 100644
 +    const struct passwd *pwd;
 +    struct stat home;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP || !(mode & ~st->st_mode & (S_IRWXG|S_IRWXO))) return 0;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP || !(mode & ~st->st_mode & (S_IRWXG|S_IRWXO))) return 0;
 +    return (pwd = getpwuid( getuid() )) && !stat( pwd->pw_dir, &home ) &&
 +           home.st_dev == st->st_dev && home.st_ino == st->st_ino;
 +}

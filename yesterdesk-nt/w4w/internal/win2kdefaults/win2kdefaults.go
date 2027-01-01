@@ -11,11 +11,11 @@ import (
 	"regexp"
 	"strings"
 
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // NTRoot is NT_ROOT.
@@ -148,7 +148,7 @@ func BuildINF(source string, user bool, language string, machineRoots []string) 
 	if len(entries) == 0 {
 		return "", fmt.Errorf("No setup defaults in %s", pypath.Name(source))
 	}
-	lines := []string{"[Version]", `Signature="$Windows NT$"`, "", "[Win4WineDefaults]", "AddReg=Defaults", "", "[Defaults]"}
+	lines := []string{"[Version]", `Signature="$Windows NT$"`, "", "[YesterDeskNtDefaults]", "AddReg=Defaults", "", "[Defaults]"}
 	lines = append(lines, entries...)
 	lines = append(lines, "")
 	lines = append(lines, strs...)

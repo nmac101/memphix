@@ -16,7 +16,7 @@ Change: the server records whether the last key or mouse button input
 was a key (get_last_input_time's new keyboard field); DefWindowProc
 converts UIS_INITIALIZE by it; the dialog manager sends UIS_INITIALIZE
 after WM_INITDIALOG.
-Scope: the Windows 7 shell only (WIN4WINE_SHELL=win7); the server's
+Scope: the Windows 7 shell only (YESTERDESK_NT_SHELL=win7); the server's
 extra field everywhere.
 ---
  dlls/user32/dialog.c           |  5 +++++
@@ -40,7 +40,7 @@ index 478bd00..5e66295 100644
  
 +        /* Windows 7 (measured): after WM_INITDIALOG, a top-level dialog's
 +         * keyboard cues are set by the last input, hidden after mouse input. */
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && !(template.style & WS_CHILD) && IsWindow( hwnd ))
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && !(template.style & WS_CHILD) && IsWindow( hwnd ))
 +            SendMessageW( hwnd, WM_CHANGEUISTATE, UIS_INITIALIZE, 0 );
 +
          if (modal_owner && (capture = GetCapture()))
@@ -61,7 +61,7 @@ index 5199124..f905159 100644
 +static BOOL win7_ui_state(void)
 +{
 +    static int win7 = -1;
-+    if (win7 < 0) win7 = win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    if (win7 < 0) win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +    return win7;
 +}
 +
@@ -109,7 +109,7 @@ index 8821220..d6d4951 100644
 --- a/dlls/win32u/input.c
 +++ b/dlls/win32u/input.c
 @@ -961,6 +961,25 @@ static BOOL preload_session(void)
-     return shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K;
+     return shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K;
  }
  
 +/***********************************************************************

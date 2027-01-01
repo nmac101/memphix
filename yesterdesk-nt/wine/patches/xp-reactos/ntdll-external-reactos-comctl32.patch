@@ -10,7 +10,7 @@ that ask for Common Controls 6 then loaded Wine's builtin version 5
 (the prefix's builtin override), which does not register the versioned
 user controls: their buttons, edit controls, list boxes and combo boxes
 were not created.
-Change: in the ReactOS shell session (WIN4WINE_SHELL=reactos),
+Change: in the ReactOS shell session (YESTERDESK_NT_SHELL=reactos),
 ros-explorer.exe takes C:\ros\comctl32.dll, beside it, where its manifest's
 SxS redirection leads to Wine's assembly, as ntdll-external-win7-comctl32
 does for Windows 7's shell; prefix/reactos.py places ReactOS's file there
@@ -30,20 +30,20 @@ index 607a569..76276c7 100644
  static WCHAR *shell_comctl32(void)
  {
      const UNICODE_STRING *image = &NtCurrentTeb()->Peb->ProcessParameters->ImagePathName;
-+    enum win4wine_shell kind = win4wine_shell();
++    enum yesterdesk_nt_shell kind = yesterdesk_nt_shell();
      WCHAR *path;
      unsigned int dir;
      BOOL shell;
  
--    if (win4wine_shell() != WIN4WINE_SHELL_WIN7 || !image->Buffer) return NULL;
+-    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7 || !image->Buffer) return NULL;
 +    if (!image->Buffer) return NULL;
      for (dir = image->Length / sizeof(WCHAR); dir && image->Buffer[dir - 1] != '\\'; dir--);
 -    shell = image->Length / sizeof(WCHAR) - dir == 15 && !wcsnicmp( image->Buffer + dir, L"w7-explorer.exe", 15 );
 +    /* ReactOS's shell (ros-explorer.exe) likewise takes ReactOS's from beside it
 +     * (C:\ros\comctl32.dll); other programs keep Wine's assembly */
-+    if (kind == WIN4WINE_SHELL_REACTOS)
++    if (kind == YESTERDESK_NT_SHELL_REACTOS)
 +        shell = image->Length / sizeof(WCHAR) - dir == 16 && !wcsnicmp( image->Buffer + dir, L"ros-explorer.exe", 16 );
-+    else if (kind == WIN4WINE_SHELL_WIN7)
++    else if (kind == YESTERDESK_NT_SHELL_WIN7)
 +        shell = image->Length / sizeof(WCHAR) - dir == 15 && !wcsnicmp( image->Buffer + dir, L"w7-explorer.exe", 15 );
 +    else return NULL;
      if (shell)
@@ -53,7 +53,7 @@ index 607a569..76276c7 100644
          wcscpy( path + dir, L"comctl32.dll" );
      }
 -    else if (native_module_context())
-+    else if (kind == WIN4WINE_SHELL_WIN7 && native_module_context())
++    else if (kind == YESTERDESK_NT_SHELL_WIN7 && native_module_context())
      {
          /* A Windows 7 DLL that another program loaded (the shell's DLLs in its file
           * dialogs) binds to Windows 7's Common Controls 6, the program to Wine's. */

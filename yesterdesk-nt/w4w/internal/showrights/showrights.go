@@ -18,10 +18,10 @@ import (
 	"strings"
 	"syscall"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/posixacl"
-	"win4wine/w4w/internal/winedacl"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/posixacl"
+	"yesterdesk-nt/w4w/internal/winedacl"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 var tagNames = map[int]string{posixacl.UserObj: "u", posixacl.User: "u", posixacl.GroupObj: "g",

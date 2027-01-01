@@ -316,11 +316,11 @@ def check_wine(base, wine, system, marker):
         mine = programs / 'アクセサリ' / 'mine.txt'
         os.environ.update(WINEPREFIX=str(prefix), WINEDEBUG='-all', DISPLAY=env['DISPLAY'])
         before = set(programs.rglob('*'))
-        # The seven entries that are shown, and win4wine's own settings window
+        # The seven entries that are shown, and yesterdesk-nt's own settings window
         assert sync(prefix, wine) == (8, 0)
         links = sorted(str(p.relative_to(programs)) for p in programs.rglob('*.lnk'))
         assert len(links) == 8 and 'アクセサリ/エディター (Linux).lnk' in links, links
-        assert '設定/win4wine の設定.lnk' in links, links
+        assert '設定/yesterdesk-nt の設定.lnk' in links, links
         assert (prefix / STATE / 'icons/editor.desktop.ico').is_file()
         # The applications of Linux windows for the proxy (Windows 7's jump lists and pinning)
         rows = {line.split('\t')[0]: line.split('\t')[1:] for line in
@@ -350,7 +350,7 @@ def check_wine(base, wine, system, marker):
                  'removed entries and their folders')
         assert mine.is_file() and not (programs / 'アクセサリ' / 'エディター (Linux).lnk').exists()
         assert sorted(json.loads((prefix / STATE / 'state.json').read_text())['links']) == \
-            ['browser.desktop', 'plain.desktop', 'top.desktop', 'twin.desktop', 'win4wine-settings']
+            ['browser.desktop', 'plain.desktop', 'top.desktop', 'twin.desktop', 'yesterdesk-nt-settings']
         print('linux-apps: linux-apps-watch follows added and removed entries')
         watcher.terminate()
         watcher.wait(timeout=10)

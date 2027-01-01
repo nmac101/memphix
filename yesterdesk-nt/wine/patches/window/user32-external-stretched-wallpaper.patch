@@ -17,7 +17,7 @@ Without a wallpaper the area is filled with the desktop colour's system
 brush: the desktop window's class brush is a handle of its own process,
 and filled nothing in the shell's (the desktop turned white when Windows
 Classic took the wallpaper away, win32u-external-shell-wallpaper-change).
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0056.
 ---
  dlls/user32/desktop.c | 67 ++++++++++++++++++++++++++++++++++++++++++++++++---
@@ -31,7 +31,7 @@ index 35cf39b..aa4e9f4 100644
  #include "wingdi.h"
  #include "winnls.h"
  #include "controls.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  static HBRUSH hbrushPattern;
  static HBITMAP hbitmapWallPaper;
@@ -50,7 +50,7 @@ index 35cf39b..aa4e9f4 100644
 +         * XP's setting for its default wallpaper; 6 fits it in and 10 fills
 +         * the desktop with it, cropped (ReactOS's default). */
 +        scaled_wallpaper = 0;
-+        if (win4wine_external_shell() && !fTileWallPaper)
++        if (yesterdesk_nt_external_shell() && !fTileWallPaper)
 +        {
 +            int style = GetProfileIntA( "desktop", "WallpaperStyle", 0 );
 +            if (style == 2 || style == 6 || style == 10) scaled_wallpaper = style;
@@ -66,7 +66,7 @@ index 35cf39b..aa4e9f4 100644
  
 +        /* The XP shell paints its desktop in its own process, where the
 +         * desktop thread's wallpaper bitmap is not loaded. */
-+        if (win4wine_external_shell())
++        if (yesterdesk_nt_external_shell())
 +        {
 +            WCHAR wallpaper[MAX_PATH];
 +            if (SystemParametersInfoW( SPI_GETDESKWALLPAPER, MAX_PATH, wallpaper, 0 ) &&
@@ -87,7 +87,7 @@ index 35cf39b..aa4e9f4 100644
              HBRUSH brush = hbrushPattern;
 +            /* The desktop window's class brush is its own process's: the XP shell
 +             * paints with the desktop color of its own. */
-+            if (!brush && win4wine_external_shell()) brush = GetSysColorBrush( COLOR_BACKGROUND );
++            if (!brush && yesterdesk_nt_external_shell()) brush = GetSysColorBrush( COLOR_BACKGROUND );
              if (!brush) brush = (HBRUSH)GetClassLongPtrW( hwnd, GCLP_HBRBACKGROUND );
              /* Set colors in case pattern is a monochrome bitmap */
              SetBkColor( hdc, RGB(0,0,0) );

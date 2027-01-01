@@ -60,13 +60,13 @@ class Render(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn('usage: shell-lock', done.stderr)
 
-    @unittest.skipIf(Path('/etc/pam.d/win4wine-lock').is_file(), 'the lock screen is set up on this computer')
+    @unittest.skipIf(Path('/etc/pam.d/yesterdesk-nt-lock').is_file(), 'the lock screen is set up on this computer')
     def test_without_pam(self):
         with tempfile.TemporaryDirectory() as directory:
             done = subprocess.run([LOCK, '--shell', 'win7', '--assets', str(ASSETS['win7'])], capture_output=True,
                                   text=True, env=dict(os.environ, XDG_CACHE_HOME=directory))
             self.assertEqual(done.returncode, 2)
-            self.assertIn('/etc/pam.d/win4wine-lock is missing', done.stderr)
+            self.assertIn('/etc/pam.d/yesterdesk-nt-lock is missing', done.stderr)
 
 
 if __name__ == '__main__':

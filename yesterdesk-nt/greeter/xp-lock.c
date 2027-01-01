@@ -3,9 +3,9 @@
  *   xp-lock [--dpi N] [--assets DIR] [--behind] [--grace SECONDS] [--standby]
  *
  * The session supervisor runs this (session/screen.c). It covers the screen
- * with a window of its own, which the WM keeps on top (_WIN4WINE_LOCK), holds
+ * with a window of its own, which the WM keeps on top (_YESTERDESK_NT_LOCK), holds
  * the keyboard and the pointer, and shows the session's user with the number of
- * programs running. PAM checks the password (/etc/pam.d/win4wine-lock,
+ * programs running. PAM checks the password (/etc/pam.d/yesterdesk-nt-lock,
  * greeter/install.sh); no Microsoft code sees it.
  *
  * It draws XP's Welcome screen (greeter/welcome.c) from the user's XP files
@@ -65,7 +65,7 @@
 #include "lockpam.h"
 #include "welcome.h"
 
-#define CONFIG "/etc/win4wine/greeter.json"
+#define CONFIG "/etc/yesterdesk-nt/greeter.json"
 #define SETTLE_US 300000                      /* a screen saver's window may be away within the grace period */
 #define GRAB_FAST_US 100000                   /* between tries to grab, while they hurry */
 #define GRAB_SLOW_US 500000
@@ -872,7 +872,7 @@ static gboolean open_display(void)
 {
     XSetWindowAttributes attributes;
     long one = 1;
-    XClassHint hint = {"xp-lock", "Win4wineLock"};
+    XClassHint hint = {"xp-lock", "YesterDeskNtLock"};
     int major = XkbMajorVersion, minor = XkbMinorVersion;
     void *xkb = dlopen("libxkbcommon.so.0", RTLD_NOW);
 
@@ -897,12 +897,12 @@ static gboolean open_display(void)
     attributes.cursor = cursor_default;
     window = XCreateWindow(d, root, 0, 0, width, height, 0, depth, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWEventMask | CWCursor, &attributes);
-    XStoreName(d, window, "win4wine-lock");
+    XStoreName(d, window, "yesterdesk-nt-lock");
     XSetClassHint(d, window, &hint);
-    atom_lock = XInternAtom(d, "_WIN4WINE_LOCK", False);
+    atom_lock = XInternAtom(d, "_YESTERDESK_NT_LOCK", False);
     XChangeProperty(d, window, atom_lock, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&one, 1);
     atom_client_list = XInternAtom(d, "_NET_CLIENT_LIST", False);
-    atom_class = XInternAtom(d, "_WIN4WINE_CLASS", False);
+    atom_class = XInternAtom(d, "_YESTERDESK_NT_CLASS", False);
     atom_state = XInternAtom(d, "_NET_WM_STATE", False);
     atom_skip = XInternAtom(d, "_NET_WM_STATE_SKIP_TASKBAR", False);
     atom_type = XInternAtom(d, "_NET_WM_WINDOW_TYPE", False);

@@ -17,7 +17,7 @@ defaults; in the Windows 7 shell, NetUserChangePassword checks the old password
 with the provider's AccountProviderLogonUser (PAM, for the session's user) and
 sets the new one through its level 1003.
 Scope: the account list and password change: Windows 7 shell only
-(win4wine_shell() == WIN4WINE_SHELL_WIN7); level 0: every program.
+(yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7); level 0: every program.
 ---
  dlls/netapi32/netapi32.c | 106 +++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 102 insertions(+), 4 deletions(-)
@@ -101,8 +101,8 @@ index 24df089..64b0eed 100644
          return ERROR_ACCESS_DENIED;
      }
  
-+    /* win4wine: Windows 7's User Accounts lists the accounts so */
-+    if (Level == 1 && win4wine_shell() == WIN4WINE_SHELL_WIN7 && get_account_provider_proc( "AccountProviderUserEnum" ))
++    /* yesterdesk-nt: Windows 7's User Accounts lists the accounts so */
++    if (Level == 1 && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && get_account_provider_proc( "AccountProviderUserEnum" ))
 +        return query_provider_display_users( Index, EntriesRequested, ReturnedEntryCount, SortedBuffer );
 +
      switch (Level)
@@ -142,11 +142,11 @@ index 24df089..64b0eed 100644
 +
      TRACE("(%s, %s, ..., ...)\n", debugstr_w(domainname), debugstr_w(username));
  
-+    /* win4wine: in the Windows 7 shell, with an account provider, the old
++    /* yesterdesk-nt: in the Windows 7 shell, with an account provider, the old
 +     * password is checked as LogonUser checks it (PAM, for the session's user),
 +     * and the new one set as NetUserSetInfo's level 1003 sets it (Windows 7's
 +     * User Accounts changes its user's own password so). */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && NETAPI_IsLocalComputer( domainname ) && username &&
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && NETAPI_IsLocalComputer( domainname ) && username &&
 +        (logon = get_account_provider_proc( "AccountProviderLogonUser" )) &&
 +        (set_info = get_account_provider_proc( "AccountProviderUserSetInfo" )))
 +    {

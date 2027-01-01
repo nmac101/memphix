@@ -1,6 +1,6 @@
 """What the tests of the logon and splash screens share: an X server of its own for each test (Xvfb), its
 mouse and keyboard, the comparison of what it shows with a picture, and a greeter with a stand-in for
-LightDM (WIN4WINE_GREETER_FAKE, greeter/ldm.c). Nothing runs from the command line."""
+LightDM (YESTERDESK_NT_GREETER_FAKE, greeter/ldm.c). Nothing runs from the command line."""
 import json
 import os
 from pathlib import Path
@@ -80,7 +80,7 @@ class Greeter(Display):
         self.fake.update(changes)
         fake = self.dir / 'fake.json'
         fake.write_text(json.dumps(dict(self.fake, log=str(self.dir / 'log'))))
-        self.greeter = subprocess.Popen(command, env=dict(self.env, WIN4WINE_GREETER_FAKE=str(fake)),
+        self.greeter = subprocess.Popen(command, env=dict(self.env, YESTERDESK_NT_GREETER_FAKE=str(fake)),
                                         stderr=subprocess.DEVNULL)
         self.addCleanup(self.stop, self.greeter)
         self.wait_for_window(self.NAME)

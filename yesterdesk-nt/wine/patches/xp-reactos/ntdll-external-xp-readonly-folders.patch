@@ -24,7 +24,7 @@ user.DOSATTRIB and a folder icon; after, user.DOSATTRIB 0x1, the Briefcase
 icon, and (with synceng.dll in the prefix) it opens in the Briefcase's view
 with its welcome wizard. A plain New Folder gets no attribute, and the
 Briefcase can still be deleted.
-Scope: only the XP shell session (win4wine_shell() == XP);
+Scope: only the XP shell session (yesterdesk_nt_shell() == XP);
 ntdll-external-win7-readonly-folders keeps the Windows 7 session's part.
 Upstream: no: behind the XP session's opt-in and built on
 ntdll-external-win7-readonly-folders; keeping a directory's read-only attribute
@@ -42,12 +42,12 @@ index ac9e247..61d0cce 100644
   * or a system folder. */
  static BOOL keep_directory_readonly( const struct stat *st )
  {
--    return S_ISDIR( st->st_mode ) && win4wine_shell() == WIN4WINE_SHELL_WIN7;
+-    return S_ISDIR( st->st_mode ) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +    /* XP's shell too: it makes a Briefcase's folder read-only, and reads the
 +     * Briefcase's class from its desktop.ini only then. */
 +    return S_ISDIR( st->st_mode ) &&
-+           (win4wine_shell() == WIN4WINE_SHELL_WIN7 || win4wine_shell() == WIN4WINE_SHELL_XP ||
-+            win4wine_shell() == WIN4WINE_SHELL_WIN2K);
++           (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP ||
++            yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K);
  }
  
  

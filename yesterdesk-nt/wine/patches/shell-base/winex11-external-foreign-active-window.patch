@@ -34,13 +34,13 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
 +        Window active = thread_data->current_state.net_active_window;
 +        *foreground = hwnd_from_window( thread_data->display, active );
          if (*foreground == old_foreground) *foreground = 0;
-+        /* win4wine: the WM activated a window that is not Wine's (a Linux
++        /* yesterdesk-nt: the WM activated a window that is not Wine's (a Linux
 +         * window, for which the session's proxy has a frame); the proxy makes
 +         * that frame the foreground window. Handing the foreground to the
 +         * desktop took it from the frame again when the proxy had been first:
 +         * no window was active in Win32, and the taskbar did not minimize the
 +         * Linux window. */
-+        if (win4wine_external_shell() && *foreground == NtUserGetDesktopWindow() && active != root_window &&
++        if (yesterdesk_nt_external_shell() && *foreground == NtUserGetDesktopWindow() && active != root_window &&
 +            active != X11DRV_get_whole_window( *foreground ))
 +            *foreground = 0;
      }

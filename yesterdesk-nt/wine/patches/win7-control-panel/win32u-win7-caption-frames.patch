@@ -20,7 +20,7 @@ Wine before: a captioned window without WS_THICKFRAME had the dialog
 frame (3, and 25 at the top), so the session's dialogs and message
 boxes were 10 pixels narrower and lower than Windows 7's, with a thin
 border.
-Change: in the Windows 7 shell (WIN4WINE_SHELL win7), while a visual
+Change: in the Windows 7 shell (YESTERDESK_NT_SHELL win7), while a visual
 style is active (uxtheme's ThemeActive, read again at most twice a
 second), win32u gives a program of subsystem version 6 or more
 top-level windows with WS_CAPTION the sizing frame in
@@ -39,7 +39,7 @@ index 3ecef3e..63a3e28 100644
 --- a/dlls/uxtheme/window.c
 +++ b/dlls/uxtheme/window.c
 @@ -354,6 +354,20 @@ static BOOL themed_tool_window(DWORD exstyle)
-         && (MSSTYLES_ActiveThemeFormat4() || win4wine_shell() == WIN4WINE_SHELL_XP);
+         && (MSSTYLES_ActiveThemeFormat4() || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP);
  }
  
 +/* The frame around a captioned window: the sizing frame's, or the dialog
@@ -50,7 +50,7 @@ index 3ecef3e..63a3e28 100644
 +{
 +    static int wide = -1;
 +
-+    if (wide < 0) wide = win4wine_shell() == WIN4WINE_SHELL_WIN7 && HIWORD(GetProcessVersion(0)) >= 6;
++    if (wide < 0) wide = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && HIWORD(GetProcessVersion(0)) >= 6;
 +    if ((style & WS_THICKFRAME) || wide)
 +        return GetSystemMetrics(vertical ? SM_CYFRAME : SM_CXFRAME);
 +    return GetSystemMetrics(vertical ? SM_CYDLGFRAME : SM_CXDLGFRAME);
@@ -87,7 +87,7 @@ index 3ecef3e..63a3e28 100644
          width = GetSystemMetrics(SM_CXSMSIZE) - 4;
          height = GetSystemMetrics(SM_CYSMSIZE) - 4;
      }
-@@ -427,8 +440,8 @@ LRESULT WINAPI Win4WineNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -427,8 +440,8 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      CloseThemeData(theme);
      GetWindowRect(hwnd, &window);
      point.x -= window.left; point.y -= window.top;
@@ -98,7 +98,7 @@ index 3ecef3e..63a3e28 100644
      if (original == HTSYSMENU && point.x >= border_x + GetSystemMetrics(SM_CXSMICON)
          + MulDiv(3, GetDpiForWindow(hwnd), 96)) return HTCAPTION;
      /* XP's public NC hit regions include caption padding around the images.
-@@ -486,7 +499,7 @@ BOOL WINAPI Win4WineCaptionBand(HWND hwnd, RECT *band)
+@@ -486,7 +499,7 @@ BOOL WINAPI YesterDeskNtCaptionBand(HWND hwnd, RECT *band)
      GetClientRect(hwnd, &client);
      ClientToScreen(hwnd, &origin);
      OffsetRect(&client, origin.x - window.left, origin.y - window.top);
@@ -120,7 +120,7 @@ index 3ecef3e..63a3e28 100644
          part.top = border_y + 2;
 @@ -568,8 +581,8 @@ static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint)
      active = caption_active(hwnd);
-     maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"Win4WineMaximized");
+     maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterDeskNtMaximized");
      state = active ? CS_ACTIVE : CS_INACTIVE;
 -    border_x = GetSystemMetrics(style & WS_THICKFRAME ? SM_CXFRAME : SM_CXDLGFRAME);
 -    border_y = GetSystemMetrics(style & WS_THICKFRAME ? SM_CYFRAME : SM_CYDLGFRAME);
@@ -175,7 +175,7 @@ index 0a25479..f059361 100644
 +{
 +    static int win7 = -1;
 +    if ((style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD) || (ex_style & WS_EX_MDICHILD)) return FALSE;
-+    if (win7 < 0) win7 = win4wine_shell() == WIN4WINE_SHELL_WIN7 &&
++    if (win7 < 0) win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 &&
 +                         NtCurrentTeb()->Peb->ImageSubSystemMajorVersion >= 6;
 +    return win7 && visual_style_active();
 +}

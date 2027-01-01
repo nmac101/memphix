@@ -62,7 +62,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
  #include "unix_private.h"
  #include "wine/debug.h"
 +#include "wine/shared_changes.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(reg);
  
@@ -70,7 +70,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
  }
  
  
-+/* Keys that were not there (win4wine)
++/* Keys that were not there (yesterdesk-nt)
 + *
 + * XP's Explorer opens the same few hundred keys that do not exist over and
 + * over (policies, shell extensions of each folder): more than half of the keys
@@ -130,7 +130,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
 +{
 +    UINT_PTR index = (UINT_PTR)attr->RootDirectory >> 2;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (ntdll_get_thread_data()->impersonating || ReadNoFence( &other_impersonated )) return FALSE;
 +    if (index >= MISSING_KEY_ROOTS) return FALSE;
 +    if (!attr->ObjectName->Length || attr->ObjectName->Length > sizeof(key->name)) return FALSE;
@@ -162,7 +162,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
 +    pthread_mutex_unlock( &missing_keys_mutex );
 +}
 +
-+/* Closed keys that wait to be opened again (win4wine)
++/* Closed keys that wait to be opened again (yesterdesk-nt)
 + *
 + * Explorer opens, reads and closes the same keys, dozens of times each. A
 + * handle from NtOpenKeyEx is not closed but set aside, and the next caller who
@@ -298,7 +298,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
 +    }
 +}
 +
-+/* Values read before (win4wine), by the handle they were read with, until some
++/* Values read before (yesterdesk-nt), by the handle they were read with, until some
 + * value or key changes anywhere. */
 +
 +#define KNOWN_VALUES     1024
@@ -335,7 +335,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
 +    UINT_PTR index = (UINT_PTR)handle >> 2;
 +    volatile struct shared_changes *changes;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (!index || index >= KEY_HANDLES || ((UINT_PTR)handle & 3)) return FALSE;
 +    if (name->Length > sizeof(value->name)) return FALSE;
 +    /* closed, as far as the caller should know */
@@ -615,7 +615,7 @@ new file mode 100644
 +++ b/include/wine/shared_changes.h
 @@ -0,0 +1,49 @@
 +/*
-+ * Changes that wineserver counts in the user shared data page (win4wine)
++ * Changes that wineserver counts in the user shared data page (yesterdesk-nt)
 + *
 + * The external shells ask for the same missing registry keys and tell the
 + * same window events hundreds of times while a folder window opens. What the
@@ -642,7 +642,7 @@ new file mode 100644
 +#define SHARED_CHANGES_OFFSET 0xf00
 +
 +/* A flag for SetWinEventHook: only for events of children of the desktop
-+ * window. The bridge (win4wine's proxy.exe) follows the tasks, and was told
++ * window. The bridge (yesterdesk-nt's proxy.exe) follows the tasks, and was told
 + * of every control of every window. */
 +#define WINEVENT_TOPLEVEL_ONLY 0x1000
 +

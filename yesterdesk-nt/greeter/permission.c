@@ -8,7 +8,7 @@
  * a line of JSON on stdin: "cookie", "message", "action", "program" and "users"
  * ({"uid", "name", "fullname"}). It takes a picture of the screen, fades it,
  * draws the dialog on a window of its own, which the WM keeps on top
- * (_WIN4WINE_LOCK), and holds the keyboard and the pointer. The password box
+ * (_YESTERDESK_NT_LOCK), and holds the keyboard and the pointer. The password box
  * takes input only while it has both. The password goes to
  * polkit-agent-helper-1, which asks PAM and tells polkit itself; no Wine and no
  * Microsoft code sees it.
@@ -871,7 +871,7 @@ static void show(const char *lock_request, int signals)
     }
     XSetErrorHandler(xwin_ignore_error);
     root = DefaultRootWindow(d);
-    lock_atom = XInternAtom(d, "_WIN4WINE_LOCK", False);
+    lock_atom = XInternAtom(d, "_YESTERDESK_NT_LOCK", False);
     KeyCode lock_key = XKeysymToKeycode(d, XK_l);
     /* First hear of new windows, then look for those that are there. */
     XSelectInput(d, root, SubstructureNotifyMask | StructureNotifyMask);
@@ -902,7 +902,7 @@ static void show(const char *lock_request, int signals)
     int depth = DefaultDepth(d, DefaultScreen(d));
     window = XCreateWindow(d, root, 0, 0, width, height, 0, depth, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWBackPixmap | CWEventMask, &attributes);
-    XClassHint hint = {NAME, "Win4winePermission"};
+    XClassHint hint = {NAME, "YesterDeskNtPermission"};
     long one = 1;
     XStoreName(d, window, NAME);
     XSetClassHint(d, window, &hint);
@@ -1295,7 +1295,7 @@ int main(int argc, char **argv)
     if (request) {
         /* Before any text is drawn: fontconfig pointed at the XP fonts. */
         char *logonui = g_build_filename(assets, "system32/logonui.exe", NULL), *fonts = g_build_filename(assets, "fonts", NULL);
-        char *cache = g_build_filename(g_get_user_cache_dir(), "win4wine", "welcome", NULL);
+        char *cache = g_build_filename(g_get_user_cache_dir(), "yesterdesk-nt", "welcome", NULL);
         Resources *resources = res_open(logonui);
         gboolean english = TRUE;
         if (!strcmp(shell, "win2k")) {

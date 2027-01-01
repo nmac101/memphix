@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Windows 7's logon screen: its layout (greeter/w7logon.c, through
 tests/w7-render.c), the greeter (greeter/win7-greeter.c) on an X server of its
-own (Xvfb) with a stand-in for LightDM (WIN4WINE_GREETER_FAKE, greeter/ldm.c),
+own (Xvfb) with a stand-in for LightDM (YESTERDESK_NT_GREETER_FAKE, greeter/ldm.c),
 and the Welcome and log-off screens (greeter/w7-splash.c): the list of users,
 the keyboard and the mouse, a wrong and a right password, Switch User, the
 shutdown button and its menu, the session it starts, and the usual greeter
@@ -13,9 +13,9 @@ picture of that state.
 With OUTDIR the pictures of some states are also written as PNG files.
 
 It runs .local/bridge/win7-greeter, w7-render and w7-splash
-(bridge-wm/build.sh), or $WIN4WINE_WIN7_GREETER, and needs Xvfb, xdotool and
+(bridge-wm/build.sh), or $YESTERDESK_NT_WIN7_GREETER, and needs Xvfb, xdotool and
 ImageMagick's import for the greeter's part, which is skipped where the
-greeter is set up (/etc/win4wine/win7-greeter.json): its files would be the
+greeter is set up (/etc/yesterdesk-nt/win7-greeter.json): its files would be the
 ones drawn.
 """
 import json
@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 import screens  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-GREETER = os.environ.get('WIN4WINE_WIN7_GREETER', str(ROOT / '.local/bridge/win7-greeter'))
+GREETER = os.environ.get('YESTERDESK_NT_WIN7_GREETER', str(ROOT / '.local/bridge/win7-greeter'))
 RENDER = str(ROOT / '.local/bridge/w7-render')
 SPLASH = str(ROOT / '.local/bridge/w7-splash')
 ASSETS = OUT = None
@@ -160,7 +160,7 @@ class Splash(unittest.TestCase):
             self.assertEqual(pictures['logoff'], pictures['saving'])
             self.assertEqual(len(set(pictures.values())), 3)
 
-    @unittest.skipIf(Path('/etc/win4wine/win7-greeter.json').is_file(), 'the greeter is set up on this computer')
+    @unittest.skipIf(Path('/etc/yesterdesk-nt/win7-greeter.json').is_file(), 'the greeter is set up on this computer')
     def test_without_the_files(self):
         with tempfile.TemporaryDirectory() as directory:
             done = subprocess.run([SPLASH, 'logon', '--assets', directory], capture_output=True, text=True,
@@ -169,7 +169,7 @@ class Splash(unittest.TestCase):
             self.assertIn('w7-splash: missing', done.stderr)
 
 
-@unittest.skipIf(Path('/etc/win4wine/win7-greeter.json').is_file(), 'the greeter is set up on this computer')
+@unittest.skipIf(Path('/etc/yesterdesk-nt/win7-greeter.json').is_file(), 'the greeter is set up on this computer')
 @unittest.skipUnless(screens.TOOLS, 'no Xvfb, xdotool or ImageMagick')
 class Greeter(screens.Greeter):
     NAME = 'win7-greeter'

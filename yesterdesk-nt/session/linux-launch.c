@@ -57,7 +57,7 @@ static WCHAR *arguments(WCHAR *line)
     return line;
 }
 
-/* win4wine's own words, which XP has not: in Japanese when the user interface
+/* yesterdesk-nt's own words, which XP has not: in Japanese when the user interface
  * is (the prefix of Japanese XP), else in English. */
 static BOOL japanese(void)
 {
@@ -346,7 +346,7 @@ static void open_folder(const WCHAR *path)
 
     /* The shell's folder windows: the session names its program (C:\xp\xp-explorer.exe,
      * C:\ros\ros-explorer.exe, C:\w7\w7-explorer.exe); XP's without a session. */
-    size = GetEnvironmentVariableW(L"WIN4WINE_FOLDER_SHELL", program, MAX_PATH);
+    size = GetEnvironmentVariableW(L"YESTERDESK_NT_FOLDER_SHELL", program, MAX_PATH);
     if (!size || size >= MAX_PATH) wcscpy(program, L"C:\\xp\\xp-explorer.exe");
     /* Quotes only around a path with spaces (a mount point's folder, which ends
      * in no backslash): XP's Explorer takes "E:\" as it is, ReactOS's reads the
@@ -374,7 +374,7 @@ static BOOL autorun_runs(const WCHAR *root)
 {
     WCHAR inf[16], line[8];
 
-    if (!FindWindowW(L"Win4WineAutoRun", NULL)) return FALSE;
+    if (!FindWindowW(L"YesterDeskNtAutoRun", NULL)) return FALSE;
     wcscpy(inf, root);
     wcscat(inf, L"autorun.inf");
     if (GetPrivateProfileStringW(L"autorun", L"open", L"", line, ARRAYSIZE(line), inf)) return TRUE;

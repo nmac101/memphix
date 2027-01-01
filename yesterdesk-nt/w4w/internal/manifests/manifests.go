@@ -19,13 +19,13 @@ import (
 	"sort"
 	"strings"
 
-	"win4wine/w4w/internal/etree"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/media"
-	"win4wine/w4w/internal/omap"
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/etree"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/media"
+	"yesterdesk-nt/w4w/internal/omap"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 const usage = `Registry entries of Windows 7 component manifests, as a .reg file.

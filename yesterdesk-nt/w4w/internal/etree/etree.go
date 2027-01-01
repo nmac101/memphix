@@ -11,7 +11,7 @@ import (
 	"io"
 	"os"
 
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 // Attr is an attribute: its "{namespace}local" name and value.

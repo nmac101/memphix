@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/hive"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/hive"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 // Namespace are the classes whose registrations are exported.

@@ -52,7 +52,7 @@ diff --git a/server/process.h b/server/process.h
      int                  exit_code;       /* process exit code */
      int                  running_threads; /* number of threads running in this process */
      timeout_t            start_time;      /* absolute time at process start */
-+    timeout_t            create_time;     /* monotonic time at creation (win4wine) */
++    timeout_t            create_time;     /* monotonic time at creation (yesterdesk-nt) */
      timeout_t            end_time;        /* absolute time at process end */
      affinity_t           affinity;        /* process affinity mask */
      int                  priority;        /* priority class */
@@ -60,7 +60,7 @@ diff --git a/server/process.h b/server/process.h
      unsigned int         debug_children:1;/* also debug all child processes */
      unsigned int         is_terminating:1;/* is process terminating? */
      unsigned int         set_foreground:1;/* has process called set_foreground_window */
-+    unsigned int         had_foreground:1;/* has a window of the process had the foreground (win4wine) */
++    unsigned int         had_foreground:1;/* has a window of the process had the foreground (yesterdesk-nt) */
      data_size_t          imagelen;        /* length of image path in bytes */
      WCHAR               *image;           /* main exe image full path */
      struct job          *job;             /* job object associated with this process */
@@ -71,7 +71,7 @@ diff --git a/server/queue.c b/server/queue.c
  #include "process.h"
  #include "request.h"
  #include "user.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #define QS_DRIVER       0x80000000
  #define QS_HARDWARE     0x40000000
@@ -79,7 +79,7 @@ diff --git a/server/queue.c b/server/queue.c
          queue_cursor_message( desktop, 0, WM_WINE_CLIPCURSOR, flags, reset );
  }
  
-+/* win4wine: the last key or mouse button press, and the process that got it */
++/* yesterdesk-nt: the last key or mouse button press, and the process that got it */
 +static timeout_t last_press_time;
 +static process_id_t last_press_process;
 +
@@ -95,14 +95,14 @@ diff --git a/server/queue.c b/server/queue.c
 +    }
 +}
 +
-+/* win4wine: as on Windows, a program that is starting (in its first 30
++/* yesterdesk-nt: as on Windows, a program that is starting (in its first 30
 + * seconds, without a window that had the foreground yet) may not take the
 + * foreground when the user has since pressed a key or a button in another
 + * process: a click on the Start button while the program started had its
 + * first window close the menu. */
 +static int pressed_elsewhere_since_start( struct process *process )
 +{
-+    return win4wine_external_shell() && !process->had_foreground && last_press_process &&
++    return yesterdesk_nt_external_shell() && !process->had_foreground && last_press_process &&
 +           last_press_process != process->id && last_press_time > process->create_time &&
 +           monotonic_time - process->create_time < 30 * TICKS_PER_SEC;
 +}
@@ -146,10 +146,10 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
                       x11drv_atom(_XEMBED_INFO), 32, PropModeReplace, (unsigned char*)info, 2 );
  }
  
-+/* win4wine: whether a window of this process has had the foreground */
++/* yesterdesk-nt: whether a window of this process has had the foreground */
 +static BOOL had_foreground;
 +
-+/* win4wine: whether HWND belongs to this process */
++/* yesterdesk-nt: whether HWND belongs to this process */
 +static BOOL foreground_is_ours( HWND hwnd )
 +{
 +    DWORD pid = 0;
@@ -164,10 +164,10 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
      {
          /* try forcing activation if the window is supposed to be foreground or if it is fullscreen */
          if (data->hwnd == foreground || data->is_fullscreen) activate = TRUE;
-+        else if (activate && win4wine_external_shell() && !had_foreground && foreground &&
++        else if (activate && yesterdesk_nt_external_shell() && !had_foreground && foreground &&
 +                 !foreground_is_ours( foreground ))
 +        {
-+            /* win4wine: a starting program's window gets the X focus when
++            /* yesterdesk-nt: a starting program's window gets the X focus when
 +             * it gets the foreground (_NET_ACTIVE_WINDOW), which the server
 +             * refuses to a program that started before the user's last
 +             * press in another one (a click on the Start button while it
@@ -184,4 +184,4 @@ diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
 +    had_foreground = TRUE;
      if (!is_net_supported( x11drv_atom(_NET_ACTIVE_WINDOW) )) return;
      if (!(window = X11DRV_get_whole_window( hwnd ))) return;
-     /* win4wine: a window minimized in Win32 stays minimized when it is
+     /* yesterdesk-nt: a window minimized in Win32 stays minimized when it is

@@ -29,8 +29,8 @@ int main(void)
     unsigned int c;
     char shell[16];
 
-    if (!GetEnvironmentVariableA("WIN4WINE_EXTERNAL_SHELL", NULL, 0) ||
-        (GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell)) &&
+    if (!GetEnvironmentVariableA("YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0) ||
+        (GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell)) &&
          lstrcmpiA(shell, "win2k") && lstrcmpiA(shell, "win7")))
     {
         printf("SKIP: not the Windows 2000, XP or Windows 7 shell session\n");

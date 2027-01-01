@@ -6,7 +6,7 @@ Windows behavior: Windows 7's menu shadow on the reference machine has
 XP's shape and depth, with the shadowed colors rounded where XP
 truncates them (134, 200, 227 over 240 instead of 133, 199, 226).
 Wine before: truncated as on XP.
-Change: round when WIN4WINE_SHELL is win7.
+Change: round when YESTERDESK_NT_SHELL is win7.
 Evidence: the shadow under a popup menu is pixel-identical to Windows
 7's.
 Scope: Windows 7 shell session only.
@@ -32,7 +32,7 @@ index 1f4258c..99a2e5a 100644
      y = max( y, 0 );
 +    /* XP truncates the shadowed colors; Windows 7 rounds them (its menus' shadow
 +     * on the reference machine is otherwise the same) */
-+    bias = win4wine_shell() == WIN4WINE_SHELL_WIN7 ? 0.5 : 0.0;
++    bias = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ? 0.5 : 0.0;
 +
      X11DRV_expect_error( display, shadow_image_error, NULL );
      image = XGetImage( display, root, x, y, cx, cy, AllPlanes, ZPixmap );

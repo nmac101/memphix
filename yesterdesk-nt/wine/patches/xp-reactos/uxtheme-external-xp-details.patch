@@ -28,7 +28,7 @@ pixel-identical; Notepad's maximized caption in Blue and in Silver is
 pixel-identical to the reference XP machine's at 96 DPI (Silver's centre
 stretched over another screen width differs by one in a colour channel),
 and with Large Fonts, also restored (the caption buttons too).
-Scope: the XP shell session (WIN4WINE_EXTERNAL_SHELL, no WIN4WINE_SHELL).
+Scope: the XP shell session (YESTERDESK_NT_EXTERNAL_SHELL, no YESTERDESK_NT_SHELL).
 ---
  dlls/uxtheme/draw.c   |  5 +++--
  dlls/uxtheme/window.c | 36 ++++++++++++++++++++++++++++++++----
@@ -46,7 +46,7 @@ index 5ba632a..1dce5ae 100644
 -            if (MSSTYLES_ActiveThemeFormat4())
 +             * (Explorer sizes its address and search bands from it); XP SP3
 +             * too, in the XP shell (Luna's header item: 3x1 with hh.exe) */
-+            if (MSSTYLES_ActiveThemeFormat4() || win4wine_shell() == WIN4WINE_SHELL_XP)
++            if (MSSTYLES_ActiveThemeFormat4() || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
              {
                  MARGINS margins = {0};
                  GetThemeMargins(hTheme, NULL, iPartId, iStateId, TMT_CONTENTMARGINS, NULL, &margins);
@@ -62,7 +62,7 @@ index 914cb80..9b75d5a 100644
 +    /* XP's caption is SM_CYCAPTION high also when the style's image is lower,
 +     * and its buttons are two pixels below the frame: Luna's 29 rows with
 +     * Large Fonts (SM_CYCAPTION 30) on the reference XP machine. */
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP
 +        && SUCCEEDED(GetThemePartSize(theme, NULL, WP_CAPTION, CS_ACTIVE, NULL, TS_TRUE, &image)))
          caption->bottom = min(caption->bottom, MulDiv(image.cy, dpi, 96));
      /* The buttons are square, 4px less than SM_CYSIZE: the assets' 21x21 at
@@ -85,7 +85,7 @@ index 914cb80..9b75d5a 100644
 +     * the screen, so the image's edges are the screen's (Luna's Blue and
 +     * Silver on the reference XP machine). */
 +    background = caption;
-+    if (maximized && win4wine_shell() == WIN4WINE_SHELL_XP)
++    if (maximized && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +    {
 +        background.top = border_y;
 +        background.left = border_x;
@@ -107,12 +107,12 @@ index 914cb80..9b75d5a 100644
      }
 +    /* XP starts the title two pixels further in without an icon (a message
 +     * box's, compared with the reference XP machine) */
-+    else if (win4wine_shell() == WIN4WINE_SHELL_XP)
++    else if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +        text.left += 2;
 +    /* A maximized window's title moves by the difference between the two
 +     * parts' caption margins (Luna Silver's 10 and 4: six pixels further in
 +     * on the reference XP machine) */
-+    if (maximized && win4wine_shell() == WIN4WINE_SHELL_XP)
++    if (maximized && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +    {
 +        MARGINS max_margins, margins;
 +        if (SUCCEEDED(GetThemeMargins(theme, dc, WP_MAXCAPTION, state, TMT_CAPTIONMARGINS, NULL, &max_margins))

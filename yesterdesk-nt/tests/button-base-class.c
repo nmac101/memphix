@@ -66,14 +66,14 @@ static void test(void)
     button = class.lpfnWndProc;
     class.lpfnWndProc = derived;
     class.hInstance = instance;
-    class.lpszClassName = L"Win4WineFrame";
+    class.lpszClassName = L"YesterDeskNtFrame";
     check(RegisterClassW(&class) != 0, "registered a derived class");
-    window = CreateWindowW(L"Win4WineFrame", L"Frame", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 0, 0, 99, 99, parent, NULL, instance, NULL);
+    window = CreateWindowW(L"YesterDeskNtFrame", L"Frame", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 0, 0, 99, 99, parent, NULL, instance, NULL);
     check(window != NULL, "it has a window");
     GetWindowTextW(window, text, 32);
     check(!wcscmp(text, L"Frame"), "with its text");
     check(SendMessageW(window, WM_GETDLGCODE, 0, 0) & DLGC_STATIC, "that is a button's frame");
-    window = CreateWindowW(L"Win4WineFrame", L"Check", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 0, 99, 20, parent, NULL, instance, NULL);
+    window = CreateWindowW(L"YesterDeskNtFrame", L"Check", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 0, 99, 20, parent, NULL, instance, NULL);
     SendMessageW(window, BM_CLICK, 0, 0);
     check(SendMessageW(window, BM_GETCHECK, 0, 0) == BST_CHECKED, "or a check box");
 
@@ -81,9 +81,9 @@ static void test(void)
     button = classA.lpfnWndProc;
     classA.lpfnWndProc = derivedA;
     classA.hInstance = instance;
-    classA.lpszClassName = "Win4WineFrameA";
+    classA.lpszClassName = "YesterDeskNtFrameA";
     check(RegisterClassA(&classA) != 0, "registered a derived ANSI class");
-    window = CreateWindowA("Win4WineFrameA", "Frame", WS_CHILD | WS_VISIBLE, 0, 0, 99, 99, parent, NULL, instance, NULL);
+    window = CreateWindowA("YesterDeskNtFrameA", "Frame", WS_CHILD | WS_VISIBLE, 0, 0, 99, 99, parent, NULL, instance, NULL);
     check(window != NULL, "it has a window too");
     DestroyWindow(parent);
 }

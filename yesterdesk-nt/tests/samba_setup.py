@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """session/samba-setup.c (.local/bridge/samba-setup, bridge-wm/build.sh, or
-$WIN4WINE_SAMBA_SETUP) on a made-up root folder, with made-up passwd and group
+$YESTERDESK_NT_SAMBA_SETUP) on a made-up root folder, with made-up passwd and group
 files and stand-ins for useradd and testparm. No Samba, no root.
 
     tests/samba_setup.py
@@ -14,8 +14,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SETUP = os.environ.get('WIN4WINE_SAMBA_SETUP', str(ROOT / '.local/bridge/samba-setup'))
-BEGIN = '# win4wine: begin (session/samba-setup.c)'
+SETUP = os.environ.get('YESTERDESK_NT_SAMBA_SETUP', str(ROOT / '.local/bridge/samba-setup'))
+BEGIN = '# yesterdesk-nt: begin (session/samba-setup.c)'
 USER = pwd.getpwuid(os.getuid() or 65534).pw_name
 
 
@@ -73,7 +73,7 @@ class Configuring(unittest.TestCase):
         sections = {section for section, _ in active(text)}
         self.assertEqual(sections, {'global', 'mine'})
         # Visitors act as their own account, whoever logs on.
-        self.assertIn(('global', 'force user = win4wine-net'), active(text))
+        self.assertIn(('global', 'force user = yesterdesk-nt-net'), active(text))
         for line in ('inherit owner = unix only', 'create mask = 0666', 'directory mask = 0777',
                      'hide unreadable = yes', 'wide links = no', 'ea support = no'):
             self.assertIn(('global', line), active(text))
@@ -91,7 +91,7 @@ class Configuring(unittest.TestCase):
 
     def test_the_python_version_s_block_is_replaced(self):
         # What session/samba_setup.py wrote: its marker named that file.
-        old = configure(DEBIAN).replace(BEGIN, '# win4wine: begin (session/samba_setup.py)')
+        old = configure(DEBIAN).replace(BEGIN, '# yesterdesk-nt: begin (session/samba_setup.py)')
         self.assertEqual(restore(old), DEBIAN)
         self.assertEqual(configure(old), configure(DEBIAN))
 
@@ -99,7 +99,7 @@ class Configuring(unittest.TestCase):
         for text in (DEBIAN, '[global]\n   a = b\n', '[global]\n   a = b', '[share]\n   path = /x\n', ''):
             with self.subTest(text=text[:20]):
                 made = configure(text, 'cr')
-                self.assertIn(('global', 'force user = win4wine-net'), active(made))
+                self.assertIn(('global', 'force user = yesterdesk-nt-net'), active(made))
                 restored = restore(made)
                 self.assertEqual([line for line in active(restored)], active(text))
         self.assertEqual(restore(configure(DEBIAN, 'cr')), DEBIAN)
@@ -156,8 +156,8 @@ class Machine(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.conf = self.root / 'etc/samba/smb.conf'
-        self.original = self.conf.with_name('smb.conf.win4wine-orig')
-        self.rule = self.root / 'etc/polkit-1/rules.d/50-win4wine-samba.rules'
+        self.original = self.conf.with_name('smb.conf.yesterdesk-nt-orig')
+        self.rule = self.root / 'etc/polkit-1/rules.d/50-yesterdesk-nt-samba.rules'
         self.conf.parent.mkdir(parents=True)
         self.conf.write_text(DEBIAN)
         self.tools = self.root / 'tools'
@@ -166,7 +166,7 @@ class Machine(unittest.TestCase):
             (self.tools / name).write_text(f'#!{sys.executable}\n' + text)
             (self.tools / name).chmod(0o755)
         (self.tools / 'passwd').write_text('root:x:0:0:root:/root:/bin/bash\n')
-        (self.tools / 'group').write_text('root:x:0:\nwin4wine-net:x:989:\nusers:x:100:someone\n')
+        (self.tools / 'group').write_text('root:x:0:\nyesterdesk-nt-net:x:989:\nusers:x:100:someone\n')
         self.options = ['--testparm', str(self.tools / 'testparm')]
 
     def with_account(self):
@@ -202,7 +202,7 @@ class Account(Machine):
         self.assertTrue(self.needed())
         self.assertTrue(self.apply())
         self.assertEqual(self.calls(), ['--system --user-group --no-create-home --home-dir /nonexistent --shell '
-                                        '/usr/sbin/nologin --comment win4wine network visitors win4wine-net'])
+                                        '/usr/sbin/nologin --comment yesterdesk-nt network visitors yesterdesk-nt-net'])
         self.assertFalse(self.needed())
         self.assertFalse(self.apply())
         self.assertEqual(len(self.calls()), 1)
@@ -213,13 +213,13 @@ class Account(Machine):
         self.rule.write_text(polkit_rule(USER))
         self.assertTrue(self.needed())
         with open(self.tools / 'passwd', 'a') as passwd:
-            passwd.write('win4wine-net:x:996:989::/nonexistent:/usr/sbin/nologin\n')
+            passwd.write('yesterdesk-nt-net:x:996:989::/nonexistent:/usr/sbin/nologin\n')
         self.assertFalse(self.needed())
 
     def test_other_groups_stop_before_any_change(self):
         with open(self.tools / 'passwd', 'a') as passwd:
-            passwd.write('win4wine-net:x:996:989::/nonexistent:/usr/sbin/nologin\n')
-        (self.tools / 'group').write_text('win4wine-net:x:989:\nusers:x:100:someone,win4wine-net\n')
+            passwd.write('yesterdesk-nt-net:x:996:989::/nonexistent:/usr/sbin/nologin\n')
+        (self.tools / 'group').write_text('yesterdesk-nt-net:x:989:\nusers:x:100:someone,yesterdesk-nt-net\n')
         done = self.run_setup()
         self.assertEqual(done.returncode, 1)
         self.assertIn('is in other groups (100)', done.stderr)
@@ -230,7 +230,7 @@ class Account(Machine):
         # Samba set up before this change had "force user = cr": --check says so.
         self.conf.write_text(DEBIAN.replace('[global]', '[global]\n   force user = cr', 1))
         with open(self.tools / 'passwd', 'a') as passwd:
-            passwd.write('win4wine-net:x:996:989::/nonexistent:/usr/sbin/nologin\n')
+            passwd.write('yesterdesk-nt-net:x:996:989::/nonexistent:/usr/sbin/nologin\n')
         self.assertTrue(self.needed())
 
 
@@ -258,7 +258,7 @@ class Applying(Machine):
         self.assertIn('testparm says no', done.stderr)
         self.assertEqual(self.conf.read_text(), DEBIAN)
         self.assertFalse(self.rule.exists())
-        self.assertEqual(sorted(p.name for p in self.conf.parent.iterdir()), ['smb.conf', 'smb.conf.win4wine-orig'])
+        self.assertEqual(sorted(p.name for p in self.conf.parent.iterdir()), ['smb.conf', 'smb.conf.yesterdesk-nt-orig'])
 
     def test_no_samba(self):
         self.conf.unlink()

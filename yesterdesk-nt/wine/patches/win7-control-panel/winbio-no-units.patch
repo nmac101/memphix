@@ -38,7 +38,7 @@ index 0000000..85adb97
 +/*
 + * Windows Biometric Framework
 + *
-+ * win4wine: a computer without biometric units, so that what asks about them
++ * yesterdesk-nt: a computer without biometric units, so that what asks about them
 + * (Windows 7's User Accounts, before it deletes an account) is told so
 + * instead of ending at a stub.
 + *

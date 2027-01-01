@@ -149,7 +149,7 @@ index 09c3936..88f86d7 100644
 +    row->Metric = ~0u;
 +}
 +
-+/* win4wine: the Internal* functions of Windows 7's iphlpapi, which its TCP/IP
++/* yesterdesk-nt: the Internal* functions of Windows 7's iphlpapi, which its TCP/IP
 + * configuration (tcpipcfg.dll) calls. Measured on Windows 7, they take the
 + * store first, then the public function's arguments: 0 is the persistent
 + * store, whose addresses and routes are those set by hand (an adapter that

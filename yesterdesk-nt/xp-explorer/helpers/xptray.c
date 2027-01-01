@@ -1324,7 +1324,7 @@ static void found_new_hardware(const DRIVE *drive)
 {
     HKEY key;
     DWORD one = 1;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\win4wine\\Hotplug\\Seen", 0, NULL, 0, KEY_ALL_ACCESS,
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\yesterdesk-nt\\Hotplug\\Seen", 0, NULL, 0, KEY_ALL_ACCESS,
                         NULL, &key, NULL)) return;
     if (RegQueryValueExW(key, drive->serial, NULL, NULL, NULL, NULL) != ERROR_SUCCESS)
     {
@@ -1449,7 +1449,7 @@ static BOOL network_drives(void)
     return keys != 0;
 }
 
-/* win4wine's network provider (linuxnp.c) beside this program does the
+/* yesterdesk-nt's network provider (linuxnp.c) beside this program does the
  * work, which takes as long as the servers: in a thread of its own. */
 static DWORD WINAPI reconnect_thread(void *unused)
 {
@@ -2941,7 +2941,7 @@ static void wireless_refresh(void)
         BOOL any = FALSE;
         for (unsigned i = 0; i < wireless_count; i++) any |= wireless_networks[i].active;
         if (!any && wireless_count &&
-            capture(L"[ -n \"$WIN4WINE_SETTINGS\" ] && \"$WIN4WINE_SETTINGS\" wifi-active 2>/dev/null",
+            capture(L"[ -n \"$YESTERDESK_NT_SETTINGS\" ] && \"$YESTERDESK_NT_SETTINGS\" wifi-active 2>/dev/null",
                     output, sizeof(output)))
             for (line = strtok_s(output, "\r\n", &context); line; line = strtok_s(NULL, "\r\n", &context))
             {
@@ -3106,7 +3106,7 @@ static BOOL wireless_connect_start(const WCHAR *arguments, const WCHAR *key_file
     wcscpy(unix_path, wireless_result + 2);
     for (WCHAR *p = unix_path; *p; p++) if (*p == L'\\') *p = L'/';
     swprintf(script, ARRAYSIZE(script),
-             L"r=$(if [ -n \"$WIN4WINE_SETTINGS\" ]; then \"$WIN4WINE_SETTINGS\" wifi-connect %ls 2>/dev/null; "
+             L"r=$(if [ -n \"$YESTERDESK_NT_SETTINGS\" ]; then \"$YESTERDESK_NT_SETTINGS\" wifi-connect %ls 2>/dev/null; "
              L"echo \"status=$?\"; else rm -f -- %ls; echo status=9; fi); "
              L"if [ -e '%ls' ]; then printf '%%s\\n' \"$r\" > '%ls' && : > '%ls.done'; fi",
              arguments, *key_file ? key_file : L"''", unix_path, unix_path, unix_path);
@@ -3166,7 +3166,7 @@ static void wireless_connect_selected(void)
         if (MessageBoxW(wireless_window, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;
         /* The helper takes down the active connection of the SSID: its
          * profile may have another name. */
-        swprintf(script, ARRAYSIZE(script), L"if [ -n \"$WIN4WINE_SETTINGS\" ]; then \"$WIN4WINE_SETTINGS\" "
+        swprintf(script, ARRAYSIZE(script), L"if [ -n \"$YESTERDESK_NT_SETTINGS\" ]; then \"$YESTERDESK_NT_SETTINGS\" "
                  L"wifi-disconnect %ls; else nmcli connection down id %ls; fi >/dev/null 2>&1", ssid, ssid);
         spawn(script, NULL);
         SetTimer(wireless_window, TIMER_WIRELESS, 1500, NULL);
@@ -3577,7 +3577,7 @@ static void show_wireless_networks(void)
 /* ---- Main window -------------------------------------------------------- */
 
 /* XP's own program or Control Panel item NAME in the system directory, when
- * the session's Wine passes its settings to Linux (WIN4WINE_SETTINGS);
+ * the session's Wine passes its settings to Linux (YESTERDESK_NT_SETTINGS);
  * FALSE when it cannot. */
 static BOOL run_xp_settings(const WCHAR *name, BOOL applet)
 {
@@ -3585,7 +3585,7 @@ static BOOL run_xp_settings(const WCHAR *name, BOOL applet)
     STARTUPINFOW startup = {.cb = sizeof(startup)};
     PROCESS_INFORMATION process;
     UINT length = GetSystemDirectoryW(path, MAX_PATH);
-    if (!GetEnvironmentVariableW(L"WIN4WINE_SETTINGS", NULL, 0) || !length || length > MAX_PATH - 32) return FALSE;
+    if (!GetEnvironmentVariableW(L"YESTERDESK_NT_SETTINGS", NULL, 0) || !length || length > MAX_PATH - 32) return FALSE;
     swprintf(program, MAX_PATH, L"%ls\\%ls", path, name);
     if (GetFileAttributesW(program) == INVALID_FILE_ATTRIBUTES) return FALSE;
     /* Control Panel items through control.exe, which XP's applets expect
@@ -3863,7 +3863,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *command_line,
         return 0;
     }
     /* session.json's "removable": {"forget_autoplay": true} */
-    if (GetEnvironmentVariableW(L"WIN4WINE_AUTOPLAY_FORGET", NULL, 0))
+    if (GetEnvironmentVariableW(L"YESTERDESK_NT_AUTOPLAY_FORGET", NULL, 0))
         RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\"
                        L"AutoplayHandlers\\UserChosenExecuteHandlers");
     InitCommonControlsEx(&controls);

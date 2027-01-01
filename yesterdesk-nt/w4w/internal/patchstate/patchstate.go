@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 type runtimeError struct{ msg string }
@@ -161,7 +161,7 @@ func EnsureSeries(source, directory string, apply bool) ([]string, error) {
 	}
 	var missing []string
 	err = func() error {
-		temp, err := os.MkdirTemp("", "win4wine-patches-")
+		temp, err := os.MkdirTemp("", "yesterdesk-nt-patches-")
 		if err != nil {
 			return err
 		}

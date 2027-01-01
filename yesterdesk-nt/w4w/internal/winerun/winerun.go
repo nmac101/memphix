@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/pystr"
 )
 
 // Root is the checkout the w4w binary belongs to: $W4W_ROOT if set, else

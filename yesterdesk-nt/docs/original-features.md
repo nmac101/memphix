@@ -1,6 +1,6 @@
 # オリジナル機能
 
-win4wine は XP の見た目と動きをそのまま再現するのが基本ですが、XP には無い機能もいくつか足しています。
+yesterdesk-nt は XP の見た目と動きをそのまま再現するのが基本ですが、XP には無い機能もいくつか足しています。
 窓の寄せはどのシェルでも既定でオンで、`session.json`（ReactOS のシェルなら `reactos-session.json`、Windows 7 は
 `win7-session.json`、Windows 2000 は `win2k-session.json`）に `"window_snap": false` と書くとオフになります。オフのときの動きは
 XP と同じです。

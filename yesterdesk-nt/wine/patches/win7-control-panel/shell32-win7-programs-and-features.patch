@@ -45,7 +45,7 @@ diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
 +/******************************************************************************
 + * GetLocalManagedApplicationData [ADVAPI32.@]
 + *
-+ * win4wine: the name and the support address of an application that a
++ * yesterdesk-nt: the name and the support address of an application that a
 + * domain's Group Policy installed. There is no Group Policy here.
 + */
 +void WINAPI GetLocalManagedApplicationData( WCHAR *code, LPWSTR *name, LPWSTR *url )
@@ -59,7 +59,7 @@ diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
 +/******************************************************************************
 + * GetManagedApplications [ADVAPI32.@]
 + *
-+ * win4wine: the applications that a domain's Group Policy offers: none.
++ * yesterdesk-nt: the applications that a domain's Group Policy offers: none.
 + */
 +DWORD WINAPI GetManagedApplications( GUID *category, DWORD flags, DWORD level, DWORD *count,
 +                                     PMANAGEDAPPLICATION *apps )
@@ -95,7 +95,7 @@ diff --git a/dlls/shell32/control.c b/dlls/shell32/control.c
      return TRUE;
  }
  
-+/* win4wine: Programs and Features, which "appwiz.cpl" without a page opens on
++/* yesterdesk-nt: Programs and Features, which "appwiz.cpl" without a page opens on
 + * Windows 7: its appwiz.cpl has no applet, the page is a Control Panel item.
 + * FALSE if the item is not there: Wine's own list opens then. */
 +static BOOL win7_programs_and_features(void)
@@ -146,7 +146,7 @@ diff --git a/dlls/winsta/main.c b/dlls/winsta/main.c
 +    LARGE_INTEGER start_time;
 +} session_counter;
 +
-+/* win4wine: how many sessions there are. Windows 7's Programs and Features asks
++/* yesterdesk-nt: how many sessions there are. Windows 7's Programs and Features asks
 + * before it uninstalls a program, to warn if other users are logged on: there
 + * is the one session, active. */
 +BOOLEAN WINAPI WinStationGetTermSrvCountersValue( HANDLE server, ULONG count, void *counters )

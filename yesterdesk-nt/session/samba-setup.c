@@ -9,24 +9,24 @@
  * - /etc/samba/smb.conf: Debian's [homes], [printers] and [print$] are switched
  *   off, their lines commented and marked, and a marked block at the end of
  *   [global] lets guests in and has every visitor, a guest or one who logs on
- *   with a password, act as the account win4wine-net ("force user"), as XP's
+ *   with a password, act as the account yesterdesk-nt-net ("force user"), as XP's
  *   Simple File Sharing treats every visitor alike. Visitors act as their own
  *   account, not as USER, so that "private" holds on the network: a folder that
  *   is private to USER is closed to the visitors too. Only folders shared from
  *   XP (usershares) are then reachable, read-only unless "Allow network users
  *   to change my files" was ticked, and only through the folders above them
- *   that session/smb-share.c lets win4wine-net pass. Files and folders whose
+ *   that session/smb-share.c lets yesterdesk-nt-net pass. Files and folders whose
  *   names start with a dot are out of visitors' reach ("veto files"): keys,
  *   passwords and settings are in them. Visitors cannot set extended attributes
  *   ("ea support = no"), so none can store an access list for Wine
  *   (user.wine.dacl); DOS attributes still work. The guest account stays
- *   Debian's: were it win4wine-net, Samba would take its files for the guest's,
+ *   Debian's: were it yesterdesk-nt-net, Samba would take its files for the guest's,
  *   and nobody could overwrite them. The file as it was before the first change
- *   is kept as smb.conf.win4wine-orig.
- * - The account win4wine-net, when it does not exist: a system account with its
+ *   is kept as smb.conf.yesterdesk-nt-orig.
+ * - The account yesterdesk-nt-net, when it does not exist: a system account with its
  *   own group, no home folder and no login shell. It has only its own group,
  *   and the program stops, changing nothing, when it has any other.
- * - /etc/polkit-1/rules.d/50-win4wine-samba.rules: USER, in the active local
+ * - /etc/polkit-1/rules.d/50-yesterdesk-nt-samba.rules: USER, in the active local
  *   session, may start and stop smbd and nmbd, and nothing else.
  * - smbd and nmbd no longer start at boot: the session runs them while
  *   something is shared (session/smb-share.c).
@@ -57,13 +57,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define BEGIN "# win4wine: begin (session/samba-setup.c)"
+#define BEGIN "# yesterdesk-nt: begin (session/samba-setup.c)"
 /* Any version's: the Python one named its own file. */
-#define BEGIN_ANY "# win4wine: begin"
+#define BEGIN_ANY "# yesterdesk-nt: begin"
 /* The account visitors act as (session/smb-share.c uses it too). */
-#define VISITOR "win4wine-net"
-#define END "# win4wine: end"
-#define OFF "#win4wine# "
+#define VISITOR "yesterdesk-nt-net"
+#define END "# yesterdesk-nt: end"
+#define OFF "#yesterdesk-nt# "
 
 /* The block for [global]. */
 static const char *const SETTINGS[] = {
@@ -207,7 +207,7 @@ static const char *samba_unit(bool nmb)
 static char *polkit_rule(const char *user)
 {
     return g_strdup_printf(
-        "// win4wine (session/samba-setup.c): XP's folder sharing starts Samba while\n"
+        "// yesterdesk-nt (session/samba-setup.c): XP's folder sharing starts Samba while\n"
         "// something is shared, and stops it after.\n"
         "polkit.addRule(function(action, subject) {\n"
         "    if (action.id == \"org.freedesktop.systemd1.manage-units\" &&\n"
@@ -279,7 +279,7 @@ static int run(char **argv)
 static void create_visitor(void)
 {
     char *argv[] = { useradd, "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
-                     "--shell", "/usr/sbin/nologin", "--comment", "win4wine network visitors", VISITOR, NULL };
+                     "--shell", "/usr/sbin/nologin", "--comment", "yesterdesk-nt network visitors", VISITOR, NULL };
     if (run(argv))
         stop("The account %s could not be made", VISITOR);
 }
@@ -455,8 +455,8 @@ int main(int argc, char **argv)
     }
     bool system = !root || !strcmp(root, "/");
     conf = g_build_filename(root ? root : "/", "etc/samba/smb.conf", NULL);
-    original = g_strconcat(conf, ".win4wine-orig", NULL);
-    rule = g_build_filename(root ? root : "/", "etc/polkit-1/rules.d/50-win4wine-samba.rules", NULL);
+    original = g_strconcat(conf, ".yesterdesk-nt-orig", NULL);
+    rule = g_build_filename(root ? root : "/", "etc/polkit-1/rules.d/50-yesterdesk-nt-samba.rules", NULL);
     /* The account is made on this computer only, or where a test gives one. */
     with_visitor = system || passwd_file;
     if (given_useradd)

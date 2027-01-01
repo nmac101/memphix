@@ -14,20 +14,20 @@ import (
 	"strings"
 	"unicode"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/etree"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/extract"
-	"win4wine/w4w/internal/hive"
-	"win4wine/w4w/internal/manifests"
-	"win4wine/w4w/internal/media"
-	"win4wine/w4w/internal/omap"
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/etree"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/extract"
+	"yesterdesk-nt/w4w/internal/hive"
+	"yesterdesk-nt/w4w/internal/manifests"
+	"yesterdesk-nt/w4w/internal/media"
+	"yesterdesk-nt/w4w/internal/omap"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 const description = `Extract the files of Windows 7's shell from a user supplied Windows 7 SP1 x64 ISO.
@@ -235,7 +235,7 @@ const netClass = "{4D36E972-E325-11CE-BFC1-08002BE10318}"
 
 // deviceClasses: the mouse and keyboard classes, whose devices Wine patch
 // setupapi-input-devices makes of the Linux ones with these INFs (in the prefix's
-// inf\win4wine) and their strings' translations.
+// inf\yesterdesk-nt) and their strings' translations.
 var deviceClasses = []string{"{4D36E96F-E325-11CE-BFC1-08002BE10318}", "{4D36E96B-E325-11CE-BFC1-08002BE10318}"}
 var deviceINFs = []string{"msmouse", "keyboard", "input"}
 

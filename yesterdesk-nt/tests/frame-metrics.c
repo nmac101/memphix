@@ -40,7 +40,7 @@ int main(void)
 
     ReleaseDC(NULL, dc);
     /* The XP shell's session may leave the variable unset */
-    if (GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell)) - 1 >= sizeof(shell) - 1)
+    if (GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell)) - 1 >= sizeof(shell) - 1)
         lstrcpyA(shell, "xp");
     memset(&ncm, 0, sizeof(ncm));
     ncm.cbSize = sizeof(ncm);

@@ -30,7 +30,7 @@ diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
 @@ -474,6 +477,8 @@
  static int xp_stretch_column(int d, int src, int dst)
  {
-     if (win4wine_shell() != WIN4WINE_SHELL_XP) return xp_stretch_source(d, src, dst);
+     if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return xp_stretch_source(d, src, dst);
 +    if ((unsigned int)d < 0x4000 && (unsigned int)src < 0x4000 && (unsigned int)dst < 0x4000)
 +        return (2u * d + 1) * src / (2u * dst);
      return (int)(((2LL * d + 1) * src) / (2LL * dst));

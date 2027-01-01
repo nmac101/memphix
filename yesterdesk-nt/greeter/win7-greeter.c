@@ -8,11 +8,11 @@
  * tile and password field (with Switch User back to the list), the Ease of
  * Access button, the edition's name and the shutdown button with its menu.
  * When those files or LightDM's library are missing, it starts the usual
- * greeter instead (/etc/win4wine/win7-greeter.json "fallback",
+ * greeter instead (/etc/yesterdesk-nt/win7-greeter.json "fallback",
  * lightdm-gtk-greeter by default).
  *
  * For tests: --assets DIR stands for the configuration's files where there is
- * no /etc/win4wine/win7-greeter.json, and WIN4WINE_GREETER_FAKE for LightDM
+ * no /etc/yesterdesk-nt/win7-greeter.json, and YESTERDESK_NT_GREETER_FAKE for LightDM
  * (greeter/ldm.c).
  *
  * bridge-wm/build.sh builds it into .local/bridge/win7-greeter. */
@@ -374,7 +374,7 @@ int main(int argc, char **argv)
 {
     static const GreeterScreen win7 = {
         .name = "win7-greeter", .summary = "A LightDM greeter that looks like Windows 7's logon screen.",
-        .config = W7_CONFIG, .unavailable = "the logon screen is not available", .cursor_theme = "win4wine-win7",
+        .config = W7_CONFIG, .unavailable = "the logon screen is not available", .cursor_theme = "yesterdesk-nt-win7",
         .open = open_files, .begin = begin, .render = render, .caret = caret, .key = key, .motion = motion,
         .press = press, .release = release, .wheel = wheel, .held = held,
         .ldm = {answer_prompt, log_message, on_complete},

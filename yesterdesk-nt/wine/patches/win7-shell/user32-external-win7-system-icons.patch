@@ -10,7 +10,7 @@ class's small icon made from IDI_APPLICATION is its 32x32 image scaled
 down by picking pixels, rows counted from the bottom (compared with a
 screenshot of a test window's caption on Windows 7 SP1).
 Wine before: Wine's own system icons; scaled icons blended pixels.
-Change: for WIN4WINE_SHELL=win7, LoadImage of a system icon reads
+Change: for YESTERDESK_NT_SHELL=win7, LoadImage of a system icon reads
 Windows 7's user32.dll, which the prefix keeps as data in
 C:\w7\res\user32-w7.dll (renamed so that it is not taken for the
 loaded user32), and keeps the shared icons itself; icons are scaled
@@ -56,7 +56,7 @@ index 1a94b51..7ee1c47 100644
 +
 +    if (!IS_INTRESOURCE( name ) || LOWORD( name ) < LOWORD( IDI_APPLICATION ) || LOWORD( name ) > LOWORD( IDI_SHIELD ))
 +        return 0;
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return 0;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return 0;
 +    if (!tried)
 +    {
 +        tried = TRUE;
@@ -103,7 +103,7 @@ index 1a94b51..7ee1c47 100644
 +    /* Windows 7 SP1 picks pixels when it scales an icon down, counting rows
 +     * from the bottom (a class's small icon from IDI_APPLICATION, compared
 +     * with a screenshot) */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && src_width >= dst_width && src_height >= dst_height)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && src_width >= dst_width && src_height >= dst_height)
 +    {
 +        SetStretchBltMode( dst_dc, COLORONCOLOR );
 +        StretchBlt( dst_dc, 0, 0, dst_width, dst_height, src_dc, 0, src_height / dst_height - 1,

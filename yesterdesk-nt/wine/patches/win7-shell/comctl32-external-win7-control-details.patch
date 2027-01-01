@@ -40,7 +40,7 @@ Wine before: an XP-style drop-down list, a status bar 4 pixels taller,
 centered tab labels, text a pixel off, a focus rectangle dotted from
 its corner, tab controls focused by any click, a progress fill inset
 a pixel, and XP's 21 pixel track bar thumb.
-Change: as above, for the Windows 7 shell session (WIN4WINE_SHELL=win7;
+Change: as above, for the Windows 7 shell session (YESTERDESK_NT_SHELL=win7;
 the drop-down list for a version 4 style with CP_READONLY; the tab
 focus for the opted-in external shell).
 Evidence: those parts of the test window are pixel-identical to
@@ -81,12 +81,12 @@ index b5e3814..c6fdc16 100644
      }
  }
  
-+/* Whether the process runs in the Windows 7 shell session (win4wine): the
++/* Whether the process runs in the Windows 7 shell session (yesterdesk-nt): the
 + * controls then follow Windows 7's comctl32 where it differs from XP's. */
 +BOOL COMCTL32_IsWin7Shell(void)
 +{
 +    static int win7 = -1;
-+    if (win7 < 0) win7 = win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    if (win7 < 0) win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +    return win7;
 +}
 +
@@ -231,7 +231,7 @@ index 3a964c4..af6f3a8 100644
  #include "commctrl.h"
  #include "comctl32.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include <math.h>
  
  WINE_DEFAULT_DEBUG_CHANNEL(tab);
@@ -243,7 +243,7 @@ index 3a964c4..af6f3a8 100644
 +  /* Windows takes the focus only with TCS_FOCUSONBUTTONDOWN (tests/tab-focus.c
 +   * on Windows 7 SP1) */
 +  if (!(infoPtr->dwStyle & TCS_FOCUSNEVER) &&
-+      (!win4wine_external_shell() || (infoPtr->dwStyle & TCS_FOCUSONBUTTONDOWN))) {
++      (!yesterdesk_nt_external_shell() || (infoPtr->dwStyle & TCS_FOCUSONBUTTONDOWN))) {
      SetFocus (infoPtr->hwnd);
    }
  
@@ -482,7 +482,7 @@ index 3f90350..f1c9cfc 100644
  #include "wine/debug.h"
  
  #include "comctl32.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(combo);
  
@@ -497,7 +497,7 @@ index 3f90350..f1c9cfc 100644
 + * its comctl32 6. */
 +static BOOL is_themed_drop_list(const HEADCOMBO *lphc, HTHEME theme)
 +{
-+    return theme && CB_GETTYPE(lphc) == CBS_DROPDOWNLIST && win4wine_external_shell() &&
++    return theme && CB_GETTYPE(lphc) == CBS_DROPDOWNLIST && yesterdesk_nt_external_shell() &&
 +           IsThemePartDefined(theme, CP_READONLY, 0);
 +}
 +
@@ -781,7 +781,7 @@ index 941b6b7..2942ded 100644
 +/* Windows 7 inverts the focus rectangle with a gray checkerboard aligned to
 + * the DC's brush origin, its pixel (0, 0) left alone (measured on SP1);
 + * Wine's dotted pen starts at the rectangle's corner instead. For the
-+ * Windows 7 shell session (WIN4WINE_SHELL=win7). */
++ * Windows 7 shell session (YESTERDESK_NT_SHELL=win7). */
 +static void draw_focus_pattern( HDC hdc, const RECT *rc )
 +{
 +    static const WORD bits[8] = { 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa };
@@ -823,7 +823,7 @@ index 941b6b7..2942ded 100644
      INT oldDrawMode, oldBkMode;
      LOGBRUSH lb;
  
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    {
 +        draw_focus_pattern( hdc, rc );
 +        return TRUE;

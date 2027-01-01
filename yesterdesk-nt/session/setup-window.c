@@ -1,10 +1,10 @@
-/* "win4wine Settings": the window that updates win4wine, adds a shell and
+/* "yesterdesk-nt Settings": the window that updates yesterdesk-nt, adds a shell and
  * chooses the one of the next login. It works in every shell, with the look
  * that the shell gives to programs.
  *
- *   win4wine-settings.exe                open the window, or bring it to the front
- *   win4wine-settings.exe /new VERSION   tell in the notification area of a newer version
- *   win4wine-settings.exe /finished      tell there that an update or a new shell is
+ *   yesterdesk-nt-settings.exe                open the window, or bring it to the front
+ *   yesterdesk-nt-settings.exe /new VERSION   tell in the notification area of a newer version
+ *   yesterdesk-nt-settings.exe /finished      tell there that an update or a new shell is
  *                                        ready, unless the window is open
  *
  * It only shows and asks. "setup-tool" beside it (a script that
@@ -12,7 +12,7 @@
  * (w4w/internal/setuptool), which does the work, and goes on with an update
  * when this window is closed.
  *
- * bridge-wm/build.sh builds it as .local/bridge/win4wine-settings.exe. */
+ * bridge-wm/build.sh builds it as .local/bridge/yesterdesk-nt-settings.exe. */
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -266,7 +266,7 @@ static HWND heading(HWND parent, const WCHAR *text)
 
 static void trouble(HWND owner, const WCHAR *text)
 {
-    MessageBoxW(owner, text, T("win4wine の設定", "win4wine Settings"), MB_OK | MB_ICONWARNING);
+    MessageBoxW(owner, text, T("yesterdesk-nt の設定", "yesterdesk-nt Settings"), MB_OK | MB_ICONWARNING);
 }
 
 /* Whether REPLY is an error, which is told. */
@@ -276,7 +276,7 @@ static BOOL refused(HWND owner, const struct reply *reply)
 
     if (reply->error)
     {
-        wsprintfW(text, T("win4wine の処理を呼び出せませんでした（エラー %lu）。", "win4wine's tool did not answer (error %lu)."),
+        wsprintfW(text, T("yesterdesk-nt の処理を呼び出せませんでした（エラー %lu）。", "yesterdesk-nt's tool did not answer (error %lu)."),
                   reply->error);
         trouble(owner, text);
         return TRUE;
@@ -301,7 +301,7 @@ static void show_progress(const struct reply *reply)
     value(reply, "target", target, ARRAYSIZE(target));
     add = !wcscmp(kind, L"add");
     running = !wcscmp(status, L"running");
-    SetWindowTextW(progress, add ? T("シェルの追加", "Add a Shell") : T("win4wine の更新", "win4wine Update"));
+    SetWindowTextW(progress, add ? T("シェルの追加", "Add a Shell") : T("yesterdesk-nt の更新", "yesterdesk-nt Update"));
     if (!*target) lstrcpyW(target, T("新しいバージョン", "the new version"));
     if (running)
         wsprintfW(text, add ? T("%s を追加しています…", "Adding %s...") : T("%s に更新しています…", "Updating to %s..."), target);
@@ -786,7 +786,7 @@ static void show_check(const struct reply *reply)
         return;
     }
     if (newer) wsprintfW(text, T("新しいバージョン %s があります", "The new version %s is available"), latest);
-    else lstrcpyW(text, T("ご利用の win4wine は最新です", "Your win4wine is up to date"));
+    else lstrcpyW(text, T("ご利用の yesterdesk-nt は最新です", "Your yesterdesk-nt is up to date"));
     SetDlgItemTextW(pages[0], ID_HEAD, text);
     SetDlgItemTextW(pages[0], ID_LATEST, newer ? latest : L"");
     ShowWindow(GetDlgItem(pages[0], ID_NOTES), newer ? SW_SHOW : SW_HIDE);
@@ -962,7 +962,7 @@ static INT_PTR CALLBACK main_procedure(HWND hwnd, UINT message, WPARAM wparam, L
             if (refused(hwnd, reply)) break;
             /* Done, with something to know: the login screen that stays. */
             if (value(reply, "notice", told, ARRAYSIZE(told)))
-                MessageBoxW(hwnd, told, T("win4wine の設定", "win4wine Settings"), MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(hwnd, told, T("yesterdesk-nt の設定", "yesterdesk-nt Settings"), MB_OK | MB_ICONINFORMATION);
             if (wparam == OP_SWITCH_NOW) log_off();
             else ask(hwnd, OP_STATUS, L"status", NULL);
             break;
@@ -979,7 +979,7 @@ static INT_PTR CALLBACK main_procedure(HWND hwnd, UINT message, WPARAM wparam, L
 
 static void open_window(void)
 {
-    window = dialog(NULL, T("win4wine の設定", "win4wine Settings"),
+    window = dialog(NULL, T("yesterdesk-nt の設定", "yesterdesk-nt Settings"),
                     WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, 556, 364, main_procedure);
     ShowWindow(window, SW_SHOWNORMAL);
     SetForegroundWindow(window);
@@ -1063,7 +1063,7 @@ static LRESULT CALLBACK tray_procedure(HWND hwnd, UINT message, WPARAM wparam, L
 
 static void open_tray(const WCHAR *version)
 {
-    WNDCLASSW class = { .lpfnWndProc = tray_procedure, .hInstance = instance, .lpszClassName = L"Win4WineSettingsTray" };
+    WNDCLASSW class = { .lpfnWndProc = tray_procedure, .hInstance = instance, .lpszClassName = L"YesterDeskNtSettingsTray" };
     WCHAR title[128];
 
     RegisterClassW(&class);
@@ -1075,7 +1075,7 @@ static void open_tray(const WCHAR *version)
         return;
     }
     wsprintfW(title, T("新しいバージョン %.60s があります", "The new version %.60s is available"), version);
-    balloon(title, T("アイコンをクリックすると、win4wine を更新できます。", "Click the icon to update win4wine."), NIIF_INFO);
+    balloon(title, T("アイコンをクリックすると、yesterdesk-nt を更新できます。", "Click the icon to update yesterdesk-nt."), NIIF_INFO);
 }
 
 int WINAPI wWinMain(HINSTANCE self, HINSTANCE previous, WCHAR *line, int show)
@@ -1092,7 +1092,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE previous, WCHAR *line, int show)
     instance = self;
     japanese = PRIMARYLANGID(GetUserDefaultLangID()) == LANG_JAPANESE;
     InitCommonControlsEx(&controls);
-    open = FindWindowW(NULL, T("win4wine の設定", "win4wine Settings"));
+    open = FindWindowW(NULL, T("yesterdesk-nt の設定", "yesterdesk-nt Settings"));
     if (args && count > 1)
     {
         if (open) return 0; /* it shows it */

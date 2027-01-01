@@ -1,6 +1,6 @@
 # Instructions for AI agents
 
-win4wine is the part of YesterDesk that runs the real Windows shells (XP, 2000, 7) and ReactOS's on Linux, on a patched Wine.
+yesterdesk-nt is the part of YesterDesk that runs the real Windows shells (XP, 2000, 7) and ReactOS's on Linux, on a patched Wine.
 It is based on https://github.com/win4wine/win4wine v0.22.0. X11 only.
 
 ## Never
@@ -42,7 +42,7 @@ for the main decisions.
 - Go: in `w4w/`, run `gofmt -l .`, `go vet ./...`, `go test ./...`, and `go vet ./...` with `GOARCH=386` and `GOARCH=arm64`. It is for Linux: elsewhere, set `GOOS=linux` to vet.
 - Wine patches: follow [docs/patches.md](docs/patches.md) ("書式" and "パッチを足すとき"). Add the file, a line at the end of `series` and a row in the table;
   `go test ./internal/patchstate` checks that they agree. Do not rename or reorder other patches. A new Wine: [README.md](README.md).
-- Behavior that only the shells need is limited with `win4wine_external_shell()`. Ordinary Wine applications must not change.
+- Behavior that only the shells need is limited with `yesterdesk_nt_external_shell()`. Ordinary Wine applications must not change.
 - `scripts/setup.sh` installs packages and changes the login screen and other system settings. Do not run it, or tests that change accounts or
   permissions, on the user's machine without asking; use a virtual machine or a container.
 - Add only what the change needs. Update the documents that mention the parts you changed, internals included.

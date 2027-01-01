@@ -215,7 +215,7 @@ class Settings(unittest.TestCase):
     def test_display_record(self):
         (self.dir / 'screen').write_text(SCREEN)
         self.assertEqual(self.run_settings('display').returncode, 0)
-        saved = json.loads((self.dir / 'state/win4wine/displays.json').read_text())
+        saved = json.loads((self.dir / 'state/yesterdesk-nt/displays.json').read_text())
         self.assertEqual(saved, {
             'eDP-1': {'mode': '1024x768', 'rate': '60.00', 'position': '0,0', 'primary': True, 'rotation': 'normal'},
             'HDMI-1': {'mode': '1280x720', 'rate': '60.00', 'position': '1024,0', 'primary': False,
@@ -226,8 +226,8 @@ class Settings(unittest.TestCase):
 
     def test_display_restore(self):
         (self.dir / 'screen').write_text(SCREEN)
-        (self.dir / 'state/win4wine').mkdir(parents=True)
-        (self.dir / 'state/win4wine/displays.json').write_text(json.dumps({
+        (self.dir / 'state/yesterdesk-nt').mkdir(parents=True)
+        (self.dir / 'state/yesterdesk-nt/displays.json').write_text(json.dumps({
             'eDP-1': {'mode': '1280x800', 'rate': '74.99', 'position': '0,0', 'primary': True},
             'HDMI-1': {'mode': '1280x720', 'rate': '60.00', 'position': '1024,0', 'primary': False},
             'DP-1': {'mode': '1920x1080', 'rate': '60.00', 'position': '1280,0', 'primary': False},
@@ -247,7 +247,7 @@ HDMI-1 connected 1280x800+0+0 (normal left inverted right x axis y axis) 520mm x
    1920x1080     60.00 +  50.00
    1280x800      74.99*
 ''')
-        path = self.dir / 'state/win4wine/displays.json'
+        path = self.dir / 'state/yesterdesk-nt/displays.json'
         path.parent.mkdir(parents=True)
         record = {'eDP-1': {'mode': '1024x768', 'rate': '60.00', 'position': '0,0', 'primary': True}}
         path.write_text(json.dumps(record))
@@ -293,7 +293,7 @@ HDMI-1 connected 1280x800+0+0 (normal left inverted right x axis y axis) 520mm x
         # The only one (a monitor switched off may say so): kept.
         self.assertEqual(self.hotplug('HDMI-1 disconnected primary 1920x1080+0+0' + rest), [])
         # Recorded: as recorded.
-        path = self.dir / 'state/win4wine/displays.json'
+        path = self.dir / 'state/yesterdesk-nt/displays.json'
         path.write_text(json.dumps({
             'HDMI-1': {'mode': '1920x1080', 'rate': '50.00', 'position': '0,0', 'primary': False},
             'eDP-1': {'mode': '1366x768', 'rate': '60.00', 'position': '0,1080', 'primary': True}}))
@@ -311,7 +311,7 @@ HDMI-1 connected 1280x800+0+0 (normal left inverted right x axis y axis) 520mm x
         (self.dir / 'screen').write_text(SCREEN.replace('HDMI-1 connected 1280x720+1024+0 (',
                                                         'HDMI-1 connected 720x1280+1024+0 left ('))
         self.assertEqual(self.run_settings('display').returncode, 0)
-        path = self.dir / 'state/win4wine/displays.json'
+        path = self.dir / 'state/yesterdesk-nt/displays.json'
         saved = json.loads(path.read_text())
         self.assertEqual(saved['HDMI-1'], {'mode': '1280x720', 'rate': '60.00', 'position': '1024,0',
                                            'primary': False, 'rotation': 'left'})
@@ -325,7 +325,7 @@ HDMI-1 connected 1280x800+0+0 (normal left inverted right x axis y axis) 520mm x
                                                   '--rotate left'])
 
     def test_display_logoff(self):
-        path = self.dir / 'state/win4wine/displays.json'
+        path = self.dir / 'state/yesterdesk-nt/displays.json'
         path.parent.mkdir(parents=True)
         recorded = {
             'eDP-1': {'mode': '1280x800', 'rate': '74.99', 'position': '0,0', 'primary': True},
@@ -353,7 +353,7 @@ HDMI-1 connected 1280x800+0+0 (normal left inverted right x axis y axis) 520mm x
         # The outputs are probed (their EDID for Wine) also when nothing was recorded.
         self.assertEqual(self.run_settings('display-restore').returncode, 0)
         self.assertEqual(self.calls(), ['xrandr'])
-        self.assertFalse((self.dir / 'state/win4wine/displays.json').exists())
+        self.assertFalse((self.dir / 'state/yesterdesk-nt/displays.json').exists())
 
     def test_input_x(self):
         done = self.run_settings('input', 'speed=16', 'accel=0', 'swap=1', 'delay=3', 'rate=0', 'seq=5')
@@ -492,7 +492,7 @@ esac
         for name in ('udevadm', 'nmcli'):
             (self.dir / name).chmod(0o755)
         (self.dir / 'profile').write_text(PROFILE)
-        done = self.run_settings('adapters', str(self.dir / 'adapters'), WIN4WINE_SYS_NET=str(net))
+        done = self.run_settings('adapters', str(self.dir / 'adapters'), YESTERDESK_NT_SYS_NET=str(net))
         self.assertEqual(done.returncode, 0, done.stderr)
         blocks = [block.splitlines() for block in (self.dir / 'adapters').read_text().split('\n\n')]
         self.assertEqual(blocks, [
@@ -526,7 +526,7 @@ esac
 
     def test_neigh_flush_without_helper(self):
         """Without the root helper (session/account-setup.c) the Repair's ARP flush fails."""
-        done = self.run_settings('neigh-flush', 'vtest', WIN4WINE_NETWORK_HELPER=str(self.dir / 'missing'))
+        done = self.run_settings('neigh-flush', 'vtest', YESTERDESK_NT_NETWORK_HELPER=str(self.dir / 'missing'))
         self.assertEqual(done.returncode, 1)
         self.assertIn('is not installed', done.stderr)
 
@@ -546,7 +546,7 @@ esac
         if clock is not None:
             path.touch()
             os.utime(path, (clock, clock))
-        self.extra['WIN4WINE_TIMESYNC_CLOCK'] = str(path)
+        self.extra['YESTERDESK_NT_TIMESYNC_CLOCK'] = str(path)
 
     def ntp_status(self):
         out = self.dir / 'status'

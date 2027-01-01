@@ -12,13 +12,13 @@ window, for callers' sizes 976 and 956 alike.
 Wine before: with the external shell, shell32-external-notify-icon sends
 XP's 960 bytes, which Windows 7's taskbar refuses (the bridge's
 "Shell_NotifyIcon 0 for tray icon 1 failed").
-Change: with WIN4WINE_SHELL=win7, send Windows 7's layout, with the fields
+Change: with YESTERDESK_NT_SHELL=win7, send Windows 7's layout, with the fields
 that the caller's size has and the process's module file name; the icon
 stays the caller's handle, as in shell32-external-notify-icon.
 Evidence: a Linux tray icon (GTK StatusIcon) appears in Windows 7's
 notification area, and in its overflow window before "always show all
 icons" is set.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and WIN4WINE_SHELL=win7.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and YESTERDESK_NT_SHELL=win7.
 ---
  dlls/shell32/systray.c | 69 ++++++++++++++++++++++++++++++++------------------
  1 file changed, 45 insertions(+), 24 deletions(-)
@@ -32,7 +32,7 @@ index 38e9c70..37dba57 100644
  C_ASSERT( sizeof(struct external_shell_notify) == 960 );
  
 -static BOOL external_shell_notify_icon(HWND tray, DWORD message, const NOTIFYICONDATAW *nid)
-+/* Windows 7's taskbar (WIN4WINE_SHELL is win7) takes 1484 bytes, as measured with
++/* Windows 7's taskbar (YESTERDESK_NT_SHELL is win7) takes 1484 bytes, as measured with
 + * a decoy taskbar window and Windows 7's shell32: the XP layout, the balloon icon
 + * as a 32-bit handle (cbSize 956), then the caller's module file name. */
 +struct windows7_shell_notify
@@ -58,7 +58,7 @@ index 38e9c70..37dba57 100644
 +static BOOL external_shell_notify_icon(HWND tray, DWORD message, const NOTIFYICONDATAW *nid)
 +{
 +    struct windows7_shell_notify data = {{0}};
-+    BOOL win7 = win4wine_shell() == WIN4WINE_SHELL_WIN7, ret;
++    BOOL win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7, ret;
 +    COPYDATASTRUCT cds = {1, win7 ? sizeof(data) : sizeof(data.xp), &data};
      /* XP copies all fields of the version 2 and 3 sizes whatever the flags,
 -     * and only the first version's fields for other sizes. */

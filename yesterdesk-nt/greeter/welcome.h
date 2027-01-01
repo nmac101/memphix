@@ -11,7 +11,7 @@
 
 #include "res.h"
 
-#define WELCOME_CONFIG "/etc/win4wine/greeter.json"
+#define WELCOME_CONFIG "/etc/yesterdesk-nt/greeter.json"
 
 /* Python's // : floor division. */
 int floor_div(int a, int b);

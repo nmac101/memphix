@@ -27,7 +27,7 @@ the stack.
 Evidence: +mmdevapi shows the QueryInterface for each endpoint; the
 Playback and Recording tabs list "Out: default" and "PulseAudio Input"
 with their state lines and meters, and their Properties open.
-Scope: only with WIN4WINE_SHELL=win7 and only 64-bit.
+Scope: only with YESTERDESK_NT_SHELL=win7 and only 64-bit.
 ---
  dlls/mmdevapi/devenum.c          | 82 ++++++++++++++++++++++++++++++++++++++++
  dlls/mmdevapi/mmdevapi_private.h |  1 +
@@ -41,7 +41,7 @@ index 977cc30..be52350 100644
  
  #include "mmdevapi_private.h"
  #include "devpkey.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(mmdevapi);
  
@@ -148,7 +148,7 @@ index 977cc30..be52350 100644
      else if (IsEqualIID(riid, &IID_IMMEndpoint))
          *ppv = &This->IMMEndpoint_iface;
 +#ifdef _WIN64
-+    else if (IsEqualIID(riid, &IID_win7_sound_device) && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    else if (IsEqualIID(riid, &IID_win7_sound_device) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +        *ppv = &This->win7_iface;
 +#endif
      if (*ppv)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """greeter/xp-greeter.c on an X server of its own (Xvfb), with a stand-in for
-LightDM (WIN4WINE_GREETER_FAKE, greeter/ldm.c): what the mouse and the keyboard
+LightDM (YESTERDESK_NT_GREETER_FAKE, greeter/ldm.c): what the mouse and the keyboard
 do, a wrong and a right password, the session it starts, "Turn off computer",
 and the usual greeter where it cannot run. What it shows is compared with
 greeter/welcome.c's picture of that state (tests/welcome-render.c), whose
@@ -9,9 +9,9 @@ layout tests/greeter_layout.py checks against XP.
     tests/xp_greeter.py ASSETS
 
 ASSETS is `w4w extract`'s output. It runs .local/bridge/xp-greeter and
-welcome-render (bridge-wm/build.sh), or $WIN4WINE_XP_GREETER, and needs Xvfb,
+welcome-render (bridge-wm/build.sh), or $YESTERDESK_NT_XP_GREETER, and needs Xvfb,
 xdotool and ImageMagick's import. Skipped where the greeter is set up
-(/etc/win4wine/greeter.json): its files would be the ones drawn.
+(/etc/yesterdesk-nt/greeter.json): its files would be the ones drawn.
 """
 import json
 import os
@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 import screens  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-GREETER = os.environ.get('WIN4WINE_XP_GREETER', str(ROOT / '.local/bridge/xp-greeter'))
+GREETER = os.environ.get('YESTERDESK_NT_XP_GREETER', str(ROOT / '.local/bridge/xp-greeter'))
 RENDER = str(ROOT / '.local/bridge/welcome-render')
 ASSETS = None
 
@@ -234,7 +234,7 @@ class Greeter(screens.Greeter):
         fake = self.dir / 'fake.json'
         fake.write_text(json.dumps(dict(self.fake, users=[])))
         self.assertIn('LightDM lists no users',
-                      self.usual_greeter(GREETER, '--assets', str(ASSETS), WIN4WINE_GREETER_FAKE=str(fake)))
+                      self.usual_greeter(GREETER, '--assets', str(ASSETS), YESTERDESK_NT_GREETER_FAKE=str(fake)))
 
 
 if __name__ == '__main__':
@@ -244,6 +244,6 @@ if __name__ == '__main__':
     for program in (GREETER, RENDER):
         if not os.access(program, os.X_OK):
             sys.exit(f'{program} is not built (bridge-wm/build.sh)')
-    if Path('/etc/win4wine/greeter.json').is_file():
+    if Path('/etc/yesterdesk-nt/greeter.json').is_file():
         sys.exit('skipped: the greeter is set up on this computer')
     unittest.main()

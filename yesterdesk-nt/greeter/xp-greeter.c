@@ -5,7 +5,7 @@
  * LightDM and PAM log the user in; this program only draws the screen
  * (greeter/welcome.c), from the user's own XP files (greeter/install.sh copies
  * them). When those files or LightDM's library are missing, it starts the
- * usual greeter instead (/etc/win4wine/greeter.json "fallback",
+ * usual greeter instead (/etc/yesterdesk-nt/greeter.json "fallback",
  * lightdm-gtk-greeter by default).
  *
  * The mouse and the keyboard are XP's: an account is chosen with a click or
@@ -13,7 +13,7 @@
  * off computer" opens XP's dialog over the screen, which fades behind it.
  *
  * For tests: --assets DIR stands for the configuration's files where there is
- * no /etc/win4wine/greeter.json, and WIN4WINE_GREETER_FAKE for LightDM
+ * no /etc/yesterdesk-nt/greeter.json, and YESTERDESK_NT_GREETER_FAKE for LightDM
  * (greeter/ldm.c); --login-session SAVED DEFAULT INSTALLED... prints the session
  * a user gets.
  *
@@ -463,7 +463,7 @@ int main(int argc, char **argv)
 {
     static const GreeterScreen xp = {
         .name = "xp-greeter", .summary = "A LightDM greeter that looks like XP's Welcome screen.",
-        .config = WELCOME_CONFIG, .unavailable = "the Welcome screen is not available", .cursor_theme = "win4wine-xp",
+        .config = WELCOME_CONFIG, .unavailable = "the Welcome screen is not available", .cursor_theme = "yesterdesk-nt-xp",
         .large_cursors = TRUE, .needs_users = TRUE, .open = open_files, .begin = begin, .render = render,
         .caret = caret, .key = key, .motion = motion, .press = press, .release = release,
         .wheel = wheel, .shift = shift, .held = held, .resized = resized,

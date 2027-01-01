@@ -12,20 +12,20 @@ import (
 	"path/filepath"
 	"strings"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/etree"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/media"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pyshutil"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/registry"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/stage"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xputil"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/etree"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/media"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pyshutil"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/registry"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/stage"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xputil"
 )
 
 const description = "Create a dedicated 64-bit (WoW64) prefix from locally extracted XP files."
@@ -60,7 +60,7 @@ func Create(assets, dest, home, wine string) error {
 	}
 	lib := filepath.Join(filepath.Dir(filepath.Dir(winePath)), "lib/wine")
 	for _, arch := range []string{"i386-windows", "x86_64-windows"} {
-		if !pyshutil.IsFile(filepath.Join(lib, arch, "win4wine-controls.dll")) {
+		if !pyshutil.IsFile(filepath.Join(lib, arch, "yesterdesk-nt-controls.dll")) {
 			return exit.Fail("Build the patched WoW64 Wine first: missing self-built themed controls modules")
 		}
 	}
@@ -125,7 +125,7 @@ func Create(assets, dest, home, wine string) error {
 	xp := filepath.Join(dest, "drive_c/xp")
 	must(os.Mkdir(xp, 0o777))
 	for _, t := range stage.ControlsTargets(dest, winePath) {
-		must(pyshutil.CopyFile(filepath.Join(t.Lib, "win4wine-controls.dll"), filepath.Join(t.Dir, "win4wine-controls.dll")))
+		must(pyshutil.CopyFile(filepath.Join(t.Lib, "yesterdesk-nt-controls.dll"), filepath.Join(t.Dir, "yesterdesk-nt-controls.dll")))
 	}
 	must(pyshutil.CopyFile(filepath.Join(assets, "windows/explorer.exe"), filepath.Join(xp, "xp-explorer.exe")))
 	native := filepath.Join(xp, "native")
@@ -190,7 +190,7 @@ func Create(assets, dest, home, wine string) error {
 		reg(`HKCU\Software\Wine\AppDefaults\xp-explorer.exe\DllOverrides`, dll, "native")
 		must(pyshutil.CopyFile(filepath.Join(native, dll+".dll"), filepath.Join(system, dll+".dll")))
 	}
-	reg(`HKCU\Software\Wine\DllOverrides`, "win4wine-controls", "builtin")
+	reg(`HKCU\Software\Wine\DllOverrides`, "yesterdesk-nt-controls", "builtin")
 	must(registry.Install(run, exists, language))
 	must(registry.InstallClassicFonts(run, exists, language))
 	// Let the font's GASP policy apply to synthetic bold/italic too. This is a
@@ -205,7 +205,7 @@ func Create(assets, dest, home, wine string) error {
 	}
 	// Restore Wine's saved classic metrics too; ThemeActive alone leaves Luna's
 	// taller caption metrics installed after wineboot's default theme.
-	xputil.Run(winerun.Env(env, "WIN4WINE_EXTERNAL_SHELL=1"), true, 0, wine, themeHelper, "classic-initialize")
+	xputil.Run(winerun.Env(env, "YESTERDESK_NT_EXTERNAL_SHELL=1"), true, 0, wine, themeHelper, "classic-initialize")
 	reg(`HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer`, "NoSimpleStartMenu", "1", "REG_DWORD")
 	reg(`HKCU\Control Panel\Desktop`, "LogPixels", "96", "REG_DWORD")
 	reg(`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`, "WebView", "0", "REG_DWORD")

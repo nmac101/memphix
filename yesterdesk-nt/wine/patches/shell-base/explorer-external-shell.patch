@@ -13,7 +13,7 @@ application commands went to the wrong owner.
 Change: with the opt-in, do not call SetShellWindow and do not create the
 taskbar, DDE server or ShellWindows factory.
 Evidence: WINEDEBUG=+relay logs and window enumeration; no disassembly.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0003, 0009.
 ---
  programs/explorer/desktop.c | 17 +++++++++++++----
@@ -27,7 +27,7 @@ index ce70c5d..e92187e 100644
  #include "wine/debug.h"
  #include "explorer_private.h"
  #include "resource.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(explorer);
  
@@ -36,7 +36,7 @@ index ce70c5d..e92187e 100644
      WCHAR desk_name[MAX_PATH];
  
 +    /* Keep desktop management alive while a native shell owns the shell HWND. */
-+    if (win4wine_external_shell()) return;
++    if (yesterdesk_nt_external_shell()) return;
 +
      if (!(winsta = GetProcessWindowStation()) ||
          !GetUserObjectInformationW( winsta, UOI_FLAGS, &flags, sizeof(flags), NULL ) ||
@@ -46,12 +46,12 @@ index ce70c5d..e92187e 100644
          initialize_appbar();
  
 -        initialize_systray( using_root, enable_shell, show_systray, no_tray_items );
-+        if (!win4wine_external_shell())
++        if (!yesterdesk_nt_external_shell())
 +            initialize_systray( using_root, enable_shell, show_systray, no_tray_items );
          if (!using_root && enable_launchers) initialize_launchers( hwnd );
  
 -        if ((shell32 = LoadLibraryW( L"shell32.dll" )) &&
-+        if (!win4wine_external_shell()
++        if (!yesterdesk_nt_external_shell()
 +            && (shell32 = LoadLibraryW( L"shell32.dll" )) &&
              (pShellDDEInit = (void *)GetProcAddress( shell32, (LPCSTR)188)))
          {
@@ -62,7 +62,7 @@ index ce70c5d..e92187e 100644
  
 -    desktopshellbrowserwindow_init();
 -    shellwindows_init();
-+    if (!win4wine_external_shell())
++    if (!yesterdesk_nt_external_shell())
 +    {
 +        desktopshellbrowserwindow_init();
 +        shellwindows_init();

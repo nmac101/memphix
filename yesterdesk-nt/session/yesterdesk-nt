@@ -17,9 +17,9 @@ import subprocess
 import sys
 
 PROGRAMS = Path(__file__).resolve().parent
-CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'win4wine'
-DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'win4wine/checkout/.local'
-LOG = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'win4wine/install.log'
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'yesterdesk-nt'
+DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'yesterdesk-nt/checkout/.local'
+LOG = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'yesterdesk-nt/install.log'
 # Its name, its settings, and the disc it comes from.
 VERSIONS = {'win2k': ('Windows 2000', 'win2k-session.json', 'Windows 2000 Professional SP4'),
             'xp': ('Windows XP', 'session.json', 'Windows XP Professional SP3 (32-bit)'),
@@ -44,7 +44,7 @@ def install(version, disc=None):
         shutil.rmtree(made)
     LOG.parent.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    process = subprocess.Popen([PROGRAMS / 'win4wine-setup', '--shell', version, *(['--media', disc] if disc else [])],
+    process = subprocess.Popen([PROGRAMS / 'yesterdesk-nt-setup', '--shell', version, *(['--media', disc] if disc else [])],
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
     last, steps = '', 0
     try:
@@ -92,7 +92,7 @@ def main():
                         lock_on_suspend=False, permission_prompt=False, dpms=0)
         config = f'window-{version}.json'
         (CONFIG / config).write_text(json.dumps(settings))
-    program = PROGRAMS / 'win4wine-session'
+    program = PROGRAMS / 'yesterdesk-nt-session'
     os.execv(program, [str(program), config])
 
 

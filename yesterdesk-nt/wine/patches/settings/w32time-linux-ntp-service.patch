@@ -22,8 +22,8 @@ Parameters\Type and calls W32TimeSyncNow.
 Wine before: there was no w32time.dll; Windows 7's page said that the
 service did not run and XP's that it could not get the status.
 Change: a builtin w32time.dll and a W32Time service (wine.inf, automatic
-start, the LocalServiceNetworkRestricted svchost). In a win4wine session
-(WIN4WINE_SETTINGS) it takes the Linux settings through
+start, the LocalServiceNetworkRestricted svchost). In a yesterdesk-nt session
+(YESTERDESK_NT_SETTINGS) it takes the Linux settings through
 session/settings.c ntp-status at each start: whether systemd-timedated
 synchronizes (Type NTP or NoSync), the server (NtpServer, and the one
 selected in DateTime\Servers, in the registry of 64-bit and 32-bit
@@ -40,7 +40,7 @@ last synchronization, the next (from timesyncd's poll interval) and the
 server. Outside a session the status comes from systemd-timesyncd's
 files. Tests (they pass on Windows 7).
 Scope: every prefix (a prefix gets the service with its next update);
-the Linux settings only in a win4wine session.
+the Linux settings only in a yesterdesk-nt session.
 ---
  configure                      |   3 +
  configure.ac                   |   2 +
@@ -132,7 +132,7 @@ index 0000000..a6bbdca
 + * servers, and Date and Time's Internet Time asks it how it does, through
 + * w32time.dll. On Linux the system does that (systemd-timesyncd or another
 + * NTP client that systemd-timedated drives): this service only stands for
-+ * it. In a win4wine session (WIN4WINE_SETTINGS names the session's settings
++ * it. In a yesterdesk-nt session (YESTERDESK_NT_SETTINGS names the session's settings
 + * helper, session/settings.c), the service's settings are the Linux
 + * system's: whether it synchronizes (Parameters\Type, NTP or NoSync) and the
 + * server it uses (Parameters\NtpServer, and the one selected in
@@ -234,14 +234,14 @@ index 0000000..a6bbdca
 +
 +static BOOL settings_helper( char *helper, DWORD size )
 +{
-+    DWORD len = GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, size );
++    DWORD len = GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, size );
 +    return len && len < size;
 +}
 +
-+/* Whether this runs in a win4wine session. */
++/* Whether this runs in a yesterdesk-nt session. */
 +static BOOL in_session(void)
 +{
-+    return GetEnvironmentVariableA( "WIN4WINE_SETTINGS", NULL, 0 ) > 1;
++    return GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", NULL, 0 ) > 1;
 +}
 +
 +/* Run the settings helper with ARG1 and ARG2 (or none); its exit status, or -1. */
@@ -1108,7 +1108,7 @@ index bcc9787..05f5bd0 100644
  HKLM,System\CurrentControlSet\Control\Class\{745a17a0-74d3-11d0-b6fe-00a0c90f57da},"Class",,"HIDClass"
  
  [CurrentVersion]
-+; win4wine: Internet Time's servers (the Windows Time service, dlls/w32time,
++; yesterdesk-nt: Internet Time's servers (the Windows Time service, dlls/w32time,
 +; adds the Linux system's), for 64-bit and 32-bit Date and Time
 +HKLM,%CurrentVersion%\DateTime\Servers,,2,"1"
 +HKLM,%CurrentVersion%\DateTime\Servers,"1",2,"time.windows.com"
@@ -1119,7 +1119,7 @@ index bcc9787..05f5bd0 100644
  HKR,Parameters,"ServiceDll",,"%11%\audiosrv.dll"
  HKLM,%CurrentVersionNT%\SvcHost,"LocalServiceNetworkRestricted",0x00010008,"AudioSrv"
  
-+; win4wine: Windows Time. Date and Time's Internet Time asks it how the
++; yesterdesk-nt: Windows Time. Date and Time's Internet Time asks it how the
 +; clock is synchronized; it stands for the Linux system's NTP client
 +; (dlls/w32time). In AudioSrv's group, so that no other svchost runs.
 +[W32TimeService]

@@ -11,7 +11,7 @@ Wine before: BITMAP_Load stretched it with HALFTONE, which clears the
 alpha channel; DirectUI then draws the pictures fully transparent.
 Change: in the Windows 7 session, a 32-bit bitmap is stretched with
 COLORONCOLOR.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  dlls/user32/cursoricon.c | 6 +++++-
  1 file changed, 5 insertions(+), 1 deletion(-)
@@ -27,7 +27,7 @@ index 6ffa92d..f60c8ee 100644
 -    if (info->bmiHeader.biBitCount > 1)
 +    /* Windows 7 resizes a 32-bit bitmap by repeating its pixels and keeps the alpha channel,
 +     * which DirectUI needs (HALFTONE clears the alpha). */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && bm_type && info->bmiHeader.biBitCount == 32)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && bm_type && info->bmiHeader.biBitCount == 32)
 +        SetStretchBltMode(screen_mem_dc, COLORONCOLOR);
 +    else if (info->bmiHeader.biBitCount > 1)
          SetStretchBltMode(screen_mem_dc, HALFTONE);

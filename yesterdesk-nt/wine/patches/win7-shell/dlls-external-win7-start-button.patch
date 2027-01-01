@@ -25,7 +25,7 @@ frame or more: the window manager applied the new size after Wine had drawn
 the image; apply_window_pos flushed the new image into the old geometry and
 left nothing to flush afterwards; and the image goes through gdi_display
 while the geometry goes through the window's display.
-Change: only with WIN4WINE_SHELL=win7, for a layered window that the
+Change: only with YESTERDESK_NT_SHELL=win7, for a layered window that the
 taskbar or the Start menu owns. win32u: the partly transparent pixels are
 blended with what the owner shows under them (a copy of the owner's
 window surface, where its children draw too); where that is not known
@@ -46,7 +46,7 @@ and out. The user picture's frame edge is blended with the Start menu
 once the menu has drawn. bridge-wm keeps these unmanaged windows above the
 taskbar and the Start menu. The button differs from the
 reference machine's in 199 pixels (by up to 2 levels).
-Scope: only with WIN4WINE_SHELL=win7 and WIN4WINE_EXTERNAL_SHELL, and only
+Scope: only with YESTERDESK_NT_SHELL=win7 and YESTERDESK_NT_EXTERNAL_SHELL, and only
 for layered windows that the taskbar or the Start menu owns (the window
 manager change only for the taskbar's). XP's Start button is a child
 of the taskbar and is not layered.
@@ -161,7 +161,7 @@ index 64f57d6..b7710ba 100644
      return ret;
  }
  
-+/* Windows 7's Start button and Start menu user picture (WIN4WINE_SHELL is win7) are
++/* Windows 7's Start button and Start menu user picture (YESTERDESK_NT_SHELL is win7) are
 + * layered windows with per-pixel alpha, owned by the taskbar or the Start menu and
 + * drawn over it. Without a compositing manager their surface shows the premultiplied
 + * colours over black, so the partly transparent edges are dark. Blend those pixels
@@ -174,7 +174,7 @@ index 64f57d6..b7710ba 100644
 +    UNICODE_STRING name = RTL_CONSTANT_STRING(nameW);
 +    HWND owner;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return 0;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return 0;
 +    if (!(owner = get_window_relative( hwnd, GW_OWNER ))) return 0;
 +    name.Length = NtUserGetClassName( owner, FALSE, &name ) * sizeof(WCHAR);
 +    /* the taskbar (Start button) or the Start menu (user picture) */
@@ -475,7 +475,7 @@ index 7e85853..1f4258c 100644
  }
  
  
-+/* Windows 7's Start button (WIN4WINE_SHELL is win7): a layered window owned by the
++/* Windows 7's Start button (YESTERDESK_NT_SHELL is win7): a layered window owned by the
 + * taskbar. It grows to show its hover glow; unmanaged, it is resized together with
 + * its new image instead of after a window manager round trip, which showed black
 + * for a moment. */
@@ -486,7 +486,7 @@ index 7e85853..1f4258c 100644
 +    UNICODE_STRING name = { 0, sizeof(buffer), buffer };
 +    HWND owner;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return FALSE;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return FALSE;
 +    if (!(NtUserGetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_LAYERED)) return FALSE;
 +    if (!(owner = NtUserGetWindowRelative( hwnd, GW_OWNER ))) return FALSE;
 +    name.Length = NtUserGetClassName( owner, FALSE, &name ) * sizeof(WCHAR);

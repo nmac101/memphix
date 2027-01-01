@@ -34,7 +34,7 @@ index 84e8501251ffeb4b150d9979a40f1173c26f33da..4868da559597ea813931aa505bc3021c
 +       every quality; a copy of the same file under another name gets ClearType
 +       (marlct.exe and ctfont.exe on the reference Windows 7 SP1 machine). The
 +       shell draws the Windows Classic Start menu's arrows with it. */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    {
 +        FT_Face ft_face = get_ft_face( font );
 +

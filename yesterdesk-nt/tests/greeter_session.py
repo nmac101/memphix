@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The session the logon screens start (greeter/ldm.c ldm_login_session): the
 screen's own shell. Asked of
-.local/bridge/xp-greeter (bridge-wm/build.sh), or $WIN4WINE_XP_GREETER."""
+.local/bridge/xp-greeter (bridge-wm/build.sh), or $YESTERDESK_NT_XP_GREETER."""
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +9,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-GREETER = os.environ.get('WIN4WINE_XP_GREETER', str(ROOT / '.local/bridge/xp-greeter'))
+GREETER = os.environ.get('YESTERDESK_NT_XP_GREETER', str(ROOT / '.local/bridge/xp-greeter'))
 INSTALLED = ['xp-shell', 'windows7-shell', 'reactos-shell', 'lightdm-xsession']
 
 

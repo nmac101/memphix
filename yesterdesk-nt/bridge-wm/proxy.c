@@ -178,11 +178,11 @@ static BOOL frame_at_client(const struct client *c)
     return pt.x == c->x && pt.y == c->y && r.right == c->width && r.bottom == c->height;
 }
 
-/* Whether Wine's move loop drags this window now (Wine patch win32u-external-window-snap: "Win4WineSizeMove"
+/* Whether Wine's move loop drags this window now (Wine patch win32u-external-window-snap: "YesterDeskNtSizeMove"
  * without SIZE_MOVE_ENDED; see window snapping below). */
 static BOOL snap_moving(HWND hwnd)
 {
-    UINT_PTR state = (UINT_PTR)GetPropW(hwnd, L"Win4WineSizeMove");
+    UINT_PTR state = (UINT_PTR)GetPropW(hwnd, L"YesterDeskNtSizeMove");
     return state && !(state & 0x1000);
 }
 
@@ -252,8 +252,8 @@ static void make_foreground(HWND hwnd);
 static BOOL xp_caption_animation_shell(void)
 {
     WCHAR value[16];
-    DWORD len = GetEnvironmentVariableW(L"WIN4WINE_SHELL", value, ARRAYSIZE(value));
-    if (!len) return TRUE; /* no WIN4WINE_SHELL = XP shell */
+    DWORD len = GetEnvironmentVariableW(L"YESTERDESK_NT_SHELL", value, ARRAYSIZE(value));
+    if (!len) return TRUE; /* no YESTERDESK_NT_SHELL = XP shell */
     if (len >= ARRAYSIZE(value)) return FALSE;
     return !lstrcmpiW(value, L"win2k");
 }
@@ -417,8 +417,8 @@ static LRESULT CALLBACK proxy_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if ((wp & 0xfff0) == SC_MAXIMIZE)
             {
                 struct client *sc = find_client(xid);
-                if (sc) sc->animate_command = GetPropW(hwnd, L"Win4WineMaximized") ? SC_RESTORE : SC_MAXIMIZE;
-                command(GetPropW(hwnd, L"Win4WineMaximized") ? "restore" : "maximize", xid);
+                if (sc) sc->animate_command = GetPropW(hwnd, L"YesterDeskNtMaximized") ? SC_RESTORE : SC_MAXIMIZE;
+                command(GetPropW(hwnd, L"YesterDeskNtMaximized") ? "restore" : "maximize", xid);
                 return 0;
             }
             if ((wp & 0xfff0) == SC_RESTORE && snap_moving(hwnd))
@@ -426,7 +426,7 @@ static LRESULT CALLBACK proxy_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 /* Window snapping: Wine's move loop restores a maximized
                  * window dragged by its caption, and moves it on at once. */
                 command("restore", xid);
-                RemovePropW(hwnd, L"Win4WineMaximized");
+                RemovePropW(hwnd, L"YesterDeskNtMaximized");
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             if ((wp & 0xfff0) == SC_RESTORE)
@@ -438,7 +438,7 @@ static LRESULT CALLBACK proxy_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                      * otherwise the client maps before the frame is restored. */
                     WINDOWPLACEMENT pl = {.length = sizeof(pl)};
                     BOOL to_max = (GetWindowPlacement(hwnd, &pl) && (pl.flags & WPF_RESTORETOMAXIMIZED)) ||
-                                  (sc && !!GetPropW(hwnd, L"Win4WineMaximized"));
+                                  (sc && !!GetPropW(hwnd, L"YesterDeskNtMaximized"));
                     animate_frame_command(hwnd, to_max ? SC_MAXIMIZE : SC_RESTORE);
                     if (sc) sc->animate_command = 0;
                     command("activate", xid);
@@ -526,7 +526,7 @@ static DWORD shell_hooks_found;
 static BOOL CALLBACK find_hook(HWND hwnd, LPARAM unused)
 {
     (void)unused;
-    if (shell_hook_count < MAX_SHELL_HOOKS && GetPropW(hwnd, L"Win4WineShellHook"))
+    if (shell_hook_count < MAX_SHELL_HOOKS && GetPropW(hwnd, L"YesterDeskNtShellHook"))
         shell_hooks[shell_hook_count++] = hwnd;
     return TRUE;
 }
@@ -544,7 +544,7 @@ static void notify(UINT event, HWND window)
     unsigned i;
     BOOL stale = !shell_hook_count || GetTickCount() - shell_hooks_found > 2000;
     for (i = 0; i < shell_hook_count && !stale; ++i)
-        stale = !GetPropW(shell_hooks[i], L"Win4WineShellHook");
+        stale = !GetPropW(shell_hooks[i], L"YesterDeskNtShellHook");
     if (stale)
     {
         shell_hook_count = 0;
@@ -653,7 +653,7 @@ static void task_manager(void)
 static BOOL shell_named(const WCHAR *name)
 {
     WCHAR value[16];
-    DWORD len = GetEnvironmentVariableW(L"WIN4WINE_SHELL", value, ARRAYSIZE(value));
+    DWORD len = GetEnvironmentVariableW(L"YESTERDESK_NT_SHELL", value, ARRAYSIZE(value));
     return len && len < ARRAYSIZE(value) && !lstrcmpiW(value, name);
 }
 
@@ -1133,10 +1133,10 @@ static void frame_geometry(void)
             {
                 struct client *c = &clients[i];
                 c->workarea = workarea;
-                if (!!GetPropW(c->hwnd, L"Win4WineMaximized") != !!maximized)
+                if (!!GetPropW(c->hwnd, L"YesterDeskNtMaximized") != !!maximized)
                 {
-                    if (maximized) SetPropW(c->hwnd, L"Win4WineMaximized", (HANDLE)1);
-                    else RemovePropW(c->hwnd, L"Win4WineMaximized");
+                    if (maximized) SetPropW(c->hwnd, L"YesterDeskNtMaximized", (HANDLE)1);
+                    else RemovePropW(c->hwnd, L"YesterDeskNtMaximized");
                     RedrawWindow(c->hwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME);
                 }
                 /* (not while a drag restores it: the WM has not had "restore" yet.
@@ -1179,7 +1179,7 @@ static void frame_geometry(void)
                 length += snprintf(text + length, sizeof(text) - length, "%lx %lx %ld %ld %ld %ld %d %d %u %u\n",
                         (unsigned long)(uintptr_t)clients[i].hwnd,
                         clients[i].xid, origin.x-outer.left, outer.right-origin.x-inner.right,
-                        origin.y-outer.top, outer.bottom-origin.y-inner.bottom, !!GetPropW(clients[i].hwnd, L"Win4WineMaximized"), !!IsIconic(clients[i].hwnd), info.cxWindowBorders, info.cyWindowBorders);
+                        origin.y-outer.top, outer.bottom-origin.y-inner.bottom, !!GetPropW(clients[i].hwnd, L"YesterDeskNtMaximized"), !!IsIconic(clients[i].hwnd), info.cxWindowBorders, info.cyWindowBorders);
             }
         /* Rewriting unchanged pairs would wake the WM for nothing. */
         if (frames_written && !strcmp(text, frames_text)) return;
@@ -1196,7 +1196,7 @@ static void frame_geometry(void)
     }
 }
 
-/* Windows 7's taskbar (WIN4WINE_SHELL=win7) groups windows by their application
+/* Windows 7's taskbar (YESTERDESK_NT_SHELL=win7) groups windows by their application
  * (AppUserModelID); all frames are this process's windows. Give each the ID of its
  * Linux application (WM_CLASS, classes.tsv from the WM), or one of its own. The
  * value is the window property that SHGetPropertyStoreForWindow writes for
@@ -1269,7 +1269,7 @@ static void client_app_id(struct client *c)
     ATOM atom;
 
     if (!windows7_shell()) return;
-    swprintf(id, ARRAYSIZE(id), L"Win4Wine.Linux.Window.%lx", c->xid);
+    swprintf(id, ARRAYSIZE(id), L"YesterDeskNt.Linux.Window.%lx", c->xid);
     swprintf(path, MAX_PATH + 32, L"%ls\\classes.tsv", directory);
     if ((file = _wfopen(path, L"rb")))
     {
@@ -1281,7 +1281,7 @@ static void client_app_id(struct client *c)
             line[strcspn(line, "\r\n")] = 0;
             if (line[offset] && MultiByteToWideChar(CP_UTF8, 0, line + offset, -1, name, ARRAYSIZE(name)))
             {
-                swprintf(id, ARRAYSIZE(id), L"Win4Wine.Linux.%ls", name);
+                swprintf(id, ARRAYSIZE(id), L"YesterDeskNt.Linux.%ls", name);
                 if (!c->relaunch[0]) client_relaunch(c, name);
             }
             break;
@@ -1318,8 +1318,8 @@ static void client_unix_pid(struct client *c)
         }
         fclose(file);
     }
-    if (pid) SetPropW(c->hwnd, L"Win4WineUnixPid", (HANDLE)(ULONG_PTR)pid);
-    else RemovePropW(c->hwnd, L"Win4WineUnixPid");
+    if (pid) SetPropW(c->hwnd, L"YesterDeskNtUnixPid", (HANDLE)(ULONG_PTR)pid);
+    else RemovePropW(c->hwnd, L"YesterDeskNtUnixPid");
 }
 
 /* The owners of owned Linux windows (dialogs), from owners.tsv: XID TAB OWNER. */
@@ -1384,7 +1384,7 @@ static BOOL CALLBACK next_active_candidate(HWND hwnd, LPARAM param)
         return TRUE;
     if (closing_frame(hwnd)) return TRUE;
     if (GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) &&
-        (!wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"Progman") || !wcscmp(cls, L"Win4WineSwitch")))
+        (!wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"Progman") || !wcscmp(cls, L"YesterDeskNtSwitch")))
         return TRUE;
     next->found = hwnd;
     return FALSE;
@@ -1513,10 +1513,10 @@ static void snapshot(void)
                 /* As an XP dialog: owned by its owner's frame, so without a
                  * taskbar button, and with only a close button. */
                 if (owner_frame)
-                    c->hwnd = CreateWindowExW(0, L"Win4WineProxy", title, WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+                    c->hwnd = CreateWindowExW(0, L"YesterDeskNtProxy", title, WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
                         -32000, -32000, 1, 1, owner_frame->hwnd, NULL, GetModuleHandleW(NULL), (void *)(uintptr_t)xid);
                 else
-                    c->hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"Win4WineProxy", title, WS_OVERLAPPEDWINDOW,
+                    c->hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"YesterDeskNtProxy", title, WS_OVERLAPPEDWINDOW,
                         -32000, -32000, 1, 1, NULL, NULL, GetModuleHandleW(NULL), (void *)(uintptr_t)xid);
                 if (!c->hwnd) { c->xid = 0; continue; }
                 client_app_id(c);
@@ -1669,7 +1669,7 @@ static void shell_layout(void)
     if (!tray || attempted) return;
     /* A temporarily hidden taskbar keeps its completed startup state. */
     if (!IsWindowVisible(tray)) { stable = FALSE; return; }
-    start = FindWindowExW(tray, NULL, L"Win4WineStartButton", NULL);
+    start = FindWindowExW(tray, NULL, L"YesterDeskNtStartButton", NULL);
     if (!start) start = FindWindowExW(tray, NULL, L"Button", NULL);
     rebar = FindWindowExW(tray, NULL, L"ReBarWindow32", NULL);
     if (!start || !rebar || !IsWindowVisible(start) || !IsWindowVisible(rebar) ||
@@ -1717,7 +1717,7 @@ static struct
     BOOL reactos, win7;
 } switcher;
 
-/* Windows 7's Alt+Tab window without desktop composition (WIN4WINE_SWITCHER=win7),
+/* Windows 7's Alt+Tab window without desktop composition (YESTERDESK_NT_SWITCHER=win7),
  * as measured on a Windows 7 SP1 reference machine (Basic theme, 1024x768):
  * the visual style's AltTab class draws it. The window is the background part
  * (3), 360 px wide (seven 48 px cells and 12 px margins) and 45 + 56 px per row
@@ -1760,7 +1760,7 @@ static void w7_resources(void)
 }
 
 /* ReactOS's Alt+Tab window (win32ss/user/user32/controls/appswitch.c), for the
- * ReactOS shell (WIN4WINE_SWITCHER=reactos): 48 px cells in a bordered dialog
+ * ReactOS shell (YESTERDESK_NT_SWITCHER=reactos): 48 px cells in a bordered dialog
  * frame with an 8 px margin, the selected icon in a 2 px highlight frame, and
  * the title centred in DEFAULT_GUI_FONT on a pushed button face. */
 #define ROS_MARGIN 8
@@ -2115,7 +2115,7 @@ static void switch_show(void)
                    (GetSystemMetrics(SM_CYSCREEN) - frame.bottom) / 2);
         AdjustWindowRectEx(&frame, ROS_STYLE, FALSE, ROS_EXSTYLE);
         if (!switcher.window)
-            switcher.window = CreateWindowExW(ROS_EXSTYLE, L"Win4WineSwitch", L"", ROS_STYLE,
+            switcher.window = CreateWindowExW(ROS_EXSTYLE, L"YesterDeskNtSwitch", L"", ROS_STYLE,
                                               0, 0, 0, 0, NULL, NULL, GetModuleHandleW(NULL), NULL);
         if (!switcher.window) return;
         SetWindowPos(switcher.window, HWND_TOPMOST, frame.left, frame.top, frame.right - frame.left,
@@ -2125,7 +2125,7 @@ static void switch_show(void)
         return;
     }
     if (!switcher.window)
-        switcher.window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"Win4WineSwitch", L"", WS_POPUP,
+        switcher.window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"YesterDeskNtSwitch", L"", WS_POPUP,
                                           0, 0, width, height, NULL, NULL, GetModuleHandleW(NULL), NULL);
     if (!switcher.window) return;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
@@ -2494,9 +2494,9 @@ static void tray_start(void)
     taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     cls.lpfnWndProc = tray_proc;
     cls.hInstance = GetModuleHandleW(NULL);
-    cls.lpszClassName = L"Win4WineTray";
+    cls.lpszClassName = L"YesterDeskNtTray";
     if (!RegisterClassW(&cls)) return;
-    tray_window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Win4WineTray", L"", WS_POPUP, 0, 0, 0, 0,
+    tray_window = CreateWindowExW(WS_EX_TOOLWINDOW, L"YesterDeskNtTray", L"", WS_POPUP, 0, 0, 0, 0,
                                   NULL, NULL, GetModuleHandleW(NULL), NULL);
     /* The tray bridge renders the images at the notification area's icon size. */
     swprintf(path, MAX_PATH + 32, L"%ls\\tray-size.tmp", directory);
@@ -3255,9 +3255,9 @@ static void notice_start(void)
     WNDCLASSW cls = {0};
     cls.lpfnWndProc = notice_proc;
     cls.hInstance = GetModuleHandleW(NULL);
-    cls.lpszClassName = L"Win4WineNotice";
+    cls.lpszClassName = L"YesterDeskNtNotice";
     if (!RegisterClassW(&cls)) return;
-    notice_window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Win4WineNotice", L"", WS_POPUP, 0, 0, 0, 0,
+    notice_window = CreateWindowExW(WS_EX_TOOLWINDOW, L"YesterDeskNtNotice", L"", WS_POPUP, 0, 0, 0, 0,
                                     NULL, NULL, GetModuleHandleW(NULL), NULL);
 }
 
@@ -3267,8 +3267,8 @@ static void notice_start(void)
  * Dragging a caption to the left or right edge of the screen snaps the
  * window there, to the top edge maximizes it; an outline shows where.
  * Wine's move loop reports drags (Wine patch win32u-external-window-snap: EVENT_SYSTEM_MOVESIZESTART/END
- * and "Win4WineSizeMove") and gives a snapped window its size back when its
- * caption is dragged away ("Win4WineSnapRestore"), and restores a maximized
+ * and "YesterDeskNtSizeMove") and gives a snapped window its size back when its
+ * caption is dragged away ("YesterDeskNtSnapRestore"), and restores a maximized
  * window dragged by its caption. Native clients' frames snap like Wine's
  * windows; the WM moves their clients after them.
  * Also as Windows 7: Win+Shift+Up stretches a window to the work area's
@@ -3307,13 +3307,13 @@ static BOOL snap_window(HWND hwnd)
     if (!hwnd || !IsWindowVisible(hwnd) || (style & WS_CHILD) || (style & WS_CAPTION) != WS_CAPTION) return FALSE;
     GetClassNameW(hwnd, name, 80);
     return wcsicmp(name, L"Progman") && wcsicmp(name, L"Shell_TrayWnd") && wcsicmp(name, L"WorkerW") &&
-           wcsicmp(name, L"DV2ControlHost") && wcsicmp(name, L"Win4WineSwitch");
+           wcsicmp(name, L"DV2ControlHost") && wcsicmp(name, L"YesterDeskNtSwitch");
 }
 
 /* A native client's frame is maximized by the WM, and Win32 learns it later. */
 static BOOL snap_zoomed(HWND hwnd)
 {
-    return IsZoomed(hwnd) || GetPropW(hwnd, L"Win4WineMaximized");
+    return IsZoomed(hwnd) || GetPropW(hwnd, L"YesterDeskNtMaximized");
 }
 
 static RECT snap_box(HMONITOR monitor, enum snap_side side)
@@ -3341,7 +3341,7 @@ static struct snapped *snap_find(HWND hwnd)
         /* A client with size increments may stop short of the box's far edges. */
         if (snap_zoomed(hwnd) || (rect.left == snapped[i].rect.left && rect.top == snapped[i].rect.top))
             return &snapped[i];
-        RemovePropW(hwnd, L"Win4WineSnapRestore");
+        RemovePropW(hwnd, L"YesterDeskNtSnapRestore");
         memset(&snapped[i], 0, sizeof(snapped[i]));
         return NULL;
     }
@@ -3351,7 +3351,7 @@ static struct snapped *snap_find(HWND hwnd)
 static void snap_forget(HWND hwnd)
 {
     unsigned i;
-    RemovePropW(hwnd, L"Win4WineSnapRestore");
+    RemovePropW(hwnd, L"YesterDeskNtSnapRestore");
     for (i = 0; i < MAX_SNAPPED; ++i) if (snapped[i].hwnd == hwnd) memset(&snapped[i], 0, sizeof(snapped[i]));
 }
 
@@ -3368,7 +3368,7 @@ static void snap_place(HWND hwnd, enum snap_side side, HMONITOR monitor, const R
     entry->side = side;
     entry->restore = *restore;
     entry->rect = box;
-    SetPropW(hwnd, L"Win4WineSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(restore->right - restore->left,
+    SetPropW(hwnd, L"YesterDeskNtSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(restore->right - restore->left,
                                                                        restore->bottom - restore->top));
     SetWindowPos(hwnd, NULL, box.left, box.top, box.right - box.left, box.bottom - box.top,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
@@ -3453,7 +3453,7 @@ static unsigned stretched_find(HWND hwnd)
         if (stretched[i].hwnd != hwnd) continue;
         GetWindowRect(hwnd, &rect);
         if (IsWindow(hwnd) && !snap_zoomed(hwnd) && EqualRect(&rect, &stretched[i].rect)) return i;
-        RemovePropW(hwnd, L"Win4WineSnapRestore");
+        RemovePropW(hwnd, L"YesterDeskNtSnapRestore");
         memset(&stretched[i], 0, sizeof(stretched[i]));
         return MAX_SNAPPED;
     }
@@ -3462,7 +3462,7 @@ static unsigned stretched_find(HWND hwnd)
 
 /* Windows 7's vertical maximizing: the work area's height, the same left and
  * width; again (or Win+Down) gives the height back. Dragging the caption
- * gives it back too (Wine patch win32u-external-window-snap, "Win4WineSnapRestore"). */
+ * gives it back too (Wine patch win32u-external-window-snap, "YesterDeskNtSnapRestore"). */
 static void stretch_toggle(HWND hwnd, BOOL only_restore)
 {
     MONITORINFO info = {.cbSize = sizeof(info)};
@@ -3471,7 +3471,7 @@ static void stretch_toggle(HWND hwnd, BOOL only_restore)
     if (i < MAX_SNAPPED)
     {
         RECT restore = stretched[i].restore;
-        RemovePropW(hwnd, L"Win4WineSnapRestore");
+        RemovePropW(hwnd, L"YesterDeskNtSnapRestore");
         memset(&stretched[i], 0, sizeof(stretched[i]));
         GetWindowRect(hwnd, &rect);
         SetWindowPos(hwnd, NULL, rect.left, restore.top, rect.right - rect.left, restore.bottom - restore.top,
@@ -3487,7 +3487,7 @@ static void stretch_toggle(HWND hwnd, BOOL only_restore)
     stretched[i].hwnd = hwnd;
     stretched[i].restore = rect;
     SetRect(&stretched[i].rect, rect.left, info.rcWork.top, rect.right, info.rcWork.bottom);
-    SetPropW(hwnd, L"Win4WineSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(rect.right - rect.left, rect.bottom - rect.top));
+    SetPropW(hwnd, L"YesterDeskNtSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(rect.right - rect.left, rect.bottom - rect.top));
     SetWindowPos(hwnd, NULL, rect.left, info.rcWork.top, rect.right - rect.left, info.rcWork.bottom - info.rcWork.top,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
@@ -3737,7 +3737,7 @@ static void snap_show_preview(const RECT *box)
     {
         if (!snap_drag.preview[i])
             snap_drag.preview[i] = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
-                                                   L"Win4WineSnapPreview", L"", WS_POPUP, 0, 0, 0, 0,
+                                                   L"YesterDeskNtSnapPreview", L"", WS_POPUP, 0, 0, 0, 0,
                                                    NULL, NULL, GetModuleHandleW(NULL), NULL);
         if (!snap_drag.preview[i]) continue;
         SetWindowPos(snap_drag.preview[i], HWND_TOPMOST, sides[i].left, sides[i].top, sides[i].right - sides[i].left,
@@ -3792,7 +3792,7 @@ static void border_drag_end(HWND hwnd, UINT hit)
     stretched[i].hwnd = hwnd;
     stretched[i].restore = border_drag.start;
     SetRect(&stretched[i].rect, rect.left, info.rcWork.top, rect.right, info.rcWork.bottom);
-    SetPropW(hwnd, L"Win4WineSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(border_drag.start.right - border_drag.start.left,
+    SetPropW(hwnd, L"YesterDeskNtSnapRestore", (HANDLE)(UINT_PTR)MAKELONG(border_drag.start.right - border_drag.start.left,
                                                                        border_drag.start.bottom - border_drag.start.top));
     SetWindowPos(hwnd, NULL, rect.left, info.rcWork.top, rect.right - rect.left, info.rcWork.bottom - info.rcWork.top,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
@@ -3815,7 +3815,7 @@ static void CALLBACK snap_drag_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD tim
     POINT pt;
     (void)hwnd; (void)msg; (void)time;
     if (id != snap_drag.timer) return;
-    state = (UINT_PTR)GetPropW(snap_drag.hwnd, L"Win4WineSizeMove");
+    state = (UINT_PTR)GetPropW(snap_drag.hwnd, L"YesterDeskNtSizeMove");
     if (!IsWindow(snap_drag.hwnd) || (state & SIZE_MOVE_ENDED) || !(GetAsyncKeyState(VK_LBUTTON) & 0x8000))
     {
         /* EVENT_SYSTEM_MOVESIZEEND snaps; this only hides the outline. */
@@ -3835,7 +3835,7 @@ static void CALLBACK snap_drag_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD tim
 
 static void snap_move_size(DWORD event, HWND hwnd)
 {
-    UINT_PTR state = (UINT_PTR)GetPropW(hwnd, L"Win4WineSizeMove");
+    UINT_PTR state = (UINT_PTR)GetPropW(hwnd, L"YesterDeskNtSizeMove");
     if (event == EVENT_SYSTEM_MOVESIZESTART)
     {
         /* A drag that already ended was a click. */
@@ -3863,7 +3863,7 @@ static void snap_move_size(DWORD event, HWND hwnd)
         return;
     }
     if (!(state & SIZE_MOVE_ENDED)) return;
-    RemovePropW(hwnd, L"Win4WineSizeMove");
+    RemovePropW(hwnd, L"YesterDeskNtSizeMove");
     if ((state & 0xff) != HTCAPTION)
     {
         /* Resizing a snapped window keeps its new size. */
@@ -3882,9 +3882,9 @@ static void snap_move_size(DWORD event, HWND hwnd)
         enum snap_side side;
         if (snap_drag.zoomed && !snap_drag.snapped)
         {
-            /* Wine restored it on the way, at "Win4WineSizeMoveRestored"
+            /* Wine restored it on the way, at "YesterDeskNtSizeMoveRestored"
              * (left and top plus 0x8000); its size has not changed since. */
-            UINT_PTR origin = (UINT_PTR)RemovePropW(hwnd, L"Win4WineSizeMoveRestored");
+            UINT_PTR origin = (UINT_PTR)RemovePropW(hwnd, L"YesterDeskNtSizeMoveRestored");
             GetWindowRect(hwnd, &restore);
             if (origin) OffsetRect(&restore, (int)LOWORD(origin) - 0x8000 - restore.left,
                                    (int)HIWORD(origin) - 0x8000 - restore.top);
@@ -3913,14 +3913,14 @@ static void snap_start(void)
     static const UINT keys[] = {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN};
     WNDCLASSW cls = {0};
     WCHAR value[8];
-    DWORD len = GetEnvironmentVariableW(L"WIN4WINE_WINDOW_SNAP", value, ARRAYSIZE(value));
+    DWORD len = GetEnvironmentVariableW(L"YESTERDESK_NT_WINDOW_SNAP", value, ARRAYSIZE(value));
     unsigned i;
     snap_enabled = len && len < ARRAYSIZE(value) && !wcscmp(value, L"1");
     if (!snap_enabled) return;
     cls.lpfnWndProc = snap_preview_proc;
     cls.hInstance = GetModuleHandleW(NULL);
     cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    cls.lpszClassName = L"Win4WineSnapPreview";
+    cls.lpszClassName = L"YesterDeskNtSnapPreview";
     RegisterClassW(&cls);
     for (i = 0; i < ARRAYSIZE(keys); ++i)
     {
@@ -4217,10 +4217,10 @@ int wmain(int argc, WCHAR **argv)
     wcscpy(directory, argv[1]);
     {
         WCHAR style[16];
-        DWORD len = GetEnvironmentVariableW(L"WIN4WINE_SWITCHER", style, ARRAYSIZE(style));
+        DWORD len = GetEnvironmentVariableW(L"YESTERDESK_NT_SWITCHER", style, ARRAYSIZE(style));
         switcher.reactos = len && len < ARRAYSIZE(style) && !wcscmp(style, L"reactos");
         switcher.win7 = len && len < ARRAYSIZE(style) && !wcscmp(style, L"win7");
-        len = GetEnvironmentVariableW(L"WIN4WINE_SHELL", style, ARRAYSIZE(style));
+        len = GetEnvironmentVariableW(L"YESTERDESK_NT_SHELL", style, ARRAYSIZE(style));
         notice_win7 = len && len < ARRAYSIZE(style) && !wcsicmp(style, L"win7");
     }
     shell_message = RegisterWindowMessageW(L"SHELLHOOK");
@@ -4228,12 +4228,12 @@ int wmain(int argc, WCHAR **argv)
     cls.hIcon = default_icon;
     cls.lpfnWndProc = proxy_proc;
     cls.hInstance = GetModuleHandleW(NULL);
-    cls.lpszClassName = L"Win4WineProxy";
+    cls.lpszClassName = L"YesterDeskNtProxy";
     if (!RegisterClassW(&cls)) return 3;
     cls.hIcon = NULL;
     cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
     cls.lpfnWndProc = switch_proc;
-    cls.lpszClassName = L"Win4WineSwitch";
+    cls.lpszClassName = L"YesterDeskNtSwitch";
     if (!RegisterClassW(&cls)) return 3;
     tray_start();
     notice_start();

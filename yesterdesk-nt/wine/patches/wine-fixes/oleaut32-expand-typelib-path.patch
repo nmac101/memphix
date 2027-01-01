@@ -22,7 +22,7 @@ index 1ba6385..d749987 100644
  #endif
      }
      MultiByteToWideChar(CP_ACP, 0, tlfn, -1, module, len);
-+    /* win4wine: a REG_EXPAND_SZ path ("%SystemRoot%\system32\shgina.dll"), expanded as on Windows */
++    /* yesterdesk-nt: a REG_EXPAND_SZ path ("%SystemRoot%\system32\shgina.dll"), expanded as on Windows */
 +    if (wcschr(module, '%'))
 +    {
 +        WCHAR expanded[MAX_PATH];
@@ -40,7 +40,7 @@ index c4f00ca..112e69b 100644
          }
          else
          {
-+            /* win4wine: a REG_EXPAND_SZ path, as Windows' own registrations have
++            /* yesterdesk-nt: a REG_EXPAND_SZ path, as Windows' own registrations have
 +             * ("%SystemRoot%\system32\shgina.dll"), is expanded as on Windows. */
 +            WCHAR expanded[MAX_PATH];
 +            if (wcschr( Path, '%' ) && ExpandEnvironmentStringsW( Path, expanded, ARRAY_SIZE(expanded) ) - 1 < ARRAY_SIZE(expanded))

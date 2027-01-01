@@ -20,7 +20,7 @@ diff --git a/dlls/win32u/cursoricon.c b/dlls/win32u/cursoricon.c
 +++ b/dlls/win32u/cursoricon.c
 @@ -423,7 +423,9 @@ HCURSOR WINAPI NtUserSetCursor( HCURSOR cursor )
       * needs no request to the server */
-     if (win4wine_external_shell() && cursor && is_current_cursor( cursor ))
+     if (yesterdesk_nt_external_shell() && cursor && is_current_cursor( cursor ))
      {
 -        check_for_events( QS_INPUT );
 +        /* the message often comes while a window resized under the pointer
@@ -39,7 +39,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +/*******************************************************************
 + *           flush_painted_window_surfaces
 + *
-+ * win4wine: flush the surfaces as before a wait, except those of windows that
++ * yesterdesk-nt: flush the surfaces as before a wait, except those of windows that
 + * still have to paint, which would be shown half painted.
 + */
 +void flush_painted_window_surfaces(void)
@@ -65,7 +65,7 @@ diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
      if (!process_driver_events( flags, 0, 0 ) && !(flags & QS_PAINT)) flush_window_surfaces( TRUE );
  }
  
-+/* win4wine: the same for input, but windows that still have to paint are not shown yet */
++/* yesterdesk-nt: the same for input, but windows that still have to paint are not shown yet */
 +void check_for_input_events(void)
 +{
 +    if (!process_driver_events( QS_INPUT, 0, 0 )) flush_painted_window_surfaces();

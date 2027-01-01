@@ -46,7 +46,7 @@ func TestOtherLocale(t *testing.T) {
 		session string
 		want    bool
 	}{{"", false}, {"ja_JP.UTF-8", false}, {"ja_JP.utf8", false}, {"en_US.UTF-8", true}, {"C", true}} {
-		t.Setenv("WIN4WINE_LOCALE", c.session)
+		t.Setenv("YESTERDESK_NT_LOCALE", c.session)
 		if got := OtherLocale("ja_JP.UTF-8"); got != c.want {
 			t.Errorf("FAIL OtherLocale in %q: %v", c.session, got)
 		}

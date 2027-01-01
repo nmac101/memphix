@@ -101,7 +101,7 @@ index 0000000..839dcf5
 +/***********************************************************************
 + *		NetpDomainJoinLicensingCheck (NETJOIN.@)
 + *
-+ * win4wine: whether the edition may join a domain. Windows 7 Professional
++ * yesterdesk-nt: whether the edition may join a domain. Windows 7 Professional
 + * answers 0, whatever the arguments, without writing through them or
 + * setting the last error (measured). Windows 7's netid.dll (the Computer
 + * Name tab of System Properties) imports it.

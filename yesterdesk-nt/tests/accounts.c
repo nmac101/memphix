@@ -1,10 +1,10 @@
 /* XP's User Accounts' calls, as netplwiz makes them, through netapi32 and
- * advapi32 (Wine patches netapi32-local-accounts and ntdll-run-encoding) into win4wine's account provider
+ * advapi32 (Wine patches netapi32-local-accounts and ntdll-run-encoding) into yesterdesk-nt's account provider
  * (xp-explorer/helpers/linuxaccounts.c). PASS or FAIL for each check; the
  * exit code is the number of failures.
  *
  *   accounts-test.exe                     the reads
- *   WIN4WINE_ACCOUNT_TEST=1 accounts-test.exe
+ *   YESTERDESK_NT_ACCOUNT_TEST=1 accounts-test.exe
  *                                         also creates w4wtest, changes it and
  *                                         removes it: real accounts, bench only
  *
@@ -154,13 +154,13 @@ static void changes(void)
 
 int wmain(void)
 {
-    const WCHAR *enabled = _wgetenv(L"WIN4WINE_ACCOUNT_TEST");
+    const WCHAR *enabled = _wgetenv(L"YESTERDESK_NT_ACCOUNT_TEST");
 
     reads();
     if (enabled && !wcscmp(enabled, L"1"))
         changes();
     else
-        printf("SKIP the changes: WIN4WINE_ACCOUNT_TEST=1 creates real accounts\n");
+        printf("SKIP the changes: YESTERDESK_NT_ACCOUNT_TEST=1 creates real accounts\n");
     printf("%d failure%s\n", failures, failures == 1 ? "" : "s");
     return failures;
 }

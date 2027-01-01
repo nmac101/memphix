@@ -26,7 +26,7 @@ diff --git a/dlls/urlmon/sec_mgr.c b/dlls/urlmon/sec_mgr.c
  #include "shlwapi.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(urlmon);
  static const WCHAR wszZonesKey[] =
@@ -38,8 +38,8 @@ diff --git a/dlls/urlmon/sec_mgr.c b/dlls/urlmon/sec_mgr.c
 + * names and descriptions of the standard zones in the registry. */
 +static BOOL registry_zone_names(void)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
-+    return shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K;
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
++    return shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
  static HRESULT WINAPI ZoneMgrImpl_GetZoneAttributes(IInternetZoneManagerEx2* iface,

@@ -9,7 +9,7 @@ int wmain(void)
 {
     HDC dc=CreateCompatibleDC(NULL);BITMAPINFO info={0};DWORD *bits,snapshot[200*80];
     HBITMAP bmp,oldbmp;HFONT font=NULL,oldfont=NULL;TEXTMETRICW tm={0};int fail=0;
-    if(!GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL,0))return 2;
+    if(!GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0))return 2;
     info.bmiHeader.biSize=sizeof(info.bmiHeader);info.bmiHeader.biWidth=200;info.bmiHeader.biHeight=-80;
     info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
     bmp=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&bits,NULL,0);oldbmp=SelectObject(dc,bmp);

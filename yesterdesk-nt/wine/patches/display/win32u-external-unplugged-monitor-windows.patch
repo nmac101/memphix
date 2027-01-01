@@ -12,13 +12,13 @@ compares the monitors with those before it, once the programs have had
 WM_DISPLAYCHANGE. A visible top-level window that was on a monitor and is
 on none now moves to the nearest one, at the same place on it as far as it
 fits; a maximized one fills its work area. The frames of Linux windows
-(class Win4WineProxy) follow their windows, which bridge-wm moves. Restoring
+(class YesterDeskNtProxy) follow their windows, which bridge-wm moves. Restoring
 a minimized or maximized window to a place on no monitor moves it onto the
 nearest one.
 Evidence: vm-fresh with two outputs, X11, the second and then the primary
 one unplugged, with Notepad on it: XP, Windows 2000, Windows 7 and ReactOS;
 normal, maximized and minimized windows on Windows 7.
-Scope: win4wine_external_shell().
+Scope: yesterdesk_nt_external_shell().
 ---
  dlls/win32u/sysparams.c | 123 +++++++++++++++++++++++++++++++++++++++++++++++-
  dlls/win32u/window.c    |   3 ++
@@ -32,7 +32,7 @@ index 26bb9325..23d58705 100644
      }
  }
  
-+/* win4wine: the places of the active monitors, for move_windows_to_monitors() */
++/* yesterdesk-nt: the places of the active monitors, for move_windows_to_monitors() */
 +struct monitor_places
 +{
 +    UINT count;
@@ -87,7 +87,7 @@ index 26bb9325..23d58705 100644
 + * corrected when they are restored (window_min_maximize). */
 +static void move_windows_to_monitors( const struct monitor_places *before )
 +{
-+    static const WCHAR proxyW[] = {'W','i','n','4','W','i','n','e','P','r','o','x','y',0};
++    static const WCHAR proxyW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','P','r','o','x','y',0};
 +    struct monitor_places now;
 +    HWND *list;
 +    int i;
@@ -145,11 +145,11 @@ index 26bb9325..23d58705 100644
                                      HWND hwnd, DWORD flags, void *lparam )
  {
 @@ -7936,7 +8045,19 @@ ULONG_PTR WINAPI NtUserCallNoParam( ULONG code )
-         /* win4wine: in the shells, a change made outside Wine (xrandr, the
+         /* yesterdesk-nt: in the shells, a change made outside Wine (xrandr, the
           * Linux display settings, a monitor plugged in) reaches every window,
           * as on Windows: the shell's taskbar and desktop refit on it. */
--        display_mode_changed( win4wine_external_shell() );
-+        if (win4wine_external_shell())
+-        display_mode_changed( yesterdesk_nt_external_shell() );
++        if (yesterdesk_nt_external_shell())
 +        {
 +            /* (this is the desktop's thread only) */
 +            static struct monitor_places places;
@@ -173,8 +173,8 @@ index cbef7f77..bed404c1 100644
          /* Restore to normal position */
  
          *rect = wpl.rcNormalPosition;
-+        /* win4wine: as on Windows, not where no monitor is any more */
-+        if (win4wine_external_shell() && NtUserGetAncestor( hwnd, GA_PARENT ) == get_desktop_window())
++        /* yesterdesk-nt: as on Windows, not where no monitor is any more */
++        if (yesterdesk_nt_external_shell() && NtUserGetAncestor( hwnd, GA_PARENT ) == get_desktop_window())
 +            make_rect_onscreen( rect );
          break;
      }

@@ -14,22 +14,22 @@
 
 ## YesterDesk のパッケージ
 
-パッケージでは、`scripts/setup.sh` の代わりに、普段ログインするユーザーで `win4wine-setup` を実行します（`sudo` は使いません）。
+パッケージでは、`scripts/setup.sh` の代わりに、普段ログインするユーザーで `yesterdesk-nt-setup` を実行します（`sudo` は使いません）。
 
 ```sh
-win4wine-setup --shell reactos
-win4wine-setup --shell xp --media /path/to/xp.iso
+yesterdesk-nt-setup --shell reactos
+yesterdesk-nt-setup --shell xp --media /path/to/xp.iso
 ```
 
 - システムは変えません。パッケージの導入や `sudo` を使う設定を飛ばし、そのユーザーのシェルのファイルと prefix だけを作ります。下の「マシンに加える変更」は、`setup.sh` を直接実行したときのものです。
-- `package/sync.sh` が、プログラムと Wine をユーザーのコピーに写します（`win4wine-setup` とログインのたびに、変わったときだけ）。`setup.sh` は、その印の `.win4wine-packaged` でパッケージのコピーだと知ります。
-- 使えないもの: `--greeter`、「win4wine の設定」からの更新とシェルの追加、「ユーザー アカウント」からの変更、フォルダーの共有（Samba）、ネットワーク接続の「修復」。
+- `package/sync.sh` が、プログラムと Wine をユーザーのコピーに写します（`yesterdesk-nt-setup` とログインのたびに、変わったときだけ）。`setup.sh` は、その印の `.yesterdesk-nt-packaged` でパッケージのコピーだと知ります。
+- 使えないもの: `--greeter`、「yesterdesk-nt の設定」からの更新とシェルの追加、「ユーザー アカウント」からの変更、フォルダーの共有（Samba）、ネットワーク接続の「修復」。
 
 | 場所 | 内容 |
 |---|---|
-| `~/.local/share/win4wine/checkout` | プログラムのコピー。`.local/` に、ISO から取り出したファイル、Wine、prefix |
-| `~/.config/win4wine` | 設定ファイル（[下](#設定ファイル)） |
-| `~/.local/state/win4wine` | ログ |
+| `~/.local/share/yesterdesk-nt/checkout` | プログラムのコピー。`.local/` に、ISO から取り出したファイル、Wine、prefix |
+| `~/.config/yesterdesk-nt` | 設定ファイル（[下](#設定ファイル)） |
+| `~/.local/state/yesterdesk-nt` | ログ |
 
 ## マシンに加える変更
 
@@ -41,7 +41,7 @@ win4wine-setup --shell xp --media /path/to/xp.iso
 | セッション | `/usr/share/xsessions` などに各シェルのセッションを登録します |
 | Samba（XP） | 共有用に `/etc/samba/smb.conf` を変更します（下記） |
 | ユーザーアカウント（XP、7） | Windows の画面から Linux のアカウントを変更するための補助プログラムを追加します |
-| win4wine の設定 | アップデートとシェルの追加を行う補助プログラムを追加します |
+| yesterdesk-nt の設定 | アップデートとシェルの追加を行う補助プログラムを追加します |
 | プリンタ | CUPS を有効にします。プリンタが無い場合は、PDF を作成するプリンタ「PDF」を追加します |
 | 仮想マシンの画面 | 一部の仮想グラフィックカードで、X の描画方法を変更します（下記） |
 | 言語 | シェルの言語のロケール（`ja_JP.UTF-8` または `en_US.UTF-8`）を生成します |
@@ -49,10 +49,10 @@ win4wine-setup --shell xp --media /path/to/xp.iso
 ### Samba
 
 - `smbd` と `nmbd` の自動起動をオフにします（Samba を新しくインストールした場合）。共有フォルダがある間だけ、セッションが起動します。
-- `smb.conf` の `[homes]`、`[printers]`、`[print$]` を無効にします。変更前のファイルは `smb.conf.win4wine-orig` に残ります。
-- 共有へのアクセスには、ログインできない専用アカウント `win4wine-net` を使います。
+- `smb.conf` の `[homes]`、`[printers]`、`[print$]` を無効にします。変更前のファイルは `smb.conf.yesterdesk-nt-orig` に残ります。
+- 共有へのアクセスには、ログインできない専用アカウント `yesterdesk-nt-net` を使います。
 - 自分のユーザーを、共有に必要なグループ（Debian 系は `sambashare`、Fedora は `usershares`）に追加します。
-- `smbd` と `nmbd` を自分のユーザーで起動・停止できるようにします（`/etc/polkit-1/rules.d/50-win4wine-samba.rules`）。
+- `smbd` と `nmbd` を自分のユーザーで起動・停止できるようにします（`/etc/polkit-1/rules.d/50-yesterdesk-nt-samba.rules`）。
 - Fedora では、SELinux の `samba_enable_home_dirs` を有効にします。
 - Arch Linux には `smb.conf` が無いため、共有は使えません。
 
@@ -60,9 +60,9 @@ win4wine-setup --shell xp --media /path/to/xp.iso
 
 | ファイル | 用途 |
 |---|---|
-| `/usr/local/libexec/win4wine-account` | ユーザーアカウントの変更 |
-| `/usr/local/libexec/win4wine-setup-root` | アップデート、シェルの追加、ログイン画面の切り替え |
-| `/usr/share/polkit-1/actions/org.win4wine.*.policy` | 上の 2 つを実行するための認証の設定 |
+| `/usr/local/libexec/yesterdesk-nt-account` | ユーザーアカウントの変更 |
+| `/usr/local/libexec/yesterdesk-nt-setup-root` | アップデート、シェルの追加、ログイン画面の切り替え |
+| `/usr/share/polkit-1/actions/org.yesterdesk-nt.*.policy` | 上の 2 つを実行するための認証の設定 |
 
 どちらも管理者のパスワードが必要です。ただし、インストール済みのシェルのログイン画面に切り替える操作だけは、パスワードなしで行えます。
 
@@ -76,7 +76,7 @@ win4wine-setup --shell xp --media /path/to/xp.iso
 
 ### 仮想マシンの画面
 
-対象は、QEMU の標準 VGA、Hyper-V、VirtualBox の VBoxVGA・VBoxSVGA です。ウィンドウを動かすときの負荷を減らすため、X の ShadowFB を有効にします（`/etc/X11/xorg.conf.d/20-win4wine-shadowfb.conf`）。
+対象は、QEMU の標準 VGA、Hyper-V、VirtualBox の VBoxVGA・VBoxSVGA です。ウィンドウを動かすときの負荷を減らすため、X の ShadowFB を有効にします（`/etc/X11/xorg.conf.d/20-yesterdesk-nt-shadowfb.conf`）。
 
 このマシンのすべての X セッションに影響します。変更したくない場合は `--no-shadowfb` を付けてください。
 
@@ -90,7 +90,7 @@ win4wine-setup --shell xp --media /path/to/xp.iso
 6. 設定ファイルを書き、セッションを登録します。
 7. 指定に応じて、ログイン画面を追加します。
 
-作成したファイルは、システムに登録するものを除いて、すべて win4wine のフォルダの `.local` に保存されます。
+作成したファイルは、システムに登録するものを除いて、すべて yesterdesk-nt のフォルダの `.local` に保存されます。
 
 Wine と bridge は、次のように用意します。
 
@@ -107,7 +107,7 @@ Wine と bridge は、次のように用意します。
 
 ### 作成されるファイルとセッション
 
-| シェル | テンプレート | 設定ファイル（`~/.config/win4wine/`） | セッション名 |
+| シェル | テンプレート | 設定ファイル（`~/.config/yesterdesk-nt/`） | セッション名 |
 |---|---|---|---|
 | Windows XP | `.local/shells/xp` | `session.json` | XP Shell |
 | Windows 2000 | `.local/shells/win2k` | `win2k-session.json` | Windows 2000 Shell |
@@ -132,7 +132,7 @@ Wine と bridge は、次のように用意します。
 
 ## 設定ファイル
 
-XP の設定ファイルは `~/.config/win4wine/session.json` です。ほかのシェルは[上の表](#作成されるファイルとセッション)のファイルです。変更は次回ログイン時に反映されます。
+XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほかのシェルは[上の表](#作成されるファイルとセッション)のファイルです。変更は次回ログイン時に反映されます。
 
 ### 表示と入力
 
@@ -141,7 +141,7 @@ XP の設定ファイルは `~/.config/win4wine/session.json` です。ほかの
 | `locale` | シェルの言語 | ロケール（`ja_JP.UTF-8` など）。Windows 7 は、メディアの言語か、英語のメディアなら任意のロケールのときだけ起動します（合わないときは、ログと復旧用の端末に、使えるロケールが出ます） |
 | `input_method` | 日本語は `fcitx5` | 日本語入力。項目を消すと起動しません |
 | `linux_font` | 日本語は `MS UI Gothic`、英語は `Tahoma` | Linux アプリのフォント。`null` で変更しない |
-| `cursor_theme` | `win4wine-xp` | カーソルのテーマ。`null` で変更しない |
+| `cursor_theme` | `yesterdesk-nt-xp` | カーソルのテーマ。`null` で変更しない |
 | `welcome_screen` | `true` | ログイン中とログアウト中に「ようこそ」などの画面を表示する |
 | `composite` | `true` | ウィンドウを動かした跡が黒くなるのを防ぐ |
 | `tear_free` | 自動 | ティアリングを防ぐ。仮想マシンでは自動でオフ |
@@ -201,12 +201,12 @@ Windows 7 と同じ操作を、すべてのシェルで使えます。
 | Win+Shift+← / Win+Shift+→ | 隣のモニターへ移動 |
 | Win+Home、ウィンドウを振る | ほかのウィンドウを最小化 |
 
-### 「win4wine の設定」を直接起動する
+### 「yesterdesk-nt の設定」を直接起動する
 
-「win4wine の設定」はスタートメニューの Linux アプリの一部です。`linux_menu` を `false` にした場合は、次のコマンドで起動できます。
+「yesterdesk-nt の設定」はスタートメニューの Linux アプリの一部です。`linux_menu` を `false` にした場合は、次のコマンドで起動できます。
 
 ```sh
-~/.local/bin/win4wine-wine 'C:\xp\linux-apps\win4wine-settings.exe'
+~/.local/bin/yesterdesk-nt-wine 'C:\xp\linux-apps\yesterdesk-nt-settings.exe'
 ```
 
 ## ファイルのアクセス権（XP）
@@ -249,7 +249,7 @@ ISO の言語に合わせて、次の内容が変わります。
 言語を変えるときは、ログアウトしてテキストコンソールで次のように実行します。
 
 ```sh
-cd /path/to/win4wine
+cd /path/to/yesterdesk-nt
 mv .local/assets .local/assets-old
 mv .local/shells/xp .local/shells/xp-old
 scripts/setup.sh --shell xp --media /path/to/another-language-XP.iso --greeter
@@ -289,7 +289,7 @@ FEX では 32 ビットのシェルが動きませんでした。
    sudo apt install git build-essential cmake python3
    git clone --depth 1 --branch v0.4.4 https://github.com/ptitSeb/box64.git
    cd box64
-   git apply /path/to/win4wine/scripts/box64-xim.patch
+   git apply /path/to/yesterdesk-nt/scripts/box64-xim.patch
    cmake -B build -D ARM_DYNAREC=ON -D CMAKE_BUILD_TYPE=RelWithDebInfo
    make -C build -j"$(nproc)"
    sudo make -C build install

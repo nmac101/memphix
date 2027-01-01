@@ -383,7 +383,7 @@ Assets *assets_open(const char *root, const char *cache, char **problem)
          * Arial and Tahoma get their 2px stems at the Welcome screen's sizes.
          * FreeType reads this once, when it draws the first text. */
         g_setenv("FREETYPE_PROPERTIES", "truetype:interpreter-version=35", FALSE);
-    char *directory = cache ? g_strdup(cache) : g_build_filename(g_get_user_cache_dir(), "win4wine", "welcome", NULL);
+    char *directory = cache ? g_strdup(cache) : g_build_filename(g_get_user_cache_dir(), "yesterdesk-nt", "welcome", NULL);
     path = welcome_fontconfig(a->fonts, directory, a->english);
     g_setenv("FONTCONFIG_FILE", path, TRUE);
     g_free(path);

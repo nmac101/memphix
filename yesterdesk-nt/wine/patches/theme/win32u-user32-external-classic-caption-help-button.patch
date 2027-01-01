@@ -13,7 +13,7 @@ Change: win32u draws the button and reports HTHELP; user32's press tracking
 draws it pushed when there is no visual style.
 Evidence: the button beside the close button in Display Properties has the
 pixels of the reference Windows 2000 SP4 machine's.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Upstream: not as is: Wine does not give dialogs WS_EX_CONTEXTHELP.
 ---
  dlls/user32/defwnd.c | 30
@@ -33,11 +33,11 @@ index 1a188f0c..a41cf0f8 100644
  {
      HMODULE theme;
      BOOL (WINAPI *draw)(HWND, HDC);
--    if (!win4wine_external_shell()) return;
-+    if (!win4wine_external_shell()) return FALSE;
+-    if (!yesterdesk_nt_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
      theme = GetModuleHandleW( L"uxtheme.dll" );
      if (!theme) theme = LoadLibraryW( L"uxtheme.dll" );
-     draw = theme ? (void *)GetProcAddress( theme, "Win4WineDrawNonClient" ) : NULL;
+     draw = theme ? (void *)GetProcAddress( theme, "YesterDeskNtDrawNonClient" ) : NULL;
 -    if (draw) draw( hwnd, dc );
 +    return draw && draw( hwnd, dc );
  }
@@ -70,7 +70,7 @@ index 1a188f0c..a41cf0f8 100644
   * it WM_HELP. Wine's default window procedure has neither. */
 @@ -271,7 +289,7 @@ static void external_shell_track_help( HWND hwnd )
  
-     if (!win4wine_external_shell()) return;
+     if (!yesterdesk_nt_external_shell()) return;
      NtUserSetCapture( hwnd );
 -    external_shell_draw_nonclient( hwnd, NULL );
 +    external_shell_draw_help( hwnd, TRUE );
@@ -106,12 +106,12 @@ index 75b04fc0..c4d77caf 100644
      draw_caption_button( hwnd, hdc, &rect, flags );
  }
  
-+/* win4wine: a dialog's caption has a help button, in the place of the maximize
++/* yesterdesk-nt: a dialog's caption has a help button, in the place of the maximize
 + * button. user32 tracks its press. */
 +static BOOL has_help_button( DWORD style, DWORD ex_style )
 +{
 +    return (style & WS_SYSMENU) && !(style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) &&
-+           (ex_style & WS_EX_CONTEXTHELP) && !(ex_style & WS_EX_TOOLWINDOW) && win4wine_external_shell();
++           (ex_style & WS_EX_CONTEXTHELP) && !(ex_style & WS_EX_TOOLWINDOW) && yesterdesk_nt_external_shell();
 +}
 +
 +static void draw_help_button( HWND hwnd, HDC hdc, DWORD style, DWORD ex_style )

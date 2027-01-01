@@ -4,7 +4,7 @@
  * the password on. liblightdm-gobject-1 is loaded at run time and called by
  * its documented functions.
  *
- * For tests: with WIN4WINE_GREETER_FAKE=FILE no library is loaded. FILE is a
+ * For tests: with YESTERDESK_NT_GREETER_FAKE=FILE no library is loaded. FILE is a
  * JSON object: "users" [{"name", "display", "image", "session", "password"}],
  * "sessions" [...], "default" (the default session), "select" (the user's name
  * that LightDM hints at), "can_suspend", "can_hibernate", and "log",
@@ -199,7 +199,7 @@ static void on_complete(void *g, gpointer data)
 
 gboolean ldm_open(const LdmCallbacks *given, void *data, char **problem)
 {
-    const char *file = g_getenv("WIN4WINE_GREETER_FAKE");
+    const char *file = g_getenv("YESTERDESK_NT_GREETER_FAKE");
     callbacks = given;
     callback_data = data;
     *problem = NULL;
@@ -354,7 +354,7 @@ char *ldm_login_session(const char *saved, char **installed, const char *default
 static char *chosen_session(char **installed)
 {
     char *text = NULL;
-    if (!g_file_get_contents("/etc/win4wine/login-session", &text, NULL, NULL))
+    if (!g_file_get_contents("/etc/yesterdesk-nt/login-session", &text, NULL, NULL))
         return NULL;
     g_strstrip(text);
     if (g_strv_contains((const char *const *)installed, text))
@@ -386,7 +386,7 @@ static char *last_user_file(void)
 {
     if (fake)
         return fake_state ? g_strdup(fake_state) : NULL;
-    return g_build_filename(g_get_user_cache_dir(), "win4wine-greeter", "last-user", NULL);
+    return g_build_filename(g_get_user_cache_dir(), "yesterdesk-nt-greeter", "last-user", NULL);
 }
 
 static void remember_user(void)

@@ -15,7 +15,7 @@ attributes stored in the user.DOSATTRIB extended attribute are only
 HIDDEN and SYSTEM; the shell's SetFileAttributes therefore cleared the
 system attribute that the prefix gave Links, and Links showed
 "RecentPlaces".
-Change: with WIN4WINE_SHELL=win7 and the WIN4WINE_EXTERNAL_SHELL opt-in,
+Change: with YESTERDESK_NT_SHELL=win7 and the YESTERDESK_NT_EXTERNAL_SHELL opt-in,
 a directory's FILE_ATTRIBUTE_READONLY is stored in user.DOSATTRIB (as
 Samba stores it) and read back from it; the directory's Unix mode is not
 changed, so it stays writable. Files keep their read-only attribute in the
@@ -39,7 +39,7 @@ index e3aa066..ac9e247 100644
  #include "wine/server.h"
  #include "wine/list.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "unix_private.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(file);
@@ -54,7 +54,7 @@ index e3aa066..ac9e247 100644
 + * or a system folder. */
 +static BOOL keep_directory_readonly( const struct stat *st )
 +{
-+    return S_ISDIR( st->st_mode ) && win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    return S_ISDIR( st->st_mode ) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +}
 +
 +

@@ -4,7 +4,7 @@ made-up backlights.
 
     tests/brightness.py
 
-It runs .local/bridge/brightness (bridge-wm/build.sh), or $WIN4WINE_BRIGHTNESS.
+It runs .local/bridge/brightness (bridge-wm/build.sh), or $YESTERDESK_NT_BRIGHTNESS.
 Needs dbus-daemon and python3-gi; no logind, no system bus and no backlight.
 """
 import os
@@ -16,7 +16,7 @@ import threading
 from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAM = os.environ.get('WIN4WINE_BRIGHTNESS', str(ROOT / '.local/bridge/brightness'))
+PROGRAM = os.environ.get('YESTERDESK_NT_BRIGHTNESS', str(ROOT / '.local/bridge/brightness'))
 NAME, PATH = 'org.freedesktop.login1', '/org/freedesktop/login1/session/auto'
 XML = '''<node><interface name="org.freedesktop.login1.Session"><method name="SetBrightness">
 <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="u" direction="in"/>
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as directory:
     try:
         address = daemon.stdout.readline().strip()
         lights = Path(directory) / 'lights'
-        environment = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address, WIN4WINE_BACKLIGHTS=str(lights),
+        environment = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address, YESTERDESK_NT_BACKLIGHTS=str(lights),
                            XDG_RUNTIME_DIR=directory)
         bus = Gio.DBusConnection.new_for_address_sync(
             address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,

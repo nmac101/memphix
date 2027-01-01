@@ -7,7 +7,7 @@
  * greeter/xp-lock.c, with the same lines on stdin and stdout, when the screen
  * is to be locked; it is not kept waiting (no --standby), so nothing of it
  * stays in memory while the screen is unlocked. Its window covers the screen,
- * the WM keeps it on top (_WIN4WINE_LOCK), and it holds the keyboard and the
+ * the WM keeps it on top (_YESTERDESK_NT_LOCK), and it holds the keyboard and the
  * pointer.
  *
  *   Windows 7 (greeter/w7logon.c, from w4w extract-win7's files): the user's
@@ -21,7 +21,7 @@
  *   msgina's "Computer Locked" and "Unlock Computer" on the winlogon
  *   desktop's colour, in the media's language.
  *
- * PAM checks the password (/etc/pam.d/win4wine-lock, greeter/install.sh), for
+ * PAM checks the password (/etc/pam.d/yesterdesk-nt-lock, greeter/install.sh), for
  * the session's user only; no Microsoft and no ReactOS code sees it.
  *
  * With --behind a screen saver is starting: the window waits unmapped until
@@ -59,7 +59,7 @@
 #include "w7logon.h"
 #include "xwin.h"
 
-#define NAME "win4wine-lock"
+#define NAME "yesterdesk-nt-lock"
 #define CARET_BLINK 0.53   /* s, Windows' default */
 #define GRAB_RETRY 0.1     /* s between tries to grab */
 #define LONGEST 127        /* characters of a password */
@@ -592,8 +592,8 @@ static char *lock_message(const char *format, const char *domain)
 static const Shell *load(const char *name, const char *assets, const char *lang, char **problem)
 {
     const char *xdg = g_getenv("XDG_CACHE_HOME");
-    char *cache = xdg && *xdg ? g_build_filename(xdg, "win4wine/lock", NULL)
-                              : g_build_filename(g_get_home_dir(), ".cache/win4wine/lock", NULL);
+    char *cache = xdg && *xdg ? g_build_filename(xdg, "yesterdesk-nt/lock", NULL)
+                              : g_build_filename(g_get_home_dir(), ".cache/yesterdesk-nt/lock", NULL);
     const Shell *shell = NULL;
     if (!strcmp(name, "win7")) {
         W7Assets *a = w7_assets_open(assets, cache, problem);
@@ -936,10 +936,10 @@ int main(int argc, char **argv)
     window = XCreateWindow(d, root, 0, 0, width, height, 0, depth, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWBackPixel | CWEventMask, &attributes);
     XStoreName(d, window, NAME);
-    XClassHint class_hint = {NAME, "Win4wineLock"};
+    XClassHint class_hint = {NAME, "YesterDeskNtLock"};
     XSetClassHint(d, window, &class_hint);
     long one = 1;
-    XChangeProperty(d, window, XInternAtom(d, "_WIN4WINE_LOCK", False), XA_CARDINAL, 32, PropModeReplace,
+    XChangeProperty(d, window, XInternAtom(d, "_YESTERDESK_NT_LOCK", False), XA_CARDINAL, 32, PropModeReplace,
                     (unsigned char *)&one, 1);
     pixmap = XCreatePixmap(d, root, width, height, depth);
     started = monotonic();

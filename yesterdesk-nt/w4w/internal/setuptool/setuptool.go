@@ -1,4 +1,4 @@
-// Package setuptool is the Linux side of win4wine's settings window
+// Package setuptool is the Linux side of yesterdesk-nt's settings window
 // (session/setup-window.c): what is installed and what is newer, the update,
 // another shell, and the shell of the next login.
 //
@@ -26,14 +26,14 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/exit"
 )
 
 // Tool is a checkout and the system around it.
 type Tool struct {
 	Root   string // the checkout
 	System string // "" for the running system; tests have their own
-	Config string // ~/.config/win4wine
+	Config string // ~/.config/yesterdesk-nt
 	Home   string
 	env    []string
 }
@@ -50,9 +50,9 @@ var shells = []shell{
 }
 
 const (
-	rootHelper = "/usr/local/libexec/win4wine-setup-root"
+	rootHelper = "/usr/local/libexec/yesterdesk-nt-setup-root"
 	seat       = "/etc/lightdm/lightdm.conf.d/95-xp-greeter.conf"
-	chosen     = "/etc/win4wine/login-session"
+	chosen     = "/etc/yesterdesk-nt/login-session"
 )
 
 func find(key string) *shell {
@@ -82,7 +82,7 @@ func open() (*Tool, error) {
 	if config == "" {
 		config = filepath.Join(home, ".config")
 	}
-	return &Tool{Root: root, System: os.Getenv("WIN4WINE_TEST_ROOT"), Config: filepath.Join(config, "win4wine"), Home: home, env: environment(home)}, nil
+	return &Tool{Root: root, System: os.Getenv("YESTERDESK_NT_TEST_ROOT"), Config: filepath.Join(config, "yesterdesk-nt"), Home: home, env: environment(home)}, nil
 }
 
 // environment is what the programs started here get: the login's variables
@@ -100,7 +100,7 @@ func environment(home string) []string {
 	runtime := false
 	for _, v := range os.Environ() {
 		name, _, _ := strings.Cut(v, "=")
-		if os.Getenv("WIN4WINE_TEST_ROOT") != "" && name == "WIN4WINE_TEST_ROOT" {
+		if os.Getenv("YESTERDESK_NT_TEST_ROOT") != "" && name == "YESTERDESK_NT_TEST_ROOT" {
 			env = append(env, v)
 		}
 		if keep[name] || strings.HasPrefix(name, "LC_") || strings.HasPrefix(name, "XDG_SESSION") {
@@ -115,7 +115,7 @@ func environment(home string) []string {
 }
 
 // session is the environment of the session itself, for the windows and the
-// job that opens one: without it, win4wine-wine would not know that it is in
+// job that opens one: without it, yesterdesk-nt-wine would not know that it is in
 // the session, and a window could not log off. Wine's loader's own variables
 // are of the program that asked.
 func session() []string {
@@ -131,12 +131,12 @@ func session() []string {
 }
 
 // packaged says that this is the copy of a package (package/sync.sh): the
-// package updates it, and win4wine-setup adds shells.
-func (t *Tool) packaged() bool { return t.text(filepath.Join(t.Root, ".win4wine-packaged")) != "" }
+// package updates it, and yesterdesk-nt-setup adds shells.
+func (t *Tool) packaged() bool { return t.text(filepath.Join(t.Root, ".yesterdesk-nt-packaged")) != "" }
 
 func (t *Tool) packagedText(w words) string {
-	return w.say("更新は YesterDesk のパッケージで、シェルの追加は端末の win4wine-setup で行います。",
-		"The YesterDesk package updates this, and win4wine-setup in a terminal adds a shell.")
+	return w.say("更新は YesterDesk のパッケージで、シェルの追加は端末の yesterdesk-nt-setup で行います。",
+		"The YesterDesk package updates this, and yesterdesk-nt-setup in a terminal adds a shell.")
 }
 
 func (t *Tool) state(name string) string { return filepath.Join(t.Root, ".local/setup-tool", name) }
@@ -240,18 +240,18 @@ func (t *Tool) language(s *shell) string {
 
 // current is the shell of the running session, or the one used last.
 func (t *Tool) current() string {
-	if name := os.Getenv("WIN4WINE_SHELL"); find(name) != nil {
+	if name := os.Getenv("YESTERDESK_NT_SHELL"); find(name) != nil {
 		return name
 	}
 	var state struct {
 		Active string `json:"active"`
 	}
-	load(filepath.Join(t.Root, ".local/shared/.win4wine/state.json"), &state)
+	load(filepath.Join(t.Root, ".local/shared/.yesterdesk-nt/state.json"), &state)
 	return state.Active
 }
 
 // loginSession is the session that the login screen starts, "" where that is
-// not win4wine's.
+// not yesterdesk-nt's.
 func (t *Tool) loginSession() string {
 	if !t.exists(seat) {
 		return ""
@@ -328,7 +328,7 @@ func isNoScreen(err error) bool {
 }
 
 // switchTo makes KEY the shell of the next login: for the login screens that
-// remember each user's session, and for win4wine's own. The problem, or "" and
+// remember each user's session, and for yesterdesk-nt's own. The problem, or "" and
 // what the user should know about a switch that was done.
 func (t *Tool) switchTo(w words, key string) (problem, notice string) {
 	sh := find(key)
@@ -341,9 +341,9 @@ func (t *Tool) switchTo(w words, key string) (problem, notice string) {
 		if isNoScreen(err) {
 			notice = fmt.Sprintf(w.say(
 				"%[1]s のログイン画面が入っていないため、ログイン画面は今のままです（シェルは %[1]s に切り替わります）。"+
-					"ログイン画面は、win4wine を更新するか、win4wine のフォルダーで scripts/setup.sh --shell %[2]s --greeter を実行すると入ります。",
+					"ログイン画面は、yesterdesk-nt を更新するか、yesterdesk-nt のフォルダーで scripts/setup.sh --shell %[2]s --greeter を実行すると入ります。",
 				"The login screen of %[1]s is not installed, so the login screen stays as it is (the shell does change to %[1]s). "+
-					"To add it, update win4wine, or run scripts/setup.sh --shell %[2]s --greeter in win4wine's folder."),
+					"To add it, update yesterdesk-nt, or run scripts/setup.sh --shell %[2]s --greeter in yesterdesk-nt's folder."),
 				sh.name, sh.key)
 		} else if err != nil {
 			fmt.Fprintf(os.Stderr, "setup-tool: %s: %v %s\n", session, err, out)
@@ -362,7 +362,7 @@ func (t *Tool) switchTo(w words, key string) (problem, notice string) {
 func (t *Tool) asked(args ...string) *exec.Cmd {
 	if t.System != "" {
 		c := t.command(t.helper(), args...)
-		c.Env = append(append([]string{}, t.env...), "WIN4WINE_TEST_ROOT="+t.System)
+		c.Env = append(append([]string{}, t.env...), "YESTERDESK_NT_TEST_ROOT="+t.System)
 		return c
 	}
 	return t.command("pkexec", append([]string{"--disable-internal-agent", t.helper()}, args...)...)
@@ -524,11 +524,11 @@ func (t *Tool) daily() int {
 
 // window starts the settings window in the running session.
 func (t *Tool) window(args ...string) {
-	program := os.Getenv("WIN4WINE_SETUP_WINDOW")
+	program := os.Getenv("YESTERDESK_NT_SETUP_WINDOW")
 	if program == "" {
-		program = filepath.Join(t.Root, ".local/bridge/win4wine-wine")
+		program = filepath.Join(t.Root, ".local/bridge/yesterdesk-nt-wine")
 	}
-	c := t.command(program, append([]string{`C:\xp\linux-apps\win4wine-settings.exe`}, args...)...)
+	c := t.command(program, append([]string{`C:\xp\linux-apps\yesterdesk-nt-settings.exe`}, args...)...)
 	c.Env = session()
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {

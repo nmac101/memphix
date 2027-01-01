@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	repository = "https://github.com/win4wine/win4wine"
-	releases   = "https://api.github.com/repos/win4wine/win4wine/releases/latest"
+	repository = "https://github.com/nmac101/yesterdesk"
+	releases   = "https://api.github.com/repos/nmac101/yesterdesk/releases/latest"
 )
 
 var releaseTag = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
@@ -39,7 +39,7 @@ func (t *Tool) inUse() string {
 
 func (t *Tool) describe(commit string) string {
 	if t.packaged() {
-		name, _, _ := strings.Cut(t.text(filepath.Join(t.Root, ".win4wine-packaged")), "\n")
+		name, _, _ := strings.Cut(t.text(filepath.Join(t.Root, ".yesterdesk-nt-packaged")), "\n")
 		return name
 	}
 	if name, err := t.git("describe", "--tags", "--match", "v[0-9]*", commit); err == nil {
@@ -58,8 +58,8 @@ func (t *Tool) newest(w words) (target, string) {
 	offline := w.say("新しいバージョンを確認できませんでした。ネットワークの接続を確認してください。",
 		"Could not look for a new version. Check the network connection.")
 	if _, err := t.git("rev-parse", "HEAD"); err != nil {
-		return target{}, w.say("git で入れた win4wine ではないため、更新できません。",
-			"This win4wine was not installed with git, and cannot be updated here.")
+		return target{}, w.say("git で入れた yesterdesk-nt ではないため、更新できません。",
+			"This yesterdesk-nt was not installed with git, and cannot be updated here.")
 	}
 	if t.settings().Master {
 		if _, err := t.git("fetch", "--quiet", "--tags", "origin", "+refs/heads/master:refs/remotes/origin/master"); err != nil {
@@ -71,7 +71,7 @@ func (t *Tool) newest(w words) (target, string) {
 		}
 		return target{name, "origin/master"}, ""
 	}
-	url := os.Getenv("WIN4WINE_RELEASES")
+	url := os.Getenv("YESTERDESK_NT_RELEASES")
 	if url == "" {
 		url = releases
 	}

@@ -9,7 +9,7 @@ from Xlib import X, display, error
 ipc = Path(os.environ['XP_BRIDGE_DIR'])
 d = display.Display()
 root = d.screen().root
-title = f'win4wine-redraw-{os.getpid()}'
+title = f'yesterdesk-nt-redraw-{os.getpid()}'
 terminal = subprocess.Popen(['xterm', '-title', title, '-fg', 'white', '-bg', 'black',
                              '-geometry', '60x15+70+70', '-e', '/bin/sh', '-c',
                              'printf "REDRAW-CONTENT-1234567890\\n"; exec sleep 120'])

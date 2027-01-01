@@ -862,7 +862,7 @@ enum
 static const char *const atom_names[A_COUNT] = {
     "_XEMBED_INFO", "_XEMBED", "_NET_WM_NAME", "UTF8_STRING", "_NET_SYSTEM_TRAY_OPCODE",
     "_NET_SYSTEM_TRAY_ORIENTATION", "_NET_SYSTEM_TRAY_VISUAL", "_NET_SYSTEM_TRAY_ICON_SIZE", "MANAGER",
-    "_WIN4WINE_TRAY_TIME"};
+    "_YESTERDESK_NT_TRAY_TIME"};
 static xcb_atom_t atoms[A_COUNT];
 
 static xcb_atom_t intern(xcb_connection_t *conn, const char *name)
@@ -1630,7 +1630,7 @@ static GVariant *get_property(GDBusConnection *bus, const char *sender, const ch
  * to its dead IPC directory. If the owner is our own tray and no proxy or
  * supervisor uses its directory any more, end it, wait for the name, and
  * register the items it listed before it goes. Another desktop's watcher, or
- * another win4wine session that is still running, keeps the name. */
+ * another yesterdesk-nt session that is still running, keeps the name. */
 
 static char *proc_link(pid_t pid, const char *name)
 {

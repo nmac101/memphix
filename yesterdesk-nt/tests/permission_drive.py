@@ -8,7 +8,7 @@ helper's stdin, with a made-up helper. No X.
 
 ASSETS is `w4w extract`'s output, with credui.dll and luna.msstyles. It
 runs .local/bridge/xp-permission (bridge-wm/build.sh), or
-$WIN4WINE_XP_PERMISSION.
+$YESTERDESK_NT_XP_PERMISSION.
 """
 import json
 import os
@@ -20,7 +20,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAM = os.environ.get('WIN4WINE_XP_PERMISSION', str(ROOT / '.local/bridge/xp-permission'))
+PROGRAM = os.environ.get('YESTERDESK_NT_XP_PERMISSION', str(ROOT / '.local/bridge/xp-permission'))
 ASSETS = None
 PASSWORD, WRONG = 'Find-me-42', 'Find-me-wrong-43'
 COOKIE = '7-c00k1e'

@@ -8,7 +8,7 @@ Change: draw the text coverage blurred with a 5x5 tent kernel, one pixel
 before the theme's offset, in the shadow colour at 94% opacity, as fitted
 to the reference screen.
 Evidence: tests/theme-text-shadow.c.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and continuous text shadows.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and continuous text shadows.
 Old patches: 0057 (its draw.c part).
 ---
  dlls/uxtheme/draw.c | 66 +++++++++++++++++++++++++++++++++++++++++++++++++++++

@@ -33,7 +33,7 @@ index cc26ec15..e4dac6f5 100644
      case SPI_GETDESKWALLPAPER:
          ret = get_entry( &entry_DESKWALLPAPER, val, ptr );
          break;
-+    /* win4wine: "On resume, display logon screen", which Windows 7's screen
++    /* yesterdesk-nt: "On resume, display logon screen", which Windows 7's screen
 +     * saver settings read and write. */
 +    case SPI_GETSCREENSAVESECURE:
 +        ret = get_entry( &entry_SCREENSAVESECURE, val, ptr );

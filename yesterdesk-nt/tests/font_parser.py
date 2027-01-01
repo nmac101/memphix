@@ -36,8 +36,8 @@ header = '''#include <windows.h>
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
 #define E_PROP_ID_UNSUPPORTED ((HRESULT)0x80070490)
 /* The tests check the sizes of the shells other than XP. */
-enum { WIN4WINE_SHELL_XP, WIN4WINE_SHELL_OTHER };
-static int win4wine_shell(void) { return WIN4WINE_SHELL_OTHER; }
+enum { YESTERDESK_NT_SHELL_XP, YESTERDESK_NT_SHELL_OTHER };
+static int yesterdesk_nt_shell(void) { return YESTERDESK_NT_SHELL_OTHER; }
 static BOOL theme_names_equal(const WCHAR *a, const WCHAR *b)
 {
     return CompareStringOrdinal(a, -1, b, -1, TRUE) == CSTR_EQUAL;

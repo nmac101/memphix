@@ -20,7 +20,7 @@ Evidence: in the Windows 7 session, Date and Time Settings with an hour
 more: two polkit prompts (network time, system time), the clock moves, no
 error, NTP=no, Type NoSync, and Internet Time says that it is not set to
 synchronize when Date and Time opens again.
-Scope: only with WIN4WINE_SETTINGS (every session).
+Scope: only with YESTERDESK_NT_SETTINGS (every session).
 ---
  dlls/ntdll/unix/sync.c | 31 ++++++++++++++++++++++++++++++-
  1 file changed, 30 insertions(+), 1 deletion(-)
@@ -33,7 +33,7 @@ index de307f0..0d3716e 100644
  }
  
  
-+/* win4wine: the settings helper turned the Linux system's network time
++/* yesterdesk-nt: the settings helper turned the Linux system's network time
 + * synchronization off to set the clock by hand (exit status 2): the time
 + * service's setting says so too, as Internet Time shows it (Wine's W32Time
 + * service sees the change and finds Linux as it says). */

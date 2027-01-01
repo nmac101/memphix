@@ -25,7 +25,7 @@ index ebff203..67235fa 100644
                  MMDevice_SetPropValue(id, flow, &PKEY_AudioEndpoint_FormFactor, &pv);
              }
  
-+            /* win4wine: the endpoint's icon, as Windows 7 gives it (the
++            /* yesterdesk-nt: the endpoint's icon, as Windows 7 gives it (the
 +             * Volume Mixer leaves out endpoints without one): mmres.dll's
 +             * icon for the form factor (speakers and line level measured,
 +             * the others by the icons' pictures). */

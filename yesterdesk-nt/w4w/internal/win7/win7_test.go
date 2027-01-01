@@ -80,7 +80,7 @@ func TestFontsSettled(t *testing.T) {
 		{"ja_JP.UTF-8", cleared, "en", true},
 		{"en_US.UTF-8", cleared, "en", true},
 	} {
-		t.Setenv("WIN4WINE_LOCALE", c.session)
+		t.Setenv("YESTERDESK_NT_LOCALE", c.session)
 		if got := fontsSettled(c.dest, c.lang); got != c.want {
 			t.Errorf("fontsSettled in %q, %s prefix (links: %v) = %v, want %v", c.session, c.lang, c.dest == linked, got, c.want)
 		}

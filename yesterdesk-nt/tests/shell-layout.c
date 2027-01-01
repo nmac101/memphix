@@ -90,7 +90,7 @@ static void caption(void)
     for(x=0;x<256;x++)bits[x]=0xffdb19a7;
     {ICONINFO ii={TRUE,0,0,mask,color};icon=CreateIconIndirect(&ii);}
     if(!icon)goto done;
-    wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"Win4WineLayoutProbe";
+    wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"YesterDeskNtLayoutProbe";
     RegisterClassW(&wc);
     hwnd=CreateWindowW(wc.lpszClassName,L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE,100,100,width,160,NULL,NULL,GetModuleHandleW(NULL),NULL);
     if(!hwnd){DestroyIcon(icon);goto done;}
@@ -98,7 +98,7 @@ static void caption(void)
     SetForegroundWindow(hwnd);GetWindowRect(hwnd,&wr);title.cbSize=sizeof(title);
     if(GetTitleBarInfo(hwnd,&title)){rect("titlebar-screen",&title.rcTitleBar);fputc('\n',out);}
     capture(hwnd,before,width,height);
-    SetWindowTextW(hwnd,L"Agjp WIN4WINE title");capture(hwnd,after,width,height);
+    SetWindowTextW(hwnd,L"Agjp YESTERDESK_NT title");capture(hwnd,after,width,height);
     for(y=0;y<height;y++)for(x=0;x<100;x++)
     {
         int code=(int)SendMessageW(hwnd,WM_NCHITTEST,0,MAKELPARAM(wr.left+x,wr.top+y));

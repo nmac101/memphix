@@ -33,11 +33,11 @@ diff --git a/server/queue.c b/server/queue.c
      msg->data      = NULL;
      msg->data_size = 0;
  
-+    /* win4wine: as on Windows, the thread that gets a hotkey gets the user's
++    /* yesterdesk-nt: as on Windows, the thread that gets a hotkey gets the user's
 +     * input and may take the foreground: ReactOS's Show Desktop (Win+D)
 +     * gives it to the desktop, and the Win key went to the foreground
 +     * thread, as did a click on another program's taskbar button */
-+    if (win4wine_external_shell() && hotkey->queue->input)
++    if (yesterdesk_nt_external_shell() && hotkey->queue->input)
 +    {
 +        struct thread *thread = get_window_thread( hotkey->win );
 +        hotkey->queue->input->user_time = monotonic_time;

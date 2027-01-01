@@ -37,7 +37,7 @@ index 90ed9ea..882a414 100644
      return S_OK;
  }
 +
-+/* win4wine: IAudioMeterInformation of a device: the peaks of what it plays or
++/* yesterdesk-nt: IAudioMeterInformation of a device: the peaks of what it plays or
 + * records, as the driver reads them from the system's mixer (in the session);
 + * silence where it cannot. Windows 7's Volume Mixer (SndVol.exe) needs it. */
 +typedef struct
@@ -214,7 +214,7 @@ index 7cfd252..0bfdc75 100644
      HRESULT result;      /* E_NOTIMPL: the driver has no system volume */
  };
  
-+/* win4wine: the device's peak levels now (IAudioMeterInformation), from the
++/* yesterdesk-nt: the device's peak levels now (IAudioMeterInformation), from the
 + * system's mixer where the driver can read them. */
 +#define ENDPOINT_PEAK_CHANNELS 8
 +
@@ -315,8 +315,8 @@ index 5e92093..7d5ddbb 100644
      return STATUS_SUCCESS;
  }
  
-+/* win4wine: the device's peak levels (IAudioMeterInformation) in the session
-+ * (WIN4WINE_SETTINGS): a peak-detecting record stream on the sink's monitor
++/* yesterdesk-nt: the device's peak levels (IAudioMeterInformation) in the session
++ * (YESTERDESK_NT_SETTINGS): a peak-detecting record stream on the sink's monitor
 + * (render) or the source (capture) gives about 30 peaks a second. A meter
 + * nobody has asked for in 3 seconds ends. */
 +struct endpoint_meter

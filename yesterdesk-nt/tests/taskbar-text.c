@@ -1,5 +1,5 @@
 /* Public taskbar text comparison. Run only in a disposable reference session.
- * --isolated-session closes old self-authored Win4WineReference fixtures only.
+ * --isolated-session closes old self-authored YesterDeskNtReference fixtures only.
  * Toolbar storage is accessed only through documented messages and remote buffers.
  */
 #ifndef UNICODE
@@ -12,7 +12,7 @@
 #include "probe-output.h"
 static HWND toolbar;
 static BOOL CALLBACK find(HWND h,LPARAM p){WCHAR c[80];(void)p;GetClassNameW(h,c,80);if(!lstrcmpW(c,L"ToolbarWindow32")){HWND q=GetParent(h);GetClassNameW(q,c,80);if(!lstrcmpW(c,L"MSTaskSwWClass"))toolbar=h;}return TRUE;}
-static BOOL CALLBACK cleanup(HWND h,LPARAM p){WCHAR c[100];(void)p;GetClassNameW(h,c,100);if(!lstrcmpW(c,L"Win4WineReference"))PostMessageW(h,WM_CLOSE,0,0);return TRUE;}
+static BOOL CALLBACK cleanup(HWND h,LPARAM p){WCHAR c[100];(void)p;GetClassNameW(h,c,100);if(!lstrcmpW(c,L"YesterDeskNtReference"))PostMessageW(h,WM_CLOSE,0,0);return TRUE;}
 static LRESULT remote(UINT msg,WPARAM wp,void *buf,SIZE_T bytes){DWORD pid;SIZE_T n;LRESULT result=-1;GetWindowThreadProcessId(toolbar,&pid);HANDLE p=OpenProcess(PROCESS_VM_OPERATION|PROCESS_VM_READ|PROCESS_VM_WRITE,FALSE,pid);if(!p)return -1;void *r=VirtualAllocEx(p,NULL,bytes,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);if(r){WriteProcessMemory(p,r,buf,bytes,&n);result=SendMessageW(toolbar,msg,wp,(LPARAM)r);ReadProcessMemory(p,r,buf,bytes,&n);VirtualFreeEx(p,r,0,MEM_RELEASE);}CloseHandle(p);return result;}
 static void pump(DWORD ms){DWORD end=GetTickCount()+ms;MSG m;while((LONG)(end-GetTickCount())>0){while(PeekMessageW(&m,NULL,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}Sleep(10);}}
 static void measure(const char *label){int n=(int)SendMessageW(toolbar,TB_BUTTONCOUNT,0,0),i;fprintf(out,"%s buttons=%d\n",label,n);for(i=0;i<n;i++){TBBUTTON b={0};WCHAR text[512]={0};RECT r={0};remote(TB_GETBUTTON,i,&b,sizeof(b));LRESULT len=remote(TB_GETBUTTONTEXTW,b.idCommand,text,sizeof(text));fprintf(out,"button=%d id=%d state=%u text-result=%ld text=%ls\n",i,b.idCommand,b.fsState,(long)len,text);if(lstrcmpW(text,L"W4W Task 1234"))continue;remote(TB_GETITEMRECT,i,&r,sizeof(r));MapWindowPoints(toolbar,NULL,(POINT*)&r,2);HDC dc=GetDC(NULL);int x,y,count=0,left=9999,top=9999,right=-1,bottom=-1;for(y=r.top+3;y<r.bottom-3;y++)for(x=r.left+28;x<r.right-4;x++)if(GetPixel(dc,x,y)==RGB(255,255,255)){count++;if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;}ReleaseDC(NULL,dc);fprintf(out,"%s rect=%ld,%ld..%ld,%ld ink=%ld,%ld..%ld,%ld count=%d\n",label,r.left,r.top,r.right,r.bottom,left-r.left,top-r.top,right+1-r.left,bottom+1-r.top,count);}fflush(out);}

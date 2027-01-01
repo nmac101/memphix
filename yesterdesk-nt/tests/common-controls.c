@@ -1,6 +1,6 @@
 /* Checks of Wine's common controls. Build with MinGW, run under Wine or Windows:
  *   i686-w64-mingw32-gcc -municode -o common-controls.exe tests/common-controls.c -lcomctl32 -lgdi32 -luser32
- * (Under Wine with WIN4WINE_EXTERNAL_SHELL=1: the focus cues are only kept in a session.)
+ * (Under Wine with YESTERDESK_NT_EXTERNAL_SHELL=1: the focus cues are only kept in a session.)
  * Every line says PASS or FAIL; the exit code is the number of failures. */
 #define _WIN32_IE 0x0600
 #define _WIN32_WINNT 0x0600

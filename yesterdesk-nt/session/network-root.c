@@ -1,13 +1,13 @@
 /* Clear a network interface's neighbour (ARP) cache for Windows XP's Network
  * Connections' Repair. Runs as root, through pkexec.
  *
- *   win4wine-network neigh-flush NAME
+ *   yesterdesk-nt-network neigh-flush NAME
  *
- * Installed as /usr/local/libexec/win4wine-network, a root-owned copy of
- * .local/bridge/win4wine-network (session/account-setup.c makes it). It runs
+ * Installed as /usr/local/libexec/yesterdesk-nt-network, a root-owned copy of
+ * .local/bridge/yesterdesk-nt-network (session/account-setup.c makes it). It runs
  * only from there, as pkexec's caller: it refuses to run otherwise, so that no
  * file the user can write ever runs as root. polkit asks for an
- * administrator's password first (the action org.win4wine.network), as
+ * administrator's password first (the action org.yesterdesk-nt.network), as
  * Windows asks an administrator for a repair.
  *
  * The session's settings helper (session/settings.c neigh-flush) runs it for
@@ -15,7 +15,7 @@
  *
  * Only the C library: nothing else is loaded into a program that runs as root.
  *
- * bridge-wm/build.sh builds it into .local/bridge/win4wine-network. */
+ * bridge-wm/build.sh builds it into .local/bridge/yesterdesk-nt-network. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define INSTALLED "/usr/local/libexec/win4wine-network"
+#define INSTALLED "/usr/local/libexec/yesterdesk-nt-network"
 #define TIMEOUT 30
 
 /* Refuse to run unless this is the installed copy, as root, from pkexec. */
@@ -39,11 +39,11 @@ static void check_setup(void)
     ssize_t length = readlink("/proc/self/exe", self, sizeof(self) - 1);
     const char *problem = NULL;
     if (geteuid() != 0)
-        problem = "win4wine-network runs as root (through pkexec)";
+        problem = "yesterdesk-nt-network runs as root (through pkexec)";
     else if (length < 0 || (self[length] = 0, strcmp(self, INSTALLED)))
-        problem = "win4wine-network runs only from " INSTALLED;
+        problem = "yesterdesk-nt-network runs only from " INSTALLED;
     else if (!getenv("PKEXEC_UID"))
-        problem = "win4wine-network runs only through pkexec";
+        problem = "yesterdesk-nt-network runs only through pkexec";
     if (problem) {
         fprintf(stderr, "%s\n", problem);
         exit(1);
@@ -119,6 +119,6 @@ int main(int argc, char **argv)
     check_setup();
     if (argc == 3 && !strcmp(argv[1], "neigh-flush"))
         return neigh_flush(argv[2]);
-    fputs("Usage: win4wine-network neigh-flush NAME\n", stderr);
+    fputs("Usage: yesterdesk-nt-network neigh-flush NAME\n", stderr);
     return 2;
 }

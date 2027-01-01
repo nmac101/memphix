@@ -26,7 +26,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 # The tray bridge built by bridge-wm/build.sh, or another one to check
-TRAY = Path(os.environ.get('WIN4WINE_TRAY', ROOT / '.local/bridge/tray'))
+TRAY = Path(os.environ.get('YESTERDESK_NT_TRAY', ROOT / '.local/bridge/tray'))
 if not os.environ.get('TRAY_HOST_TEST_BUS'):
     os.environ['TRAY_HOST_TEST_BUS'] = '1'
     os.execvp('dbus-run-session', ['dbus-run-session', '--', sys.executable, *sys.argv])

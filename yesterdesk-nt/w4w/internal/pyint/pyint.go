@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"win4wine/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/pystr"
 )
 
 // Error is Python's ValueError of int().

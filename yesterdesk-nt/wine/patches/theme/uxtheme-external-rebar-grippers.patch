@@ -17,7 +17,7 @@ handled.
 Evidence: tests/rebar-theme.c, tests/rebar-gripper.c, tests/rebar-tail.c
 compare with direct theme drawing, translated print DCs, native input and
 disabling the override.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and the Taskbar theme.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and the Taskbar theme.
 Old patches: 0021, 0029, 0038.
 ---
  dlls/uxtheme/Makefile.in  |   1 +
@@ -64,9 +64,9 @@ index 0000000..286d301
 +#include "commctrl.h"
 +#include "uxthemedll.h"
 +#include "vssym32.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +
-+static const WCHAR rebar_property[] = L"Win4WineThemedRebar";
++static const WCHAR rebar_property[] = L"YesterDeskNtThemedRebar";
 +struct external_rebar { WNDPROC original; BOOL enabled; };
 +
 +/* Only the task band's trailing unused client area is background. Public
@@ -187,7 +187,7 @@ index 0000000..286d301
 +    if (process != GetCurrentProcessId()) return;
 +    if ((rebar = (void *)GetPropW(hwnd, rebar_property)))
 +    { rebar->enabled = enabled; return; }
-+    if (!enabled || !win4wine_external_shell() ||
++    if (!enabled || !yesterdesk_nt_external_shell() ||
 +        !GetClassNameW(hwnd, name, ARRAY_SIZE(name)) || lstrcmpiW(name, L"ReBarWindow32") ||
 +        !GetClassNameW(GetParent(hwnd), name, ARRAY_SIZE(name)) || lstrcmpiW(name, L"Shell_TrayWnd")) return;
 +    rebar = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*rebar));

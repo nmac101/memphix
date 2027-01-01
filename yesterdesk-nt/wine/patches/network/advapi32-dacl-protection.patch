@@ -31,7 +31,7 @@ security.c.
 Evidence: tests/file_acl.py --task 7 on the bench: C15, C17 and C20 pass, and
 C14 and C16 fail only where their mode or default ACL is checked, which task 6
 (the server, Linux permissions from lists) changes. tests/inherit-source.c and
-tests/netshare.c pass (netshare with WIN4WINE_EXTERNAL_SHELL set).
+tests/netshare.c pass (netshare with YESTERDESK_NT_EXTERNAL_SHELL set).
 Scope: advapi32 for every program, since it is documented Win32 behaviour.
 Only lists set on files and folders (SE_FILE_OBJECT) are changed.
 ---

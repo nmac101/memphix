@@ -23,7 +23,7 @@
  * ReactOS shell's (session/shell-verbs.c), whose shell32 runs no static verb
  * on a background.
  *
- * HKCU\Software\win4wine\LinuxColumns, "Debug" = 1 reports the calls through
+ * HKCU\Software\yesterdesk-nt\LinuxColumns, "Debug" = 1 reports the calls through
  * OutputDebugStringW (WINEDEBUG=warn+seh; read when XP loads the handler).
  *
  * The functions above the _WIN32 part are plain C, for tests/linuxcols.py. */
@@ -183,7 +183,7 @@ static const struct column_texts columns_en[COLUMN_COUNT] =
     {L"Linux のパス", L"Linux でのファイルのパスです。", L"Linux のパス: ", 40},
 };
 
-/* These are win4wine's own words, which XP has not: in Japanese when XP's
+/* These are yesterdesk-nt's own words, which XP has not: in Japanese when XP's
  * user interface is (the prefix of Japanese XP), else in English. */
 static BOOL japanese(void)
 {
@@ -914,7 +914,7 @@ STDAPI DllGetClassObject(REFCLSID clsid, REFIID riid, LPVOID *out)
         *out = NULL;
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    debug = !RegGetValueW(HKEY_CURRENT_USER, L"Software\\win4wine\\LinuxColumns", L"Debug",
+    debug = !RegGetValueW(HKEY_CURRENT_USER, L"Software\\yesterdesk-nt\\LinuxColumns", L"Debug",
                           RRF_RT_REG_DWORD, NULL, &value, &size) && value;
     return IClassFactory_QueryInterface(&factory->object, riid, out);
 }

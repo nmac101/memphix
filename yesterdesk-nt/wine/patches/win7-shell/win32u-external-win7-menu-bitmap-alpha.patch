@@ -32,7 +32,7 @@ diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
 +    DIBSECTION dib;
 +    int i, count;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return FALSE;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return FALSE;
 +    if (NtGdiExtGetObjectW( bmp, sizeof(dib), &dib ) != sizeof(dib)) return FALSE;
 +    if (dib.dsBm.bmBitsPixel != 32 || !(bits = dib.dsBm.bmBits)) return FALSE;
 +    count = dib.dsBm.bmWidth * abs( dib.dsBm.bmHeight );

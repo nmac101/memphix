@@ -39,7 +39,7 @@ static void inhibit(void)
         return;
     result = g_dbus_connection_call_with_unix_fd_list_sync(
         bus, NAME, PATH, MANAGER, "Inhibit",
-        g_variant_new("(ssss)", "sleep", "win4wine", "Lock the screen before sleep", "delay"),
+        g_variant_new("(ssss)", "sleep", "yesterdesk-nt", "Lock the screen before sleep", "delay"),
         G_VARIANT_TYPE("(h)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, &descriptors, NULL, &error);
     if (!result) {
         fprintf(stderr, "logind-watch: cannot delay sleep: %s\n", error->message);

@@ -27,7 +27,7 @@ Under a tray balloon the shadow follows the body and the tail (the bench,
 2026-12-01); a menu's pixels are unchanged by the region case, and those of
 the Start panel, which has a region, differ by at most one level. XP's own
 shadow under a balloon has not been measured.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0072.
 ---
  dlls/winex11.drv/window.c | 330 ++++++++++++++++++++++++++++++++++++++++++++++
@@ -59,7 +59,7 @@ index 6eb70e8..7e85853 100644
 +{
 +    DWORD style = NtUserGetWindowLongW( data->hwnd, GWL_STYLE );
 +
-+    if (data->embedded || !win4wine_external_shell()) return FALSE;
++    if (data->embedded || !yesterdesk_nt_external_shell()) return FALSE;
 +    return !(style & (WS_CHILD | WS_THICKFRAME)) && (style & WS_CAPTION) != WS_CAPTION;
 +}
 +

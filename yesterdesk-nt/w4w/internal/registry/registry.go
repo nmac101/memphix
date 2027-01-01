@@ -11,19 +11,19 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // Version is the profile's version: a prefix that has another is updated.
 const Version = 30
 
 // FontProfile is the key of our opt-in Japanese XP Luna font profile.
-const FontProfile = `HKCU\Software\Win4Wine\ThemeProfiles\JapaneseXPLuna`
+const FontProfile = `HKCU\Software\YesterDeskNt\ThemeProfiles\JapaneseXPLuna`
 
 // ClassicFontProfile holds the classic fonts of a new prefix
 // (prefix/theme-settings.c classic-initialize).
-const ClassicFontProfile = `HKCU\Software\Win4Wine\ThemeProfiles\XPClassic`
+const ClassicFontProfile = `HKCU\Software\YesterDeskNt\ThemeProfiles\XPClassic`
 
 // RecycleBin is the Recycle Bin's namespace class, a shell extension of itself.
 const RecycleBin = "{645FF040-5081-101B-9F08-00AA002F954E}"
@@ -249,7 +249,7 @@ func Install(run RunFunc, exists ExistsFunc, language string) (err error) {
 	// Japanese XP lays desktop icons out 78px apart (SPI_GETICONMETRICS on the
 	// reference machine); Wine's 75px default wraps labels such as My Computer
 	// that are 74px wide in MS UI Gothic. Seed once, then keep user changes.
-	marker := `HKCU\Software\Win4Wine\Profile`
+	marker := `HKCU\Software\YesterDeskNt\Profile`
 	if japanese && !exists(marker, "IconSpacing") {
 		r("reg", "add", `HKCU\Control Panel\Desktop\WindowMetrics`, "/v", "IconSpacing",
 			"/t", "REG_SZ", "/d", "-1170", "/f")
@@ -353,7 +353,7 @@ func Install(run RunFunc, exists ExistsFunc, language string) (err error) {
 			"/ve", "/t", "REG_SZ", "/d", "{A2A9545D-A0C2-42B4-9708-A0B2BADD77C8}", "/f")
 	}
 	// This alias contains only our source-built Wine controls, never XP code.
-	r("reg", "add", `HKCU\Software\Wine\DllOverrides`, "/v", "win4wine-controls",
+	r("reg", "add", `HKCU\Software\Wine\DllOverrides`, "/v", "yesterdesk-nt-controls",
 		"/d", "builtin", "/f")
 	var servers [][2]string
 	for _, c := range BrowseuiClasses {

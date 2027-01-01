@@ -8,7 +8,7 @@ print its state after each step and compare it with tests/wm_steps.txt
     tests/wm_steps.py --wm CMD --output -  # another WM command; print only
 
 Needs an empty X display of its own (DISPLAY, e.g. Xvfb at 1024x600) and
-python3-xlib. No Wine: a plain window with _WIN4WINE_CLASS Win4WineProxy and
+python3-xlib. No Wine: a plain window with _YESTERDESK_NT_CLASS YesterDeskNtProxy and
 a frames.tsv written here stand in for the proxy's frame."""
 import argparse
 import difflib
@@ -61,9 +61,9 @@ def make(name, x, y, width, height, cls=None, hwnd=None, override=False, mapped=
                            event_mask=X.StructureNotifyMask)
     names[w.id] = name
     if cls:
-        w.change_property(atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, cls.encode())
+        w.change_property(atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, cls.encode())
     if hwnd is not None:
-        w.change_property(atom('_WIN4WINE_HWND'), Xatom.CARDINAL, 32, [hwnd])
+        w.change_property(atom('_YESTERDESK_NT_HWND'), Xatom.CARDINAL, 32, [hwnd])
     if owner:
         w.set_wm_transient_for(owner)
     if mapped:
@@ -214,7 +214,7 @@ try:
     c.map()
     dump('owned c, too large')
 
-    frame = make('frame-a', 0, 0, 508, 334, 'Win4WineProxy', hwnd=0x1234)
+    frame = make('frame-a', 0, 0, 508, 334, 'YesterDeskNtProxy', hwnd=0x1234)
     dump('frame without frames.tsv')
     frames(f'1234 {a.id:x} 4 4 30 4 0 0\n')
     dump('frame of a')
@@ -305,7 +305,7 @@ try:
     dump('popup closed as it is activated')
     popup.map()
     dump('popup opened again')
-    overlay = make('start-button', 0, g.height - 30, 50, 30, 'Win4WineStartButton', override=True)
+    overlay = make('start-button', 0, g.height - 30, 50, 30, 'YesterDeskNtStartButton', override=True)
     dump('overlay')
     menu = make('menu', 10, 300, 100, 200, override=True)
     settle()
@@ -313,7 +313,7 @@ try:
     dump('menu over b')
 
     lock = make('lock', 0, 0, g.width, g.height, override=True, mapped=False)
-    lock.change_property(atom('_WIN4WINE_LOCK'), Xatom.CARDINAL, 32, [1])
+    lock.change_property(atom('_YESTERDESK_NT_LOCK'), Xatom.CARDINAL, 32, [1])
     lock.map()
     dump('lock screen')
     late = make('menu-over-lock', 20, 20, 100, 100, override=True)

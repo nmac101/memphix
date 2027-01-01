@@ -114,8 +114,8 @@ static cairo_surface_t *moving(gint64 phase, int *x, int *y)
 static gboolean open_root(const char *root)
 {
     const char *xdg = g_getenv("XDG_CACHE_HOME");
-    char *cache = xdg && *xdg ? g_build_filename(xdg, "win4wine/w7logon", NULL)
-                              : g_build_filename(g_get_home_dir(), ".cache/win4wine/w7logon", NULL);
+    char *cache = xdg && *xdg ? g_build_filename(xdg, "yesterdesk-nt/w7logon", NULL)
+                              : g_build_filename(g_get_home_dir(), ".cache/yesterdesk-nt/w7logon", NULL);
     char *problem = NULL;
     assets = w7_assets_open(root, cache, &problem);
     g_free(cache);

@@ -52,7 +52,7 @@ diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
  
 +static HFONT menu_font, menu_font_bold;
 +
-+/* win4wine: the menu font changed (WM_WINE_NCMETRICS); the old fonts may
++/* yesterdesk-nt: the menu font changed (WM_WINE_NCMETRICS); the old fonts may
 + * still be selected into a DC, so they are left alone. */
 +void reset_menu_fonts(void)
 +{
@@ -86,7 +86,7 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
      NtUserRedrawWindow( hwnd, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN );
  }
  
-+/* win4wine: Windows refits the frames of all open windows, in every process,
++/* yesterdesk-nt: Windows refits the frames of all open windows, in every process,
 + * when SPI_SETNONCLIENTMETRICS changes the sizes: a window keeps its position
 + * and its client size (the reference Windows 7, XP and 2000, tests/ncm-frames.c;
 + * also without SPIF_SENDCHANGE and for a window that keeps WM_SETTINGCHANGE
@@ -147,7 +147,7 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
                    set_entry( &entry_SMCAPTIONLOGFONT, 0, &nm->lfSmCaptionFont, winini ) &&
                    set_entry( &entry_STATUSLOGFONT, 0, &nm->lfStatusFont, winini ) &&
                    set_entry( &entry_MESSAGELOGFONT, 0, &nm->lfMessageFont, winini );
-+            if (ret && win4wine_shell() != WIN4WINE_SHELL_NONE && win4wine_shell() != WIN4WINE_SHELL_OTHER)
++            if (ret && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_NONE && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_OTHER)
 +                notify_nc_metrics();
          }
          break;
@@ -158,7 +158,7 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
          UINT width, height;
 +        /* Windows 7 keeps its small icons at 16 when the menu buttons grow
 +         * (the reference Windows 7 with menu sizes 20 and 26) */
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7) return FALSE;
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) return FALSE;
          get_entry_dpi( &entry_MENUWIDTH, 0, &width, dpi );
          /* XP's and Windows 2000's follow the stored caption button width, or
           * the caption height when lower: 10, 16, 18, 22 and 28 for widths 12,

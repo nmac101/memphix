@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <stdio.h>
 
-#define VENDOR "Software\\win4wine-hkcu-test"
+#define VENDOR "Software\\yesterdesk-nt-hkcu-test"
 
 static int failures;
 
@@ -42,20 +42,20 @@ int main(void)
             sprintf(what, "made with view %#lx, opened with %#lx", views[i], views[j]);
             check(there(HKEY_CURRENT_USER, VENDOR "\\app", views[j]), what);
         }
-        check(!there(HKEY_CURRENT_USER, "Software\\Wow6432Node\\win4wine-hkcu-test", KEY_WOW64_64KEY), "not in Wow6432Node");
+        check(!there(HKEY_CURRENT_USER, "Software\\Wow6432Node\\yesterdesk-nt-hkcu-test", KEY_WOW64_64KEY), "not in Wow6432Node");
         RegDeleteKeyA(HKEY_CURRENT_USER, VENDOR "\\app");
         RegDeleteKeyA(HKEY_CURRENT_USER, VENDOR);
-        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\win4wine-hkcu-test\\app", KEY_WOW64_64KEY, 0);
-        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\win4wine-hkcu-test", KEY_WOW64_64KEY, 0);
+        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\yesterdesk-nt-hkcu-test\\app", KEY_WOW64_64KEY, 0);
+        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\yesterdesk-nt-hkcu-test", KEY_WOW64_64KEY, 0);
 
         RegOpenKeyExA(HKEY_CURRENT_USER, "Software", 0, KEY_ALL_ACCESS | views[i], &software);
-        if (!RegCreateKeyExA(software, "win4wine-hkcu-test\\app", 0, NULL, 0, KEY_ALL_ACCESS | views[i], NULL, &key, NULL)) RegCloseKey(key);
-        check(there(HKEY_CURRENT_USER, VENDOR "\\app", 0) && there(software, "win4wine-hkcu-test\\app", views[i]), "from an open Software");
+        if (!RegCreateKeyExA(software, "yesterdesk-nt-hkcu-test\\app", 0, NULL, 0, KEY_ALL_ACCESS | views[i], NULL, &key, NULL)) RegCloseKey(key);
+        check(there(HKEY_CURRENT_USER, VENDOR "\\app", 0) && there(software, "yesterdesk-nt-hkcu-test\\app", views[i]), "from an open Software");
         RegCloseKey(software);
         RegDeleteKeyA(HKEY_CURRENT_USER, VENDOR "\\app");
         RegDeleteKeyA(HKEY_CURRENT_USER, VENDOR);
-        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\win4wine-hkcu-test\\app", KEY_WOW64_64KEY, 0);
-        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\win4wine-hkcu-test", KEY_WOW64_64KEY, 0);
+        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\yesterdesk-nt-hkcu-test\\app", KEY_WOW64_64KEY, 0);
+        RegDeleteKeyExA(HKEY_CURRENT_USER, "Software\\Wow6432Node\\yesterdesk-nt-hkcu-test", KEY_WOW64_64KEY, 0);
 
         /* the machine's Software does have two views */
         if (!RegCreateKeyExA(HKEY_LOCAL_MACHINE, VENDOR "\\app", 0, NULL, 0, KEY_ALL_ACCESS | views[i], NULL, &key, NULL))

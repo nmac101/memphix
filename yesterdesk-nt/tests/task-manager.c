@@ -7,7 +7,7 @@
  *   the Wine ones, and setting it ends one, but not another that has its id by
  *   now, nor those the session needs.
  *
- * Without the external shell (WIN4WINE_EXTERNAL_SHELL) there is no such list.
+ * Without the external shell (YESTERDESK_NT_EXTERNAL_SHELL) there is no such list.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -41,7 +41,7 @@ static RECT maximized(DWORD style, BOOL with_menu)
         menu = CreateMenu();
         AppendMenuW(menu, MF_STRING, 1, L"File");
     }
-    window = CreateWindowExW(0, L"Win4WineTaskTest", L"task-manager test", style | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME |
+    window = CreateWindowExW(0, L"YesterDeskNtTaskTest", L"task-manager test", style | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME |
                              WS_MAXIMIZEBOX | WS_MINIMIZEBOX, 80, 80, 300, 200, NULL, menu, GetModuleHandleW(NULL), NULL);
     ShowWindow(window, SW_SHOWNORMAL);
     ShowWindow(window, SW_MAXIMIZE);
@@ -80,9 +80,9 @@ static BOOL find(const WCHAR *name, UNIX_PROCESS *found)
 int main(void)
 {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    WNDCLASSW class = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"Win4WineTaskTest"};
+    WNDCLASSW class = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"YesterDeskNtTaskTest"};
     /* a name of its own, longer than the 15 bytes the kernel keeps */
-    static const WCHAR name[] = L"win4wine-task-manager-test";
+    static const WCHAR name[] = L"yesterdesk-nt-task-manager-test";
     STARTUPINFOW startup = {.cb = sizeof(startup)};
     PROCESS_INFORMATION info;
     UNIX_PROCESS process, *processes;

@@ -38,7 +38,7 @@ GetTextExtentPoint32 width the same (Tahoma, Trebuchet MS, Franklin Gothic
 Medium, Microsoft Sans Serif, Arial, MS UI Gothic, MS Gothic, MS PGothic);
 glyph shapes match except that Tahoma and Microsoft Sans Serif at 11
 pixels stay up to two subpixels right of XP's.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and FontSmoothingType 2.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and FontSmoothingType 2.
 ---
  dlls/win32u/font.c          | 19 ++++++++-
  dlls/win32u/freetype.c      | 97 ++++++++++++++++++++++++++++++++++++++++++++-
@@ -81,7 +81,7 @@ index 37403eb..caf5918 100644
              if (get_key_value( key, "FontSmoothingType", &val ) && val == 2 /* FE_FONTSMOOTHINGCLEARTYPE */)
 +            {
                  font_smoothing = subpixel_orientation;
-+                external_cleartype = win4wine_external_shell() && font_smoothing != GGO_GRAY4_BITMAP;
++                external_cleartype = yesterdesk_nt_external_shell() && font_smoothing != GGO_GRAY4_BITMAP;
 +            }
              else
                  font_smoothing = GGO_GRAY4_BITMAP;

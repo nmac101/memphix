@@ -15,7 +15,7 @@ dragged icon, stays as it is.
 Evidence: Sticky Notes (also moved and resized), Paint's menu, a dragged icon,
 the Start menu, the clock and Snipping Tool in the Windows 7 session; the win
 test of user32 has no new failures.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
 diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 --- a/dlls/win32u/window.c
@@ -24,7 +24,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
      }
  }
  
-+/* win4wine: another window with per-pixel alpha, on an X server without a compositor.
++/* yesterdesk-nt: another window with per-pixel alpha, on an X server without a compositor.
 + * Its shadow would be a black band: leave out the mostly transparent pixels, and the
 + * translucent black ones. An image that is mostly translucent itself, such as a dragged
 + * one, stays as it is. */
@@ -58,7 +58,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
                                     background );
          }
 +        else if (ret && (flags & ULW_ALPHA) && blend && (blend->AlphaFormat & AC_SRC_ALPHA) &&
-+                 win4wine_external_shell())
++                 yesterdesk_nt_external_shell())
 +            leave_out_translucent_edge( surface, &rect );
          window_surface_unlock( surface );
          if (overlay_bits) save_shell_overlay( tray, surface, &rect, &new_rects.window, overlay_bits );

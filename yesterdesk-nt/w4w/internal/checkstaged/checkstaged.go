@@ -1,6 +1,6 @@
 // Package checkstaged is `w4w check-staged`: reject executable, font,
 // media and hive material from the Git index, in and under the current folder
-// (run it in win4wine/).
+// (run it in yesterdesk-nt/).
 //
 // The only binaries allowed are our own icons, .ico files under resources/.
 package checkstaged
@@ -12,10 +12,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 func output(cmd ...string) []byte {

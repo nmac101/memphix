@@ -15,12 +15,12 @@ ERROR_NONE_MAPPED. LookupAccountNameW names the well-known accounts and that
 user, and fails for any other name.
 Change: where those answers would be ERROR_NONE_MAPPED, in processes of the XP
 shell they ask the provider of this computer's accounts that AccountProvider of
-HKLM\Software\win4wine names (win4wine's linuxaccounts.dll, which reads the
+HKLM\Software\yesterdesk-nt names (yesterdesk-nt's linuxaccounts.dll, which reads the
 Linux users): AccountProviderLookupSid and AccountProviderLookupName. The
 well-known SIDs and RID 1000 never reach it, so the DLL is not loaded for them.
 Evidence: tests/accounts.c (LookupAccountNameW of COMPUTER\tester), and the
 Add wizard of control userpasswords2 on the bench, which now finishes.
-Scope: opt-in (WIN4WINE_EXTERNAL_SHELL), only with a provider registered.
+Scope: opt-in (YESTERDESK_NT_EXTERNAL_SHELL), only with a provider registered.
 ---
  dlls/advapi32/security.c | 78 ++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 78 insertions(+)
@@ -33,7 +33,7 @@ index 8f4c1fd..5f3b7b3 100644
  #include "objbase.h"
  #include "iads.h"
  #include "advapi32_misc.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "lmcons.h"
  #include "userenv.h"
  
@@ -89,10 +89,10 @@ index 8f4c1fd..5f3b7b3 100644
      return ret;
  }
  
-+/* A function of the provider of this computer's accounts (win4wine's
++/* A function of the provider of this computer's accounts (yesterdesk-nt's
 + * linuxaccounts.dll, which XP's User Accounts uses through netapi32, patch
 + * netapi32-local-accounts). Only asked for the accounts that nothing else names: in the XP
-+ * shell's processes, the DLL that AccountProvider of HKLM\Software\win4wine
++ * shell's processes, the DLL that AccountProvider of HKLM\Software\yesterdesk-nt
 + * names. */
 +static void *get_account_provider_proc( const char *name )
 +{
@@ -101,10 +101,10 @@ index 8f4c1fd..5f3b7b3 100644
 +    DWORD size = sizeof(path);
 +    HMODULE module;
 +
-+    if (!win4wine_external_shell()) return NULL;
++    if (!yesterdesk_nt_external_shell()) return NULL;
 +    if (!provider)
 +    {
-+        if (RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\win4wine", L"AccountProvider", RRF_RT_REG_SZ, NULL,
++        if (RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\yesterdesk-nt", L"AccountProvider", RRF_RT_REG_SZ, NULL,
 +                          path, &size ) || !(module = LoadLibraryW( path ))) return NULL;
 +        if (InterlockedCompareExchangePointer( (void **)&provider, module, NULL )) FreeLibrary( module );
 +    }

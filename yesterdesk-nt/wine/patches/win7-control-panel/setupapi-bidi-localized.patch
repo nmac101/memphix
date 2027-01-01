@@ -8,7 +8,7 @@ pSetupIsBiDiLocalizedSystemEx, private functions that tell whether the user
 interface reads right to left (judged from their names and their use; no
 documentation).
 Wine before: no such exports; the call aborted with an unimplemented function.
-Change: both exports return FALSE: no language that win4wine sets up reads
+Change: both exports return FALSE: no language that yesterdesk-nt sets up reads
 right to left.
 Scope: all sessions (new exports only).
 ---
@@ -29,7 +29,7 @@ index 2355bd1..978d09f 100644
 + *
 + * Whether the user interface reads right to left. Windows 7's Device
 + * Manager pages (the Hardware tabs of Mouse and Keyboard) ask it. No
-+ * language that win4wine sets up is right to left.
++ * language that yesterdesk-nt sets up is right to left.
 + */
 +BOOL WINAPI pSetupIsBiDiLocalizedSystemEx( DWORD flags )
 +{

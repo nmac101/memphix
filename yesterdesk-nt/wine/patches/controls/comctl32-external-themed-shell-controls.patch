@@ -14,16 +14,16 @@ activation context, so it got user32's classic Button, ComboBox, Edit,
 ListBox and Static.
 Change: in a process of the external shell whose comctl32 is native,
 user32 creates those classes from Wine's themed implementations in
-win4wine-controls.dll (comctl32_v6), registered as "win4wine!" + name with the prefix as
+yesterdesk-nt-controls.dll (comctl32_v6), registered as "yesterdesk-nt!" + name with the prefix as
 their version, so that GetClassName still reports Button, Edit and so on.
 The alias's ComboBox follows the XP measurements above.
 Evidence: tests/toolbar-layout.c reports XP's folder window layout, and the
 drop-down button's pixels equal XP's.
-ReactOS's shell (WIN4WINE_SHELL=reactos) brings its own Common Controls 6
+ReactOS's shell (YESTERDESK_NT_SHELL=reactos) brings its own Common Controls 6
 through its explorer's manifest; there neither the Start button nor the
 other controls are replaced.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and a native comctl32, and not with
-WIN4WINE_SHELL=reactos; processes with Wine's own comctl32 are not affected.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and a native comctl32, and not with
+YESTERDESK_NT_SHELL=reactos; processes with Wine's own comctl32 are not affected.
 Old patches: 0060, 0068.
 ---
  dlls/comctl32/comctl32.h          |  8 ++++++
@@ -79,7 +79,7 @@ index 80404b8..b5e3814 100644
  #include "winreg.h"
  #include "comctl32.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(commctrl);
  
@@ -90,9 +90,9 @@ index 80404b8..b5e3814 100644
 +#if __WINE_COMCTL32_VERSION == 6
 +/* For the opted-in external XP shell, whose native comctl32 runs without its
 + * SxS activation context: register Wine's themed version of a user control as
-+ * "Win4Wine" + name in this separately named module; user32 then creates the
++ * "YesterDeskNt" + name in this separately named module; user32 then creates the
 + * process's controls from it under their usual class names. */
-+BOOL WINAPI Win4WineRegisterControl(const WCHAR *class)
++BOOL WINAPI YesterDeskNtRegisterControl(const WCHAR *class)
 +{
 +    static const struct
 +    {
@@ -112,7 +112,7 @@ index 80404b8..b5e3814 100644
 +    WNDCLASSW wc;
 +
 +    if (!COMCTL32_IsExternalAlias()) return FALSE;
-+    lstrcpyW(alias, L"Win4Wine");
++    lstrcpyW(alias, L"YesterDeskNt");
 +    lstrcatW(alias, class);
 +    if (GetClassInfoW(COMCTL32_hModule, alias, &wc)) return TRUE;
 +    for (unsigned int i = 0; i < ARRAY_SIZE(classes); i++)
@@ -135,8 +135,8 @@ index 80404b8..b5e3814 100644
 +        DWORD length = GetModuleFileNameW(COMCTL32_hModule, path, ARRAY_SIZE(path));
 +        name = wcsrchr(path, '\\');
 +        name = name ? name + 1 : path;
-+        alias = length && !wcsicmp(name, L"win4wine-controls.dll")
-+                && win4wine_external_shell();
++        alias = length && !wcsicmp(name, L"yesterdesk-nt-controls.dll")
++                && yesterdesk_nt_external_shell();
 +    }
 +    return alias;
 +}
@@ -166,13 +166,13 @@ index f570783..df65140 100644
 +    BUTTON_Register_Name(WC_BUTTONW);
  }
  
- BOOL WINAPI Win4WineRegisterStartButton(void)
+ BOOL WINAPI YesterDeskNtRegisterStartButton(void)
  {
      WNDCLASSW wc;
-     if (GetClassInfoW(COMCTL32_hModule, L"Win4WineStartButton", &wc)) return TRUE;
--    register_button_class(L"Win4WineStartButton");
-+    BUTTON_Register_Name(L"Win4WineStartButton");
-     return GetClassInfoW(COMCTL32_hModule, L"Win4WineStartButton", &wc);
+     if (GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc)) return TRUE;
+-    register_button_class(L"YesterDeskNtStartButton");
++    BUTTON_Register_Name(L"YesterDeskNtStartButton");
+     return GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc);
  }
 diff --git a/dlls/comctl32_v6/combo.c b/dlls/comctl32_v6/combo.c
 index a8ecf9f..3f90350 100644
@@ -253,8 +253,8 @@ index 74ecd1f..bf037fb 100644
 @@ -199,3 +199,4 @@
  @ stdcall UninitializeFlatSB(long)
  @ stdcall _TrackMouseEvent(ptr)
- @ stdcall Win4WineRegisterStartButton()
-+@ stdcall Win4WineRegisterControl(wstr)
+ @ stdcall YesterDeskNtRegisterStartButton()
++@ stdcall YesterDeskNtRegisterControl(wstr)
 diff --git a/dlls/comctl32_v6/edit.c b/dlls/comctl32_v6/edit.c
 index a79e2c0..9540bbb 100644
 --- a/dlls/comctl32_v6/edit.c
@@ -360,7 +360,7 @@ index a754720..f00652b 100644
  #include "user_private.h"
  #include "controls.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(class);
  
@@ -371,11 +371,11 @@ index a754720..f00652b 100644
 +/* For the opted-in external XP shell running the native comctl32 without its
 + * SxS activation context: the XP shell's controls are themed v6 controls.
 + * Register Wine's from the separately named controls module as
-+ * "win4wine!" + name, versioned so that GetClassName still returns name, and
++ * "yesterdesk-nt!" + name, versioned so that GetClassName still returns name, and
 + * return that class name; NULL when it is not available. */
 +const WCHAR *external_shell_control_class( const WCHAR *name )
 +{
-+    static const WCHAR prefix[] = L"win4wine!";
++    static const WCHAR prefix[] = L"yesterdesk-nt!";
 +    static const WCHAR *names[] = { L"Button", L"ComboBox", L"ComboLBox", L"Edit", L"ListBox", L"Static" };
 +    static WCHAR classes[ARRAY_SIZE(names)][32];
 +    static const char signature[] = "Wine builtin DLL";
@@ -387,7 +387,7 @@ index a754720..f00652b 100644
 +    UNICODE_STRING class_name, version;
 +    unsigned int i;
 +
-+    if (IS_INTRESOURCE( name ) || !win4wine_external_shell()) return NULL;
++    if (IS_INTRESOURCE( name ) || !yesterdesk_nt_external_shell()) return NULL;
 +    for (i = 0; i < ARRAY_SIZE(names); i++) if (!wcsicmp( name, names[i] )) break;
 +    if (i == ARRAY_SIZE(names)) return NULL;
 +    if (classes[i][0]) return classes[i];
@@ -395,9 +395,9 @@ index a754720..f00652b 100644
 +    if (!(comctl32 = GetModuleHandleW( L"comctl32.dll" )) ||
 +        !memcmp( (IMAGE_DOS_HEADER *)comctl32 + 1, signature, sizeof(signature) ))
 +        return NULL;
-+    if (!(controls = LoadLibraryW( L"win4wine-controls.dll" ))) return NULL;
-+    register_control = (void *)GetProcAddress( controls, "Win4WineRegisterControl" );
-+    lstrcpyW( plain, L"Win4Wine" );
++    if (!(controls = LoadLibraryW( L"yesterdesk-nt-controls.dll" ))) return NULL;
++    register_control = (void *)GetProcAddress( controls, "YesterDeskNtRegisterControl" );
++    lstrcpyW( plain, L"YesterDeskNt" );
 +    lstrcatW( plain, names[i] );
 +    if (!register_control || !register_control( names[i] ) || !GetClassInfoExW( controls, plain, &wc ))
 +        return NULL;
@@ -447,14 +447,14 @@ index 86b0fff..98fd0f8 100644
 -     * the taskbar Start button uses Wine's independently registered themed
 -     * Button implementation. */
 -    if (!IS_INTRESOURCE(className) && !wcsicmp(className, L"Button") && cs->hwndParent
--        && win4wine_external_shell())
+-        && yesterdesk_nt_external_shell())
 +    /* The taskbar Start button uses Wine's independently registered themed
 +     * Button implementation, and the XP shell's other controls Wine's themed
 +     * controls, as XP draws them with the theme. Native XP controls and their
-+     * activation context are left unchanged. ReactOS's shell (WIN4WINE_SHELL
++     * activation context are left unchanged. ReactOS's shell (YESTERDESK_NT_SHELL
 +     * is reactos) brings its own Common Controls 6 with its manifest and keeps
 +     * its controls. */
-+    if (!IS_INTRESOURCE(className) && win4wine_shell() && win4wine_shell() != WIN4WINE_SHELL_REACTOS)
++    if (!IS_INTRESOURCE(className) && yesterdesk_nt_shell() && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_REACTOS)
      {
 +        const WCHAR *themed = NULL;
          WCHAR parent_class[64];
@@ -463,12 +463,12 @@ index 86b0fff..98fd0f8 100644
 +            && GetClassNameW(cs->hwndParent, parent_class, ARRAY_SIZE(parent_class))
              && !wcsicmp(parent_class, L"Shell_TrayWnd"))
          {
-             HMODULE controls = LoadLibraryW(L"win4wine-controls.dll");
+             HMODULE controls = LoadLibraryW(L"yesterdesk-nt-controls.dll");
              BOOL (WINAPI *register_button)(void) = controls
-                 ? (void *)GetProcAddress(controls, "Win4WineRegisterStartButton") : NULL;
+                 ? (void *)GetProcAddress(controls, "YesterDeskNtRegisterStartButton") : NULL;
              if (register_button && register_button())
--                className = L"Win4WineStartButton";
-+                themed = L"Win4WineStartButton";
+-                className = L"YesterDeskNtStartButton";
++                themed = L"YesterDeskNtStartButton";
          }
 +        else themed = external_shell_control_class( className );
 +        if (themed) className = themed;

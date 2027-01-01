@@ -26,7 +26,7 @@ index fee5b90..bef7dbb 100644
    HFONT hFontBold;
    int width;
    int height;
-+  SIZE own_font_size;  /* win4wine: the largest page measured in its own font (Windows 7) */
++  SIZE own_font_size;  /* yesterdesk-nt: the largest page measured in its own font (Windows 7) */
    HIMAGELIST hImageList;
    BOOL ended;
    INT result;
@@ -37,7 +37,7 @@ index fee5b90..bef7dbb 100644
 +/******************************************************************************
 + *            PROPSHEET_PageFontSize
 + *
-+ * win4wine: Windows 7 sizes a page in the font of its own template (with
++ * yesterdesk-nt: Windows 7 sizes a page in the font of its own template (with
 + * DS_SETFONT; Common Controls 5: DS_SHELLFONT), with that font's dialog base
 + * units, and the display area fits the largest page; the sheet keeps its own
 + * font. Measured on Windows 7 with pages of Meiryo 9, MS Shell Dlg 8 and

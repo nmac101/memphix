@@ -33,7 +33,7 @@ key's press in the process that got it: when Win+D activated another
 process's window the release went there, and a later release in the first
 process found the other keys' toggles as they were (D pressed twice since)
 and opened the Start menu.
-Change: Win4WineStartButton leaves its pushed state at WM_KILLFOCUS in the
+Change: YesterDeskNtStartButton leaves its pushed state at WM_KILLFOCUS in the
 Windows 7 shell's session. A Windows key that reaches the open Start menu
 (DV2ControlHost, XP's or Windows 7's) posts the task list without taking
 the foreground: the taskbar closes the menu itself. The foreground goes to
@@ -53,7 +53,7 @@ time 5 times in 5 in both sessions (0 before); Win+D twice with the
 Windows key held 1.5 s opened the Start menu 0 times in 12 (7 in 12
 Wayland, 1 in 12 X11 before), and a Windows key tap still opens it.
 Scope: the external shell sessions' Windows key and Ctrl+Esc; the Start
-button's pushed state only with WIN4WINE_SHELL=win7.
+button's pushed state only with YESTERDESK_NT_SHELL=win7.
 ---
  dlls/comctl32_v6/button.c |  7 ++++
  dlls/win32u/message.c     | 68 +++++++++++++++++++++++++++++++++++----
@@ -71,7 +71,7 @@ diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
 +         * open menu. On Windows 7 the button is no longer pushed once it has
 +         * lost the focus (BM_SETSTATE FALSE after WM_KILLFOCUS); a button left
 +         * pushed made the next Windows key close a menu that was not open. */
-+        else if (infoPtr->start_button && (infoPtr->state & BST_PUSHED) && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++        else if (infoPtr->start_button && (infoPtr->state & BST_PUSHED) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +            SendMessageW( hWnd, BM_SETSTATE, FALSE, 0 );
          if (style & BS_NOTIFY)
              BUTTON_NOTIFY_PARENT(hWnd, BN_KILLFOCUS);
@@ -154,7 +154,7 @@ diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
 +    UNICODE_STRING name = { 0, sizeof(buffer), buffer };
 +    INT len;
 +
-+    if ((win4wine_shell() != WIN4WINE_SHELL_WIN7 && win4wine_shell() != WIN4WINE_SHELL_XP) || !hwnd) return FALSE;
++    if ((yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7 && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) || !hwnd) return FALSE;
 +    len = NtUserGetClassName( NtUserGetAncestor( hwnd, GA_ROOT ), FALSE, &name );
 +    return len == ARRAY_SIZE(start_menuW) - 1 && !memcmp( buffer, start_menuW, sizeof(start_menuW) - sizeof(WCHAR) );
 +}

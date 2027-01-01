@@ -41,7 +41,7 @@ diff --git a/dlls/shell32/control.c b/dlls/shell32/control.c
      pRunDLL_CallEntry16( proc, hwnd, inst, cmdline, cmdshow );
  }
  
-+/* win4wine: the Desktop Icons page of Windows 7's Desktop Icon Settings
++/* yesterdesk-nt: the Desktop Icons page of Windows 7's Desktop Icon Settings
 + * (Personalization's "Change desktop icons", desk.cpl,Web,0), which the
 + * Display Control Panel HTML Extensions below add for desk.cpl through
 + * IShellPropSheetExt. Its template and texts are Windows 7's (dialog 29952
@@ -130,7 +130,7 @@ diff --git a/dlls/shell32/control.c b/dlls/shell32/control.c
 +    if (!tried)
 +    {
 +        tried = TRUE;
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7) resources = load_win7_resources();
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) resources = load_win7_resources();
 +    }
 +    return resources;
 +}
@@ -490,7 +490,7 @@ diff --git a/dlls/shell32/shell32_main.h b/dlls/shell32/shell32_main.h
  
  WCHAR *shell_get_resource_string(UINT id);
  
-+/* win4wine: Windows 7's shell32.dll.mui in its shell session (control.c) */
++/* yesterdesk-nt: Windows 7's shell32.dll.mui in its shell session (control.c) */
 +HMODULE win7_shell32_resources(void);
 +
  #endif

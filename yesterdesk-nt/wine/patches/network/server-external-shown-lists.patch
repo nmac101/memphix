@@ -67,7 +67,7 @@ index 0896692..07a28bd 100644
      dir->uid = st.st_uid;
 @@ -402,7 +397,7 @@ static int dir_set_sd( struct object *obj, const struct security_descriptor *sd,
  
-     if ((set_info & DACL_SECURITY_INFORMATION) && win4wine_shell() == WIN4WINE_SHELL_XP)
+     if ((set_info & DACL_SECURITY_INFORMATION) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
      {
 -        if (!set_unix_sd( unix_fd, &st, sd, set_info )) return 0;
 +        if (!set_unix_sd( unix_fd, &st, NULL, sd, set_info )) return 0;
@@ -301,7 +301,7 @@ index a7928c0..9c471f4 100644
 +    if ((sd = get_stored_dacl_sd( unix_fd, mode_sd, &new_rules )))
 +    {
 +        /* a list stored before the mark was made into a mode by sd_to_mode */
-+        if (win4wine_shell() != WIN4WINE_SHELL_XP ||
++        if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP ||
 +            (new_rules ? list_fits( unix_fd, st, sd, 0 )
 +                       : (sd_to_mode( sd, sd_get_owner( sd ) ) & 0777) == (st->st_mode & 0777)))
 +        {
@@ -310,7 +310,7 @@ index a7928c0..9c471f4 100644
 +        }
 +        free( sd );
 +    }
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP || depth >= MAX_INHERIT_DEPTH) return mode_sd;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP || depth >= MAX_INHERIT_DEPTH) return mode_sd;
 +    if ((fd = open_parent( unix_fd, st, name, &parent_st )) == -1) return mode_sd;
 +    above = shown_sd_at( fd, &parent_st, NULL, depth + 1 );
 +    close( fd );
@@ -417,7 +417,7 @@ index a7928c0..9c471f4 100644
      file->uid = st.st_uid;
 @@ -1090,7 +1301,7 @@ static int file_set_sd( struct object *obj, const struct security_descriptor *sd
  
-     if ((set_info & DACL_SECURITY_INFORMATION) && win4wine_shell() == WIN4WINE_SHELL_XP)
+     if ((set_info & DACL_SECURITY_INFORMATION) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
      {
 -        if (!set_unix_sd( unix_fd, &st, sd, set_info )) return 0;
 +        if (!set_unix_sd( unix_fd, &st, get_fd_unix_name( file->fd ), sd, set_info )) return 0;

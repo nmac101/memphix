@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xpnetwork"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xpnetwork"
 )
 
 var bigU32 = big.NewInt(0xffffffff)
@@ -597,7 +597,7 @@ func (p *prefix) applicationRegistrations(assets string) {
 	p.networkConnections(assets)
 	p.inputDevices(assets)
 	for _, view := range []int{32, 64} {
-		p.regView(`HKLM\Software\win4wine`, "AccountProvider", accountProvider, "REG_SZ", view)
+		p.regView(`HKLM\Software\yesterdesk-nt`, "AccountProvider", accountProvider, "REG_SZ", view)
 	}
 	// Network drives: Wine's mpr.dll loads the providers of this list. The
 	// name is the one Windows 2000's own provider has, which the shell shows.
@@ -628,7 +628,7 @@ func (p *prefix) applicationRegistrations(assets string) {
 		// The shell asks it whether a folder is shared.
 		p.sz32(`HKCR\Network\SharingHandler`, ve, "ntshrui.dll")
 		for _, view := range []int{32, 64} {
-			p.regView(`HKLM\Software\win4wine`, "ShareProvider", `C:\win2k\bin\linuxshare.dll`, "REG_SZ", view)
+			p.regView(`HKLM\Software\yesterdesk-nt`, "ShareProvider", `C:\win2k\bin\linuxshare.dll`, "REG_SZ", view)
 		}
 	}
 	p.profileLayout()
@@ -750,7 +750,7 @@ func (p *prefix) inputDevices(assets string) {
 	setup := pypath.Join(assets, "setup")
 	for _, name := range inputInfs {
 		if isFile(filepath.Join(setup, name)) {
-			place(filepath.Join(setup, name), filepath.Join(p.path, "drive_c/windows/inf/win4wine", name))
+			place(filepath.Join(setup, name), filepath.Join(p.path, "drive_c/windows/inf/yesterdesk-nt", name))
 		}
 	}
 	// The device classes' icons (their Icon, -id) are Windows 2000's

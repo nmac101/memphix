@@ -33,7 +33,7 @@ index d65e7c9..967145a 100644
  #include "user_private.h"
  #include "controls.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +
 +#ifndef IDANI_CAPTION
 +#define IDANI_CAPTION 3
@@ -63,7 +63,7 @@ index d65e7c9..967145a 100644
 +    RECT window, task, work;
 +    DWORD style = GetWindowLongW( hwnd, GWL_STYLE );
 +
-+    if ((win4wine_shell() != WIN4WINE_SHELL_XP && win4wine_shell() != WIN4WINE_SHELL_WIN2K) ||
++    if ((yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN2K) ||
 +        (style & WS_CHILD) || (style & WS_CAPTION) != WS_CAPTION ||
 +        !(style & WS_VISIBLE) || !GetWindowRect( hwnd, &window ) || !NtUserGetWindowPlacement( hwnd, &placement ))
 +        return FALSE;
@@ -135,7 +135,7 @@ index d4b51a9..af16962 100644
 +#include "uxtheme.h"
  #include "controls.h"
  #include "wine/debug.h"
- #include "wine/win4wine.h"
+ #include "wine/yesterdesk_nt.h"
  
 +#ifndef IDANI_CAPTION
 +#define IDANI_CAPTION 3
@@ -219,7 +219,7 @@ index d4b51a9..af16962 100644
  BOOL WINAPI DrawAnimatedRects( HWND hwnd, INT idAni, const RECT* lprcFrom, const RECT* lprcTo )
  {
 -    FIXME("(%p,%d,%p,%p): stub\n",hwnd,idAni,lprcFrom,lprcTo);
-+    static const WCHAR class_name[] = L"Win4WineCaptionAnimation";
++    static const WCHAR class_name[] = L"YesterDeskNtCaptionAnimation";
 +    static const int duration = 200, frames = 12;
 +    /* The caption colour behind the first frame, rather than black. */
 +    WNDCLASSW wc = {.lpfnWndProc = animation_proc, .lpszClassName = class_name,
@@ -231,7 +231,7 @@ index d4b51a9..af16962 100644
 +    TRACE("(%p,%d,%p,%p)\n",hwnd,idAni,lprcFrom,lprcTo);
 +    /* The caption animation of XP's minimize, maximize and restore, for the
 +     * XP shell's session; Wine has none otherwise. */
-+    if ((win4wine_shell() != WIN4WINE_SHELL_XP && win4wine_shell() != WIN4WINE_SHELL_WIN2K) ||
++    if ((yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN2K) ||
 +        idAni != IDANI_CAPTION || !lprcFrom || !lprcTo) return TRUE;
 +    if (!SystemParametersInfoW( SPI_GETANIMATION, sizeof(info), &info, 0 ) || !info.iMinAnimate) return TRUE;
 +    /* In the program's module: user32's own is reserved for system classes. */

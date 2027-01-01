@@ -11,7 +11,7 @@
 
 #include "welcome.h"
 
-#define W2K_CONFIG "/etc/win4wine/win2k-greeter.json"
+#define W2K_CONFIG "/etc/yesterdesk-nt/win2k-greeter.json"
 
 enum {
     /* msgina's dialogs: "Press Ctrl+Alt+Delete", Logon, Windows Security,

@@ -25,7 +25,7 @@ index eb733f6..252c525 100644
 +/***********************************************************************
 + *             RpcMgmtInqServerPrincNameW (RPCRT4.@)
 + *
-+ * win4wine: Windows 7's Network Connections (the state of a connection) asks
++ * yesterdesk-nt: Windows 7's Network Connections (the state of a connection) asks
 + * a service's principal name before it calls it; Wine has no such services
 + * to authenticate.
 + */

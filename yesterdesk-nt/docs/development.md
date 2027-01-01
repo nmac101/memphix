@@ -8,7 +8,7 @@
 |---|---|
 | `wine/` | 基にする Wine（`upstream.env`）、パッチ（`patches/` と `series`）、ビルド（`build.sh`） |
 | `bridge-wm/` | X11 の WM（`wm.c`）、Win32 の代理（`proxy.c`）、トレイの仲介（`tray.c`）、調査用の道具（`inspect.c`） |
-| `session/` | セッションの起動と見張り（`supervisor.c`。画面のロックなどは `screen.c`）、Linux のアプリの通知（`notify.c`）、常駐する C の見張り（`*.c`。`bridge-wm/build.sh` がビルド）、Linux のアプリのスタートメニュー（`linux-apps.c`）、セッションの外から使う `win4wine-wine`（`wine.c`。Wine の環境は supervisor と同じ `shells.c`）、セッションの登録 |
+| `session/` | セッションの起動と見張り（`supervisor.c`。画面のロックなどは `screen.c`）、Linux のアプリの通知（`notify.c`）、常駐する C の見張り（`*.c`。`bridge-wm/build.sh` がビルド）、Linux のアプリのスタートメニュー（`linux-apps.c`）、セッションの外から使う `yesterdesk-nt-wine`（`wine.c`。Wine の環境は supervisor と同じ `shells.c`）、セッションの登録 |
 | `w4w/` | Go で書いた道具の `w4w`（`w4w/build.sh` が `.local/bin/w4w` にビルド）: ISO から必要なファイルだけを取り出す（`w4w extract` など）、XP の言語の判断（`w4w media`）、prefix の作成（`w4w create`）、更新（`w4w stage`）、見た目と DPI（`w4w display`）、レジストリの設定（registry profile）、パッチの適用（`w4w patch-state`）、手で使う道具（保存された DACL の保存と復元の `w4w dacl-backup`、パスの権限の表示の `w4w show-rights`、前からある共有の権限の直しの `w4w share-rights`）。詳しくは [w4w/README.md](../w4w/README.md) |
 | `prefix/` | prefix の中で動かす補助プログラム（`theme-settings.c` など。`bridge-wm/build.sh` がビルド）と、XP の prefix の DLL の組み合わせの切り替え（`profile.sh`） |
 | `greeter/` | LightDM の XP のようこそ画面、ログオン・ログオフの画面、XP のカーソル |
@@ -141,12 +141,12 @@ export DISPLAY=:95 WINE=/work/.local/wine-install/bin/wine
 | `tests/notifications.py` | 通知の仲介（libnotify の `org.freedesktop.Notifications`: markup、アプリのアイコンと通知の画像、送り主の PID、操作、timeout、`CloseNotification`、`*.notify` のコマンド） |
 | `tests/linux_apps.py` | Linux のアプリのスタートメニュー |
 | `tests/update_media.py` | 新しいバージョンが ISO のファイルを追加で使うのに、ISO が前回の場所に無いとき、`setup.sh` が何も変えずに止まり、設定ツールからの更新ではソースも元のバージョンに戻る（仮のリポジトリ。sudo は必ず失敗させる） |
-| `tests/setup_tool.py` | win4wine の設定の Linux 側: 更新、シェルの追加と切り替え（ログイン画面が入っていないシェルへの切り替えを含む）、中断、1 日 1 回の確認（仮のリポジトリと `setup.sh`、root の代わりの `WIN4WINE_TEST_ROOT`） |
+| `tests/setup_tool.py` | yesterdesk-nt の設定の Linux 側: 更新、シェルの追加と切り替え（ログイン画面が入っていないシェルへの切り替えを含む）、中断、1 日 1 回の確認（仮のリポジトリと `setup.sh`、root の代わりの `YESTERDESK_NT_TEST_ROOT`） |
 | `tests/account_setup.py` | root の補助プログラムと polkit のアクションの導入と削除 |
 | `tests/recovery_integration.py CONFIG.json` | シェルが落ちたときの切り替え |
 | `tests/reactos_session.py CONFIG.json` | ReactOS のシェルのセッション: タスクバーとデスクトップ、`explorer.exe` で開くフォルダ（`explorer-external-folder-shell`）、ログオフ（`user32-external-session-request`） |
 | `tests/greeter_session.py` | ログイン画面が始めるセッション: 画面のシェルのもの |
-| `tests/reactos_greeter.py ASSETS [OUTDIR]` | ReactOS のログイン画面の配置（英語と日本語）、ロック画面の長い名前（枠と欄の外に描かないこと）、起動・ログオフの画面（`greeter/ros-splash.c`）と、Xvfb と LightDM の代わり（`WIN4WINE_GREETER_FAKE`）で動かしたグリーター（`greeter/reactos-greeter.c`）のキーボード・マウス・パスワード・シャットダウン。ASSETS は `w4w extract-reactos` が取り出したもの |
+| `tests/reactos_greeter.py ASSETS [OUTDIR]` | ReactOS のログイン画面の配置（英語と日本語）、ロック画面の長い名前（枠と欄の外に描かないこと）、起動・ログオフの画面（`greeter/ros-splash.c`）と、Xvfb と LightDM の代わり（`YESTERDESK_NT_GREETER_FAKE`）で動かしたグリーター（`greeter/reactos-greeter.c`）のキーボード・マウス・パスワード・シャットダウン。ASSETS は `w4w extract-reactos` が取り出したもの |
 | `tests/win7_greeter.py ASSETS [OUTDIR]` | Windows 7 のログオン画面の配置（`greeter/w7logon.c`、1024x768 と 1280x800 の実測値）、起動・ログオフの画面（`greeter/w7-splash.c`）、Xvfb と LightDM の代わりで動かしたグリーター（`greeter/win7-greeter.c`）の利用者の一覧（多いときのスクロールも）・キーボード・マウス・パスワード・ユーザーの切り替え・シャットダウンのメニュー。ASSETS は `w4w extract-win7` が取り出したもの |
 | `tests/shell_lock.py WIN7_ASSETS REACTOS_ASSETS` | Windows 7 と ReactOS のロック画面（`greeter/shell-lock.c`）の各状態の絵（X なし）と、ファイルや PAM の設定がないときの終了コード |
 | `tests/greeter_layout.py ASSETS`, `tests/cursor_theme.py ASSETS` | ようこそ画面の配置（96・120・144 DPI）、カーソル（32 と 64） |
@@ -155,7 +155,7 @@ export DISPLAY=:95 WINE=/work/.local/wine-install/bin/wine
 | `cd w4w && go test ./...` | `w4w` の単体の試験。Wine は使わず、偽の `wine`（`internal/testkit`）が受けた引数と .reg を確かめます: registry profile の言語ごとの値（`internal/registry`）、取り出したファイルの言語の判断（`internal/media`）、新しい prefix のフォントの設定と `w4w display`（`internal/create`、`internal/display`）、ReactOS の DLL のバイトの直しと設定画面の初めの値（`internal/reactos`。リリースのファイルを使う試験は `.local/assets-reactos` か `W4W_REACTOS_ASSETS` が無ければ飛ばします）、Windows 7 のインターフェイスのプロキシ（`internal/win7`）、パッチの適用と、`wine/patches` の `series`・ファイル・`docs/patches.md` の表の食い違い（`internal/patchstate`）、共有の権限（`internal/sharerights`）、変わっていないファイルの記録（`internal/samefile`）など |
 | `tests/xp_language.py [ja=ASSETS] [en=ASSETS] [de=ASSETS]` | 取り出したファイルの言語を `w4w media` が正しく判断するか。ASSETS が無ければ飛ばします |
 | `tests/extraction_integration.py [ASSETS]` | `w4w extract` でインストール済みの Windows ディレクトリから取り出す（ASSETS が無ければ飛ばします） |
-| `tests/removable.py`, `tests/iso_mount.py`, `tests/smb_connect.py`, `tests/smb_share.py`, `tests/netdrive_watch.py`, `tests/network_places.py`, `tests/samba_setup.py`, `tests/account*.py`, `tests/polkit_agent.py`, `tests/permission_prompt.py ASSETS...` と `tests/permission_drive.py ASSETS`（管理者のパスワードの画面 `greeter/permission.c`。前者は描く内容を XP・ReactOS・Windows 7 の展開先ごとに、後者は入力と polkit の補助プログラムとのやり取りを、どちらも X なしで）, `tests/screen_guard.py`, `tests/logind_watch.py`, `tests/brightness.py`, `tests/logoff.py`, `tests/posix_acl.py`, `tests/wine_dacl.py`, `tests/dacl_backup.py`, `tests/linuxcols.py`, `tests/keyboard.py`, `tests/shell_verbs.py`, `tests/settings_helper.py`, `tests/wifi_connect.py`（XP と Windows 2000 の通知領域の無線ネットワークの接続・切断。`settings wifi-connect` など。にせの nmcli で） | LunaticOS から入った部分の単体の試験（`shell-verbs` は ReactOS と Windows 7 のシェルの右クリックの項目）。Wine も root も使わず、偽のコマンドと作った prefix で動きます（`tests/idle_watch.py BINARY` は Xvfb で `session/idle-watch.c` を、`tests/tray_host.py` と `tests/tray_takeover.py` と `tests/notifications.py` は `dbus-run-session` の中で）。C のプログラム（`removable`、`network-places`、`netdrive-watch`、`polkit-agent`、`logind-watch`、`brightness`、`linux-apps-watch`、`iso-mount`、`shell-verbs`、`network-shortcuts`、`smb-connect`、`smb-share`、`account`、`win4wine-account`、`account-setup`、`samba-setup`）の試験は、`.local/bridge` にビルドしたものを、私用の D-Bus に立てた UDisks2、Avahi、polkitd、logind の代役などに対して動かします |
+| `tests/removable.py`, `tests/iso_mount.py`, `tests/smb_connect.py`, `tests/smb_share.py`, `tests/netdrive_watch.py`, `tests/network_places.py`, `tests/samba_setup.py`, `tests/account*.py`, `tests/polkit_agent.py`, `tests/permission_prompt.py ASSETS...` と `tests/permission_drive.py ASSETS`（管理者のパスワードの画面 `greeter/permission.c`。前者は描く内容を XP・ReactOS・Windows 7 の展開先ごとに、後者は入力と polkit の補助プログラムとのやり取りを、どちらも X なしで）, `tests/screen_guard.py`, `tests/logind_watch.py`, `tests/brightness.py`, `tests/logoff.py`, `tests/posix_acl.py`, `tests/wine_dacl.py`, `tests/dacl_backup.py`, `tests/linuxcols.py`, `tests/keyboard.py`, `tests/shell_verbs.py`, `tests/settings_helper.py`, `tests/wifi_connect.py`（XP と Windows 2000 の通知領域の無線ネットワークの接続・切断。`settings wifi-connect` など。にせの nmcli で） | LunaticOS から入った部分の単体の試験（`shell-verbs` は ReactOS と Windows 7 のシェルの右クリックの項目）。Wine も root も使わず、偽のコマンドと作った prefix で動きます（`tests/idle_watch.py BINARY` は Xvfb で `session/idle-watch.c` を、`tests/tray_host.py` と `tests/tray_takeover.py` と `tests/notifications.py` は `dbus-run-session` の中で）。C のプログラム（`removable`、`network-places`、`netdrive-watch`、`polkit-agent`、`logind-watch`、`brightness`、`linux-apps-watch`、`iso-mount`、`shell-verbs`、`network-shortcuts`、`smb-connect`、`smb-share`、`account`、`yesterdesk-nt-account`、`account-setup`、`samba-setup`）の試験は、`.local/bridge` にビルドしたものを、私用の D-Bus に立てた UDisks2、Avahi、polkitd、logind の代役などに対して動かします |
 | `tests/file_acl.py`, `tests/netbrowse.c`, `tests/netdrive.c`, `tests/netshare.c`, `tests/print-*.c`, `tests/cups-calls.c` | アクセス権、ネットワーク、プリンタのプローブ。XP のセッションと、決まった共有とパスワードの Samba のサーバーや CUPS のキューが要るものがあります（それぞれの先頭に書いてあります）。アクセス権を変えるものは、コンテナか仮想マシンで動かします |
 | `tests/computer-name.c` | XP の「コンピュータ名」タブが確かめる名前（`NetValidateName`、`I_NetNameValidate`、`DnsNameCompareEx_W`）とワークグループを、XP SP3 で測った答えと比べます（`dlls-computer-name-to-linux`）。XP でも PASS になります |
 | `tests/list-view-classes.c` | リスト ビューを持つプログラムの「開く」に一覧が出ること。リスト ビューとダイアログの、どちらを先に作っても動くこと（`user32-external-win7-control-class-version`。FAIL が無ければ正常） |
@@ -163,7 +163,7 @@ export DISPLAY=:95 WINE=/work/.local/wine-install/bin/wine
 
 ## 手作業での導入
 
-`setup.sh` を使わずに入れるときは、Wine、bridge、取り出したファイル、prefix を上と同じに作り、`~/.config/win4wine/session.json` を
+`setup.sh` を使わずに入れるときは、Wine、bridge、取り出したファイル、prefix を上と同じに作り、`~/.config/yesterdesk-nt/session.json` を
 書いてください（キーは [setup.md](setup.md#設定ファイル)）。
 
 ```sh
@@ -186,7 +186,7 @@ export DISPLAY=:95 WINE=/work/.local/wine-install/bin/wine
 見た目と DPI は、セッションを止めてから `.local/bin/w4w display --theme luna|classic --menu xp|classic --dpi N` で変えます（`--theme` は XP のテーマと同じく壁紙も変えます。classic はなし、luna は Bliss）。N は XP と
 同じく 96（通常）、120（大きいサイズ）、またはカスタムの 19〜480 です。セッションは同じ DPI を Linux のアプリにも渡します
 （`Xft.dpi`、fontconfig、カーソルの大きさ、192 以上では GTK の `GDK_SCALE`。`session/dpi.c`）。ようこそ画面の DPI は
-`/etc/win4wine/greeter.json` の `"dpi"` で決めます（XP でもマシン全体の設定です）。
+`/etc/yesterdesk-nt/greeter.json` の `"dpi"` で決めます（XP でもマシン全体の設定です）。
 
 ## 既存の XP のハイブから取り込む
 

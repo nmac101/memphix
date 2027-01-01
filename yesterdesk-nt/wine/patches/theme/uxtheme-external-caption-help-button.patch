@@ -13,7 +13,7 @@ help mode of SC_CONTEXTHELP on release. Showing the help text is left to the
 application's WinHelp call.
 Evidence: the button's pixels equal the reference XP machine's, apart from
 the rounding of its alpha corners shared with the close button.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0067.
 ---
  dlls/user32/defwnd.c  | 86 ++++++++++++++++++++++++++++++++++++++++++++++++++-
@@ -46,7 +46,7 @@ index 92ecf6d..6b7bb39 100644
 +    BOOL pressed = TRUE, previous;
 +    MSG msg = {0};
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    NtUserSetCapture( hwnd );
 +    external_shell_draw_nonclient( hwnd, NULL );
 +    for (;;)
@@ -69,7 +69,7 @@ index 92ecf6d..6b7bb39 100644
 +    HCURSOR cursor = LoadCursorW( 0, (LPCWSTR)IDC_HELP );
 +    MSG msg;
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    NtUserSetCapture( hwnd );
 +    NtUserSetCursor( cursor );
 +    while (GetCapture() == hwnd)
@@ -140,7 +140,7 @@ index ad530d7..4e4a682 100644
  #include "user_private.h"
  #include "controls.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(dialog);
  
@@ -150,7 +150,7 @@ index ad530d7..4e4a682 100644
          template.exStyle |= WS_EX_CONTROLPARENT;
 +    /* Windows gives a DS_CONTEXTHELP dialog the extended style that shows the
 +     * caption's help button; the opted-in external shell draws that button. */
-+    if ((template.style & DS_CONTEXTHELP) && win4wine_external_shell())
++    if ((template.style & DS_CONTEXTHELP) && yesterdesk_nt_external_shell())
 +        template.exStyle |= WS_EX_CONTEXTHELP;
      AdjustWindowRectEx( &rect, template.style, (hMenu != 0), template.exStyle );
      pos.x = rect.left;
@@ -159,7 +159,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 index 2385d9a..068b050 100644
 --- a/dlls/uxtheme/window.c
 +++ b/dlls/uxtheme/window.c
-@@ -353,10 +353,13 @@ LRESULT WINAPI Win4WineNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -353,10 +353,13 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      buttons[2].left -= margin;
      buttons[0].top = buttons[1].top = buttons[2].top = border_y;
      buttons[0].bottom = buttons[1].bottom = buttons[2].bottom = caption.bottom;
@@ -174,7 +174,7 @@ index 2385d9a..068b050 100644
      if (style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
      {
          if ((style & WS_MAXIMIZEBOX) && PtInRect(&buttons[1], point)) return HTMAXBUTTON;
-@@ -506,6 +509,15 @@ BOOL WINAPI Win4WineDrawNonClient(HWND hwnd, HDC target)
+@@ -506,6 +509,15 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
              DrawThemeBackground(theme, dc, WP_MINBUTTON, button_state, &part, NULL);
              text.right = part.left - 2;
          }

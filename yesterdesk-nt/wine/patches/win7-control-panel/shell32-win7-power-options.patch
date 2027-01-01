@@ -13,7 +13,7 @@ page (shell:::{025A5937-A6BE-4686-A844-36FE4BEC8B6D}) when powercpl.dll's
 page is registered; otherwise it is launched as "powercfg.cpl,,3", the
 advanced settings (patches powrprof-power-plans and
 comctl32-propsheet-lastchanceapply).
-Scope: the Windows 7 session (WIN4WINE_SHELL=win7).
+Scope: the Windows 7 session (YESTERDESK_NT_SHELL=win7).
 ---
  dlls/shell32/control.c | 29 ++++++++++++++++++++++++++++-
  1 file changed, 28 insertions(+), 1 deletion(-)
@@ -26,7 +26,7 @@ index 5fae113..64b2f71 100644
      return stub;
  }
  
-+/* win4wine: opens Windows 7's Power Options page (powercpl.dll's Control
++/* yesterdesk-nt: opens Windows 7's Power Options page (powercpl.dll's Control
 + * Panel item) in the shell's Control Panel window, when it is registered. */
 +static BOOL win7_power_options_page(void)
 +{
@@ -48,7 +48,7 @@ index 5fae113..64b2f71 100644
              BOOL handled = FALSE;
  
 -            if (extraPmts)
-+            /* win4wine: Power Options without parameters is its Control Panel
++            /* yesterdesk-nt: Power Options without parameters is its Control Panel
 +             * page on Windows 7 ("control powercfg.cpl"), which the applet does
 +             * not open: the shell's Control Panel window opens it, when
 +             * powercpl.dll's page is there. Without it, the session opens the

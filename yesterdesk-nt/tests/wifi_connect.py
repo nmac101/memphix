@@ -161,7 +161,7 @@ class Wifi(unittest.TestCase):
 
     def run_settings(self, *arguments, **extra):
         env = dict(os.environ, PATH=f'{self.dir}:{os.environ["PATH"]}')
-        env.pop('WIN4WINE_WIFI_WAIT', None)
+        env.pop('YESTERDESK_NT_WIFI_WAIT', None)
         env.update(extra)
         return subprocess.run([str(SETTINGS), *arguments], env=env, capture_output=True, text=True)
 
@@ -233,7 +233,7 @@ class Wifi(unittest.TestCase):
         """Still activating when nmcli stops waiting: exit status 4, and the profile stays."""
         self.state(profiles={}, password='k', delay=25)
         done = self.run_settings('wifi-connect', 'Cafe', BSSID, 'wpa-psk', str(self.key_file('k')),
-                                 WIN4WINE_WIFI_WAIT='20')
+                                 YESTERDESK_NT_WIFI_WAIT='20')
         self.assertEqual((done.returncode, done.stdout), (4, ''), done.stderr)
         (profile,) = self.profiles().values()
         self.assertEqual((profile['state'], profile['key']), ('activating', 'k'))

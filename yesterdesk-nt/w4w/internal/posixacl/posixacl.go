@@ -11,7 +11,7 @@ import (
 	"sort"
 	"syscall"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 // The attributes and tags.

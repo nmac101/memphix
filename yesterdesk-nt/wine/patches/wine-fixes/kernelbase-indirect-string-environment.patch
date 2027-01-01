@@ -26,7 +26,7 @@ index f83ae35f..3c7ef40c 100644
          index_str++;
          index = wcstol(index_str, NULL, 10);
  
-+        /* win4wine: the module's path may hold environment variables, as
++        /* yesterdesk-nt: the module's path may hold environment variables, as
 +         * "@%systemroot%\system32\main.cpl,-1020" (Windows 7's mouse pointer
 +         * schemes); Windows expands them. */
 +        if (wcschr(dllname, '%'))

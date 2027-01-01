@@ -1,6 +1,6 @@
 # 仕組み
 
-win4wine がどの部品でできていて、どうつながっているかの説明です。なぜそうしたかは [design.md](design.md) にあります。
+yesterdesk-nt がどの部品でできていて、どうつながっているかの説明です。なぜそうしたかは [design.md](design.md) にあります。
 
 ## 全体の流れ
 
@@ -23,22 +23,22 @@ win4wine がどの部品でできていて、どうつながっているかの�
 | `w4w extract` | ISO（または XP の Windows ディレクトリ）から、必要なファイルだけを `.local/assets` に取り出します。ネットワークは使いません。XP の SP3 でないメディアは、explorer.exe と shell32.dll のファイルの版で見分けて、何も書かずに止まります（`w4w media --check` も同じ）。XP の言語（日本語か英語）は `w4w media` が shell32.dll のリソースの言語から判断し、英語版では英語版にだけある字体も取り出します。ほかの言語の XP は英語版として扱います（試していません）。 |
 | `wine/build.sh` | Wine 11.0 を取得し、`wine/patches/` を当ててビルドします（[patches.md](patches.md)）。 |
 | `w4w create`、`w4w stage` | XP 用の Wine の prefix を作り、XP の DLL と COM の登録、レジストリの設定（registry profile）を入れます。設定は XP の言語に合わせます（日本語版は MS UI Gothic の字体の profile とコンソールの MS ゴシック、英語版はクラシックの Tahoma、MS Shell Dlg の Microsoft Sans Serif、コンソールの Terminal）。言語は `xp-shell.json` の `language` に記録します。 |
-| `bridge-wm/build.sh` | ウィンドウマネージャー、supervisor などの Linux のプログラムと、proxy.exe などの Win32 の補助プログラムをビルドします（`.local/bridge`）。作ったときのソースの印を `win4wine-sources` に残し、`setup.sh` は同じなら作り直しません。リリースには `scripts/bridge-package.sh` がまとめたもの（Debian 13、amd64 と arm64）を付け、そのタグの `setup.sh` は、ライブラリがそろうことを `ldd` で確かめてそれを使います。 |
-| `w4w extras` | XP のセッションの prefix に、[AshesTom さんのフォーク](https://github.com/AshesTom/win4wine)の XP Explorer から入れた追加（通知領域の XP のアイコン、画面のプロパティ、サウンド、Internet Explorer 6、Windows Media Player 9 など）を、そのフォークの prefix の作り方のコード（`w4w/internal/xpprefix`）で入れます。画面のプロパティの配色（New Schemes）は、XP が最初のログオンで作るものを `w4w xp-schemes` が ISO の HIVEDEF.INF と themeui.dll から作ります。変わったときは `VERSION` を上げ、setup.sh がもう一度入れます。 |
-| `w4w shared` | 全シェルで共通の prefix（`.local/shared`）の、シェルの部分を入れ替えます。`use` は、前のシェルのひな形、次のシェルのひな形、今の中身の三つを比べ（レジストリは wineserver が動いていない間に .reg のファイルのまま）、ひな形どうしで違うところだけを変えます。利用者がシェルの部分で変えた値とファイルは `.win4wine/layers/<シェル>` に取っておき、そのシェルに戻ると戻します。途中で止まっても、`plan.json` から次の回が続きをします。要る空き容量は、変える前に確かめます。アプリが取った拡張子の関連付けは、そのアプリがある間、どのシェルにも引き継ぎます。利用者が `windows\Resources\Themes` に足したビジュアル スタイルは、足したシェルのものです（別のシェルの一覧にも出るため）。シェルを替えるときに `.win4wine/stash/<シェル>` へ移し、戻ると戻します。Windows 2000 のひな形の `Documents and Settings` は `users` に読み替えます。`later` と `prepare` は、前の版のシェルごとの prefix からアプリ、ファイル、設定を一度だけ取り込みます。足したビジュアル スタイルと壁紙（`windows\Resources`、`windows\Web`）も取り込みます。これらを除いていた版で取り込みの済んだ prefix からは、それだけを後から取り込みます。`.update-timestamp` は、シェルのファイルとしては扱わず、`use` のたびにひな形のものにします（共通の prefix の Wine の部分と、その上のシェルの登録は、ひな形から来るため。ここで `wineboot -u` はしません）。別の Wine や前のセッションが書いた時刻も替え、利用者の `disable` だけ残します。Wine がこの prefix を自分で更新したときに書いた登録（シェルの DLL のクラス、その名前、インターフェースの proxy）は、利用者の変更とはみなさず、ひな形のものに戻します（`registry.go` の `wineClass`）。supervisor は、ログインの初めに `.win4wine/session.lock` を取り、前のセッションが残した Wine を止めてから `use`、シェルの更新（`stage`）の後に `prepare` を呼びます。 |
+| `bridge-wm/build.sh` | ウィンドウマネージャー、supervisor などの Linux のプログラムと、proxy.exe などの Win32 の補助プログラムをビルドします（`.local/bridge`）。作ったときのソースの印を `yesterdesk-nt-sources` に残し、`setup.sh` は同じなら作り直しません。リリースには `scripts/bridge-package.sh` がまとめたもの（Debian 13、amd64 と arm64）を付け、そのタグの `setup.sh` は、ライブラリがそろうことを `ldd` で確かめてそれを使います。 |
+| `w4w extras` | XP のセッションの prefix に、[AshesTom さんのフォーク](https://github.com/AshesTom/yesterdesk-nt)の XP Explorer から入れた追加（通知領域の XP のアイコン、画面のプロパティ、サウンド、Internet Explorer 6、Windows Media Player 9 など）を、そのフォークの prefix の作り方のコード（`w4w/internal/xpprefix`）で入れます。画面のプロパティの配色（New Schemes）は、XP が最初のログオンで作るものを `w4w xp-schemes` が ISO の HIVEDEF.INF と themeui.dll から作ります。変わったときは `VERSION` を上げ、setup.sh がもう一度入れます。 |
+| `w4w shared` | 全シェルで共通の prefix（`.local/shared`）の、シェルの部分を入れ替えます。`use` は、前のシェルのひな形、次のシェルのひな形、今の中身の三つを比べ（レジストリは wineserver が動いていない間に .reg のファイルのまま）、ひな形どうしで違うところだけを変えます。利用者がシェルの部分で変えた値とファイルは `.yesterdesk-nt/layers/<シェル>` に取っておき、そのシェルに戻ると戻します。途中で止まっても、`plan.json` から次の回が続きをします。要る空き容量は、変える前に確かめます。アプリが取った拡張子の関連付けは、そのアプリがある間、どのシェルにも引き継ぎます。利用者が `windows\Resources\Themes` に足したビジュアル スタイルは、足したシェルのものです（別のシェルの一覧にも出るため）。シェルを替えるときに `.yesterdesk-nt/stash/<シェル>` へ移し、戻ると戻します。Windows 2000 のひな形の `Documents and Settings` は `users` に読み替えます。`later` と `prepare` は、前の版のシェルごとの prefix からアプリ、ファイル、設定を一度だけ取り込みます。足したビジュアル スタイルと壁紙（`windows\Resources`、`windows\Web`）も取り込みます。これらを除いていた版で取り込みの済んだ prefix からは、それだけを後から取り込みます。`.update-timestamp` は、シェルのファイルとしては扱わず、`use` のたびにひな形のものにします（共通の prefix の Wine の部分と、その上のシェルの登録は、ひな形から来るため。ここで `wineboot -u` はしません）。別の Wine や前のセッションが書いた時刻も替え、利用者の `disable` だけ残します。Wine がこの prefix を自分で更新したときに書いた登録（シェルの DLL のクラス、その名前、インターフェースの proxy）は、利用者の変更とはみなさず、ひな形のものに戻します（`registry.go` の `wineClass`）。supervisor は、ログインの初めに `.yesterdesk-nt/session.lock` を取り、前のセッションが残した Wine を止めてから `use`、シェルの更新（`stage`）の後に `prepare` を呼びます。 |
 | `w4w wine-install` | `.local/wine-install` を、動いているセッションから取り上げずに入れ替えます。使用中（そこの wineserver が動いている）なら、新しい Wine は `.local/wine-install.next` で待ち、次のログインの最初（`session/supervisor.c`）か次の `setup.sh` が入れ替えます。XP の追加（`w4w extras`）はプレフィックスの Wine を止めるので、セッションが動いていれば `setup.sh` が `.additions-pending` を置き、次の XP のログインが `scripts/xp-additions.sh` で入れます（記録は `additions.log`）。 |
-| `w4w wine-hold` | セッションが使う prefix の `.update-timestamp` が今の Wine の `wine.inf` の時刻でないとき、`disable:w4w-update` にして、Wine が自分で prefix を更新しないようにします。Wine がセッションの中で更新すると、Wine Mono の導入を頼み（XP では「プログラムの追加と削除」が開きます）、シェルの登録を Wine のもので上書きします（ReactOS ではデスクトップとタスクバーが出なくなります）。更新は `stage`（更新の後でシェルを登録し直す）と `w4w shared`（ひな形の分を入れる）の仕事で、これはその後にまだ古いときの備えです。supervisor は `stage` と `shared prepare` の後、セッションの最初の Wine プログラム（proxy とシェル）の前に、古いときだけ呼びます（判定は `session/prefix-update.c`、`win4wine-wine` と共通）。次のログインの `stage` か `w4w shared` が更新します。 セッションの外から起動する `win4wine-wine` も、prefix が古いときはこれを呼びます |
+| `w4w wine-hold` | セッションが使う prefix の `.update-timestamp` が今の Wine の `wine.inf` の時刻でないとき、`disable:w4w-update` にして、Wine が自分で prefix を更新しないようにします。Wine がセッションの中で更新すると、Wine Mono の導入を頼み（XP では「プログラムの追加と削除」が開きます）、シェルの登録を Wine のもので上書きします（ReactOS ではデスクトップとタスクバーが出なくなります）。更新は `stage`（更新の後でシェルを登録し直す）と `w4w shared`（ひな形の分を入れる）の仕事で、これはその後にまだ古いときの備えです。supervisor は `stage` と `shared prepare` の後、セッションの最初の Wine プログラム（proxy とシェル）の前に、古いときだけ呼びます（判定は `session/prefix-update.c`、`yesterdesk-nt-wine` と共通）。次のログインの `stage` か `w4w shared` が更新します。 セッションの外から起動する `yesterdesk-nt-wine` も、prefix が古いときはこれを呼びます |
 
 ## XP のシェルの動かし方
 
 - XP の `explorer.exe` は `C:\xp\xp-explorer.exe` という名前で置き、Wine 自身の explorer（デスクトップの管理）とは別のプロセスにします。
 - XP の shell32・browseui・shdocvw・shlwapi・comctl32 などは、AppDefaults で **xp-explorer.exe のプロセスにだけ** XP のもの（native）を
   使わせます。ほかの Wine のアプリは Wine の DLL のままです。
-- Wine のパッチの多くは、環境変数 `WIN4WINE_EXTERNAL_SHELL` があるときだけ効きます（opt-in。[patches.md](patches.md)）。
+- Wine のパッチの多くは、環境変数 `YESTERDESK_NT_EXTERNAL_SHELL` があるときだけ効きます（opt-in。[patches.md](patches.md)）。
 - prefix は 64-bit（WoW64）で、XP の DLL は `syswow64` に置きます。XP のシェルのための COM の登録は 32-bit の側にだけ書きます。
 - ReactOS のシェル（`C:\ros\ros-explorer.exe`）と Windows 7 のシェル（`C:\w7\w7-explorer.exe`、64bit）も同じ形で、専用のひな形から
   動かします（[reactos.md](reactos.md)、[windows7.md](windows7.md)）。session.json の `shell` で選び、supervisor はその prefix の
-  `stage`（`w4w reactos`、`w4w win7`）を使います。Windows 7 のシェルでは `WIN4WINE_SHELL=win7` も設定し、proxy は
+  `stage`（`w4w reactos`、`w4w win7`）を使います。Windows 7 のシェルでは `YESTERDESK_NT_SHELL=win7` も設定し、proxy は
   Linux の窓に `WM_CLASS` ごとの AppUserModelID を付けます（Windows 7 のタスクバーはこれでボタンをまとめます）。スタートメニューに
   あるアプリなら、ジャンプリストの題とアイコン、固定したボタンのコマンドも付けます（`linux-apps.c` の `relaunch.tsv`）。
 
@@ -53,7 +53,7 @@ LunaticOS から入った libxcb の C の WM で、`bridge-wm/build.sh` が `.l
 （WM_STATE が Iconic）を引き継ぎます。隠れている proxy の枠も管理に加え、窓が戻ると一緒に出します。前の WM が枠に合わせた
 Linux の窓（`_NET_FRAME_EXTENTS` がある）は、置き直しません。1 分の間に 3 回終わったときは、セッションを終えます。
 
-- Wine の X11 ドライバが付ける `_WIN4WINE_CLASS` と `_WIN4WINE_HWND`（パッチ `winex11-export-window-identity`）で、XP のデスクトップ（Progman）、タスクバー
+- Wine の X11 ドライバが付ける `_YESTERDESK_NT_CLASS` と `_YESTERDESK_NT_HWND`（パッチ `winex11-export-window-identity`）で、XP のデスクトップ（Progman）、タスクバー
   （Shell_TrayWnd）、スタートメニュー（DV2ControlHost）、proxy の枠、普通の Wine の窓、Linux の窓を見分けます。
 - デスクトップを一番下、タスクバーとスタートメニューを上に置きます。一番上の階層の WorkerW はデスクトップとして扱いません。
   XP と Windows 7 の「デスクトップの表示」は、窓を最小化したうえでデスクトップのアイコンを WorkerW に移し、それを窓の上に
@@ -102,7 +102,7 @@ Wine の窓には枠を付けず、代理も作りません。Wine の最大化�
 
 ## proxy（`bridge-wm/proxy.c`）
 
-Wine の上で動く Win32 のプロセスです。Linux の窓 1 つごとに、`Win4WineProxy` クラスの Win32 の窓（代理）を作ります。
+Wine の上で動く Win32 のプロセスです。Linux の窓 1 つごとに、`YesterDeskNtProxy` クラスの Win32 の窓（代理）を作ります。
 
 - XP のタスクバーは、代理を普通の Win32 の窓として扱います（題名、最小化の状態、アイコン、shell hook の通知）。
 - 代理の窓は `WS_OVERLAPPEDWINDOW` を持ち、Wine が XP（Luna）の枠を描きます。WM はこの窓を Linux の窓のすぐ下に重ねるので、
@@ -125,7 +125,7 @@ Wine の上で動く Win32 のプロセスです。Linux の窓 1 つごとに�
 | `ghosts.tsv` | proxy → WM | ゴーストの窓と、それが代わりをする窓。`ゴーストの HWND と窓の HWND`（16 進）。ゴーストを出す前に書きます |
 | `owners.tsv` | WM → proxy | `windows.tsv` の持ち主のある（transient の）Linux の窓の持ち主。`XID TAB 持ち主の XID`。`windows.tsv` より先に書きます |
 | `classes.tsv` | WM → proxy | Linux の窓のアプリ。`XID TAB WM_CLASS のクラス`。Windows 7 のタスクバーのボタンをまとめるのに使います。`windows.tsv` より先に書きます |
-| `pids.tsv` | WM → proxy | Linux の窓のプロセス。`XID(16進) TAB PID(10進)`、分からないときは 0。X サーバーが知っている番号（X-Resource の `QueryClientIds`。Flatpak などサンドボックスの中のアプリでも外から見た番号）を使い、取れないときだけ、同じホストの `_NET_WM_PID` を使います。proxy は枠の窓のプロパティ `Win4WineUnixPid` に置き、タスク マネージャーの「プロセスの表示」がそのプロセスを選びます（無ければ何も選びません。proxy.exe は選ばせません）。`windows.tsv` より先に書きます |
+| `pids.tsv` | WM → proxy | Linux の窓のプロセス。`XID(16進) TAB PID(10進)`、分からないときは 0。X サーバーが知っている番号（X-Resource の `QueryClientIds`。Flatpak などサンドボックスの中のアプリでも外から見た番号）を使い、取れないときだけ、同じホストの `_NET_WM_PID` を使います。proxy は枠の窓のプロパティ `YesterDeskNtUnixPid` に置き、タスク マネージャーの「プロセスの表示」がそのプロセスを選びます（無ければ何も選びません。proxy.exe は選ばせません）。`windows.tsv` より先に書きます |
 | `geometry.tsv` | WM → proxy | `XID x y 幅 高さ 最大化(0/1) 作業領域x 作業領域y 作業領域幅 作業領域高さ`（Linux の窓の中身の位置） |
 | `frames.tsv` | proxy → WM | `HWND XID 左 右 上 下 最大化 最小化 枠の幅x 枠の幅y`（枠の余白の大きさ） |
 | `PID-番号.cmd` | proxy → WM | `activate`・`minimize`・`close`・`maximize`・`restore` と XID、または `geometry XID x y 幅 高さ`、`switch XID`、`kill XID PID`（「プログラムの終了」の「すぐに終了」。Linux の窓のプロセスに SIGKILL を送ります。その窓のプロセスを調べ直し、PID と同じときだけ。Wine の窓、PID 1、WM 自身とその親には送りません）。WM はプロセスごとに番号の順に読みます |
@@ -143,7 +143,7 @@ Wine の上で動く Win32 のプロセスです。Linux の窓 1 つごとに�
 
 1. WM が `windows.tsv` に Linux の窓を書くと、proxy が代理の窓を作ります。
 2. proxy は、代理の窓の枠の余白（公開 API の GetWindowRect・GetClientRect で測った値）を `frames.tsv` に書きます。
-3. WM は `_WIN4WINE_HWND` と `frames.tsv` の HWND で、枠の X の窓と Linux の窓を組にし、枠を Linux の窓のすぐ下に重ねます。
+3. WM は `_YESTERDESK_NT_HWND` と `frames.tsv` の HWND で、枠の X の窓と Linux の窓を組にし、枠を Linux の窓のすぐ下に重ねます。
    余白は `_NET_FRAME_EXTENTS` にも出します。
 4. 枠のタイトルバーや角を動かすと、Win32 の普通の処理（Wine の移動のループ）で枠が動きます。WM は、枠の移動の要求を受けた
    その処理の中で、余白から求めた位置と大きさに Linux の窓も動かします（Linux の窓を先に動かすので、枠の中の空いた部分は
@@ -198,7 +198,7 @@ Windows 2000 と ReactOS では同じ配置のダイアログを、Windows 7 で
   同じく窓に閉じるよう頼みます。WM は頼むときに、ping に対応している Linux の窓にも ping し、1 秒答えなければ `hung.tsv` に
   HWND 0 で載せます。載った窓と、5 秒たっても残っている窓に「プログラムの終了」を出し（載っていれば「応答していません」、
   そうでなければ応答を待っているという文面）、「すぐに終了」で WM にそのプロセスを終わらせます（`kill XID PID`。PID は枠の
-  プロパティ `Win4WineUnixPid`）。プロセスが分からない窓は、シェルの窓と同じメッセージで断ります。proxy.exe は終わらせません。
+  プロパティ `YesterDeskNtUnixPid`）。プロセスが分からない窓は、シェルの窓と同じメッセージで断ります。proxy.exe は終わらせません。
 - **気づき方**: WM は、Wine の窓を有効にするとき（クリック、Alt+Tab、タスクバー）と閉じるように頼むときに ping します
   （`_NET_WM_PING`。Wine はスレッドのメッセージ ループから答えます）。1 秒たっても答えない窓は、答えるまで `hung.tsv` に載せます。
   WM が起きるのはその 1 秒の間だけです。proxy の応答しない窓のためのスレッドは、それから `IsHungAppWindow`（5 秒間メッセージを
@@ -228,7 +228,7 @@ Windows 2000 と ReactOS では同じ配置のダイアログを、Windows 7 で
 
 - **Alt+Tab**: WM が Alt を押している間キーボードをつかみ、`switch.tsv` を書きます。proxy が XP の切り替えの窓を描き、
   確定すると `switch XID` を送り、WM がその窓を有効にします。proxy が動いていなければ、WM が順に切り替えます。
-  窓の形はシェルごとに違い（`WIN4WINE_SWITCHER`）、XP（既定）、ReactOS、Windows 7 の形があります。Windows 7 の形は
+  窓の形はシェルごとに違い（`YESTERDESK_NT_SWITCHER`）、XP（既定）、ReactOS、Windows 7 の形があります。Windows 7 の形は
   テーマ（aero.msstyles）の `AltTab` クラスの部品で描き、項目に「デスクトップ」が入ります（選ぶとすべての窓を最小化します）。
   項目の並びは最後に有効にした順です（LunaticOS から）。Windows では有効にした窓が上がるので Z order がその順になりますが、
   ここでは Linux の窓の枠を有効にしても Win32 の Z order が変わらないので、proxy が順を覚えます。選んだ窓は proxy 自身が
@@ -249,11 +249,11 @@ Windows 2000 と ReactOS では同じ配置のダイアログを、Windows 7 で
   フォーカスがあればその枠）を作業領域の左右の半分に寄せたり、最大化・元に戻す・最小化したりします。寄せる前の位置は proxy が
   覚えていて、Win+↓ や反対側の Win+矢印で戻します。Wine の移動のループが送る EVENT_SYSTEM_MOVESIZESTART/END
   （パッチ `win32u-external-window-snap`）でタイトルバーのドラッグを知り、ポインタが画面の左右の端・上端にあれば XP のドラッグの枠と同じ網掛けで行き先を
-  示し、離したときに寄せます。寄せた窓には `Win4WineSnapRestore` を付け、ドラッグで引き剥がすと Wine が元の大きさに戻します。
-  最大化した窓もタイトルバーをドラッグすると、Wine が元の大きさに戻して動かし続けます（`WIN4WINE_WINDOW_SNAP=1` のとき）。
+  示し、離したときに寄せます。寄せた窓には `YesterDeskNtSnapRestore` を付け、ドラッグで引き剥がすと Wine が元の大きさに戻します。
+  最大化した窓もタイトルバーをドラッグすると、Wine が元の大きさに戻して動かし続けます（`YESTERDESK_NT_WINDOW_SNAP=1` のとき）。
   縦の最大化（Win+Shift+↑、上下の枠のドラッグ）、隣のモニターへの移動、
   ほかの窓の最小化（Win+Home、タイトルバーのドラッグ中に 1 秒以内に 3 回折り返すシェイク）は proxy が `SetWindowPos` などで行い、
-  縦に伸ばした窓にも `Win4WineSnapRestore` を付けて、タイトルバーのドラッグで元の高さに戻します。
+  縦に伸ばした窓にも `YesterDeskNtSnapRestore` を付けて、タイトルバーのドラッグで元の高さに戻します。
 
 ## トレイアイコン（`bridge-wm/tray.c`）
 
@@ -266,9 +266,9 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   その場合は送り主の一意な名前とパスを使います。右クリックのメニューは `com.canonical.dbusmenu` から読んで `menu-ID.tsv` に書きます。
   通知をそのアプリのトレイアイコンに付けるため、アプリのプロセス（`GetConnectionUnixProcessID`）と、SNI の `Id`・`IconName` を
   `tray-ids.tsv` にも書きます。
-  ほかに watcher がいれば、それが終わったセッションの win4wine の tray（`proxy.lock` を誰も押さえず、`supervisor.pid` の
+  ほかに watcher がいれば、それが終わったセッションの yesterdesk-nt の tray（`proxy.lock` を誰も押さえず、`supervisor.pid` の
   プロセスもいない）なら名前を引き継ぎ、登録されていた項目を登録し直します。デスクトップの watcher や、まだ動いている
-  win4wine のセッションの tray なら何もしません。`tests/tray_takeover.py` が確かめます。tray 自身も、`proxy.lock` を押さえる
+  yesterdesk-nt のセッションの tray なら何もしません。`tests/tray_takeover.py` が確かめます。tray 自身も、`proxy.lock` を押さえる
   proxy も `supervisor.pid` の supervisor もいないまま 30 秒たつと終了し、終わったセッションの watcher を残しません。
 - **XEmbed**: ほかに X のトレイが無ければ `_NET_SYSTEM_TRAY_S0` を所有し、アイコンの窓を画面に出さない枠に入れて、
   Composite で画像を読みます。クリックは XTest で本物の押下を入れます。
@@ -317,22 +317,22 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 - 全画面のゲームが画面のモードを変えてタスクバーが一時的に消えても、10 秒までは待ちます（シェルを再起動しません）。
 - タスクバーが出たら起動できたとみなします。XP のシェルや proxy が落ちたら、Wine を止めてやり直します。
   120 秒に 3 回失敗すると、XP の DLL を使わない別の prefix で、Wine 標準の explorer と xterm を起動します（復旧用）。
-  このときは `WIN4WINE_EXTERNAL_SHELL` と `WIN4WINE_SHELL` を外し、パッチの変更が効かない素の Wine にします。
+  このときは `YESTERDESK_NT_EXTERNAL_SHELL` と `YESTERDESK_NT_SHELL` を外し、パッチの変更が効かない素の Wine にします。
   Windows 7 で、セッションのロケールに合う表示言語（MUI）が prefix に無いとき（日本語のメディアの prefix で `en_US.UTF-8` など）は、
   起動の前にログに書き、復旧用の xterm の先頭に、理由と使えるロケールを出します。
 - XP のログオフ・終了（パッチ `user32-external-session-request` が要求をファイルに書きます）では、ログオフの画面を出し、セッションを終えます。
   終了・再起動では `session.json` の `shutdown_command`・`reboot_command` を実行します。
 - 環境: Wine と Linux のアプリの `PATH` の先頭にセッションの Wine を置きます。日本語入力の変数（`XMODIFIERS` など）、
   字体の設定（`linux_font` の fontconfig）、DPI の設定（下の「DPI」）、カーソルのテーマも入れます。
-  Wine のプログラムの変数（prefix、`WIN4WINE_EXTERNAL_SHELL` などの opt-in、`WINEDLLOVERRIDES`、ロケール）は
-  `session/shells.c` が組み立て、supervisor と `win4wine-wine`（`session/wine.c`、`~/.local/bin` に入れます）が使います。
-  `win4wine-wine` は、
+  Wine のプログラムの変数（prefix、`YESTERDESK_NT_EXTERNAL_SHELL` などの opt-in、`WINEDLLOVERRIDES`、ロケール）は
+  `session/shells.c` が組み立て、supervisor と `yesterdesk-nt-wine`（`session/wine.c`、`~/.local/bin` に入れます）が使います。
+  `yesterdesk-nt-wine` は、
   セッションの外から起動した Windows のプログラムもセッションと同じ見た目と動きにします（opt-in が無いと Wine の標準の
   見た目になります）。セッションの中ではそのまま `wine` を起動します。
-  `WIN4WINE_FOLDER_SHELL` はシェルの explorer の名前で、Wine の `explorer.exe`（`explorer C:\パス` など）が開くフォルダを
+  `YESTERDESK_NT_FOLDER_SHELL` はシェルの explorer の名前で、Wine の `explorer.exe`（`explorer C:\パス` など）が開くフォルダを
   シェルの窓に渡します（`explorer-external-folder-shell`。XP、ReactOS、Windows 7 のどのシェルでも）。`control` と `control printers` もシェルの
   コントロール パネルと「プリンタと FAX」を開きます（`control-external-shell-folders`。XP と ReactOS）。
-- 周期的には起きません（起動中のタスクバーを待つ間だけ 1 秒ごとに確かめます）。ログは `~/.local/state/win4wine/` に書き、
+- 周期的には起きません（起動中のタスクバーを待つ間だけ 1 秒ごとに確かめます）。ログは `~/.local/state/yesterdesk-nt/` に書き、
   起動のたびに前回の分を `*.log.1` にします。Wine のログは既定ではエラーだけです（`WINEDEBUG=+timestamp,fixme-all`。
   セッションのすべての Windows のプログラムが受け継ぎます）。調べるときは `session.json` の `"debug"` で Wine のチャンネルを
   選びます（例: `"+timestamp,+seh,+loaddll"`）。
@@ -346,23 +346,23 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 - 作ったものは `C:\xp\linux-apps\state.json` に記録し、消えたアプリの分だけを片付けます。セッション中は
   `session/linux-apps-watch.c` が inotify で見張り、パッケージの導入・削除のたびに `linux-apps.c` を起動し直します。
 
-## win4wine の設定（`session/setup-window.c`、`w4w setup-tool`）
+## yesterdesk-nt の設定（`session/setup-window.c`、`w4w setup-tool`）
 
-- 窓（`win4wine-settings.exe`）は `linux-apps.c` が `C:\xp\linux-apps` とスタートメニューに置きます。隣の `setup-tool`（シェルスクリプト）を通して
+- 窓（`yesterdesk-nt-settings.exe`）は `linux-apps.c` が `C:\xp\linux-apps` とスタートメニューに置きます。隣の `setup-tool`（シェルスクリプト）を通して
   `w4w setup-tool`（`w4w/internal/setuptool`）に尋ねます。やり取りは `linuxhelper.h` の依頼ファイルです。
 - 更新とシェルの追加は、窓から切り離したジョブ（`setup-tool job`）が、導入済みのシェルごとに `scripts/setup.sh` を実行して行います。
   状態は `.local/setup-tool/` の `job.json`、`job.log`、動いている間の印は `job.lock` のロックです。
-- root の操作は `win4wine-setup-root broker`（`session/setup-root.c`）を pkexec で一度だけ起動し、`setup.sh` の `sudo` をその
+- root の操作は `yesterdesk-nt-setup-root broker`（`session/setup-root.c`）を pkexec で一度だけ起動し、`setup.sh` の `sudo` をその
   クライアントに差し替えてソケットで渡します。パスワードは一度で済みます。
-- シェルの切り替えは、AccountsService（無ければ `~/.dmrc`）のセッションと、`win4wine-setup-root login-screen` によるログイン画面の変更です。
-  LightDM は設定を起動時にしか読まないので、`greeter-session` は固定の `win4wine-greeter` にし、その desktop ファイルの中身を替えます。
+- シェルの切り替えは、AccountsService（無ければ `~/.dmrc`）のセッションと、`yesterdesk-nt-setup-root login-screen` によるログイン画面の変更です。
+  LightDM は設定を起動時にしか読まないので、`greeter-session` は固定の `yesterdesk-nt-greeter` にし、その desktop ファイルの中身を替えます。
   v0.20 までは `greeter-session` がシェルごとの名前（`xp-greeter` など）でした。その頃に起動したままの LightDM のために、
   インストール済みのシェルごとの desktop ファイルにも同じ中身を書きます。
-  ログイン画面は、始めるセッションを `/etc/win4wine/login-session` で知ります。
+  ログイン画面は、始めるセッションを `/etc/yesterdesk-nt/login-session` で知ります。
   窓は、`status` の答えの `current` と `shell`（シェルごとに 1 行）で選べるものを決めます。
   切り替え先のシェルのログイン画面が入っていない（シェルごとの desktop ファイルが無い）ときは、`login-session` だけを書いて終了コード 3 で終わり、
   `setup-tool` は答えの `notice` で、窓はメッセージで知らせます。ファイルのコピーは、パスワードなしのこの操作ではしません。
-- 更新とシェルの追加は、win4wine の LightDM の設定（`95-xp-greeter.conf`）があれば `setup.sh` に `--greeter-keep` を渡します。
+- 更新とシェルの追加は、yesterdesk-nt の LightDM の設定（`95-xp-greeter.conf`）があれば `setup.sh` に `--greeter-keep` を渡します。
   導入済みのシェルすべてのログイン画面のファイルが入り、表示する画面と既定のセッションは変わりません（`greeter/install.sh --keep`）。
 - `supervisor.c` は、デスクトップが出て 60 秒後と、その後 1 時間ごとに `setup-tool daily` を起動します（問い合わせは 1 日 1 回）。
   ログオフのときに `job.lock` が使われていれば、ログオフの画面に「更新しています」と出して待ちます。
@@ -373,7 +373,7 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   取り出した本物のコントロール パネルの項目を使い（`w4w extract` の `settings`、`w4w extras`）、
   その変更を Wine が Linux に渡します。Windows の API で受けるので、ReactOS と Windows 7 のシェルの設定画面にも効きます。
 - 日付と時刻（XP の timedate.cpl）: 時刻（`SetLocalTime` など）とタイムゾーン（`SetTimeZoneInformation`、
-  `SetDynamicTimeZoneInformation`）の変更を、Wine（パッチ `dlls-date-time-to-linux`）が `WIN4WINE_SETTINGS` の `session/settings.c` に渡し、
+  `SetDynamicTimeZoneInformation`）の変更を、Wine（パッチ `dlls-date-time-to-linux`）が `YESTERDESK_NT_SETTINGS` の `session/settings.c` に渡し、
   systemd-timedated が変えます。管理者のパスワードは polkit がセッションのエージェント（XP の見た目の画面）で聞きます。
   Windows のタイムゾーンの名前から Linux の名前へは、Unicode CLDR の表（`session/windows-zones.h`）で変えます。
   動いている Windows のプログラムも、`/etc/localtime` の変化に気づいて新しいタイムゾーンで時刻を出します。
@@ -389,7 +389,7 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   ただ 1 つの配色「ReactOS Default」で、「参照」で選んだカーソルが同じく効きます）。
   「ハードウェア」タブには Linux のマウスとキーボード（`/proc/bus/input/devices`）が、Windows と同じハードウェア ID の
   デバイスとして出ます（パッチ `setupapi-input-devices`。PS/2 なら「PS/2 互換マウス」、USB なら「HID 準拠マウス」）。ドライバの名前や日付は
-  シェル自身の msmouse.inf・keyboard.inf・input.inf から読みます（prefix は `C:\windows\inf\win4wine` に置き、Wine 自身の
+  シェル自身の msmouse.inf・keyboard.inf・input.inf から読みます（prefix は `C:\windows\inf\yesterdesk-nt` に置き、Wine 自身の
   ドライバの検索には入れません）。クラスのアイコンはシェル自身の setupapi.dll のもの（XP は `C:\xp\res`、ReactOS は
   `C:\reactos\res`、Windows 7 は `C:\w7\res`）です。ReactOS と Windows 7 のシェルでも同じです。実機との違い: デバイスは
   無効にできず（「無効」は灰色）、「ドライバの更新」と「ロール バック」で替えられるドライバはありません。「削除」は XP と
@@ -446,12 +446,12 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   （`w4w extract` が取り出します）を置きます。XP と Windows 2000 のシェルでは、Wine も Windows と同じく HKLM の値を
   先に読みます（パッチ `win32u-external-xp-dpi`）。「大きいフォント」にすると、font.inf が前の値を消して（`setupapi-addreg-view-flags`）、その大きさのビットマップ
   フォント（8514*.fon など。取り出しで Fonts に入っています）とシステムのフォントを設定し、ファイルが既にあれば Windows と
-  同じく「既存のファイルを使いますか?」と聞きます（`setupapi-win2k-disk-prompts`）。それより前の取り出しには、ファイルを持たない win4wine 自身の
+  同じく「既存のファイルを使いますか?」と聞きます（`setupapi-win2k-disk-prompts`）。それより前の取り出しには、ファイルを持たない yesterdesk-nt 自身の
   font.inf を置き、利用者ごとの値（HKCU）だけを消します。`w4w display --dpi` は HKCU と HKLM の両方に書きます。ウィンドウの寸法は
   Windows と同じく設定したときの DPI の twip で持つので、DPI を変えた後のタイトル バーやメニューの高さ、フォント、
   ストック フォントは、96 と 120 DPI で XP と Windows 2000 の実機と同じになります。
 - システムのプロパティ（XP の sysdm.cpl と、「コンピュータ名」タブの netid.dll。Windows 7 の同じタブも、windows7.md）: 「変更」で決めたコンピュータ名は、Wine（パッチ `dlls-computer-name-to-linux`）の `SetComputerNameExW` が設定の補助に渡し、systemd-hostnamed が Linux のホスト名にします（管理者のパスワードは polkit が聞きます）。XP と同じく、新しい名前は再起動（ログオフし直す）までタブに「変更は再起動後に有効」と出ます。Linux が受け付けない名前（`_` など）は「コンピューター名が正しくありません」になります。新しい名前を引けるよう、`scripts/setup.sh` は libnss-myhostname を入れます（無いと sudo が「unable to resolve host」と言います）。「コンピュータの説明」は Linux の pretty host name（`/etc/machine-info`）です。ワークグループは XP と同じく WORKGROUP から始まり、変えると prefix のレジストリに残ります。タブと「変更」が XP と同じく使えるよう、Wine は Workstation サービスを動かし、TCP/IP をアダプタに結び付けた形にします。
-- XP のネットワーク接続（XP の netshell.dll と netcfgx.dll。SP3 の 802.1X と無線の DLL も）: XP の本物の「ネットワーク接続」フォルダを開きます（「ファイル名を指定して実行」の `ncpa.cpl` からも）。接続の一覧は、セッションで Wine の setupapi（パッチ `setupapi-reactos-network-adapters`、`setupapi-win7-network-components`、`setupapi-xp-network-adapters`）が Linux の Ethernet と無線のインターフェイスから作るネットワーク アダプタのデバイスで、名前は XP と同じ「ローカル エリア接続」に番号です。接続を数えて状態を答えるのは、XP では「Network Connections」サービスにある Wine の netman.dll で、prefix はそのクラスをプロセスの中に登録します（パッチ 0326/0327/0334）。netman は XP のサービスと同じ知らせ（XP で測った順番）をフォルダと通知領域に送るので、ケーブルの抜き差し、アドレスの変化、名前の変更、「無効にする」「有効にする」がその場で映ります。「無効にする」「有効にする」は Linux のインターフェイスをNetworkManager で切断・接続します（設定の補助の `settings device`）。「状態」の画面は継続時間、速度、送受信のバイト数をndis.sys から読みます（パッチ 0335/0336）。「プロパティ」は XP のコンポーネント（`w4w xp-network` が XP のネットワークの INF から作ります）と XP の「インターネット プロトコル (TCP/IP) のプロパティ」で、TCP/IP の設定は Windows と同じく`Tcpip\Parameters\Interfaces\{GUID}` から NetworkManager のプロファイルに渡ります（IP アドレスの自動取得か手動のアドレス・サブネット マスク・デフォルト ゲートウェイ、DNS サーバー、この接続の DNS サフィックス、メトリック）。XP の TCP/IP は、TCP/IP のドライバ（Tcpip サービス）が動いていないときや DNS Client サービス（Dnscache）が無いときは、新しいアドレスを「再起動する必要があります」で済ませるので、Wine は何もしない TCP/IP のドライバ（パッチ `tcpip-driver`）と DNS Client サービス（パッチ `dnsrslvr-dns-client-service`）を、今ある winedevice と svchost の中で動かし、DHCP への知らせに成功を返します（パッチ `dhcpcsvc-notify-config-change`）。管理者のパスワードは、システムの決まりのとおり polkit が聞きます。「接続時に通知領域にインジケータを表示する」と「接続が限られているか利用不可能な場合に通知する」は接続のキーに残り、通知領域の接続のアイコンと「状態」の画面は XP の explorer が読む netshell.dll のもの（`ShellServiceObjectDelayLoad`）です。ファイルは `w4w extract` の tray と connections のまとまり（wzcsapi.dll は SP3.CAB の中）、登録は `w4w extras` です。「修復」は XP と同じ順で、DHCP のリースの取り直し（NetworkManager でデバイスを接続し直す。パッチ `dhcpcsvc-repair-renew`）、ARP キャッシュの消去（root の補助 `win4wine-network`（`session/network-root.c`）を polkit が管理者のパスワードの後に動かします。`account-setup`（`session/account-setup.c`）が入れます。パッチ `iphlpapi-flush-ip-net-table`）、NetBT の消去（Wine は NetBIOS の名前を持たないので、することはありません。パッチ `ndis-netbt-devices`）をします。「新しい接続を作成する」（ダイヤルアップ、VPN、PPPoE のリモート アクセスの接続）はLinux につながるものが無いので、XP 自身のポリシー（`NC_NewConnectionWizard`）で出しません。通知領域の補助の「ネットワーク接続を開く」とスタート メニューもこのフォルダを開きます（ファイルが無い古い取り出しでは、前のとおり補助の窓と `xp-explorer/helpers/netprops.c` のプロパティを出します）。
+- XP のネットワーク接続（XP の netshell.dll と netcfgx.dll。SP3 の 802.1X と無線の DLL も）: XP の本物の「ネットワーク接続」フォルダを開きます（「ファイル名を指定して実行」の `ncpa.cpl` からも）。接続の一覧は、セッションで Wine の setupapi（パッチ `setupapi-reactos-network-adapters`、`setupapi-win7-network-components`、`setupapi-xp-network-adapters`）が Linux の Ethernet と無線のインターフェイスから作るネットワーク アダプタのデバイスで、名前は XP と同じ「ローカル エリア接続」に番号です。接続を数えて状態を答えるのは、XP では「Network Connections」サービスにある Wine の netman.dll で、prefix はそのクラスをプロセスの中に登録します（パッチ 0326/0327/0334）。netman は XP のサービスと同じ知らせ（XP で測った順番）をフォルダと通知領域に送るので、ケーブルの抜き差し、アドレスの変化、名前の変更、「無効にする」「有効にする」がその場で映ります。「無効にする」「有効にする」は Linux のインターフェイスをNetworkManager で切断・接続します（設定の補助の `settings device`）。「状態」の画面は継続時間、速度、送受信のバイト数をndis.sys から読みます（パッチ 0335/0336）。「プロパティ」は XP のコンポーネント（`w4w xp-network` が XP のネットワークの INF から作ります）と XP の「インターネット プロトコル (TCP/IP) のプロパティ」で、TCP/IP の設定は Windows と同じく`Tcpip\Parameters\Interfaces\{GUID}` から NetworkManager のプロファイルに渡ります（IP アドレスの自動取得か手動のアドレス・サブネット マスク・デフォルト ゲートウェイ、DNS サーバー、この接続の DNS サフィックス、メトリック）。XP の TCP/IP は、TCP/IP のドライバ（Tcpip サービス）が動いていないときや DNS Client サービス（Dnscache）が無いときは、新しいアドレスを「再起動する必要があります」で済ませるので、Wine は何もしない TCP/IP のドライバ（パッチ `tcpip-driver`）と DNS Client サービス（パッチ `dnsrslvr-dns-client-service`）を、今ある winedevice と svchost の中で動かし、DHCP への知らせに成功を返します（パッチ `dhcpcsvc-notify-config-change`）。管理者のパスワードは、システムの決まりのとおり polkit が聞きます。「接続時に通知領域にインジケータを表示する」と「接続が限られているか利用不可能な場合に通知する」は接続のキーに残り、通知領域の接続のアイコンと「状態」の画面は XP の explorer が読む netshell.dll のもの（`ShellServiceObjectDelayLoad`）です。ファイルは `w4w extract` の tray と connections のまとまり（wzcsapi.dll は SP3.CAB の中）、登録は `w4w extras` です。「修復」は XP と同じ順で、DHCP のリースの取り直し（NetworkManager でデバイスを接続し直す。パッチ `dhcpcsvc-repair-renew`）、ARP キャッシュの消去（root の補助 `yesterdesk-nt-network`（`session/network-root.c`）を polkit が管理者のパスワードの後に動かします。`account-setup`（`session/account-setup.c`）が入れます。パッチ `iphlpapi-flush-ip-net-table`）、NetBT の消去（Wine は NetBIOS の名前を持たないので、することはありません。パッチ `ndis-netbt-devices`）をします。「新しい接続を作成する」（ダイヤルアップ、VPN、PPPoE のリモート アクセスの接続）はLinux につながるものが無いので、XP 自身のポリシー（`NC_NewConnectionWizard`）で出しません。通知領域の補助の「ネットワーク接続を開く」とスタート メニューもこのフォルダを開きます（ファイルが無い古い取り出しでは、前のとおり補助の窓と `xp-explorer/helpers/netprops.c` のプロパティを出します）。
 - 日付と時刻の「インターネット時刻」（XP、ReactOS、Windows 7）: Wine（パッチ `w32time-linux-ntp-service`）の Windows Time サービス（W32Time。
   w32time.dll）が Linux の NTP クライアントの代わりをします。ログオンのたびに、設定の補助（`settings ntp-status`）で
   systemd-timedated が同期しているか、systemd-timesyncd のサーバー、前回の同期と同期の間隔を読み、レジストリ（`W32Time\Parameters`
@@ -551,7 +551,7 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   POSIX ACL とモードに反映し、Linux の権限から XP の DACL を作ります（試験用に、`tests/lib/posix_acl.py` と `tests/lib/wine_dacl.py` が
   同じ形式を Python で読み書きします）。ホームフォルダはほかの人に開きません（`server-external-home-closed`）。
 - XP の「ユーザー アカウント」（netplwiz.dll）は netapi32（`ntdll-run-encoding`、`netapi32-local-accounts`、`advapi32-local-account-names`、`control-external-userpasswords2`）を通して `linuxaccounts.dll` にアカウントを頼み、
-  `account`（`session/account.c`）が polkit（`pkexec`）で root の補助プログラム（`session/account-root.c` の `win4wine-account` のコピー）を動かして、
+  `account`（`session/account.c`）が polkit（`pkexec`）で root の補助プログラム（`session/account-root.c` の `yesterdesk-nt-account` のコピー）を動かして、
   Linux と Samba のアカウントを変えます。Windows 7 の「ユーザー アカウント」（usercpl.dll）も同じプロバイダーの 64bit 版
   （`C:\w7\bin`）を使い、Wine の `oleaut32-expand-typelib-path`、`netapi32-win7-user-accounts` から `winbio-no-units` までの 7 本（`wine/patches/win7-control-panel`。一覧、パスワードの確認と変更、shacct.dll の SAM、昇格のモニカー、削除）を通ります
   （windows7.md）。
@@ -578,8 +578,8 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   セッションはロックしてから同じくログオン画面を出します。ログオン画面で同じ利用者が入り直すと、LightDM が logind の
   `UnlockSession` を呼び、`logind-watch` がそれを伝えてロック画面を閉じます（パスワードを 2 度聞きません。どのシェルでも）。
   ReactOS のものは msgina の「コンピュータはロック中です」と、Ctrl+Alt+Del の後の「コンピュータをアンロックする」
-  （`greeter/rosdialog.c`）です。パスワードはどれも PAM（`/etc/pam.d/win4wine-lock`。`greeter/install.sh` が入れます）が確かめます。
-- Win+L と `LockWorkStation`（`user32-lock-work-station-request`）はファイル `lock-request` でロックを頼みます。WM はロック画面の窓（`_WIN4WINE_LOCK`）を
+  （`greeter/rosdialog.c`）です。パスワードはどれも PAM（`/etc/pam.d/yesterdesk-nt-lock`。`greeter/install.sh` が入れます）が確かめます。
+- Win+L と `LockWorkStation`（`user32-lock-work-station-request`）はファイル `lock-request` でロックを頼みます。WM はロック画面の窓（`_YESTERDESK_NT_LOCK`）を
   いつも一番上に置きます（画面を覆うスクリーンセーバーだけはその上）。`session/logind-watch.c` は、スリープの前と
   `loginctl lock-session` でロックします。
 
@@ -649,7 +649,7 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
 - ログオン中とログオフ中の XP の画面は、セッションの中で `xp-splash`（`greeter/xp-splash.c`）が出します。シェルが起動するまでは、
   XP が起動中に出す大きな「welcome」だけの画面です。greeter を入れていなければ、このチェックアウトの `.local/assets` から描きます。
   Windows 7 は `w7-splash`、Windows 2000 は `w2k-splash`、ReactOS は `ros-splash` で、プレフィックスの元のファイルから描きます。
-- XP のカーソルは `greeter/cursors.c`（`.local/bridge/cursor-theme`）が利用者の user32.dll から X のカーソルテーマ（`win4wine-xp`）として作ります。
+- XP のカーソルは `greeter/cursors.c`（`.local/bridge/cursor-theme`）が利用者の user32.dll から X のカーソルテーマ（`yesterdesk-nt-xp`）として作ります。
   セッションは Linux のアプリに `XCURSOR_THEME` で渡し、GTK には XSETTINGS（`session/xsettings.c`。`Gtk/CursorThemeName`）でも
   渡します。GTK は利用者の `~/.config/gtk-3.0/settings.ini` のカーソルテーマ（KDE Plasma などが書きます）を `XCURSOR_THEME` より
   優先しますが、XSETTINGS はそれより優先します。ほかの XSETTINGS のマネージャがあればそれに任せます。ReactOS と Windows 7 のシェルも同じです。
@@ -668,7 +668,7 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   Shift を押している間「スタンバイ」が「休止状態」になり（スタンバイができなければ最初から）、H キーでも選べます。
 - 同じ所（X のリソース）で、xterm に Ctrl+Shift+C（コピー）と Ctrl+Shift+V・Shift+Insert（貼り付け）を足します。xterm は X の PRIMARY しか
   使わず、Windows のプログラムとやり取りできなかったためです。利用者が自分で決めた `XTerm*VT100.translations` があれば、そちらが優先されます。
-- ようこそ画面の DPI は `/etc/win4wine/greeter.json` の `dpi` で決めます（XP でもマシン全体の設定です）。
+- ようこそ画面の DPI は `/etc/yesterdesk-nt/greeter.json` の `dpi` で決めます（XP でもマシン全体の設定です）。
 
 ## フォントのスムージング（ClearType）
 

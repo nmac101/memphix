@@ -12,7 +12,7 @@
  * status strings: "Applying personal settings..." while the shell starts,
  * "Running logoff scripts...", "Saving your settings..." and "Windows is
  * shutting down..." while the session ends. The files are the logon screen's
- * (/etc/win4wine/win2k-greeter.json, greeter/install.sh --win2k) or, without
+ * (/etc/yesterdesk-nt/win2k-greeter.json, greeter/install.sh --win2k) or, without
  * it, the session prefix's (win2k-shell.json's "assets"); it exits with status
  * 2 when there are none, so the session goes on without it. The window stays
  * above the windows mapped after it. The DPI is not used: msgina's dialogs are
@@ -75,8 +75,8 @@ static gboolean open_files(gboolean logoff, int dpi)
     } else
         w2k_session_assets(&root, &lang);
     const char *xdg = g_getenv("XDG_CACHE_HOME");
-    char *cache = xdg && *xdg ? g_build_filename(xdg, "win4wine/w2k-splash", NULL)
-                              : g_build_filename(g_get_home_dir(), ".cache/win4wine/w2k-splash", NULL);
+    char *cache = xdg && *xdg ? g_build_filename(xdg, "yesterdesk-nt/w2k-splash", NULL)
+                              : g_build_filename(g_get_home_dir(), ".cache/yesterdesk-nt/w2k-splash", NULL);
     W2kAssets *assets = root ? w2k_assets_open(root, lang ? lang : "ja", cache, &problem) : NULL;
     if (!assets) {
         fprintf(stderr, "w2k-splash: %s\n", problem ? problem : "no Windows 2000 files (" W2K_CONFIG ", win2k-shell.json)");

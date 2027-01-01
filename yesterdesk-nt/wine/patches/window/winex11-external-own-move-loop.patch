@@ -16,7 +16,7 @@ Evidence: on the bench, with the atom in _NET_SUPPORTED, a press on
 Notepad's caption sent _NET_WM_MOVERESIZE to the root window before; now
 nothing is sent, and a drag by 40,20 moves the window by 40,20 and one of
 its right edge by -60 makes it 60 narrower.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and without WAYLAND_DISPLAY: the
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and without WAYLAND_DISPLAY: the
 Wayland session's labwc goes on moving Wine's windows itself.
 Upstream: no: behind the opt-in; elsewhere the window manager's own move
 is what users expect.
@@ -32,11 +32,11 @@ index d3d700c..940637b 100644
      if (NtUserGetWindowLongW( hwnd, GWL_STYLE ) & WS_MAXIMIZE) goto failed;
      if (is_external_taskbar( hwnd )) goto failed;
  
-+    /* win4wine: the session's window manager offers this for Linux programs that draw
++    /* yesterdesk-nt: the session's window manager offers this for Linux programs that draw
 +     * their own title bar. Windows programs, and the bridge's frames, keep Win32's loop,
 +     * which snaps them and moves a frame together with its client. The Wayland session's
 +     * compositor moves them itself. */
-+    if (win4wine_external_shell() && !getenv( "WAYLAND_DISPLAY" )) goto failed;
++    if (yesterdesk_nt_external_shell() && !getenv( "WAYLAND_DISPLAY" )) goto failed;
 +
      if (!is_net_supported( x11drv_atom(_NET_WM_MOVERESIZE) ))
      {

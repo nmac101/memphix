@@ -21,7 +21,7 @@ from -40 to 30 pixels; linkd.exe: the glyphs in Tahoma -11 and -13 are
 identical to MS UI Gothic's -12 and -15. In the session the advances
 match from -40 to 30 apart from 1 and 2 pixels, and linkw.exe's
 Japanese glyphs are identical to Windows 7.
-Scope: the Windows 7 shell (WIN4WINE_SHELL=win7).
+Scope: the Windows 7 shell (YESTERDESK_NT_SHELL=win7).
 ---
  dlls/win32u/font.c     | 16 ++++++++++++++--
  dlls/win32u/freetype.c |  9 ++++++++-
@@ -53,7 +53,7 @@ index eb6a319..a2e2ac7 100644
 +    LOGFONTW lf = font->lf;
  
 -    if (!(face = find_matching_face_by_name( family_name, NULL, &font->lf, fs, FALSE, NULL ))) return;
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && font->ppem > 0) lf.lfHeight = -win7_linked_ppem( font->ppem );
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && font->ppem > 0) lf.lfHeight = -win7_linked_ppem( font->ppem );
 +    if (!(face = find_matching_face_by_name( family_name, NULL, &lf, fs, FALSE, NULL ))) return;
  
 -    if (!(child = create_gdi_font( face, family_name, &font->lf ))) return;
@@ -75,7 +75,7 @@ index 215b27a..84e8501 100644
 +     * antialiased text (seen on Windows 7 SP1 with linkw.exe). */
 +    if (font->base_font && !matrices && !vertical_metrics && !(load_flags & FT_LOAD_NO_HINTING) &&
 +        format != GGO_BITMAP && format != GGO_METRICS && format != GGO_NATIVE && format != GGO_BEZIER &&
-+        has_bitmap_strike( font ) && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++        has_bitmap_strike( font ) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +        load_flags = get_load_flags( GGO_BITMAP );
 +    else if (matrices || format != GGO_BITMAP) load_flags |= FT_LOAD_NO_BITMAP;
      if (vertical_metrics) load_flags |= FT_LOAD_VERTICAL_LAYOUT;

@@ -5,7 +5,7 @@ sticks: the password dialog, unlocking, and locking again at the end.
 
     tests/removable.py
 
-It runs .local/bridge/removable (bridge-wm/build.sh), or $WIN4WINE_REMOVABLE,
+It runs .local/bridge/removable (bridge-wm/build.sh), or $YESTERDESK_NT_REMOVABLE,
 with a made-up "wine" that stands for xptray.exe. Needs dbus-daemon and
 python3-gi; no UDisks2, no Wine, no root.
 """
@@ -23,7 +23,7 @@ import warnings
 from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parents[1]
-REMOVABLE = os.environ.get('WIN4WINE_REMOVABLE', str(ROOT / '.local/bridge/removable'))
+REMOVABLE = os.environ.get('YESTERDESK_NT_REMOVABLE', str(ROOT / '.local/bridge/removable'))
 UDISKS, MANAGER_PATH = 'org.freedesktop.UDisks2', '/org/freedesktop/UDisks2'
 BLOCKS, DRIVES = '/org/freedesktop/UDisks2/block_devices/', '/org/freedesktop/UDisks2/drives/'
 BLOCK, FILESYSTEM, DRIVE, ENCRYPTED = (UDISKS + '.' + name for name in ('Block', 'Filesystem', 'Drive', 'Encrypted'))

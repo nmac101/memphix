@@ -3,7 +3,7 @@
 //
 // It uses only the syscall package's portable wrappers (no unsafe). Those
 // follow symbolic links; without following, a symbolic link itself is
-// answered as Linux answers the l* calls for the attributes win4wine uses
+// answered as Linux answers the l* calls for the attributes yesterdesk-nt uses
 // (user.* and system.posix_acl_*), which a link cannot carry: reading gives
 // ENODATA, writing and removing EPERM, and the list is empty.
 package xattr

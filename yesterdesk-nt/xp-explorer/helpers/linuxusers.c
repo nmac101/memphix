@@ -1,4 +1,4 @@
-/* win4wine's stand-in for XP's User Accounts control panel (nusrmgr.cpl).
+/* yesterdesk-nt's stand-in for XP's User Accounts control panel (nusrmgr.cpl).
  *
  * XP's Control Panel starts C:\windows\system32\nusrmgr.cpl for its User
  * Accounts category, and lists it in Classic View. XP's own file is an HTML

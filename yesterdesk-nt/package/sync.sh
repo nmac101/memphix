@@ -1,4 +1,4 @@
-# Sourced by win4wine-setup and win4wine-session (package/build.sh): $tree, the
+# Sourced by yesterdesk-nt-setup and yesterdesk-nt-session (package/build.sh): $tree, the
 # user's own copy of the sources with everything built, brought to this
 # version of the package.
 #
@@ -6,7 +6,7 @@
 # prefixes and the media's files are in $tree/.local too.
 #
 # From package/build.sh: build (changes with each package), sources, version, w4w, bridge, wine
-tree=${XDG_DATA_HOME:-$HOME/.local/share}/win4wine/checkout
+tree=${XDG_DATA_HOME:-$HOME/.local/share}/yesterdesk-nt/checkout
 # put NEW DEST: DEST becomes the folder NEW, at once
 put() {
     rm -rf "$2.old"
@@ -21,7 +21,7 @@ sync_tree() {
     mkdir -p "$local/bin" "$local/bridge"
     exec 9> "$local/package.lock"
     flock 9
-    if [[ $(sed -n 2p "$tree/.win4wine-packaged" 2>/dev/null) != "$package $build" ]]; then
+    if [[ $(sed -n 2p "$tree/.yesterdesk-nt-packaged" 2>/dev/null) != "$package $build" ]]; then
         for name in "$sources"/*; do
             copied "$name" "$local/new"
             put "$local/new" "$tree/${name##*/}"
@@ -34,19 +34,18 @@ sync_tree() {
             chmod u+w "$name.new"
             mv -f "$name.new" "$name"
         done
-        rm -rf "$tree"/{wayland,.win4wine-nix} "$local"/{labwc-install,nix.lock}  # of versions before January 2027
     fi
-    # Wine beside the one in use; the login or win4wine-setup puts it in its place.
+    # Wine beside the one in use; the login or yesterdesk-nt-setup puts it in its place.
     file=$local/wine-install
     [[ ! -e $file.next ]] || file=$file.next
-    if [[ $(cat "$file/win4wine-store" 2>/dev/null) != "$wine $build" ]]; then
+    if [[ $(cat "$file/yesterdesk-nt-store" 2>/dev/null) != "$wine $build" ]]; then
         printf 'Copying Wine to %s\n' "$local"
         copied "$wine" "$local/wine-install.unpack"
-        "$w4w/bin/w4w" patch-state --digest "$tree/wine/patches" > "$local/wine-install.unpack/win4wine-patches"
-        printf '%s\n' "$wine $build" > "$local/wine-install.unpack/win4wine-store"
+        "$w4w/bin/w4w" patch-state --digest "$tree/wine/patches" > "$local/wine-install.unpack/yesterdesk-nt-patches"
+        printf '%s\n' "$wine $build" > "$local/wine-install.unpack/yesterdesk-nt-store"
         put "$local/wine-install.unpack" "$local/wine-install.next"
         "$w4w/bin/w4w" wine-install --take "$local/wine-install" || true
     fi
-    printf '%s\n%s\n' "$version" "$package $build" > "$tree/.win4wine-packaged"  # last: all of it is there
+    printf '%s\n%s\n' "$version" "$package $build" > "$tree/.yesterdesk-nt-packaged"  # last: all of it is there
     exec 9>&-
 }

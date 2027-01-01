@@ -24,7 +24,7 @@ borders showed the classic frame's grey and white; after, none.
 One SetWindowText takes 3.7 ms instead of 9 on a notebook in power saving mode.
 tests/caption-change.exe: after 363 changes to 11 kinds of windows the frame is
 the same as after painting all of it.
-Scope: only with WIN4WINE_EXTERNAL_SHELL, windows with a caption.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL, windows with a caption.
 ---
  dlls/user32/defwnd.c         |  102 ++++++++++++++++++++++++++++++++++++++----
  dlls/uxtheme/window.c        |   14 ++++--
@@ -50,8 +50,8 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
 +    HMODULE theme;
 +    RECT window;
 +
-+    if (!win4wine_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
-+        !(caption_band = (void *)GetProcAddress( theme, "Win4WineCaptionBand" )) ||
++    if (!yesterdesk_nt_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
++        !(caption_band = (void *)GetProcAddress( theme, "YesterDeskNtCaptionBand" )) ||
 +        !caption_band( hwnd, band ))
 +        return FALSE;
 +    GetWindowRect( hwnd, &window );
@@ -60,7 +60,7 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
 +}
 +
  /* The default WM_NCPAINT's update region without the band that the Luna
-  * caption covers right after (uxtheme's Win4WineCaptionBand): the classic
+  * caption covers right after (uxtheme's YesterDeskNtCaptionBand): the classic
   * caption and its buttons were drawn there only to be painted over, at each
   * step of a resize. The menu bar and the borders below stay. */
  static HRGN external_shell_classic_update( HWND hwnd, HRGN update )
@@ -70,8 +70,8 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
      RECT band, window;
      HRGN rest, caption;
  
--    if (!win4wine_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
--        !(caption_band = (void *)GetProcAddress( theme, "Win4WineCaptionBand" )) ||
+-    if (!yesterdesk_nt_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
+-        !(caption_band = (void *)GetProcAddress( theme, "YesterDeskNtCaptionBand" )) ||
 -        !caption_band( hwnd, &band ))
 -        return update;
 +    if (!external_shell_caption_band( hwnd, &band )) return update;
@@ -132,7 +132,7 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
 + * between, as other threads flush it whenever they wait. */
 +static BOOL external_shell_hold_frame( HWND hwnd, UINT msg )
 +{
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (msg != WM_NCPAINT && msg != WM_NCACTIVATE && msg != WM_SETTEXT && msg != WM_SETICON) return FALSE;
 +    if ((GetWindowLongW( hwnd, GWL_STYLE ) & WS_CAPTION) != WS_CAPTION) return FALSE;
 +    NtUserCallHwndParam( hwnd, TRUE, NtUserCallHwndParam_HoldFrame );
@@ -261,7 +261,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
      pthread_mutex_unlock( &held_surfaces_lock );
  }
  
-+/* win4wine: surfaces whose window frame is being painted, in two passes (the
++/* yesterdesk-nt: surfaces whose window frame is being painted, in two passes (the
 + * classic frame here, then the themed one over it in user32). */
 +#define FRAME_HOLD_MS 300
 +static struct
@@ -274,7 +274,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +/*******************************************************************
 + *           hold_window_frame
 + *
-+ * win4wine: keep the surface that HWND draws into off the screen while its
++ * yesterdesk-nt: keep the surface that HWND draws into off the screen while its
 + * frame is painted (HOLD), until the matching call without HOLD, for at most
 + * FRAME_HOLD_MS. Any thread that waits flushes every surface of the process,
 + * and a flush between the two passes showed XP's Explorer's windows with
@@ -334,8 +334,8 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
      void *color_bits;
  
      /* the bounds stay dirty, for the flush after its paint */
--    if (win4wine_external_shell() && surface_held( surface )) return;
-+    if (win4wine_external_shell() && (frame_held( surface ) || surface_held( surface ))) return;
+-    if (yesterdesk_nt_external_shell() && surface_held( surface )) return;
++    if (yesterdesk_nt_external_shell() && (frame_held( surface ) || surface_held( surface ))) return;
  
      window_surface_lock( surface );
  
@@ -346,7 +346,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
          send_message( hwnd, WM_UPDATEUISTATE, wparam, 0 );
  }
  
-+/* win4wine: WM_SETTEXT and WM_SETICON as in default_window_proc, without painting */
++/* yesterdesk-nt: WM_SETTEXT and WM_SETICON as in default_window_proc, without painting */
 +LRESULT set_caption_data( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL ansi )
 +{
 +    LRESULT result;
@@ -373,7 +373,7 @@ diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
          return desktop_window_proc( hwnd, msg, wparam, lparam, ansi );
  
      case NtUserDefWindowProc:
-+        /* win4wine: user32 draws the theme's caption itself */
++        /* yesterdesk-nt: user32 draws the theme's caption itself */
 +        if (result_info && (msg == WM_SETTEXT || msg == WM_SETICON))
 +            return set_caption_data( hwnd, msg, wparam, lparam, ansi );
          return default_window_proc( hwnd, msg, wparam, lparam, ansi );

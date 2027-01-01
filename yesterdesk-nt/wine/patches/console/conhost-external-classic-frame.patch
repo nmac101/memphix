@@ -39,10 +39,10 @@ diff --git a/dlls/uxtheme/uxtheme.spec b/dlls/uxtheme/uxtheme.spec
 --- a/dlls/uxtheme/uxtheme.spec
 +++ b/dlls/uxtheme/uxtheme.spec
 @@ -130,3 +130,4 @@
- @ stdcall Win4WineNcHitTest(ptr long long)
- @ stdcall Win4WineTitleBarInfoEx(ptr ptr)
- @ stdcall Win4WineMenuTheme(long ptr ptr long long ptr ptr)
-+@ stdcall Win4WineSetClassicFrame(ptr)
+ @ stdcall YesterDeskNtNcHitTest(ptr long long)
+ @ stdcall YesterDeskNtTitleBarInfoEx(ptr ptr)
+ @ stdcall YesterDeskNtMenuTheme(long ptr ptr long long ptr ptr)
++@ stdcall YesterDeskNtSetClassicFrame(ptr)
 diff --git a/dlls/uxtheme/uxthemedll.h b/dlls/uxtheme/uxthemedll.h
 --- a/dlls/uxtheme/uxthemedll.h
 +++ b/dlls/uxtheme/uxthemedll.h
@@ -64,7 +64,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 + * under a visual style: conhost's console in the XP shell. */
 +static HWND classic_frame;
 +
-+void WINAPI Win4WineSetClassicFrame(HWND hwnd)
++void WINAPI YesterDeskNtSetClassicFrame(HWND hwnd)
 +{
 +    classic_frame = hwnd;
 +}
@@ -94,15 +94,15 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
      BOOL tool, frames;
      int border_x, border_y;
  
--    if (!win4wine_external_shell() || !IsThemeActive()
-+    if (!win4wine_external_shell() || !themed_frame(hwnd)
+-    if (!yesterdesk_nt_external_shell() || !IsThemeActive()
++    if (!yesterdesk_nt_external_shell() || !themed_frame(hwnd)
          || (style & WS_CAPTION) != WS_CAPTION
          || (style & WS_CHILD) || ((exstyle & WS_EX_TOOLWINDOW) && !themed_tool_window(exstyle))) return original;
      /* XP's and Windows 7's frames; a maximized window's is off the screen */
 @@ -724,7 +744,7 @@
      int border_y;
  
-     if (!win4wine_external_shell() || (style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD) ||
+     if (!yesterdesk_nt_external_shell() || (style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD) ||
 -        !IsThemeActive() || ((exstyle & WS_EX_TOOLWINDOW) && !themed_tool_window(exstyle)))
 +        !themed_frame(hwnd) || ((exstyle & WS_EX_TOOLWINDOW) && !themed_tool_window(exstyle)))
          return FALSE;
@@ -130,7 +130,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 + * and 20 for the classic look's 19. */
 +static int caption_icon_space(void)
 +{
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP) return 0;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return 0;
 +    return max( 0, get_system_metrics( SM_CYCAPTION ) - 1 - get_system_metrics( SM_CXSMICON ) - 2 );
 +}
 +
@@ -144,7 +144,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 -        pt.x = rect.left + 2;
 -        pt.y = rect.top + (get_system_metrics( SM_CYCAPTION ) - get_system_metrics( SM_CYSMICON )) / 2;
 +        pt.x = rect.left + 2 + caption_icon_space() / 2;
-+        pt.y = rect.top + (get_system_metrics( SM_CYCAPTION ) - (win4wine_shell() == WIN4WINE_SHELL_XP)
++        pt.y = rect.top + (get_system_metrics( SM_CYCAPTION ) - (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +                           - get_system_metrics( SM_CYSMICON )) / 2;
          NtUserDrawIconEx( hdc, pt.x, pt.y, icon,
                            get_system_metrics( SM_CXSMICON ),
@@ -167,7 +167,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
      config->sb_width     = 80;
 -    config->attr         = 0x000F;
 +    /* Windows writes light grey on black */
-+    config->attr         = win4wine_external_shell() ? 0x0007 : 0x000F;
++    config->attr         = yesterdesk_nt_external_shell() ? 0x0007 : 0x000F;
      config->win_height   = 25;
      config->win_width    = 80;
      config->win_pos.X    = 0;
@@ -177,8 +177,8 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          load_registry_key( key, config );
 +        /* Wine's white on black was saved with the other defaults at the first
 +         * console, before the default was Windows' light grey; nobody chose it. */
-+        if (win4wine_external_shell() && config->attr == 0x000F &&
-+            RegQueryValueExW( key, L"Win4WineScreenColors", 0, NULL, NULL, NULL ))
++        if (yesterdesk_nt_external_shell() && config->attr == 0x000F &&
++            RegQueryValueExW( key, L"YesterDeskNtScreenColors", 0, NULL, NULL, NULL ))
 +            config->attr = 0x0007;
  
          /* Load app-specific console settings (if any) */
@@ -188,8 +188,8 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          val = config->attr;
          RegSetValueExW( key, L"ScreenColors", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
 +        /* White in the defaults is the user's choice from here on (see load_config) */
-+        if (save_all && win4wine_external_shell())
-+            RegSetValueExW( key, L"Win4WineScreenColors", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
++        if (save_all && yesterdesk_nt_external_shell())
++            RegSetValueExW( key, L"YesterDeskNtScreenColors", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
      }
  
      if (save_all || config->win_width != default_config.win_width ||
@@ -214,9 +214,9 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +    void (WINAPI *set)(HWND);
 +    HMODULE theme;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP) return;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return;
 +    if (!(theme = LoadLibraryW( L"uxtheme.dll" ))) return;
-+    if ((set = (void *)GetProcAddress( theme, "Win4WineSetClassicFrame" ))) set( hwnd );
++    if ((set = (void *)GetProcAddress( theme, "YesterDeskNtSetClassicFrame" ))) set( hwnd );
 +}
 +
  static LRESULT window_create( HWND hwnd, const CREATESTRUCTW *create )
@@ -236,7 +236,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
  
 -    if (!CreateWindowW( wndclass.lpszClassName, NULL,
 +    /* Windows' console has a sunken edge around its text */
-+    if (!CreateWindowExW( win4wine_external_shell() ? WS_EX_CLIENTEDGE : 0, wndclass.lpszClassName, NULL,
++    if (!CreateWindowExW( yesterdesk_nt_external_shell() ? WS_EX_CLIENTEDGE : 0, wndclass.lpszClassName, NULL,
                          WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MINIMIZEBOX|
                          WS_MAXIMIZEBOX|WS_HSCROLL|WS_VSCROLL, CW_USEDEFAULT, CW_USEDEFAULT,
                          0, 0, 0, 0, wndclass.hInstance, console ))

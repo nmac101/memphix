@@ -5,7 +5,7 @@ Purpose: Windows XP's TCP/IP properties apply a new address without
 asking for a restart.
 Windows behavior: TCP/IP is the Tcpip kernel driver service, running.
 XP's TCP/IP notify object (netcfgx.dll) looks at it (OpenService,
-QueryServiceStatus) when it applies a new address. Measured in a win4wine
+QueryServiceStatus) when it applies a new address. Measured in a yesterdesk-nt
 session with relay traces: with no Tcpip service, or a stopped one, XP
 asks to restart the computer after an address change; with it running
 (and the DNS Client service there, next patch) it applies the address.

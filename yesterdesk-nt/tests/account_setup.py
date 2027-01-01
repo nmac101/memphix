@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """session/account-setup.c (.local/bridge/account-setup, bridge-wm/build.sh, or
-$WIN4WINE_ACCOUNT_SETUP) on a made-up root folder (--root) with made-up
+$YESTERDESK_NT_ACCOUNT_SETUP) on a made-up root folder (--root) with made-up
 programs to install (--helpers): no root, nothing installed.
 
     tests/account_setup.py
@@ -15,14 +15,14 @@ import unittest
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
-SETUP = os.environ.get('WIN4WINE_ACCOUNT_SETUP', str(ROOT / '.local/bridge/account-setup'))
-HELPER = 'usr/local/libexec/win4wine-account'
-ACTION = 'usr/share/polkit-1/actions/org.win4wine.account.policy'
-OLD_RULE = 'etc/polkit-1/rules.d/50-win4wine-accounts.rules'
-NETWORK_HELPER = 'usr/local/libexec/win4wine-network'
-NETWORK_ACTION = 'usr/share/polkit-1/actions/org.win4wine.network.policy'
-SETUP_HELPER = 'usr/local/libexec/win4wine-setup-root'
-SETUP_ACTION = 'usr/share/polkit-1/actions/org.win4wine.setup.policy'
+SETUP = os.environ.get('YESTERDESK_NT_ACCOUNT_SETUP', str(ROOT / '.local/bridge/account-setup'))
+HELPER = 'usr/local/libexec/yesterdesk-nt-account'
+ACTION = 'usr/share/polkit-1/actions/org.yesterdesk-nt.account.policy'
+OLD_RULE = 'etc/polkit-1/rules.d/50-yesterdesk-nt-accounts.rules'
+NETWORK_HELPER = 'usr/local/libexec/yesterdesk-nt-network'
+NETWORK_ACTION = 'usr/share/polkit-1/actions/org.yesterdesk-nt.network.policy'
+SETUP_HELPER = 'usr/local/libexec/yesterdesk-nt-setup-root'
+SETUP_ACTION = 'usr/share/polkit-1/actions/org.yesterdesk-nt.setup.policy'
 USER = pwd.getpwuid(os.getuid() or 65534).pw_name
 
 
@@ -33,11 +33,11 @@ class Accounts(unittest.TestCase):
         self.root = Path(temporary.name)
         self.helpers = self.root / 'bridge'
         self.helpers.mkdir()
-        self.source = self.helpers / 'win4wine-account'
+        self.source = self.helpers / 'yesterdesk-nt-account'
         self.source.write_bytes(b'\x7fELF helper \x00\xff')
-        self.network_source = self.helpers / 'win4wine-network'
+        self.network_source = self.helpers / 'yesterdesk-nt-network'
         self.network_source.write_bytes(b'\x7fELF network \x00\xff')
-        (self.helpers / 'win4wine-setup-root').write_bytes(b'\x7fELF setup \x00\xff')
+        (self.helpers / 'yesterdesk-nt-setup-root').write_bytes(b'\x7fELF setup \x00\xff')
         self.system = self.root / 'system'
 
     def path(self, name):
@@ -66,20 +66,20 @@ class Accounts(unittest.TestCase):
         self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
         action = self.path(ACTION).read_text()
         self.assertEqual(self.path(ACTION).stat().st_mode & 0o777, 0o644)
-        self.assertIn('org.win4wine.account', action)
+        self.assertIn('org.yesterdesk-nt.account', action)
         # One password for the changes of a wizard (session/account.c's keeper).
         self.assertIn('<allow_active>auth_admin_keep</allow_active>', action)
         self.assertIn('<allow_any>no</allow_any>', action)
-        self.assertIn('<annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/win4wine-account<',
+        self.assertIn('<annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/yesterdesk-nt-account<',
                       action)
         # The Repair's helper: its own copy and action, after a password too.
         network = self.path(NETWORK_HELPER)
         self.assertEqual(network.read_bytes(), b'\x7fELF network \x00\xff')
         self.assertEqual(network.stat().st_mode & 0o777, 0o755)
         network_action = self.path(NETWORK_ACTION).read_text()
-        self.assertIn('org.win4wine.network', network_action)
+        self.assertIn('org.yesterdesk-nt.network', network_action)
         self.assertIn('<allow_active>auth_admin_keep</allow_active>', network_action)
-        self.assertIn('/usr/local/libexec/win4wine-network', network_action)
+        self.assertIn('/usr/local/libexec/yesterdesk-nt-network', network_action)
         # The settings tool's: the update after a password each time, the login screen without.
         self.assertEqual(self.path(SETUP_HELPER).read_bytes(), b'\x7fELF setup \x00\xff')
         self.assertEqual(self.path(SETUP_HELPER).stat().st_mode & 0o777, 0o755)
@@ -87,8 +87,8 @@ class Accounts(unittest.TestCase):
         allowed = {name: (a.find('defaults/allow_active').text, a.find('defaults/allow_any').text,
                           [n.text for n in a.iter('annotate')]) for name, a in actions.items()}
         self.assertEqual(allowed, {
-            'org.win4wine.setup': ('auth_admin', 'no', ['/' + SETUP_HELPER, 'broker']),
-            'org.win4wine.login-screen': ('yes', 'no', ['/' + SETUP_HELPER, 'login-screen'])})
+            'org.yesterdesk-nt.setup': ('auth_admin', 'no', ['/' + SETUP_HELPER, 'broker']),
+            'org.yesterdesk-nt.login-screen': ('yes', 'no', ['/' + SETUP_HELPER, 'login-screen'])})
         # A new installation has no rule, and nothing it writes lets anyone through.
         self.assertFalse(self.path(OLD_RULE).exists())
         for path in self.system.rglob('*'):
@@ -135,7 +135,7 @@ class Accounts(unittest.TestCase):
         self.assertEqual(self.run_setup('--undo', user=None).returncode, 0)  # nothing there to take back
 
     def test_user_names(self):
-        for name in ('Bad Name', 'no-such-user-win4wine', 'root'):
+        for name in ('Bad Name', 'no-such-user-yesterdesk-nt', 'root'):
             done = self.run_setup(user=name)
             self.assertEqual(done.returncode, 1, name)
             self.assertFalse(self.system.exists(), name)

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The settings tool's Linux side: w4w setup-tool (w4w/internal/setuptool) with
-win4wine-setup-root (session/setup-root.c), on a made-up checkout with its own
-remote and a made-up system ($WIN4WINE_TEST_ROOT): nothing runs as root.
+yesterdesk-nt-setup-root (session/setup-root.c), on a made-up checkout with its own
+remote and a made-up system ($YESTERDESK_NT_TEST_ROOT): nothing runs as root.
 
     tests/setup_tool.py
 
-$WIN4WINE_W4W and $WIN4WINE_SETUP_ROOT are the programs, .local/bin/w4w and
-.local/bridge/win4wine-setup-root by default."""
+$YESTERDESK_NT_W4W and $YESTERDESK_NT_SETUP_ROOT are the programs, .local/bin/w4w and
+.local/bridge/yesterdesk-nt-setup-root by default."""
 import fcntl
 import json
 import os
@@ -19,8 +19,8 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-W4W = os.environ.get('WIN4WINE_W4W', str(ROOT / '.local/bin/w4w'))
-HELPER = os.environ.get('WIN4WINE_SETUP_ROOT', str(ROOT / '.local/bridge/win4wine-setup-root'))
+W4W = os.environ.get('YESTERDESK_NT_W4W', str(ROOT / '.local/bin/w4w'))
+HELPER = os.environ.get('YESTERDESK_NT_SETUP_ROOT', str(ROOT / '.local/bridge/yesterdesk-nt-setup-root'))
 # Stands for scripts/setup.sh: its headings, sudo with its status, output and folder, a download,
 # and with .local/sessions the session of a shell that it adds.
 SETUP = r'''#!/bin/bash
@@ -40,8 +40,8 @@ printf '\r##   10.0%%\r#####   62.4%%\r' >&2
 echo; echo '=== XP prefix'
 echo '=== Login screen and cursors'
 if [ -f "$root/.local/sessions" ]; then
-    mkdir -p "$WIN4WINE_TEST_ROOT/usr/share/xsessions"
-    touch "$WIN4WINE_TEST_ROOT/usr/share/xsessions/$2-shell.desktop"
+    mkdir -p "$YESTERDESK_NT_TEST_ROOT/usr/share/xsessions"
+    touch "$YESTERDESK_NT_TEST_ROOT/usr/share/xsessions/$2-shell.desktop"
 fi
 sleep 100 & # what stays behind does not hold the job up
 git -C "$root" rev-parse HEAD > "$root/.local/setup-tool/installed"
@@ -56,11 +56,11 @@ class SetupTool(unittest.TestCase):
         self.addCleanup(lambda: subprocess.run(['pkill', '-f', '^sleep 100$'], check=False))
         self.home, self.system, self.origin = self.top / 'home', self.top / 'system', self.top / 'origin'
         self.home.mkdir()
-        self.env = {'HOME': str(self.home), 'PATH': os.environ['PATH'], 'WIN4WINE_TEST_ROOT': str(self.system),
+        self.env = {'HOME': str(self.home), 'PATH': os.environ['PATH'], 'YESTERDESK_NT_TEST_ROOT': str(self.system),
                     'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_AUTHOR_NAME': 'a', 'GIT_AUTHOR_EMAIL': 'a@b',
                     'GIT_COMMITTER_NAME': 'a', 'GIT_COMMITTER_EMAIL': 'a@b', 'WINEPREFIX': '/wrong',
-                    'WIN4WINE_SHELL': 'xp', 'WIN4WINE_SETUP_WINDOW': str(self.top / 'window'),
-                    'WIN4WINE_RELEASES': f'file://{self.top}/latest.json'}
+                    'YESTERDESK_NT_SHELL': 'xp', 'YESTERDESK_NT_SETUP_WINDOW': str(self.top / 'window'),
+                    'YESTERDESK_NT_RELEASES': f'file://{self.top}/latest.json'}
         (self.top / 'window').write_text(f'#!/bin/sh\necho "$@" >> {self.top}/windows\n')
         (self.top / 'window').chmod(0o755)
         (self.origin / 'scripts').mkdir(parents=True)
@@ -74,7 +74,7 @@ class SetupTool(unittest.TestCase):
         self.git(self.top, 'clone', '-q', str(self.origin), str(self.checkout))
         (self.checkout / '.local/bin').mkdir(parents=True)
         shutil.copy2(W4W, self.checkout / '.local/bin/w4w')
-        self.put(self.system / 'usr/local/libexec/win4wine-setup-root', Path(HELPER).read_bytes()).chmod(0o755)
+        self.put(self.system / 'usr/local/libexec/yesterdesk-nt-setup-root', Path(HELPER).read_bytes()).chmod(0o755)
         for shell in ('xp', 'win2k'):
             self.install(shell)
 
@@ -96,7 +96,7 @@ class SetupTool(unittest.TestCase):
 
     def install(self, shell, locale='ja_JP.UTF-8', greeter=False):
         config = {'xp': 'session.json', 'win2k': 'win2k-session.json'}[shell]
-        self.put(self.home / '.config/win4wine' / config, json.dumps({'locale': locale}))
+        self.put(self.home / '.config/yesterdesk-nt' / config, json.dumps({'locale': locale}))
         self.put(self.system / f'usr/share/xsessions/{shell}-shell.desktop', '')
         if greeter:
             self.put(self.system / f'usr/share/xgreeters/{shell}-greeter.desktop', f'Exec={shell}\n')
@@ -159,9 +159,9 @@ class SetupTool(unittest.TestCase):
         self.assertEqual(said, [f'as root b {self.checkout} x y', str(os.getuid()), 'problem', 'the input'])
         environment = (self.checkout / '.local/environment').read_text()
         self.assertNotIn('WINEPREFIX', environment)
-        self.assertNotIn('WIN4WINE_SHELL', environment)
+        self.assertNotIn('YESTERDESK_NT_SHELL', environment)
         self.assertEqual(self.tool('check')['available'], '0')
-        self.assertEqual((self.top / 'windows').read_text(), 'C:\\xp\\linux-apps\\win4wine-settings.exe /finished\n')
+        self.assertEqual((self.top / 'windows').read_text(), 'C:\\xp\\linux-apps\\yesterdesk-nt-settings.exe /finished\n')
         self.tool('seen')
         self.assertEqual(self.tool('progress')['job'], '')
 
@@ -209,7 +209,7 @@ class SetupTool(unittest.TestCase):
                          ('failed', '処理が途中で止まりました。もう一度実行してください。'))
 
     def test_refused(self):
-        helper = self.system / 'usr/local/libexec/win4wine-setup-root'
+        helper = self.system / 'usr/local/libexec/yesterdesk-nt-setup-root'
         helper.write_text('#!/bin/sh\nexit 126\n')
         self.release('v1.1.0')
         self.tool('update')
@@ -261,7 +261,7 @@ class SetupTool(unittest.TestCase):
         (self.checkout / '.local/setup-tool/daily.json').write_text('{"time": 1000}')
         self.tool('daily')
         time.sleep(0.3)
-        self.assertEqual((self.top / 'windows').read_text(), 'C:\\xp\\linux-apps\\win4wine-settings.exe /new v1.1.0\n')
+        self.assertEqual((self.top / 'windows').read_text(), 'C:\\xp\\linux-apps\\yesterdesk-nt-settings.exe /new v1.1.0\n')
         (self.checkout / '.local/setup-tool/daily.json').write_text('{"time": 1000}')
         self.tool('settings', 'daily=0')
         self.tool('daily')
@@ -283,23 +283,23 @@ class SetupTool(unittest.TestCase):
         self.assertIn('error', self.tool('switch', 'shell=win7'))
         self.greeters()
         self.assertNotIn('error', self.tool('switch', 'shell=win2k'))
-        self.assertEqual((self.system / 'etc/win4wine/login-session').read_text(), 'win2k-shell\n')
+        self.assertEqual((self.system / 'etc/yesterdesk-nt/login-session').read_text(), 'win2k-shell\n')
         # The fixed name, and the shells' own names for a LightDM started before the fixed name came.
-        for name in ('win4wine', 'xp', 'win2k'):
-            self.assertIn('\nExec=/usr/local/libexec/win4wine-win2k-greeter\n',
+        for name in ('yesterdesk-nt', 'xp', 'win2k'):
+            self.assertIn('\nExec=/usr/local/libexec/yesterdesk-nt-win2k-greeter\n',
                           (self.system / f'usr/share/xgreeters/{name}-greeter.desktop').read_text(), name)
         self.assertFalse((self.system / 'usr/share/xgreeters/win7-greeter.desktop').exists())
         self.assertIn('user-session=win2k-shell',
                       (self.system / 'etc/lightdm/lightdm.conf.d/95-xp-greeter.conf').read_text())
         self.assertNotIn('error', self.tool('switch', 'shell=xp'))
-        self.assertEqual((self.system / 'etc/win4wine/login-session').read_text(), 'xp-shell\n')
+        self.assertEqual((self.system / 'etc/yesterdesk-nt/login-session').read_text(), 'xp-shell\n')
 
     def test_switch_without_its_login_screen(self):
         """A shell set up without --greeter: the session changes, the screen stays, and the user is told."""
         self.install('xp', greeter=True)
         seat = self.put(self.system / 'etc/lightdm/lightdm.conf.d/95-xp-greeter.conf',
-                        '[Seat:*]\ngreeter-session=win4wine-greeter\nuser-session=xp-shell\n')
-        shown = self.put(self.system / 'usr/share/xgreeters/win4wine-greeter.desktop', 'Exec=xp\n')
+                        '[Seat:*]\ngreeter-session=yesterdesk-nt-greeter\nuser-session=xp-shell\n')
+        shown = self.put(self.system / 'usr/share/xgreeters/yesterdesk-nt-greeter.desktop', 'Exec=xp\n')
         done = subprocess.run([HELPER, 'login-screen', 'win2k-shell'], env=self.env, capture_output=True, text=True)
         self.assertEqual(done.returncode, 3, done.stderr)
         for language, words in (('ja', 'Windows 2000 のログイン画面が入っていない'),
@@ -308,7 +308,7 @@ class SetupTool(unittest.TestCase):
             self.assertNotIn('error', answer)
             self.assertIn(words, answer['notice'])
             self.assertIn('scripts/setup.sh --shell win2k --greeter', answer['notice'])
-        self.assertEqual((self.system / 'etc/win4wine/login-session').read_text(), 'win2k-shell\n')
+        self.assertEqual((self.system / 'etc/yesterdesk-nt/login-session').read_text(), 'win2k-shell\n')
         self.assertIn('win2k|Windows 2000|Japanese|From the next login|', self.tool('status')['shell'])
         self.assertEqual(shown.read_text(), 'Exec=xp\n')
         self.assertEqual((self.system / 'usr/share/xgreeters/xp-greeter.desktop').read_text(), 'Exec=xp\n')
@@ -318,12 +318,12 @@ class SetupTool(unittest.TestCase):
         self.assertNotIn('notice', self.tool('switch', 'shell=xp'))
 
     def test_update_adds_login_screens(self):
-        """Where win4wine's login screens are used, every shell's setup is asked for
+        """Where yesterdesk-nt's login screens are used, every shell's setup is asked for
         its files, the screen shown staying; a shell still without one ends the job well."""
         self.install('xp', greeter=True)
         self.put(self.system / 'etc/lightdm/lightdm.conf.d/95-xp-greeter.conf',
-                 '[Seat:*]\ngreeter-session=win4wine-greeter\nuser-session=xp-shell\n')
-        self.put(self.system / 'etc/win4wine/login-session', 'win2k-shell\n')
+                 '[Seat:*]\ngreeter-session=yesterdesk-nt-greeter\nuser-session=xp-shell\n')
+        self.put(self.system / 'etc/yesterdesk-nt/login-session', 'win2k-shell\n')
         self.release('v1.1.0')
         self.tool('update')
         self.assertEqual(self.finish()['jobstatus'], 'done', (self.checkout / '.local/setup-tool/job.log').read_text())
@@ -334,7 +334,7 @@ class SetupTool(unittest.TestCase):
         for name in ('win7-shell', '../../xp-shell', 'windows7-shell', '', 'gone-shell'):
             done = subprocess.run([HELPER, 'login-screen', name], env=self.env, capture_output=True, text=True)
             self.assertEqual(done.returncode, 2, name)
-        self.assertFalse((self.system / 'etc/win4wine/login-session').exists())
+        self.assertFalse((self.system / 'etc/yesterdesk-nt/login-session').exists())
 
     def test_add(self):
         self.greeters()
@@ -347,7 +347,7 @@ class SetupTool(unittest.TestCase):
                          ('add', 'done', 'ReactOS', 4))
         self.assertEqual(self.runs(), ['--shell reactos --lang ja --dpi 120 --greeter-keep'])
         # The login screen stays the present shell's.
-        self.assertEqual((self.system / 'etc/win4wine/login-session').read_text(), 'xp-shell\n')
+        self.assertEqual((self.system / 'etc/yesterdesk-nt/login-session').read_text(), 'xp-shell\n')
 
     def test_add_and_switch(self):
         """The next login is the new shell's, whose session file comes with it."""
@@ -357,16 +357,16 @@ class SetupTool(unittest.TestCase):
         self.assertEqual(self.finish()['jobstatus'], 'done',
                          (self.checkout / '.local/setup-tool/job.log').read_text())
         self.assertEqual(self.runs()[-1], '--shell reactos --lang en --greeter-keep')
-        self.assertEqual((self.system / 'etc/win4wine/login-session').read_text(), 'reactos-shell\n')
+        self.assertEqual((self.system / 'etc/yesterdesk-nt/login-session').read_text(), 'reactos-shell\n')
         self.assertEqual((self.checkout / '.local/setup-tool/next').read_text(), 'reactos-shell\n')
 
     def test_packaged(self):
-        """In a package's copy the package updates, and win4wine-setup adds shells."""
-        self.put(self.checkout / '.win4wine-packaged', 'v9.9.9\n/opt/package build\n')
+        """In a package's copy the package updates, and yesterdesk-nt-setup adds shells."""
+        self.put(self.checkout / '.yesterdesk-nt-packaged', 'v9.9.9\n/opt/package build\n')
         self.assertEqual(self.tool('status')['version'], 'v9.9.9')
         self.assertEqual(self.tool('check'), {'packaged': '1'})
-        self.assertIn('win4wine-setup', self.tool('update', 'lang=en')['error'])
-        self.assertIn('win4wine-setup', self.tool('add', 'shell=reactos')['error'])
+        self.assertIn('yesterdesk-nt-setup', self.tool('update', 'lang=en')['error'])
+        self.assertIn('yesterdesk-nt-setup', self.tool('add', 'shell=reactos')['error'])
         self.assertEqual(self.runs(), [])
 
     def test_broker_ends_with_the_tool(self):
@@ -375,7 +375,7 @@ class SetupTool(unittest.TestCase):
         self.tool('update')
         self.finish()
         for _ in range(50):
-            left = subprocess.run(['pgrep', '-f', f'^{self.system}/usr/local/libexec/win4wine-setup-root broker$'],
+            left = subprocess.run(['pgrep', '-f', f'^{self.system}/usr/local/libexec/yesterdesk-nt-setup-root broker$'],
                                   capture_output=True, text=True).stdout.split()
             if not left:
                 return

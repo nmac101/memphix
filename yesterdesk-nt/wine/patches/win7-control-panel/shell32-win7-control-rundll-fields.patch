@@ -20,7 +20,7 @@ Wine took the whole line as the file and opened nothing.
 Change: in the Windows 7 shell, "file.cpl,applet,parameters" and "file.cpl
 applet,parameters" are read by position; the parameters are taken whole
 from the command line.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  dlls/shell32/control.c | 84 ++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 82 insertions(+), 2 deletions(-)
@@ -42,7 +42,7 @@ index ce08113..850d68d 100644
              extraPmts = extraPmtsBuf;
      }
  
-+    /* win4wine: as Windows 7 (measured with an applet that logs its
++    /* yesterdesk-nt: as Windows 7 (measured with an applet that logs its
 +     * messages), "file.cpl,applet,parameters" is read by position: the file
 +     * ends at the first comma, or at a space after ".cpl" ("desk.cpl
 +     * desk,@Themes /Action:OpenTheme /file:"%1"" opens a .theme file); the
@@ -51,7 +51,7 @@ index ce08113..850d68d 100644
 +     * is, quotes included, even when it starts with @ (Personalization's
 +     * Window Color runs "desk.cpl,Advanced,@Advanced"). Without that second
 +     * comma the applet gets no parameters. */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && (win7_params = wcsdup(wszCmd)))
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && (win7_params = wcsdup(wszCmd)))
 +    {
 +        WCHAR *file = win7_params, *field = NULL, *params = NULL, *p, *cpl;
 +        BOOL in_quotes = FALSE;

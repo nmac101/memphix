@@ -23,7 +23,7 @@ buttons.
 Change: a Windows 7 layout in MSGBOX_OnInit with the band painted on
 WM_ERASEBKGND; comctl32 6 blends PBS_DEFAULTED_ANIMATING over
 PBS_DEFAULTED on a timer and draws the glow over the fill on another.
-All for WIN4WINE_SHELL=win7.
+All for YESTERDESK_NT_SHELL=win7.
 Evidence: tests/msgbox-layout.c gives Windows 7's rectangles for one to
 four buttons with and without icons; a test window's message box is
 pixel-identical apart from ClearType's colors and the pulse's phase;
@@ -127,7 +127,7 @@ index cc8764a..a079334 100644
 @@ -96,8 +96,12 @@ typedef struct _BUTTON_INFO
          HANDLE  image; /* Duplicated handle used for drawing. */
      } u;
-     BOOL             start_button; /* the external taskbar's Start button (Win4WineStartButton) */
+     BOOL             start_button; /* the external taskbar's Start button (YesterDeskNtStartButton) */
 +    DWORD            pulse_start; /* Windows 7's default button: when it began to pulse, or 0 */
  } BUTTON_INFO;
  
@@ -234,7 +234,7 @@ index 009f385..5e0a2de 100644
  #include "winternl.h"
  #include "dlgs.h"
  #include "user_private.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "resources.h"
  #include "wine/debug.h"
  
@@ -247,7 +247,7 @@ index 009f385..5e0a2de 100644
 +                                     IDCANCEL, IDIGNORE, IDTRYAGAIN,
 +                                     IDCONTINUE, IDHELP };
 +
-+/* The shell sessions' layouts (win4wine): the shown buttons in their order;
++/* The shell sessions' layouts (yesterdesk-nt): the shown buttons in their order;
 + * WIDTH grows to the widest caption and PADDING. */
 +static unsigned int MSGBOX_GetButtons( HWND hwnd, HDC hdc, HWND buttons[10], int padding, int *width )
 +{
@@ -306,7 +306,7 @@ index 009f385..5e0a2de 100644
 +    MSGBOX_Move( item, x, y, cx, cy );
 +}
 +
-+#define WIN7_BAND_PROP L"Win4WineMessageBoxBand"
++#define WIN7_BAND_PROP L"YesterDeskNtMessageBoxBand"
 +
 +/* Windows 7's message boxes, for the Windows 7 shell session (measured on
 + * SP1 with tests/msgbox-layout.c): the icon at 25,32; the text 8 pixels
@@ -394,7 +394,7 @@ index 009f385..5e0a2de 100644
          NtUserDestroyWindow(GetDlgItem(hwnd, IDHELP));
      }
  
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    {
 +        MSGBOX_Win7Layout( hwnd, lpmb, lpszText );
 +        HeapFree( GetProcessHeap(), 0, buffer );

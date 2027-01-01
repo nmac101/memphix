@@ -10,11 +10,11 @@
 #                           has the same)
 #
 # It writes:
-#   win4wine-wine-LABEL-linux-ARCH.tar.xz    .local/wine-install as win4wine-wine-LABEL/,
+#   yesterdesk-nt-wine-LABEL-linux-ARCH.tar.xz    .local/wine-install as yesterdesk-nt-wine-LABEL/,
 #                                            with Wine's licenses and those of the
 #                                            libraries in its libs/ (LICENSES/); ARCH is
 #                                            amd64 or 386, the machine it was built on
-#   win4wine-wine-LABEL-source.tar.xz        the patched Wine source it was built from,
+#   yesterdesk-nt-wine-LABEL-source.tar.xz        the patched Wine source it was built from,
 #                                            with wine/ of this checkout (build.sh,
 #                                            upstream.env, patches): the corresponding
 #                                            source that the LGPL asks for
@@ -32,14 +32,14 @@ case $(uname -m) in
     i?86) arch=386 pe=i386 ;;
     *) echo "Wine is packaged on x86_64 or i386, not $(uname -m)" >&2; exit 1 ;;
 esac
-[[ -f $install/lib/wine/$pe-windows/win4wine-controls.dll && -x $install/bin/wine ]] ||
+[[ -f $install/lib/wine/$pe-windows/yesterdesk-nt-controls.dll && -x $install/bin/wine ]] ||
     { echo "$install is not a Wine install built by wine/build.sh" >&2; exit 1; }
 [[ $(git -C "$src" rev-parse HEAD) == "$WINE_COMMIT" ]] ||
     { echo "$src is not the Wine source of wine/upstream.env" >&2; exit 1; }
-[[ $(cat "$src/.git/win4wine-patches" 2>/dev/null) == "$(cat "$install/win4wine-patches")" ]] ||
+[[ $(cat "$src/.git/yesterdesk-nt-patches" 2>/dev/null) == "$(cat "$install/yesterdesk-nt-patches")" ]] ||
     { echo "$src is not patched as $install was built: run wine/build.sh again" >&2; exit 1; }
 
-name=win4wine-wine-$label
+name=yesterdesk-nt-wine-$label
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$out"
@@ -49,7 +49,7 @@ cp -a "$install" "$stage/$name"
 licenses=$stage/$name/LICENSES
 mkdir -p "$licenses/libs"
 cp "$src"/{LICENSE,COPYING.LIB,AUTHORS} "$licenses/"
-cp "$root/LICENSE" "$licenses/win4wine-LICENSE"
+cp "$root/LICENSE" "$licenses/yesterdesk-nt-LICENSE"
 # Libraries that Wine builds into its PE modules (libs/zlib, libs/png, ...)
 for lib in "$src"/libs/*/; do
     lib=${lib%/}
@@ -61,17 +61,17 @@ for lib in "$src"/libs/*/; do
     mkdir -p "$licenses/libs/${lib##*/}"
     cp "${notices[@]}" "$licenses/libs/${lib##*/}/"
 done
-cat > "$stage/$name/README.win4wine" <<EOF
-This is Wine $WINE_TAG ($WINE_COMMIT) with the patches of win4wine
-(win4wine/wine/patches of https://github.com/nmac101/yesterdesk), built by its
-win4wine/wine/build.sh with WIN4WINE_RELEASE=1 on Debian 13 (trixie), $arch.
+cat > "$stage/$name/README.yesterdesk-nt" <<EOF
+This is Wine $WINE_TAG ($WINE_COMMIT) with the patches of yesterdesk-nt
+(yesterdesk-nt/wine/patches of https://github.com/nmac101/yesterdesk), built by its
+yesterdesk-nt/wine/build.sh with YESTERDESK_NT_RELEASE=1 on Debian 13 (trixie), $arch.
 
 It is an unofficial build, not made or supported by the Wine project
 (WineHQ). It contains no Microsoft files.
 
 Use it with: scripts/setup.sh --wine-install /path/to/$name ...
 The checkout should have the same wine/patches as this build
-(win4wine-patches here is their digest; setup.sh warns when it differs).
+(yesterdesk-nt-patches here is their digest; setup.sh warns when it differs).
 
 Wine is free software under the GNU Lesser General Public License,
 version 2.1 or later (LICENSES/COPYING.LIB, LICENSES/LICENSE). The libraries
@@ -88,14 +88,14 @@ files=("$name-linux-$arch.tar.xz")
 if [[ ${WINE_PACKAGE_SOURCE:-} != no ]]; then
     mkdir -p "$stage/$name-source"
     tar -C "$src" --exclude=.git -cf - . | tar -C "$stage/$name-source" -xf -
-    mkdir -p "$stage/$name-source/win4wine"
-    cp -a "$root/wine/build.sh" "$root/wine/upstream.env" "$root/wine/patches" "$stage/$name-source/win4wine/"
-    cp "$root/LICENSE" "$stage/$name-source/win4wine/LICENSE"
-    cat > "$stage/$name-source/README.win4wine" <<EOF
+    mkdir -p "$stage/$name-source/yesterdesk-nt"
+    cp -a "$root/wine/build.sh" "$root/wine/upstream.env" "$root/wine/patches" "$stage/$name-source/yesterdesk-nt/"
+    cp "$root/LICENSE" "$stage/$name-source/yesterdesk-nt/LICENSE"
+    cat > "$stage/$name-source/README.yesterdesk-nt" <<EOF
 The source of $name-linux-*.tar.xz: Wine $WINE_TAG
-($WINE_COMMIT) with win4wine's patches applied. win4wine/ has the
+($WINE_COMMIT) with yesterdesk-nt's patches applied. yesterdesk-nt/ has the
 patches and the script that applied them and built it (build.sh, run with
-WIN4WINE_RELEASE=1 from win4wine/ of the repository).
+YESTERDESK_NT_RELEASE=1 from yesterdesk-nt/ of the repository).
 EOF
     tar -C "$stage" -cf - "$name-source" | xz -T0 -6 > "$out/$name-source.tar.xz"
     files+=("$name-source.tar.xz")

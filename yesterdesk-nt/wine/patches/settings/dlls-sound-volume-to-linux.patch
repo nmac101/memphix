@@ -27,7 +27,7 @@ calls the registered callbacks on changes. In the XP, ReactOS and Windows
 2000 shells the mixer's master line is the endpoint volume, with one
 channel and no source line, and its callbacks get MM_MIXM_CONTROL_CHANGE.
 ONEBYID takes the line from the control in the session.
-Scope: winepulse acts only with WIN4WINE_SETTINGS (set by the session);
+Scope: winepulse acts only with YESTERDESK_NT_SETTINGS (set by the session);
 elsewhere, and with ALSA, OSS or CoreAudio, the endpoint volume is Wine's
 as before. The mixer changes only in the XP, ReactOS and Windows 2000
 shells (Windows 2000's Volume Control and Sounds and Multimedia use the
@@ -66,7 +66,7 @@ index 61efcc8..90ed9ea 100644
      LONG ref;
      float master_vol;
      BOOL mute;
-+    /* win4wine: the device, for the system's volume (endpoint_volume) */
++    /* yesterdesk-nt: the device, for the system's volume (endpoint_volume) */
 +    char *device;
 +    EDataFlow flow;
 +    /* the callbacks, while there are any in the watched list */
@@ -77,7 +77,7 @@ index 61efcc8..90ed9ea 100644
 +    BOOL seen_mute;
  } AEVImpl;
  
-+/* win4wine: the endpoints with callbacks, and the thread that tells them of
++/* yesterdesk-nt: the endpoints with callbacks, and the thread that tells them of
 + * the system's changes. */
 +static struct list watched = LIST_INIT(watched);
 +static CRITICAL_SECTION watch_lock;
@@ -415,7 +415,7 @@ index 61efcc8..90ed9ea 100644
      TRACE("(%p)->(%p)\n", iface, mask);
      if (!mask)
          return E_POINTER;
-+    /* win4wine: the system's mixer does the volume and the mute. */
++    /* yesterdesk-nt: the system's mixer does the volume and the mute. */
 +    if (SUCCEEDED(system_volume(This, 0, NULL, NULL)))
 +    {
 +        *mask = ENDPOINT_HARDWARE_SUPPORT_VOLUME | ENDPOINT_HARDWARE_SUPPORT_MUTE;
@@ -454,7 +454,7 @@ index 3df13e9..7cfd252 100644
      UINT *err;
  };
  
-+/* win4wine: the device's own volume (IAudioEndpointVolume), the system's
++/* yesterdesk-nt: the device's own volume (IAudioEndpointVolume), the system's
 + * mixer where the driver has one: PulseAudio's or PipeWire's sink or source.
 + * No pointers: the same layout for 32-bit and 64-bit callers. */
 +#define ENDPOINT_VOLUME_LEVEL 0x1
@@ -562,7 +562,7 @@ index 7c8d872..5e92093 100644
      return STATUS_SUCCESS;
  }
  
-+/* win4wine: IAudioEndpointVolume as the system's volume. With WIN4WINE_SETTINGS
++/* yesterdesk-nt: IAudioEndpointVolume as the system's volume. With YESTERDESK_NT_SETTINGS
 + * (the session), the device's volume and mute are those of its PulseAudio or
 + * PipeWire sink or source (the default one for the default device), and a
 + * change made elsewhere is reported (wait_endpoint_change). The level is
@@ -611,7 +611,7 @@ index 7c8d872..5e92093 100644
 +
 +static BOOL endpoint_volume_wanted(void)
 +{
-+    return getenv("WIN4WINE_SETTINGS") != NULL;
++    return getenv("YESTERDESK_NT_SETTINGS") != NULL;
 +}
 +
 +/* Connected to the server, with the lock held; FALSE when it is not there. */
@@ -773,7 +773,7 @@ index fa1c446..16e03f7 100644
  #include "audioclient.h"
  #include "audiopolicy.h"
 +#include "endpointvolume.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #include "wine/debug.h"
  
@@ -781,7 +781,7 @@ index fa1c446..16e03f7 100644
  
      ISimpleAudioVolume *volume;
  
-+    /* win4wine: in the XP, ReactOS and Windows 2000 shells the mixer's master
++    /* yesterdesk-nt: in the XP, ReactOS and Windows 2000 shells the mixer's master
 +     * volume and mute are the device's own (the system's, mmdevapi), as on XP */
 +    IAudioEndpointVolume *endpoint;
 +    IAudioEndpointVolumeCallback endpoint_notify;
@@ -793,7 +793,7 @@ index fa1c446..16e03f7 100644
      return NULL;
  }
  
-+/* win4wine: the open mixers that asked for callbacks, for MM_MIXM_CONTROL_CHANGE */
++/* yesterdesk-nt: the open mixers that asked for callbacks, for MM_MIXM_CONTROL_CHANGE */
 +struct mixer_client
 +{
 +    HMIXER hmix;
@@ -876,11 +876,11 @@ index fa1c446..16e03f7 100644
 +
 +static void WINMM_SetupMMDeviceEndpoint(WINMM_MMDevice *mmdevice, IMMDevice *device)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
 +    IAudioEndpointVolume *endpoint;
 +    DWORD mask = 0;
 +
-+    if (shell != WIN4WINE_SHELL_XP && shell != WIN4WINE_SHELL_REACTOS && shell != WIN4WINE_SHELL_WIN2K)
++    if (shell != YESTERDESK_NT_SHELL_XP && shell != YESTERDESK_NT_SHELL_REACTOS && shell != YESTERDESK_NT_SHELL_WIN2K)
 +        return;
 +    if (FAILED(IMMDevice_Activate(device, &IID_IAudioEndpointVolume, CLSCTX_INPROC_SERVER, NULL,
 +                                  (void **)&endpoint)))
@@ -912,7 +912,7 @@ index fa1c446..16e03f7 100644
      return MMSYSERR_NOERROR;
  }
  
-+/* win4wine: whether the mixer's master line is the system's volume (the XP,
++/* yesterdesk-nt: whether the mixer's master line is the system's volume (the XP,
 + * ReactOS and Windows 2000 shells, with winepulse). It then has no source line: Wine's
 + * would be the process's own volume, beside the master in XP's Volume Control. */
 +#define WINMM_MXDM_SYSTEMVOLUME (MXDM_USER + 0x100)
@@ -921,9 +921,9 @@ index fa1c446..16e03f7 100644
 +
 +static BOOL WINMM_MixerSystemVolume(WINMM_MMDevice *mmdevice)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
 +
-+    if(shell != WIN4WINE_SHELL_XP && shell != WIN4WINE_SHELL_REACTOS && shell != WIN4WINE_SHELL_WIN2K)
++    if(shell != YESTERDESK_NT_SHELL_XP && shell != YESTERDESK_NT_SHELL_REACTOS && shell != YESTERDESK_NT_SHELL_WIN2K)
 +        return FALSE;
 +    /* The device thread has the device enumerator. */
 +    if(!WINMM_StartDevicesThread())
@@ -1049,7 +1049,7 @@ index fa1c446..16e03f7 100644
  
      ++mmdevice->mixer_count;
  
-+    if((fdwOpen & CALLBACK_TYPEMASK) != CALLBACK_NULL && win4wine_shell() != WIN4WINE_SHELL_NONE){
++    if((fdwOpen & CALLBACK_TYPEMASK) != CALLBACK_NULL && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_NONE){
 +        EnterCriticalSection(&mixer_clients_lock);
 +        if(mixer_client_count == mixer_client_size){
 +            UINT size = max(8, mixer_client_size * 2);
@@ -1106,9 +1106,9 @@ index fa1c446..16e03f7 100644
              return MMSYSERR_INVALPARAM;
          if(lpmlcW->cbmxctrl < sizeof(MIXERCONTROLW))
              return MMSYSERR_INVALPARAM;
-+        /* win4wine: the control says the line, which comes back in dwLineID
++        /* yesterdesk-nt: the control says the line, which comes back in dwLineID
 +         * (XP's Volume Control leaves it unset). */
-+        if(win4wine_shell() != WIN4WINE_SHELL_NONE && lpmlcW->dwControlID <= 3){
++        if(yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_NONE && lpmlcW->dwControlID <= 3){
 +            lpmlcW->dwLineID = lpmlcW->dwControlID < 2 ? 0xFFFF0000 : 0;
 +            if(lpmlcW->dwLineID == 0 && WINMM_MixerSystemVolume(mmdevice))
 +                return MIXERR_INVALCONTROL;
@@ -1148,7 +1148,7 @@ index fa1c446..16e03f7 100644
                  sizeof(info->Target.szPname));
      }
  
-+    /* win4wine: one level for all channels, the system's balance stays as it
++    /* yesterdesk-nt: one level for all channels, the system's balance stays as it
 +     * is (XP's Volume Control shows a balance for two). */
 +    if(!info->cConnections)
 +        info->cChannels = 1;

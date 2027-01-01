@@ -6,7 +6,7 @@ Windows 7.
 Wine before: shell32 got the version that the program gets: 6.2 (Build 9200)
 without a manifest for later Windows versions, or 10.0.
 Change: GetVersionExW, called from shell32.dll, returns 6.1.7601.
-Scope: only with WIN4WINE_SHELL=win7.
+Scope: only with YESTERDESK_NT_SHELL=win7.
 ---
 diff --git a/dlls/kernelbase/version.c b/dlls/kernelbase/version.c
 --- a/dlls/kernelbase/version.c
@@ -15,7 +15,7 @@ diff --git a/dlls/kernelbase/version.c b/dlls/kernelbase/version.c
  
  #include "kernelbase.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(ver);
  
@@ -23,13 +23,13 @@ diff --git a/dlls/kernelbase/version.c b/dlls/kernelbase/version.c
  }
  
  
-+/* win4wine: whether RET is in shell32, in the Windows 7 shell. That is Windows
++/* yesterdesk-nt: whether RET is in shell32, in the Windows 7 shell. That is Windows
 + * 7's own, and ShellAbout shows the version it gets here. */
 +static BOOL is_win7_shell32( void *ret )
 +{
 +    HMODULE module;
 +
-+    return win4wine_shell() == WIN4WINE_SHELL_WIN7 &&
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 &&
 +           GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 +                               ret, &module ) && module == GetModuleHandleW( L"shell32.dll" );
 +}

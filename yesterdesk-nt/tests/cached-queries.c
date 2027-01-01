@@ -59,7 +59,7 @@ int main(void)
 
     station = GetProcessWindowStation();
     check(station != NULL && GetProcessWindowStation() == station, "the window station twice");
-    other = CreateWindowStationA("win4wine-test", 0, GENERIC_ALL, NULL);
+    other = CreateWindowStationA("yesterdesk-nt-test", 0, GENERIC_ALL, NULL);
     if (other)
     {
         check(SetProcessWindowStation(other) && GetProcessWindowStation() == other, "another window station");

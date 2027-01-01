@@ -8,13 +8,13 @@ shlexec.cpp and CShellLink.cpp, explorer's traywnd.cpp); the shell
 process then shows the folder window.
 Wine before: explorer.exe is Wine's desktop manager in the external
 shell's prefix, so these commands opened Wine's own folder browser.
-Change: with the opt-in and WIN4WINE_FOLDER_SHELL naming an executable,
+Change: with the opt-in and YESTERDESK_NT_FOLDER_SHELL naming an executable,
 explorer.exe started without /desktop runs that executable with the
 same command line and exits. The desktop manager is unchanged. The
 sessions of all three shells set the variable.
 Evidence: ReactOS 0.4.16 sources; session screenshots of the Start
 menu's Control Panel and Search.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and WIN4WINE_FOLDER_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and YESTERDESK_NT_FOLDER_SHELL.
 ---
  programs/explorer/explorer.c | 30 ++++++++++++++++++++++++++++++
  1 file changed, 30 insertions(+)
@@ -27,7 +27,7 @@ index 1854144..89a064b 100644
  #include "wine/debug.h"
  #include "explorer_private.h"
  #include "resource.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  #include <initguid.h>
  #include <windows.h>
@@ -35,7 +35,7 @@ index 1854144..89a064b 100644
      }
  }
  
-+/* With the external shell opt-in, WIN4WINE_FOLDER_SHELL names the external
++/* With the external shell opt-in, YESTERDESK_NT_FOLDER_SHELL names the external
 + * shell's own explorer: folder windows that programs open by running
 + * explorer.exe go to it, while this explorer stays the desktop manager. */
 +static BOOL forward_to_folder_shell( const WCHAR *cmdline )
@@ -46,8 +46,8 @@ index 1854144..89a064b 100644
 +    DWORD len, size;
 +    BOOL ret;
 +
-+    if (!win4wine_external_shell()) return FALSE;
-+    len = GetEnvironmentVariableW( L"WIN4WINE_FOLDER_SHELL", shell, ARRAY_SIZE(shell) );
++    if (!yesterdesk_nt_external_shell()) return FALSE;
++    len = GetEnvironmentVariableW( L"YESTERDESK_NT_FOLDER_SHELL", shell, ARRAY_SIZE(shell) );
 +    if (!len || len >= ARRAY_SIZE(shell)) return FALSE;
 +    size = len + wcslen( cmdline ) + 4;
 +    if (!(line = malloc( size * sizeof(WCHAR) ))) return FALSE;

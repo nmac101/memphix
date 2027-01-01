@@ -18,7 +18,7 @@ desktop's thread writes the modes that differ from those it saw last to
 the registry. A program's own change is reported by the driver as well;
 the program notes the time on the desktop window, and reports less than
 3 seconds after it are not taken for a change made outside.
-Scope: the external shells only (WIN4WINE_EXTERNAL_SHELL).
+Scope: the external shells only (YESTERDESK_NT_EXTERNAL_SHELL).
 ---
 diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
 --- a/dlls/win32u/sysparams.c
@@ -27,13 +27,13 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
      return ret;
  }
  
-+/* win4wine: when a program last changed the display settings, on the desktop window */
-+static const WCHAR settings_changedW[] = {'_','_','w','i','n','4','w','i','n','e','_','d','i','s','p','l','a','y','_',
++/* yesterdesk-nt: when a program last changed the display settings, on the desktop window */
++static const WCHAR settings_changedW[] = {'_','_','y','e','s','t','e','r','d','e','s','k','_','n','t','_','d','i','s','p','l','a','y','_',
 +                                          's','e','t','t','i','n','g','s','_','c','h','a','n','g','e','d',0};
 +
 +static void mark_program_change(void)
 +{
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +        NtUserSetProp( get_desktop_window(), settings_changedW, ULongToHandle( NtGetTickCount() | 1 ) );
 +}
 +

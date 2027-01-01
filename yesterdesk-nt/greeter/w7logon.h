@@ -9,7 +9,7 @@
 
 #include "welcome.h"
 
-#define W7_CONFIG "/etc/win4wine/win7-greeter.json"
+#define W7_CONFIG "/etc/yesterdesk-nt/win7-greeter.json"
 
 enum {
     W7_IDS_PASSWORD = 13001, W7_IDS_WRONG = 11601, W7_IDS_OK = 12125, W7_IDS_SWITCH_USER = 12123,

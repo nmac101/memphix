@@ -1,6 +1,6 @@
 #!/bin/sh
 # time-zone-lookup.sh WINE time-zone-lookup.exe
-# In a shell session's environment (WIN4WINE_EXTERNAL_SHELL set) Wine tries the
+# In a shell session's environment (YESTERDESK_NT_EXTERNAL_SHELL set) Wine tries the
 # zone of the last search first, if it was for the same thing. That has to find
 # the zone that a search of all of them finds, after another zone and again.
 wine=$1 exe=$2 bad=0 n=0

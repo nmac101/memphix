@@ -1,4 +1,4 @@
-# win4wine-setup OPTIONS: scripts/setup.sh
+# yesterdesk-nt-setup OPTIONS: scripts/setup.sh
 if [[ $EUID -eq 0 ]]; then
     echo 'Run this as the user who will log in, not as root' >&2
     exit 2

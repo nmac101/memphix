@@ -51,14 +51,14 @@ def frame_for(w):
         return None
     for child in root.query_tree().children:
         try:
-            hwnd = prop(child, '_WIN4WINE_HWND')
+            hwnd = prop(child, '_YESTERDESK_NT_HWND')
             if hwnd and pairs.get(hwnd[0]) == w.id and child.get_attributes().map_state == X.IsViewable:
                 return child
         except error.BadWindow:
             pass  # destroyed since the query, e.g. during withdrawal and remap
 
 def frame_icon():
-    hwnd = prop(frame, '_WIN4WINE_HWND')[0]
+    hwnd = prop(frame, '_YESTERDESK_NT_HWND')[0]
     wine = os.environ.get('WINE', 'wine')
     inspect = Path(__file__).resolve().parents[1] / '.local/bridge/inspect.exe'
     result = subprocess.run([wine, str(inspect), 'icon', f'{hwnd:x}'],
@@ -114,7 +114,7 @@ def caption_image():
 
 def visible_task_icon(pixels):
     for child in root.query_tree().children:
-        cls = child.get_full_property(atom('_WIN4WINE_CLASS'), X.AnyPropertyType)
+        cls = child.get_full_property(atom('_YESTERDESK_NT_CLASS'), X.AnyPropertyType)
         if not cls or bytes(cls.value).rstrip(b'\0').lower() != b'shell_traywnd' or hidden(child):
             continue
         g, screen = child.get_geometry(), root.get_geometry()
@@ -260,7 +260,7 @@ try:
     assert frame.id not in prop(root, '_NET_CLIENT_LIST')
     popup = root.create_window(10, 10, 60, 60, 0, X.CopyFromParent,
                                X.InputOutput, X.CopyFromParent, background_pixel=0x505080)
-    popup.change_property(atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, b'DV2ControlHost')
+    popup.change_property(atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, b'DV2ControlHost')
     popup.set_wm_name('Start popup must not become a task')
     popup.map()
     d.flush()
@@ -294,7 +294,7 @@ try:
     pointer('mousemove', x, y, 'click', '--repeat', 2, '--delay', 100, 1)
     wait(lambda: prop(native, '_NET_WM_STATE') and native.get_geometry().width > before[2], 'caption double click maximizes')
     wait(paired, 'maximized frame encloses native client')
-    hwnd=prop(frame,'_WIN4WINE_HWND')[0]
+    hwnd=prop(frame,'_YESTERDESK_NT_HWND')[0]
     def public_frame():
         result=subprocess.run([os.environ.get('WINE', 'wine'), str(Path(__file__).resolve().parents[1] / '.local/bridge/inspect.exe'), 'frame', f'{hwnd:x}'],
             stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=dict(os.environ,WINEDEBUG='-all'), timeout=10)

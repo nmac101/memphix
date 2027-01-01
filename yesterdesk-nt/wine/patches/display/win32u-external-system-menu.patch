@@ -11,7 +11,7 @@ owned by the caller, serialized with the user lock and freed for destroyed
 windows. Owner-defined entries and disabled commands are not mirrored, and
 reverting only discards the caller's copy.
 Evidence: tests/system-menu.c.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0010.
 ---
  dlls/win32u/menu.c | 54 ++++++++++++++++++++++++++++++++++++++++++++++++++++--
@@ -25,7 +25,7 @@ index dda7d11..307932e 100644
  #include "ntuser_private.h"
  #include "wine/server.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(menu);
  WINE_DECLARE_DEBUG_CHANNEL(accel);
@@ -84,7 +84,7 @@ index dda7d11..307932e 100644
      {
 -        if (is_window( hwnd )) FIXME( "not supported on other process window %p\n", hwnd );
 -        return 0;
-+        if (!win4wine_external_shell())
++        if (!yesterdesk_nt_external_shell())
 +        {
 +            if (is_window( hwnd )) FIXME( "not supported on other process window %p\n", hwnd );
 +            return 0;

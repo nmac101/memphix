@@ -9,14 +9,14 @@ import (
 	"strconv"
 	"strings"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/stage"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/stage"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 const description = `Set classic/Luna, the Start menu, the DPI and the font smoothing of a dedicated prefix; only what is given changes.
@@ -129,7 +129,7 @@ func Main(args []string) int {
 	}
 	env := winerun.Env(nil, "WINEDLLOVERRIDES=explorer,shell32,shdocvw,browseui,shlwapi,uxtheme=b;mscoree,mshtml=")
 	if win2k {
-		env = winerun.Env(env, "WIN4WINE_EXTERNAL_SHELL=1", "WIN4WINE_SHELL=win2k")
+		env = winerun.Env(env, "YESTERDESK_NT_EXTERNAL_SHELL=1", "YESTERDESK_NT_SHELL=win2k")
 	}
 	run := func(e []string, cmd ...string) {
 		if _, err := winerun.Run(winerun.Opts{Env: e, Check: true}, cmd...); err != nil {
@@ -191,7 +191,7 @@ func Main(args []string) int {
 		reg(desktop, "FontSmoothingOrientation", "1", "REG_DWORD")
 	}
 	if theme != "" {
-		run(winerun.Env(env, "WIN4WINE_EXTERNAL_SHELL=1"), wine, themeHelper, theme)
+		run(winerun.Env(env, "YESTERDESK_NT_EXTERNAL_SHELL=1"), wine, themeHelper, theme)
 		// The wallpaper of XP's themes: none over the classic theme's blue-grey
 		// (Windows Classic.theme), Bliss with Windows XP's (luna.theme).
 		wallpaper := ""

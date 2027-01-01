@@ -6,7 +6,7 @@ calls it, "rundll32.exe user32.dll,LockWorkStation" and others.
 Windows behavior: LockWorkStation asks for the workstation to be locked and
 returns without waiting.
 Wine before: a stub that failed with ERROR_CALL_NOT_IMPLEMENTED.
-Change: when WIN4WINE_LOCK_REQUEST names a file, write "lock" to it and
+Change: when YESTERDESK_NT_LOCK_REQUEST names a file, write "lock" to it and
 return TRUE. The session supervisor watches the file and shows its lock
 screen (greeter/xp-lock.py). XP's explorer does not register Win+L (a
 +relay trace of RegisterHotKey and LockWorkStation: XP leaves it to
@@ -15,7 +15,7 @@ win32u (in the XP session) delivers an L pressed with the Windows key to
 no program. Without that, Wine saw only the Windows key go down and up
 under the lock screen, and opened the Start menu on unlocking
 (win32u-external-task-list-keys).
-Scope: LockWorkStation changes only when WIN4WINE_LOCK_REQUEST is set,
+Scope: LockWorkStation changes only when YESTERDESK_NT_LOCK_REQUEST is set,
 which the session does when it can lock the screen; Win+L is kept from
 programs in the XP session.
 ---
@@ -35,7 +35,7 @@ index 56c875b..768b744 100644
 +
 +    /* An external shell session locks the screen itself. As on Windows, the
 +     * call only asks for it and does not wait for the screen to be locked. */
-+    if (GetEnvironmentVariableW( L"WIN4WINE_LOCK_REQUEST", path, MAX_PATH ) - 1 < MAX_PATH - 1)
++    if (GetEnvironmentVariableW( L"YESTERDESK_NT_LOCK_REQUEST", path, MAX_PATH ) - 1 < MAX_PATH - 1)
 +    {
 +        HANDLE file = CreateFileW( path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS,
 +                                   FILE_ATTRIBUTE_NORMAL, NULL );
@@ -66,7 +66,7 @@ index 863042a..1a6e749 100644
 +        /* Win+L locks the screen and no program gets it, as on Windows. The
 +         * session's window manager asks for the lock and passes the key on,
 +         * so that the Windows key does not count as pressed alone. */
-+        if (msg->wParam == 'L' && win4wine_shell() == WIN4WINE_SHELL_XP &&
++        if (msg->wParam == 'L' && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP &&
 +            ((NtUserGetKeyState( VK_LWIN ) | NtUserGetKeyState( VK_RWIN )) & 0x8000) &&
 +            !((NtUserGetKeyState( VK_CONTROL ) | NtUserGetKeyState( VK_SHIFT ) |
 +               NtUserGetKeyState( VK_MENU )) & 0x8000))

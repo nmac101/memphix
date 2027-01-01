@@ -201,8 +201,8 @@ char *w2k_winlogon_string(W2kAssets *a, guint32 number)
 gboolean w2k_session_assets(char **root, char **lang)
 {
     const char *xdg = g_getenv("XDG_CONFIG_HOME");
-    char *config = xdg && *xdg ? g_build_filename(xdg, "win4wine/win2k-session.json", NULL)
-                               : g_build_filename(g_get_home_dir(), ".config/win4wine/win2k-session.json", NULL);
+    char *config = xdg && *xdg ? g_build_filename(xdg, "yesterdesk-nt/win2k-session.json", NULL)
+                               : g_build_filename(g_get_home_dir(), ".config/yesterdesk-nt/win2k-session.json", NULL);
     char *text = NULL, *prefix = NULL;
     *root = *lang = NULL;
     /* The session's own prefix first (the supervisor's environment), then the configuration's. */

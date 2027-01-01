@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 func put(t *testing.T, root string, files map[string]string) {
@@ -443,7 +443,7 @@ func tree(t *testing.T, dir string) string {
 		if d.Name() == stateDir {
 			return filepath.SkipDir
 		}
-		if id, _ := identify(path); !strings.HasSuffix(path, ".win4wine") {
+		if id, _ := identify(path); !strings.HasSuffix(path, ".yesterdesk-nt") {
 			fmt.Fprintln(&out, path, id)
 		}
 		return nil

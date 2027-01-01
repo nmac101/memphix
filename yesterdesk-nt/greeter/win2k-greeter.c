@@ -10,7 +10,7 @@
  * filled in and the password field holding the focus, so logging on is typing
  * the password and pressing Enter. "Press Ctrl-Alt-Delete to begin" comes first
  * only when the configuration asks for it ("ctrl_alt_del": true in
- * /etc/win4wine/win2k-greeter.json; off by default, as on a Windows 2000
+ * /etc/yesterdesk-nt/win2k-greeter.json; off by default, as on a Windows 2000
  * machine with DisableCAD set). When those files or LightDM's library are
  * missing, it starts the usual greeter instead ("fallback",
  * lightdm-gtk-greeter by default).
@@ -20,8 +20,8 @@
  * its "Windows is shutting down..." line.
  *
  * For tests: --assets DIR and --lang LANG stand for the configuration where
- * there is no /etc/win4wine/win2k-greeter.json (--ctrl-alt-del for its
- * "ctrl_alt_del": true), and WIN4WINE_GREETER_FAKE for LightDM (greeter/ldm.c).
+ * there is no /etc/yesterdesk-nt/win2k-greeter.json (--ctrl-alt-del for its
+ * "ctrl_alt_del": true), and YESTERDESK_NT_GREETER_FAKE for LightDM (greeter/ldm.c).
  *
  * bridge-wm/build.sh builds it into .local/bridge/win2k-greeter. */
 #define _GNU_SOURCE
@@ -334,7 +334,7 @@ int main(int argc, char **argv)
     };
     static const GreeterScreen win2k = {
         .name = "win2k-greeter", .summary = "A LightDM greeter that looks like Windows 2000's logon screen.",
-        .config = W2K_CONFIG, .unavailable = "the logon screen is not available", .cursor_theme = "win4wine-win2k",
+        .config = W2K_CONFIG, .unavailable = "the logon screen is not available", .cursor_theme = "yesterdesk-nt-win2k",
         .options = options, .open = open_files, .begin = begin, .render = render, .caret = caret, .key = key,
         .motion = motion, .press = press, .release = release, .ldm = {answer_prompt, log_message, on_complete},
     };

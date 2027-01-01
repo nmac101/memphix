@@ -20,7 +20,7 @@ Change: in the Windows 7 session a workstation's registry version has
 VER_SUITE_SINGLEUSERTS, wineboot adds VER_SUITE_TERMINAL to the shared
 data's suite mask and sets its console session to 1, and
 WinStationDisconnect of the current session writes "switch" to the
-session's lock request file (WIN4WINE_LOCK_REQUEST, as LockWorkStation does
+session's lock request file (YESTERDESK_NT_LOCK_REQUEST, as LockWorkStation does
 since patch user32-lock-work-station-request): the session locks the screen
 and then runs dm-tool switch-to-greeter. prefix/win7.py sets the license
 value.
@@ -42,7 +42,7 @@ index 5a11a6f..7956caf 100644
  #include "wine/debug.h"
  #include "ntdll_misc.h"
  #include "ddk/wdm.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(ver);
  
@@ -50,10 +50,10 @@ index 5a11a6f..7956caf 100644
          }
  
          /* FIXME: get wSuiteMask */
-+        /* win4wine: Windows 7 (SP1, Professional) reports Single User
++        /* yesterdesk-nt: Windows 7 (SP1, Professional) reports Single User
 +         * Terminal Services; its shlwapi's IsOS(OS_FASTUSERSWITCHING), which
 +         * the Start menu's Switch User needs, is FALSE without it. */
-+        if (version->wProductType == VER_NT_WORKSTATION && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++        if (version->wProductType == VER_NT_WORKSTATION && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +            version->wSuiteMask = VER_SUITE_SINGLEUSERTS;
      }
  
@@ -66,7 +66,7 @@ index 5a6fb79..8c36907 100644
  #include "winternl.h"
  #include "wine/debug.h"
  #include "winsta.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(winsta);
  
@@ -75,7 +75,7 @@ index 5a6fb79..8c36907 100644
      return TRUE;
  }
 +
-+/* win4wine: in an external shell's session, disconnecting the console session
++/* yesterdesk-nt: in an external shell's session, disconnecting the console session
 + * (Windows 7's Start menu "Switch User") locks the screen and shows the display
 + * manager's logon screen: the session's supervisor reads the request (as
 + * LockWorkStation's, patch user32-lock-work-station-request) and the lock screen switches to the logon
@@ -87,7 +87,7 @@ index 5a6fb79..8c36907 100644
 +    DWORD written;
 +    BOOL ret;
 +
-+    if (!win4wine_external_shell() || GetEnvironmentVariableW( L"WIN4WINE_LOCK_REQUEST", path, MAX_PATH ) - 1 >= MAX_PATH - 1)
++    if (!yesterdesk_nt_external_shell() || GetEnvironmentVariableW( L"YESTERDESK_NT_LOCK_REQUEST", path, MAX_PATH ) - 1 >= MAX_PATH - 1)
 +        return FALSE;
 +    file = CreateFileW( path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
 +    if (file == INVALID_HANDLE_VALUE)
@@ -129,9 +129,9 @@ index 7e23967..f627fb8 100644
 +++ b/programs/wineboot/wineboot.c
 @@ -83,6 +83,7 @@
  #include <newdev.h>
- #include "wine/win4wine.h"
+ #include "wine/yesterdesk_nt.h"
  #include "resource.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(wineboot);
  
@@ -139,7 +139,7 @@ index 7e23967..f627fb8 100644
      data->NtMajorVersion              = version.dwMajorVersion;
      data->NtMinorVersion              = version.dwMinorVersion;
      data->SuiteMask                   = version.wSuiteMask;
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && (version.wSuiteMask & VER_SUITE_SINGLEUSERTS))
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && (version.wSuiteMask & VER_SUITE_SINGLEUSERTS))
 +    {
 +        /* Windows 7 SP1 Professional: SuiteMask 0x110 (GetVersionEx 0x100), console session 1 */
 +        data->SuiteMask |= VER_SUITE_TERMINAL;

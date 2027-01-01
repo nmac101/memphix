@@ -17,13 +17,13 @@ import (
 	"regexp"
 	"strings"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/omap"
-	"win4wine/w4w/internal/pe"
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/omap"
+	"yesterdesk-nt/w4w/internal/pe"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 const usage = `Registry entries of XP's own self-registration, for chosen classes.

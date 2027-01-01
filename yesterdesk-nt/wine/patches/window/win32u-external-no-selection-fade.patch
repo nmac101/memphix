@@ -6,7 +6,7 @@ XP behavior: with "Fade out menu items after clicking" (SPI_GETSELECTIONFADE,
 on by XP's default UserPreferencesMask) the shell shows the chosen item in
 a layered window whose opacity it lowers to 0 over about 350 ms.
 Wine before: winex11 sets that opacity as _NET_WM_WINDOW_OPACITY, which
-neither the X11 session (no compositing manager) nor win4wine's labwc
+neither the X11 session (no compositing manager) nor yesterdesk-nt's labwc
 shows, so the item stayed opaque until the window went. When the shell
 was slow (Firefox starting), the log-off and shutdown dialogs' capture of
 the screen was taken before that and kept the item in the grey background.
@@ -16,7 +16,7 @@ Evidence: the nested X11 session no longer maps the fade window (polled
 every 10 ms); in the test VM with Firefox starting, the classic menu's
 log off and shutdown items left the item on the grey screen before the
 change and not after it.
-Scope: only with WIN4WINE_EXTERNAL_SHELL; the setting itself is kept.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; the setting itself is kept.
 ---
  dlls/win32u/sysparams.c | 4 ++++
  1 file changed, 4 insertions(+)
@@ -29,10 +29,10 @@ index 0534cf5..5418255 100644
          break;
      case SPI_GETSELECTIONFADE:
          ret = get_entry( &entry_SELECTIONFADE, val, ptr );
-+        /* win4wine: the X server and win4wine's compositor show no window
++        /* yesterdesk-nt: the X server and yesterdesk-nt's compositor show no window
 +         * opacity, so the shell's fade of a chosen menu item stays opaque
 +         * until it ends, and a screen capture can keep it */
-+        if (ret && ptr && win4wine_external_shell()) *(BOOL *)ptr = FALSE;
++        if (ret && ptr && yesterdesk_nt_external_shell()) *(BOOL *)ptr = FALSE;
          break;
      case SPI_SETSELECTIONFADE:
          ret = set_entry( &entry_SELECTIONFADE, val, ptr, winini );

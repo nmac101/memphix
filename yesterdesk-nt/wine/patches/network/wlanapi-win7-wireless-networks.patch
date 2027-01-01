@@ -18,7 +18,7 @@ Wine before: only the network in use was listed, the other functions were
 stubs, and wlanhlp.dll, nlaapi.dll and wlansvc did not exist.
 Change:
 - wlanapi: the networks come from the session's settings helper
-  ($WIN4WINE_SETTINGS wifi-list and wifi-scan, NetworkManager), read in a
+  ($YESTERDESK_NT_SETTINGS wifi-list and wifi-scan, NetworkManager), read in a
   thread and kept for 30 seconds; connecting, disconnecting and "Connect
   automatically" are its wifi-connect, wifi-disconnect and
   wifi-autoconnect. A new network counts once the notifications have told
@@ -46,7 +46,7 @@ Locking: no lock is held while a callback runs, except the one that keeps
 the notifications in order. WlanMM.dll closes a handle of nlaapi's while it
 has a lock that its own callback waits for. tests/wlan-notify.c does the same.
 Scope: wlanapi.dll in the Windows 7 shell only
-(win4wine_shell() == WIN4WINE_SHELL_WIN7). The service and the two new
+(yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7). The service and the two new
 libraries are there for all.
 ---
  configure                 |   6 +
@@ -457,7 +457,7 @@ index 0000000..be21f20
 +++ b/dlls/wlanapi/keydlg.c
 @@ -0,0 +1,355 @@
 +/*
-+ * The question for a wireless network's key (win4wine)
++ * The question for a wireless network's key (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public
@@ -1280,7 +1280,7 @@ diff --git a/dlls/wlanapi/wireless.c b/dlls/wlanapi/wireless.c
 +static int run_helper( const char *arg1, const char *arg2, const char *arg3, const char *arg4, const char *arg5 )
 +{
 +    char helper[1024], *argv[7];
-+    DWORD len = GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) );
++    DWORD len = GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) );
 +
 +    if (!len || len >= sizeof(helper)) return -1;
 +    argv[0] = helper;
@@ -2178,7 +2178,7 @@ index 0000000..fda80f6
 +++ b/dlls/wlanapi/wlanapi.rc
 @@ -0,0 +1,33 @@
 +/*
-+ * The question for a wireless network's key (win4wine)
++ * The question for a wireless network's key (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public
@@ -2708,7 +2708,7 @@ index c22714e..0407ccc 100644
  HKR,Parameters,"ServiceDll",,"%11%\dnsrslvr.dll"
  HKLM,%CurrentVersionNT%\SvcHost,"LocalServiceNetworkRestricted",0x00010008,"Dnscache"
  
-+; win4wine: WLAN AutoConfig. Windows 7's wireless networks want it running
++; yesterdesk-nt: WLAN AutoConfig. Windows 7's wireless networks want it running
 +; (dlls/wlansvc). In AudioSrv's group, so that no other svchost runs.
 +[WlansvcService]
 +AddReg=WlansvcServiceKeys

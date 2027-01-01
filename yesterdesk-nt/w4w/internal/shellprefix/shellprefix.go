@@ -19,12 +19,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 // Must panics with ERR (an uncaught exception in Python).
@@ -106,11 +106,11 @@ func Env(path, locale string) []string {
 }
 
 // OtherLocale tells whether the session that is being started
-// (WIN4WINE_LOCALE, from the supervisor) runs in another language or country
+// (YESTERDESK_NT_LOCALE, from the supervisor) runs in another language or country
 // than LOCALE, the prefix's. Wine then sets its fonts up for that one at each
 // login, and there is no use in setting them up for the prefix's before.
 func OtherLocale(locale string) bool {
-	session := os.Getenv("WIN4WINE_LOCALE")
+	session := os.Getenv("YESTERDESK_NT_LOCALE")
 	if session == "" {
 		return false
 	}

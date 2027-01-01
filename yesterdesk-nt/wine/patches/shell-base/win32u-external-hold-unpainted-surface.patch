@@ -52,7 +52,7 @@ index 9d34962..23cae11 100644
  
 +static BOOL get_update_flags( HWND hwnd, HWND *child, UINT *flags );
 +
-+/* win4wine: the surfaces of top-level windows just shown, kept off the screen
++/* yesterdesk-nt: the surfaces of top-level windows just shown, kept off the screen
 + * until the window and its children have painted, for at most HOLD_MS. */
 +#define HELD_SURFACES 8
 +#define HOLD_MS 300
@@ -74,7 +74,7 @@ index 9d34962..23cae11 100644
 +/*******************************************************************
 + *           hold_window_surface
 + *
-+ * win4wine: keep the surface of top-level window HWND, just shown, off the
++ * yesterdesk-nt: keep the surface of top-level window HWND, just shown, off the
 + * screen until the window has painted. A new surface starts white, and the
 + * first flush (an idle wait, or 50 ms of work) came while XP's Start menu was
 + * still painting its children: it showed as a white box for about 100 ms on
@@ -137,7 +137,7 @@ index 9d34962..23cae11 100644
      void *color_bits;
  
 +    /* the bounds stay dirty, for the flush after its paint */
-+    if (win4wine_external_shell() && surface_held( surface )) return;
++    if (yesterdesk_nt_external_shell() && surface_held( surface )) return;
 +
      window_surface_lock( surface );
  
@@ -162,7 +162,7 @@ index 4c04f64..56c97c4 100644
              new_surface != &dummy_surface && !is_layered && (swp_flags & SWP_SHOWWINDOW) &&
              !get_class_long_ptr( hwnd, GCLP_HBRBACKGROUND, FALSE ))
              copy_screen_to_new_surface( hwnd, &new_rects->window );
-+        if (win4wine_external_shell() && !is_child && new_surface &&
++        if (yesterdesk_nt_external_shell() && !is_child && new_surface &&
 +            new_surface != &dummy_surface && !is_layered && (swp_flags & SWP_SHOWWINDOW))
 +            hold_window_surface( new_surface, hwnd );
          if (old_surface)
@@ -196,26 +196,26 @@ index 99a2e5a..7f19a99 100644
          (NtUserGetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_LAYERED))
 +    {
          data->preserve_no_redraw = FALSE;
-+        /* win4wine: a top-level window that the window manager maps again (a
++        /* yesterdesk-nt: a top-level window that the window manager maps again (a
 +         * window restored by Show Desktop or from the taskbar) shows the
 +         * screen rather than an X background of black until its surface is
 +         * drawn: Notepad flashed black as Win+D brought it back. */
-+        data->show_through = win4wine_external_shell() &&
++        data->show_through = yesterdesk_nt_external_shell() &&
 +            !(NtUserGetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_LAYERED) &&
 +            NtUserGetAncestor( hwnd, GA_PARENT ) == NtUserGetDesktopWindow();
 +    }
      else if (swp_flags & SWP_SHOWWINDOW)
          /* A popup whose class has no background brush never erases what lies
           * under it either; XP's shut down screen reads that back to dim it. */
-         data->preserve_no_redraw = win4wine_external_shell() &&
+         data->preserve_no_redraw = yesterdesk_nt_external_shell() &&
              ((swp_flags & SWP_NOREDRAW) || !NtUserGetClassLongPtrW( hwnd, GCLP_HBRBACKGROUND ));
  
-+    /* win4wine: until a popup just shown has painted (win32u holds its surface
++    /* yesterdesk-nt: until a popup just shown has painted (win32u holds its surface
 +     * back), the screen shows through it rather than an X background of black:
 +     * XP's Show Desktop covers the screen with such a window, which flashed. */
 +    if ((NtUserGetWindowLongW( hwnd, GWL_STYLE ) & WS_POPUP) &&
 +        !(NtUserGetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_LAYERED) && (swp_flags & SWP_SHOWWINDOW))
-+        data->show_through = win4wine_external_shell();
++        data->show_through = yesterdesk_nt_external_shell();
 +
      ret = !!data->whole_window; /* use default surface if we don't have a window */
      release_win_data( data );

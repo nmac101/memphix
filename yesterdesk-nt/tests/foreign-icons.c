@@ -212,7 +212,7 @@ int wmain(int argc, WCHAR **argv)
     HICON borrowed, copy, local;
     DWORD expected, start;
     unsigned int i;
-    BOOL enabled = GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL", NULL, 0) != 0;
+    BOOL enabled = GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0) != 0;
     /* --owner EXE: the owner is another build of this test, e.g. the x86_64
      * one for a 32-bit reader (WoW64, as the XP taskbar reads 64-bit windows). */
     const WCHAR *owner = argc > 2 && !wcscmp(argv[1], L"--owner") ? argv[2] : NULL;

@@ -34,7 +34,7 @@ index 7b37c1e..09c3936 100644
      s->Context = ctxt;
  }
  
-+/* win4wine: whether TCP/IP takes the adapter's address from DHCP, as Windows
++/* yesterdesk-nt: whether TCP/IP takes the adapter's address from DHCP, as Windows
 + * keeps it in TCP/IP's parameters for the adapter (EnableDHCP); without them,
 + * as before. ReactOS's Internet Protocol (TCP/IP) Properties offer the choice
 + * from here, and Wine's setupapi writes the Linux system's (patch setupapi-reactos-network-adapters). */

@@ -38,7 +38,7 @@ static LRESULT CALLBACK clock_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         BeginPaint(hwnd,&paint); EndPaint(hwnd,&paint);
         return 0;
     }
-    if (msg == WM_NCDESTROY && !GetPropW(hwnd, L"Win4WineClockTheme")) ++destroyed;
+    if (msg == WM_NCDESTROY && !GetPropW(hwnd, L"YesterDeskNtClockTheme")) ++destroyed;
     if (msg == WM_PRINTCLIENT)
     {
         RECT rect;
@@ -74,14 +74,14 @@ int wmain(void)
     a = CreateCompatibleBitmap(screen,100,50); e = CreateCompatibleBitmap(screen,100,50);
     old_a = SelectObject(actual,a); old_e = SelectObject(expected,e); ReleaseDC(NULL,screen);
 
-    SetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL);
+    SetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL);
     clock = CreateWindowW(L"TrayClockWClass",L"12:34",WS_CHILD,20,0,70,30,parent,NULL,cls.hInstance,NULL);
     SetWindowTheme(clock,L"TrayNotify",NULL);
     SendMessageW(clock,WM_PRINTCLIENT,(WPARAM)actual,PRF_CLIENT);
     if (GetPixel(actual,10,10)!=marker || native_paints!=1) failed=1;
     DestroyWindow(clock);
 
-    SetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",L"1");
+    SetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",L"1");
     clock = CreateWindowW(L"TrayClockWClass",L"12:34",WS_CHILD,20,0,70,30,parent,NULL,cls.hInstance,NULL);
     SetWindowTheme(clock,L"TrayNotify",NULL);
     SendMessageW(clock,WM_TIMER,1,0); SendMessageW(clock,WM_LBUTTONUP,0,0);

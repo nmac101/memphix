@@ -4,7 +4,7 @@
  *   security-time-test.exe [DIR [ROUNDS]]     DIR defaults to C:\windows\system32
  *
  * Prints the entries and the best round's time in total and per entry. Compare
- * a wineserver started with WIN4WINE_EXTERNAL_SHELL=1 (server-external-stored-dacl acts) with one
+ * a wineserver started with YESTERDESK_NT_EXTERNAL_SHELL=1 (server-external-stored-dacl acts) with one
  * started without it. */
 #include <windows.h>
 #include <stdio.h>

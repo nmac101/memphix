@@ -1,6 +1,6 @@
 # 設計の要点
 
-win4wine の主な判断とその理由を、話題ごとにまとめたものです。
+yesterdesk-nt の主な判断とその理由を、話題ごとにまとめたものです。
 
 ## 守っていること
 
@@ -11,7 +11,7 @@ win4wine の主な判断とその理由を、話題ごとにまとめたもの�
 - **流出した Windows のソースコードを使いません。** 決まりの全体は [AGENTS.md](../AGENTS.md) にあります。
 - **Microsoft のファイルはリポジトリに入れません。** XP の画素や文字列も入れず、測った規則と数値だけを置きます。
   文字列や画像は、利用者の ISO から実行時に読みます。
-- **普通の Wine のアプリの挙動は変えません。** XP のシェルのための変更は opt-in（`WIN4WINE_EXTERNAL_SHELL`）に限ります
+- **普通の Wine のアプリの挙動は変えません。** XP のシェルのための変更は opt-in（`YESTERDESK_NT_EXTERNAL_SHELL`）に限ります
   （[patches.md](patches.md)）。
 
 ## どの部品を XP のものにするか
@@ -53,7 +53,7 @@ XP のシェルと同じ Wine、bridge、supervisor で、ほかの Windows 系�
 - **Windows 7**（[windows7.md](windows7.md)、実験的）: 64bit のシェルを使います（prefix が WoW64 なので、64bit のまま動かせます）。
   登録は、XP のように 1 つずつ確かめて手で書くには多すぎる（DirectUI、プロパティ システム、既知のフォルダなど）ので、
   **使うファイルの部品のマニフェスト**（WinSxS）が登録するものを入れます。インストール済みの Windows のレジストリは移しません。
-  Windows 7 のためだけの Wine の挙動は `WIN4WINE_SHELL=win7` のときだけ効かせ、XP と ReactOS のシェルには影響させません。
+  Windows 7 のためだけの Wine の挙動は `YESTERDESK_NT_SHELL=win7` のときだけ効かせ、XP と ReactOS のシェルには影響させません。
   例外として、アプリのファイルのダイアログを Windows 7 の形にするため、ダイアログが読み込む DLL（shell32 など 10 個）は
   アプリにも使わせます。Wine 自身のプログラムは Wine の DLL のままで、うまく動かないアプリも Wine の DLL に戻せます
   （[windows7.md](windows7.md) の「どのプログラムが Windows 7 の DLL を使うか」）。

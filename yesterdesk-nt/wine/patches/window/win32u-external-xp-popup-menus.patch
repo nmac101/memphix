@@ -16,7 +16,7 @@ Change: the same as XP.
 Evidence: the desktop's context menu equals XP's above its last separator,
 apart from keyboard cue underlines. tests/menu-separator.c gives XP's
 states for all eleven items.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0071.
 ---
  dlls/win32u/menu.c | 60 ++++++++++++++++++++++++++++++++++++++++++++++--------
@@ -32,7 +32,7 @@ index 307932e..09e7984 100644
          menu->fType |= MFT_SEPARATOR;
 +    /* XP reports every separator as grayed, also those from MENUEX resources
 +     * and InsertMenuItem (tests/menu-separator.c). */
-+    if ((menu->fType & MFT_SEPARATOR) && win4wine_external_shell())
++    if ((menu->fType & MFT_SEPARATOR) && yesterdesk_nt_external_shell())
 +        menu->fState |= MFS_GRAYED;
  
      TRACE( "to: %s\n", debugstr_menuitem( menu ));
@@ -47,7 +47,7 @@ index 307932e..09e7984 100644
 + * the reference XP machine. */
 +static BOOL xp_popup_menus(void)
 +{
-+    return win4wine_external_shell();
++    return yesterdesk_nt_external_shell();
 +}
 +
 +static HBITMAP get_xp_arrow_bitmap(void)

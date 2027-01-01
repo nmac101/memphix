@@ -46,7 +46,7 @@ diff --git a/dlls/user32/winproc.c b/dlls/user32/winproc.c
  #include "dbt.h"
  #include "wine/asm.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(msg);
  WINE_DECLARE_DEBUG_CHANNEL(relay);
@@ -55,7 +55,7 @@ diff --git a/dlls/user32/winproc.c b/dlls/user32/winproc.c
  
  
 -LRESULT dispatch_win_proc_params( struct win_proc_params *params )
-+/* win4wine: the activation contexts that windows were created in. Windows
++/* yesterdesk-nt: the activation contexts that windows were created in. Windows
 + * has a window's again while its procedure runs, so that what the procedure
 + * creates is of the same Common Controls. Kept only for a context that a
 + * program made from a manifest of its own .exe, as Windows 7's mmc.exe does:
@@ -96,9 +96,9 @@ diff --git a/dlls/user32/winproc.c b/dlls/user32/winproc.c
 +    struct window_context *entry, **bucket = &window_contexts[LOWORD(hwnd) / 2 % ARRAY_SIZE(window_contexts)];
 +    HANDLE context;
  
--    /* win4wine: a new pointer scheme, before the window sees it */
+-    /* yesterdesk-nt: a new pointer scheme, before the window sees it */
 -    if (params->msg == WM_SETTINGCHANGE && params->wparam == SPI_SETCURSORS) reload_scheme_cursors();
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return;
 +    if (!GetCurrentActCtx( &context ) || !context) return;
 +    if (!is_program_context( context ) || !(entry = HeapAlloc( GetProcessHeap(), 0, sizeof(*entry) )))
 +    {
@@ -170,7 +170,7 @@ diff --git a/dlls/user32/winproc.c b/dlls/user32/winproc.c
 +    ULONG_PTR cookie;
 +    LRESULT result;
 +
-+    /* win4wine: a new pointer scheme, before the window sees it */
++    /* yesterdesk-nt: a new pointer scheme, before the window sees it */
 +    if (params->msg == WM_SETTINGCHANGE && params->wparam == SPI_SETCURSORS) reload_scheme_cursors();
 +
 +    if (actctx && ActivateActCtx( actctx, &cookie ))

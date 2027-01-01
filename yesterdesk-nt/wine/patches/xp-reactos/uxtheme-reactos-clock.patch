@@ -13,7 +13,7 @@ to the notification area. ReactOS's notification area does not handle
 WM_PRINTCLIENT, so in the ReactOS shell nothing erased the clock: each
 minute's time was drawn over the previous one.
 Change: the subclass is not installed in the ReactOS shell.
-Scope: the ReactOS shell only (WIN4WINE_SHELL=reactos).
+Scope: the ReactOS shell only (YESTERDESK_NT_SHELL=reactos).
 ---
  dlls/uxtheme/clock.c | 5 ++++-
  1 file changed, 4 insertions(+), 1 deletion(-)
@@ -26,11 +26,11 @@ index f9d4468..695a462 100644
          return;
      }
  
--    if (!win4wine_shell() || win4wine_shell() == WIN4WINE_SHELL_WIN7 ||
-+    /* win4wine: ReactOS's clock paints itself with its theme's font and
+-    if (!yesterdesk_nt_shell() || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ||
++    /* yesterdesk-nt: ReactOS's clock paints itself with its theme's font and
 +     * colour, on the background that DrawThemeParentBackground gives it;
 +     * its notification area has no WM_PRINTCLIENT for the background here. */
-+    if (!win4wine_shell() || win4wine_shell() == WIN4WINE_SHELL_WIN7 || win4wine_shell() == WIN4WINE_SHELL_REACTOS ||
++    if (!yesterdesk_nt_shell() || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_REACTOS ||
          !enabled ||
          !GetClassNameW(hwnd, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayClockWClass") ||
          !GetClassNameW(parent, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayNotifyWnd") ||

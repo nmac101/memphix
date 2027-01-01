@@ -39,7 +39,7 @@ background, the address bar's drop-down button and an active close button
 equal XP's on screen. The background of Notepad's maximized caption in
 Silver with Large Fonts is pixel-identical to the reference XP machine's
 (with uxtheme-external-xp-details).
-Scope: only with WIN4WINE_EXTERNAL_SHELL; growing the margins and taking the
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; growing the margins and taking the
 right column on a boundary only in the XP shell session.
 Old patches: 0046, 0061, 0063.
 ---
@@ -74,7 +74,7 @@ index e205736..2b02696 100644
 + * margins the same way (tests/part-shrink.c on the reference XP machine). */
 +static int xp_stretch_column(int d, int src, int dst)
 +{
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP) return xp_stretch_source(d, src, dst);
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return xp_stretch_source(d, src, dst);
 +    return (int)(((2LL * d + 1) * src) / (2LL * dst));
 +}
 +
@@ -142,7 +142,7 @@ index e205736..2b02696 100644
      POINT old_brush_org;
  
 +    if ((nWidthDst != nWidthSrc || nHeightDst != nHeightSrc) && nWidthDst > 0 && nHeightDst > 0
-+        && nWidthSrc > 0 && nHeightSrc > 0 && win4wine_external_shell())
++        && nWidthSrc > 0 && nHeightSrc > 0 && yesterdesk_nt_external_shell())
 +        return xp_stretch(hdcDst, nXOriginDst, nYOriginDst, nWidthDst, nHeightDst, hdcSrc, nXOriginSrc,
 +                          nYOriginSrc, nWidthSrc, nHeightSrc, transparent, transcolor);
 +
@@ -159,7 +159,7 @@ index e205736..2b02696 100644
 +    /* XP chooses and centres size-selected glyphs inside the content rectangle.
 +     * A 21x21 Luna caption button has 2px content margins and uses its 13x13
 +     * glyph; choosing by the outer rectangle selected the 19x19 glyph. */
-+    if (win4wine_external_shell() &&
++    if (yesterdesk_nt_external_shell() &&
 +        SUCCEEDED(GetThemeMargins(hTheme, hdc, iPartId, iStateId, TMT_CONTENTMARGINS, NULL, &margins)))
 +    {
 +        content.left = pRect->left + margins.cxLeftWidth;
@@ -204,12 +204,12 @@ index e205736..2b02696 100644
 +         * maximized caption, 26 rows with margins of 9 and 17, is 10 and 20 rows
 +         * drawn 30 high (Large Fonts on the reference XP machine). */
 +        fill_x = sm.cxLeftWidth + sm.cxRightWidth >= srcSize.x && dstSize.x > sm.cxLeftWidth + sm.cxRightWidth
-+                 && win4wine_shell() == WIN4WINE_SHELL_XP;
++                 && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP;
 +        fill_y = sm.cyTopHeight + sm.cyBottomHeight >= srcSize.y && dstSize.y > sm.cyTopHeight + sm.cyBottomHeight
-+                 && win4wine_shell() == WIN4WINE_SHELL_XP;
++                 && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP;
 +
 +        if ((sm.cyTopHeight + sm.cyBottomHeight > dstSize.y || sm.cxLeftWidth + sm.cxRightWidth > dstSize.x
-+             || fill_x || fill_y) && win4wine_external_shell()) {
++             || fill_x || fill_y) && yesterdesk_nt_external_shell()) {
 +            BOOL shrink_x = sm.cxLeftWidth + sm.cxRightWidth > dstSize.x || fill_x;
 +            BOOL shrink_y = sm.cyTopHeight + sm.cyBottomHeight > dstSize.y || fill_y;
 +            BOOL borderonly = FALSE;

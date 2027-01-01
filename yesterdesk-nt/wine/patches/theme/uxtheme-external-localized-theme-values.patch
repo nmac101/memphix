@@ -14,7 +14,7 @@ and add the ones the ini lacks. The values are read from the user's theme
 file at run time.
 Evidence: all 117 TMT_FONT values of 26 classes reported by
 tests/theme-props.c --fonts equal the reference XP machine's.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0058.
 ---
  dlls/uxtheme/msstyles.c | 145 +++++++++++++++++++++++++++++++++++++++++++++++-
@@ -151,7 +151,7 @@ index f79eb61..3bf3a0b 100644
 +
 +    if (tf->localized_loaded) return;
 +    tf->localized_loaded = TRUE;
-+    if (!ini_name || !win4wine_external_shell()) return;
++    if (!ini_name || !yesterdesk_nt_external_shell()) return;
 +    len = lstrlenW(ini_name);
 +    if (len > 4 && !lstrcmpiW(ini_name + len - 4, L"_INI")) len -= 4;
 +    ctx.prefix_len = len;

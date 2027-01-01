@@ -53,7 +53,7 @@ index 6d26e4f..49ad5a4 100644
  #include "dbt.h"
  #include "wine/debug.h"
  #include "wine/plugplay.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  WINE_DECLARE_DEBUG_CHANNEL(keyboard);
@@ -61,7 +61,7 @@ index 6d26e4f..49ad5a4 100644
      WCHAR layout_path[MAX_PATH], value[5];
      LCID locale = GetUserDefaultLCID();
      DWORD id, value_size, tmp;
-+    enum win4wine_shell shell;
++    enum yesterdesk_nt_shell shell;
      HKEY hkey;
      HKL layout;
  
@@ -73,8 +73,8 @@ index 6d26e4f..49ad5a4 100644
 +     * layouts (win32u): the layout is the name's, which Text Services and Input
 +     * Languages then passes to SPI_SETDEFAULTINPUTLANG, as those of
 +     * GetKeyboardLayoutList are. */
-+    shell = win4wine_shell();
-+    if (shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K)
++    shell = yesterdesk_nt_shell();
++    if (shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        layout = UlongToHandle( MAKELONG( LOWORD( tmp ), id ) );
 +        if (flags & KLF_ACTIVATE) NtUserActivateKeyboardLayout( layout, 0 );
@@ -88,13 +88,13 @@ index 6d26e4f..49ad5a4 100644
   */
  BOOL WINAPI UnloadKeyboardLayout( HKL layout )
  {
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
 +
 +    /* In the XP and Windows 7 shells the input languages are Preload's
 +     * (win32u), which Text Services and Input Languages rewrites after it has
 +     * unloaded the ones it removes; it reports an error when that fails. Wine
 +     * keeps no loaded layouts: the caller's thread leaves the layout. */
-+    if (shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K)
++    if (shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        TRACE_(keyboard)( "layout %p\n", layout );
 +        if (layout == NtUserGetKeyboardLayout( 0 )) NtUserActivateKeyboardLayout( (HKL)HKL_NEXT, 0 );
@@ -115,8 +115,8 @@ index d14baa9..8f33498 100644
 + * session's keyboard layout follows: XP's, Windows 7's and Windows 2000's. */
 +static BOOL preload_session(void)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
-+    return shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K;
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
++    return shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +/***********************************************************************

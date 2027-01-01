@@ -20,7 +20,7 @@ without renumbering existing ones.
 Evidence: tests/workarea.py on its own Xvfb display and prefix; a
 maximized Notepad and Mousepad follow the Windows 7 taskbar between 30
 and 40 pixels.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0039.
 ---
  dlls/win32u/message.c        |  3 +++
@@ -53,7 +53,7 @@ index eee8149..3d85f0f 100644
  #include "d3dkmdt.h"
  #include "wine/wingdi16.h"
  #include "wine/server.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(system);
  
@@ -79,7 +79,7 @@ index eee8149..3d85f0f 100644
          spi_idx = SPI_SETWORKAREA_IDX;
 -        if (!spi_loaded[spi_idx])
 +        if (!spi_loaded[spi_idx] ||
-+            (win4wine_external_shell() && !work_area_explicit))
++            (yesterdesk_nt_external_shell() && !work_area_explicit))
          {
              struct monitor *monitor;
  
@@ -92,7 +92,7 @@ index eee8149..3d85f0f 100644
 +        static const WCHAR emptyW[1];
 +        HWND *list;
 +
-+        if (!win4wine_external_shell() || !update_display_cache( TRUE )) return FALSE;
++        if (!yesterdesk_nt_external_shell() || !update_display_cache( TRUE )) return FALSE;
 +        /* Each maximized window refits itself on its own thread. */
 +        if ((list = list_window_children( 0 )))
 +        {
@@ -170,7 +170,7 @@ index fdb6b63..195f2f0 100644
  
  #include "wine/server.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(event);
  WINE_DECLARE_DEBUG_CHANNEL(xdnd);
@@ -195,7 +195,7 @@ index fdb6b63..195f2f0 100644
 +    BOOL changed = FALSE;
 +    unsigned int i;
 +
-+    if (!win4wine_external_shell() || event->window != root_window ||
++    if (!yesterdesk_nt_external_shell() || event->window != root_window ||
 +        hwnd != NtUserGetDesktopWindow() || NtUserGetWindowThread( hwnd, NULL ) != GetCurrentThreadId()) return;
 +    for (i = 0; i < ARRAY_SIZE(atoms); i++)
 +    {

@@ -14,7 +14,7 @@
 
 static HWND make(DWORD ex, DWORD style, const WCHAR *title, HWND owner, int x, int y)
 {
-    return CreateWindowExW(ex, L"Win4WineAltTabTest", title, style, x, y, 260, 160, owner, NULL,
+    return CreateWindowExW(ex, L"YesterDeskNtAltTabTest", title, style, x, y, 260, 160, owner, NULL,
                            GetModuleHandleW(NULL), NULL);
 }
 
@@ -30,7 +30,7 @@ int wmain(void)
     cls.hInstance = GetModuleHandleW(NULL);
     cls.hCursor = LoadCursorW(NULL, (const WCHAR *)IDC_ARROW);
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-    cls.lpszClassName = L"Win4WineAltTabTest";
+    cls.lpszClassName = L"YesterDeskNtAltTabTest";
     RegisterClassW(&cls);
 
     make(0, WS_OVERLAPPEDWINDOW | WS_VISIBLE, L"Plain", NULL, 20, 20);

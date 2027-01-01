@@ -10,7 +10,7 @@ Wine before: the trackbar drew its focus rectangle whenever it had the
 focus.
 Change: the focus rectangle follows UISF_HIDEFOCUS, and the trackbar
 repaints on WM_UPDATEUISTATE.
-Scope: the Windows 7 shell only (WIN4WINE_SHELL=win7).
+Scope: the Windows 7 shell only (YESTERDESK_NT_SHELL=win7).
 ---
  dlls/comctl32/trackbar.c | 10 ++++++++--
  1 file changed, 8 insertions(+), 2 deletions(-)

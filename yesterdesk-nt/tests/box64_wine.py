@@ -3,7 +3,7 @@
 and the prefix tools' lookups (wineserver beside wine, Wine's lib/ and share/
 beside its bin/) find the wrappers, and the wrappers run Wine's programs
 through box64 with WINELOADER, WINESERVER and BOX64_LD_LIBRARY_PATH; and
-win4wine-wine (session/wine.c, .local/bridge/win4wine-wine) runs the wrapper
+yesterdesk-nt-wine (session/wine.c, .local/bridge/yesterdesk-nt-wine) runs the wrapper
 with its bin/ first in PATH. scripts/box64-libs.sh refuses a wrong download, and
 scripts/setup.sh stops at once on ARM64 without a Box64 that is new enough."""
 import json
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/box64-wine.sh'
 LIBS = ROOT / 'scripts/box64-libs.sh'
 SETUP = ROOT / 'scripts/setup.sh'
-WINE = ROOT / '.local/bridge/win4wine-wine'
+WINE = ROOT / '.local/bridge/yesterdesk-nt-wine'
 
 
 def executable(path, text):
@@ -38,12 +38,12 @@ class Box64WineTests(unittest.TestCase):
                        f'#!/bin/sh\necho "{name} $BOX64_RAN|$WINELOADER|$WINESERVER|$BOX64_LD_LIBRARY_PATH|$*"\n'
                        'echo "PATH=$PATH" >&2\n')
         for arch in ('i386-windows', 'x86_64-windows'):
-            dll = self.install / 'lib/wine' / arch / 'win4wine-controls.dll'
+            dll = self.install / 'lib/wine' / arch / 'yesterdesk-nt-controls.dll'
             dll.parent.mkdir(parents=True)
             dll.write_text('')
         (self.install / 'share/wine').mkdir(parents=True)
         (self.install / 'share/wine/wine.inf').write_text('')
-        (self.install / 'win4wine-patches').write_text('digest\n')
+        (self.install / 'yesterdesk-nt-patches').write_text('digest\n')
         self.libs.mkdir()
         self.box64 = root / 'box64/box64'
         executable(self.box64, '#!/bin/sh\nexport BOX64_RAN=yes\nexec "$@"\n')
@@ -63,10 +63,10 @@ class Box64WineTests(unittest.TestCase):
         self.assertEqual(wine.resolve(), wine)
         self.assertEqual(wine.resolve().with_name('wineserver'), self.out / 'bin/wineserver')
         # `w4w create`, `stage`, `reactos` and `win7`: Wine's lib/ and share/ beside bin/.
-        self.assertTrue((wine.parent.parent / 'lib/wine/x86_64-windows/win4wine-controls.dll').is_file())
+        self.assertTrue((wine.parent.parent / 'lib/wine/x86_64-windows/yesterdesk-nt-controls.dll').is_file())
         self.assertTrue((wine.parent.parent / 'share/wine/wine.inf').is_file())
         # scripts/setup.sh --wine-install compares the patches the Wine was built with.
-        self.assertEqual((self.out / 'win4wine-patches').read_text(), 'digest\n')
+        self.assertEqual((self.out / 'yesterdesk-nt-patches').read_text(), 'digest\n')
         for name in ('wine', 'wineserver'):
             line = subprocess.run([str(self.out / 'bin' / name), 'a b', 'c'], capture_output=True, text=True,
                                   env=dict(os.environ, BOX64_LD_LIBRARY_PATH='/extra'), check=True).stdout
@@ -81,10 +81,10 @@ class Box64WineTests(unittest.TestCase):
         prefix.mkdir()
         (prefix / 'xp-shell.json').write_text('{}')
         config = Path(self.temp.name) / 'config'
-        (config / 'win4wine').mkdir(parents=True)
-        (config / 'win4wine/session.json').write_text(json.dumps({'wine': str(self.out / 'bin/wine'),
+        (config / 'yesterdesk-nt').mkdir(parents=True)
+        (config / 'yesterdesk-nt/session.json').write_text(json.dumps({'wine': str(self.out / 'bin/wine'),
                                                                   'prefix': str(prefix)}))
-        env = {k: v for k, v in os.environ.items() if k not in ('WINEPREFIX', 'WIN4WINE_EXTERNAL_SHELL')}
+        env = {k: v for k, v in os.environ.items() if k not in ('WINEPREFIX', 'YESTERDESK_NT_EXTERNAL_SHELL')}
         done = subprocess.run([str(WINE), 'a', 'b'], capture_output=True, text=True, check=True,
                               env=dict(env, PATH='/usr/bin:/bin', XDG_CONFIG_HOME=str(config)))
         self.assertTrue(done.stdout.startswith('wine yes|'), done.stdout)

@@ -42,7 +42,7 @@ index 5d6cbb7..38fe9dd 100644
  #include "wine/opengl_driver.h"
  #include "wine/server.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  
@@ -53,7 +53,7 @@ index 5d6cbb7..38fe9dd 100644
 +    /* Windows reads the screen through the DC of a top-level window that is not shown
 +     * yet, while its empty visible region keeps drawing out. Wine read the window's own
 +     * unmapped X window (black). See also copy_screen_to_new_surface. */
-+    if (win4wine_external_shell() && top_win && top_win != get_desktop_window() &&
++    if (yesterdesk_nt_external_shell() && top_win && top_win != get_desktop_window() &&
 +        !(get_window_long( top_win, GWL_STYLE ) & (WS_VISIBLE | WS_CHILD)))
 +    {
 +        RECT screen = get_virtual_screen_rect( 0, MDT_DEFAULT ), empty;
@@ -178,7 +178,7 @@ index 6a3ac3a..64f57d6 100644
      {
          TRACE( "win %p surface %p -> %p\n", hwnd, old_surface, new_surface );
          register_window_surface( old_surface, new_surface );
-+        if (win4wine_external_shell() && !is_child && new_surface &&
++        if (yesterdesk_nt_external_shell() && !is_child && new_surface &&
 +            new_surface != &dummy_surface && !is_layered && (swp_flags & SWP_SHOWWINDOW) &&
 +            !get_class_long_ptr( hwnd, GCLP_HBRBACKGROUND, FALSE ))
 +            copy_screen_to_new_surface( hwnd, &new_rects->window );

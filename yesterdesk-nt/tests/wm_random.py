@@ -5,7 +5,7 @@ compare the stacking, the active window and the X focus after each step:
     tests/wm_random.py WM-A WM-B [SEED] [STEPS]
 
 Exit 1 on a difference. Starts two Xvfb of its own. No Wine:
-plain windows with _WIN4WINE_CLASS and _WIN4WINE_HWND stand in for Wine's,
+plain windows with _YESTERDESK_NT_CLASS and _YESTERDESK_NT_HWND stand in for Wine's,
 some of them owned, topmost or full screen, beside Linux windows, a desktop,
 a taskbar, a Start menu and an override-redirect menu. Needs python3-xlib."""
 
@@ -46,9 +46,9 @@ class Side:
         w = self.root.create_window(*rect, 0, self.d.screen().root_depth, override_redirect=override,
                                     event_mask=X.StructureNotifyMask | X.PropertyChangeMask)
         if cls:
-            w.change_property(self.atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, cls.encode())
+            w.change_property(self.atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, cls.encode())
         if hwnd:
-            w.change_property(self.atom('_WIN4WINE_HWND'), Xatom.CARDINAL, 32, [hwnd])
+            w.change_property(self.atom('_YESTERDESK_NT_HWND'), Xatom.CARDINAL, 32, [hwnd])
         w.change_property(self.atom('WM_PROTOCOLS'), Xatom.ATOM, 32, [self.atom('WM_TAKE_FOCUS')])
         if owner:
             w.set_wm_transient_for(self.windows[owner])

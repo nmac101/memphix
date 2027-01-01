@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/pywalk"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/pywalk"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 const usage = `Saves and restores Wine's stored access lists (the extended attribute user.wine.dacl) under a folder.

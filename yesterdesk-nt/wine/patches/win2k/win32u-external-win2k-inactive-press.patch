@@ -25,7 +25,7 @@ session, X11 and Wayland, the active button minimizes and restores a folder
 window, Notepad and (Wayland) a Linux program's window; the button of a
 window behind brings it to the front; the window in front takes what is
 typed.
-Scope: only WIN4WINE_SHELL=win2k.
+Scope: only YESTERDESK_NT_SHELL=win2k.
 ---
  dlls/win32u/input.c          | 11 +++++++++++
  dlls/win32u/message.c        |  8 ++++++++
@@ -40,7 +40,7 @@ index 9e8bb1e..66a39e3 100644
          hwnd = wine_server_ptr_handle( input_shm->active );
      if (status) hwnd = 0;
  
-+    /* win4wine: on Windows a mouse press makes the thread of the window under
++    /* yesterdesk-nt: on Windows a mouse press makes the thread of the window under
 +     * it the foreground thread at once; when the window answers
 +     * WM_MOUSEACTIVATE with MA_NOACTIVATE the thread has no active window and
 +     * there is no foreground window (tests/noactivate-click.c on Windows 2000).
@@ -69,7 +69,7 @@ index 06a73cd..3c177a4 100644
  
      if (remove) accept_hardware_message( hw_id );
  
-+    /* win4wine: see NtUserGetForegroundWindow */
++    /* yesterdesk-nt: see NtUserGetForegroundWindow */
 +    if (remove && get_user_thread_info()->inactive_press &&
 +        (msg->message == WM_LBUTTONUP || msg->message == WM_RBUTTONUP ||
 +         msg->message == WM_MBUTTONUP || msg->message == WM_XBUTTONUP))
@@ -82,7 +82,7 @@ index 06a73cd..3c177a4 100644
                      eat_msg = TRUE;
                      /* fall through */
                  case MA_NOACTIVATE:
-+                    if (win4wine_shell() == WIN4WINE_SHELL_WIN2K) get_user_thread_info()->inactive_press = 1;
++                    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) get_user_thread_info()->inactive_press = 1;
                      break;
                  case MA_ACTIVATEANDEAT:
                      eat_msg = TRUE;
@@ -99,10 +99,10 @@ index eca48c8..a4e3f25 100644
 --- a/dlls/win32u/ntuser_private.h
 +++ b/dlls/win32u/ntuser_private.h
 @@ -133,6 +133,7 @@ struct user_thread_info
-     BOOL                          classic_menu_bar;       /* win4wine: DrawMenuBarTemp from a program draws a classic menu bar */
-     LONGLONG                      last_idle_poll;         /* win4wine: when DirectUser last asked for a message without waiting */
-     UINT                          idle_polls;             /* win4wine: how often it did in a row, with nothing there, up to 4 */
-+    UINT                          inactive_press;         /* win4wine: a mouse button is held on a window that refused activation (1), or its release is being handled (2) */
+     BOOL                          classic_menu_bar;       /* yesterdesk-nt: DrawMenuBarTemp from a program draws a classic menu bar */
+     LONGLONG                      last_idle_poll;         /* yesterdesk-nt: when DirectUser last asked for a message without waiting */
+     UINT                          idle_polls;             /* yesterdesk-nt: how often it did in a row, with nothing there, up to 4 */
++    UINT                          inactive_press;         /* yesterdesk-nt: a mouse button is held on a window that refused activation (1), or its release is being handled (2) */
  };
  
  C_ASSERT( sizeof(struct user_thread_info) <= sizeof(((TEB *)0)->Win32ClientInfo) );

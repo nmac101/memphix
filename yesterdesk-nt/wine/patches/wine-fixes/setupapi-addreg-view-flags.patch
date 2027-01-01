@@ -42,7 +42,7 @@ index 8fcfc8b..c6c4b35 100644
          }
          else
          {
-+            /* win4wine: Windows deletes every DelReg entry, whatever its
++            /* yesterdesk-nt: Windows deletes every DelReg entry, whatever its
 +             * flags (Windows 2000: 0x10003, 0x10001, 0x2 and none all
 +             * deleted the value; 0x10003 is no FLG_DELREG_MULTI_SZ_DELSTRING
 +             * there). Windows 2000's and XP's font.inf delete the other

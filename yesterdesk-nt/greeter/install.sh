@@ -19,16 +19,16 @@
 #                                before any of the above: copy the files, and leave the
 #                                screen LightDM shows and its default session as they are
 #                                (the settings tool's updates and new shells; the screen is
-#                                chosen in its window). Without win4wine's LightDM
+#                                chosen in its window). Without yesterdesk-nt's LightDM
 #                                configuration, only the files
 #   greeter/install.sh --remove  go back to the greeter LightDM used before
 #   greeter/install.sh --update  replace the Python greeter an earlier version (before 0.18)
 #                                installed with the C one, with the files it has already
-# With any of them the session can also lock the screen (/etc/pam.d/win4wine-lock).
+# With any of them the session can also lock the screen (/etc/pam.d/yesterdesk-nt-lock).
 # Restart LightDM afterwards. Without the XP files the greeter starts lightdm-gtk-greeter.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-share=/usr/local/share/win4wine/greeter
+share=/usr/local/share/yesterdesk-nt/greeter
 seat=/etc/lightdm/lightdm.conf.d/95-xp-greeter.conf
 kept=
 sudo() { if [[ $EUID -eq 0 ]]; then "$@"; else command sudo "$@"; fi; }
@@ -36,11 +36,11 @@ sudo() { if [[ $EUID -eq 0 ]]; then "$@"; else command sudo "$@"; fi; }
 # Arch Linux and Fedora.
 install_lock_pam() {
     if [[ -e /etc/pam.d/common-auth ]]; then
-        sudo install -Dm644 "$root/greeter/win4wine-lock.pam" /etc/pam.d/win4wine-lock
+        sudo install -Dm644 "$root/greeter/yesterdesk-nt-lock.pam" /etc/pam.d/yesterdesk-nt-lock
     else
         sed -e 's/^@include common-auth$/auth include system-auth/' \
-            -e 's/^@include common-account$/account include system-auth/' "$root/greeter/win4wine-lock.pam" |
-            sudo install -Dm644 /dev/stdin /etc/pam.d/win4wine-lock
+            -e 's/^@include common-account$/account include system-auth/' "$root/greeter/yesterdesk-nt-lock.pam" |
+            sudo install -Dm644 /dev/stdin /etc/pam.d/yesterdesk-nt-lock
     fi
 }
 keep=no
@@ -56,9 +56,9 @@ fi
 # desktop file, which says that its screen is installed, is there already.
 use_greeter() {
     if [[ $keep == yes ]]; then
-        [[ -e $seat ]] || { kept='no LightDM configuration of win4wine'; return 0; }
-        local shown=/usr/share/xgreeters/win4wine-greeter.desktop
-        if [[ -e $shown ]] && grep -qx 'greeter-session=win4wine-greeter' "$seat"; then
+        [[ -e $seat ]] || { kept='no LightDM configuration of yesterdesk-nt'; return 0; }
+        local shown=/usr/share/xgreeters/yesterdesk-nt-greeter.desktop
+        if [[ -e $shown ]] && grep -qx 'greeter-session=yesterdesk-nt-greeter' "$seat"; then
             # A LightDM started before v0.21 may read SHELL's own file: the same as the others.
             sudo install -Dm644 "$shown" "/usr/share/xgreeters/$1-greeter.desktop"
             kept='LightDM shows the same screen as before'
@@ -68,12 +68,12 @@ use_greeter() {
         local old session
         old=$(sed -n 's/^greeter-session=\(xp\|win7\|win2k\|reactos\)-greeter$/\1/p' "$seat" | head -n 1)
         session=$(sed -n 's/^user-session=//p' "$seat" | head -n 1)
-        if [[ -n $old && -x /usr/local/libexec/win4wine-$old-greeter ]]; then
+        if [[ -n $old && -x /usr/local/libexec/yesterdesk-nt-$old-greeter ]]; then
             set -- "$old" "${session:-$2}"
             kept='LightDM shows the same screen as before'
         fi
     fi
-    sudo install -Dm644 "$root/greeter/$1-greeter.desktop" /usr/share/xgreeters/win4wine-greeter.desktop
+    sudo install -Dm644 "$root/greeter/$1-greeter.desktop" /usr/share/xgreeters/yesterdesk-nt-greeter.desktop
     # A LightDM started before v0.21 reads the file of one of the shells' own
     # names until it is restarted: those present say the same meanwhile.
     local name
@@ -81,8 +81,8 @@ use_greeter() {
         [[ ! -e /usr/share/xgreeters/$name-greeter.desktop ]] ||
             sudo install -Dm644 "$root/greeter/$1-greeter.desktop" "/usr/share/xgreeters/$name-greeter.desktop"
     done
-    printf '%s\n' "$2" | sudo install -Dm644 /dev/stdin /etc/win4wine/login-session
-    printf '[Seat:*]\ngreeter-session=win4wine-greeter\nuser-session=%s\n' "$2" | sudo install -Dm644 /dev/stdin "$seat"
+    printf '%s\n' "$2" | sudo install -Dm644 /dev/stdin /etc/yesterdesk-nt/login-session
+    printf '[Seat:*]\ngreeter-session=yesterdesk-nt-greeter\nuser-session=%s\n' "$2" | sudo install -Dm644 /dev/stdin "$seat"
 }
 # installed WHAT SETTINGS: the last line.
 installed() {
@@ -93,7 +93,7 @@ installed() {
     fi
 }
 if [[ ${1:-} == --remove ]]; then
-    sudo rm -f "$seat" /etc/pam.d/win4wine-lock /etc/win4wine/login-session /usr/share/xgreeters/win4wine-greeter.desktop
+    sudo rm -f "$seat" /etc/pam.d/yesterdesk-nt-lock /etc/yesterdesk-nt/login-session /usr/share/xgreeters/yesterdesk-nt-greeter.desktop
     printf 'Removed %s; LightDM uses its previous greeter after a restart.\n' "$seat"
     exit 0
 fi
@@ -106,7 +106,7 @@ if [[ ${1:-} == --update ]]; then
         grep -q "^Exec=$share/code/" "$desktop" 2>/dev/null || continue
         [[ -x $root/.local/bridge/$name-greeter ]] ||
             { printf '%s is not built: run bridge-wm/build.sh first\n' "$root/.local/bridge/$name-greeter" >&2; exit 1; }
-        sudo install -Dm755 "$root/.local/bridge/$name-greeter" "/usr/local/libexec/win4wine-$name-greeter"
+        sudo install -Dm755 "$root/.local/bridge/$name-greeter" "/usr/local/libexec/yesterdesk-nt-$name-greeter"
         sudo install -Dm644 "$root/greeter/$name-greeter.desktop" "$desktop"
         printf 'Updated %s to the C greeter\n' "$desktop"
     done
@@ -126,7 +126,7 @@ if [[ ${1:-} == --win7 ]]; then
     sudo rm -rf "$share/win7"
     sudo install -d -m755 "$share/win7/$ui" "$share/win7/fonts"
     # The greeter itself, where LightDM's user can run it; an earlier version's scripts go.
-    sudo install -Dm755 "$root/.local/bridge/win7-greeter" /usr/local/libexec/win4wine-win7-greeter
+    sudo install -Dm755 "$root/.local/bridge/win7-greeter" /usr/local/libexec/yesterdesk-nt-win7-greeter
     sudo rm -rf "$share/code"
     # The session's lock screen checks the password with this.
     install_lock_pam
@@ -139,10 +139,10 @@ if [[ ${1:-} == --win7 ]]; then
     done
     sudo install -m644 "$assets"/fonts/* "$share/win7/fonts/"
     printf '{"assets": "%s/win7", "fallback": "lightdm-gtk-greeter"}\n' "$share" |
-        sudo install -Dm644 /dev/stdin /etc/win4wine/win7-greeter.json
+        sudo install -Dm644 /dev/stdin /etc/yesterdesk-nt/win7-greeter.json
     sudo install -Dm644 "$root/greeter/win7-greeter.desktop" /usr/share/xgreeters/win7-greeter.desktop
     use_greeter win7 "${3:-windows7-shell}"
-    installed 'the Windows 7 logon screen' /etc/win4wine/win7-greeter.json
+    installed 'the Windows 7 logon screen' /etc/yesterdesk-nt/win7-greeter.json
     exit 0
 fi
 if [[ ${1:-} == --win2k ]]; then
@@ -158,7 +158,7 @@ if [[ ${1:-} == --win2k ]]; then
     sudo rm -rf "$share/win2k"
     sudo install -d -m755 "$share/win2k/system32" "$share/win2k/fonts"
     # The greeter itself, where LightDM's user can run it.
-    sudo install -Dm755 "$root/.local/bridge/win2k-greeter" /usr/local/libexec/win4wine-win2k-greeter
+    sudo install -Dm755 "$root/.local/bridge/win2k-greeter" /usr/local/libexec/yesterdesk-nt-win2k-greeter
     sudo rm -rf "$share/code"
     install_lock_pam
     # msgina's dialogs and winlogon's status lines.
@@ -166,10 +166,10 @@ if [[ ${1:-} == --win2k ]]; then
     for f in "${fonts[@]}"; do sudo install -m644 "$assets/$f" "$share/win2k/fonts/"; done
     # "ctrl_alt_del": true shows "Press Ctrl-Alt-Delete to begin" first.
     printf '{"assets": "%s/win2k", "lang": "%s", "ctrl_alt_del": false, "fallback": "lightdm-gtk-greeter"}\n' \
-        "$share" "$lang" | sudo install -Dm644 /dev/stdin /etc/win4wine/win2k-greeter.json
+        "$share" "$lang" | sudo install -Dm644 /dev/stdin /etc/yesterdesk-nt/win2k-greeter.json
     sudo install -Dm644 "$root/greeter/win2k-greeter.desktop" /usr/share/xgreeters/win2k-greeter.desktop
     use_greeter win2k "${3:-win2k-shell}"
-    installed 'the Windows 2000 logon screen' /etc/win4wine/win2k-greeter.json
+    installed 'the Windows 2000 logon screen' /etc/yesterdesk-nt/win2k-greeter.json
     exit 0
 fi
 if [[ ${1:-} == --reactos ]]; then
@@ -182,17 +182,17 @@ if [[ ${1:-} == --reactos ]]; then
         { printf '%s is not built: run bridge-wm/build.sh first\n' "$root/.local/bridge/reactos-greeter" >&2; exit 1; }
     sudo install -d -m755 "$share/reactos/system32" "$share/reactos/wallpaper" "$share/reactos/fonts"
     # The greeter itself, where LightDM's user can run it; an earlier version's scripts go.
-    sudo install -Dm755 "$root/.local/bridge/reactos-greeter" /usr/local/libexec/win4wine-reactos-greeter
+    sudo install -Dm755 "$root/.local/bridge/reactos-greeter" /usr/local/libexec/yesterdesk-nt-reactos-greeter
     sudo rm -rf "$share/code"
     install_lock_pam
     sudo install -m644 "$assets/system32/msgina.dll" "$share/reactos/system32/"
     sudo install -m644 "$assets/wallpaper/Nebula.bmp" "$share/reactos/wallpaper/"
     sudo install -m644 "$assets"/fonts/{tahoma.ttf,tahomabd.ttf,DroidSansFallback.ttf} "$share/reactos/fonts/"
     printf '{"assets": "%s/reactos", "lang": "%s", "fallback": "lightdm-gtk-greeter"}\n' "$share" "$lang" |
-        sudo install -Dm644 /dev/stdin /etc/win4wine/reactos-greeter.json
+        sudo install -Dm644 /dev/stdin /etc/yesterdesk-nt/reactos-greeter.json
     sudo install -Dm644 "$root/greeter/reactos-greeter.desktop" /usr/share/xgreeters/reactos-greeter.desktop
     use_greeter reactos "${4:-reactos-shell}"
-    installed 'the ReactOS logon screen' /etc/win4wine/reactos-greeter.json
+    installed 'the ReactOS logon screen' /etc/yesterdesk-nt/reactos-greeter.json
     exit 0
 fi
 assets=${1:?Usage: greeter/install.sh ASSETS | --reactos ASSETS LANG | --remove}
@@ -205,7 +205,7 @@ done
 sudo install -d -m755 "$share/assets/system32" "$share/assets/fonts" "$share/assets/pictures" \
     "$share/assets/themes/Luna"
 # The greeter itself, where LightDM's user can run it; an earlier version's scripts go.
-sudo install -Dm755 "$root/.local/bridge/xp-greeter" /usr/local/libexec/win4wine-xp-greeter
+sudo install -Dm755 "$root/.local/bridge/xp-greeter" /usr/local/libexec/yesterdesk-nt-xp-greeter
 sudo rm -rf "$share/code"
 # The session's lock screen (greeter/xp-lock.c) checks the password with this.
 install_lock_pam
@@ -224,17 +224,17 @@ done
 shopt -s nullglob
 pictures=("$assets"/pictures/*.bmp)
 [[ ${#pictures[@]} -eq 0 ]] || sudo install -m644 "${pictures[@]}" "$share/assets/pictures/"
-if [[ ! -f /etc/win4wine/greeter.json ]]; then
+if [[ ! -f /etc/yesterdesk-nt/greeter.json ]]; then
     printf '{"assets": "%s/assets", "fallback": "lightdm-gtk-greeter"}\n' "$share" |
-        sudo install -Dm644 /dev/stdin /etc/win4wine/greeter.json
+        sudo install -Dm644 /dev/stdin /etc/yesterdesk-nt/greeter.json
 fi
 # XP's cursors as an X cursor theme, for the greeter, Wine and Linux applications in the session.
 if [[ -f $assets/resources/user32.dll ]]; then
     theme=$(mktemp -d)
-    "$root/.local/bridge/cursor-theme" "$assets/resources/user32.dll" "$theme/win4wine-xp"
-    sudo rm -rf /usr/share/icons/win4wine-xp
-    sudo cp -r "$theme/win4wine-xp" /usr/share/icons/
-    sudo chmod -R a+rX /usr/share/icons/win4wine-xp
+    "$root/.local/bridge/cursor-theme" "$assets/resources/user32.dll" "$theme/yesterdesk-nt-xp"
+    sudo rm -rf /usr/share/icons/yesterdesk-nt-xp
+    sudo cp -r "$theme/yesterdesk-nt-xp" /usr/share/icons/
+    sudo chmod -R a+rX /usr/share/icons/yesterdesk-nt-xp
     rm -rf "$theme"
 else
     printf 'No resources/user32.dll in %s: XP cursors are not installed (extract again)\n' "$assets" >&2
@@ -242,4 +242,4 @@ fi
 sudo install -Dm644 "$root/greeter/xp-greeter.desktop" /usr/share/xgreeters/xp-greeter.desktop
 # The Welcome screen has no session menu: users without a last session get the XP shell.
 use_greeter xp "${2:-xp-shell}"
-installed 'the XP Welcome screen' /etc/win4wine/greeter.json
+installed 'the XP Welcome screen' /etc/yesterdesk-nt/greeter.json

@@ -1,11 +1,11 @@
 #!/bin/bash
 # install.sh [--reactos | --win7 | --win2k] : the XP shell's session. With --reactos,
-# instead the "ReactOS Shell" session, which reads ~/.config/win4wine/reactos-session.json.
+# instead the "ReactOS Shell" session, which reads ~/.config/yesterdesk-nt/reactos-session.json.
 # With --win7, instead the "Windows 7 Shell" session, which reads
-# ~/.config/win4wine/win7-session.json. With --win2k, instead the "Windows 2000 Shell"
-# session, which reads ~/.config/win4wine/win2k-session.json. The sessions of shells set up earlier stay; those
+# ~/.config/yesterdesk-nt/win7-session.json. With --win2k, instead the "Windows 2000 Shell"
+# session, which reads ~/.config/yesterdesk-nt/win2k-session.json. The sessions of shells set up earlier stay; those
 # that ran the Python supervisor of this checkout (before 0.18) run the C one.
-# Also, per user, ~/.local/bin/win4wine-wine (session/wine.c).
+# Also, per user, ~/.local/bin/yesterdesk-nt-wine (session/wine.c).
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 [[ $root != *$'\n'* ]] || exit 1
@@ -32,7 +32,7 @@ trap 'rm -f "$wrapper"' EXIT
 x11_session() {
     local name=$1 config=${2:-}
     if [[ -n $config ]]; then
-        printf '#!/bin/bash\nexec %q --config "${XDG_CONFIG_HOME:-$HOME/.config}/win4wine/%s" "$@"\n' \
+        printf '#!/bin/bash\nexec %q --config "${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk-nt/%s" "$@"\n' \
             "$root/.local/bridge/supervisor" "$config" > "$wrapper"
     else
         printf '#!/bin/bash\nexec %q "$@"\n' "$root/.local/bridge/supervisor" > "$wrapper"
@@ -45,27 +45,27 @@ x11_session() {
 if [[ $other == no ]]; then
     x11_session xp-shell
     as_root install -Dm644 "$root/session/xp-shell.desktop" /usr/share/xsessions/xp-shell.desktop
-    printf 'Installed Xsession. Configuration: ~/.config/win4wine/session.json\n'
+    printf 'Installed Xsession. Configuration: ~/.config/yesterdesk-nt/session.json\n'
 fi
-# win4wine-wine: "wine" as the session runs it, for terminals outside the
+# yesterdesk-nt-wine: "wine" as the session runs it, for terminals outside the
 # session. Per user, as it runs this user's checkout and session.json.
-printf '#!/bin/bash\nexec %q "$@"\n' "$root/.local/bridge/win4wine-wine" > "$wrapper"
-install -Dm755 "$wrapper" "$HOME/.local/bin/win4wine-wine"
-printf 'Installed ~/.local/bin/win4wine-wine\n'
+printf '#!/bin/bash\nexec %q "$@"\n' "$root/.local/bridge/yesterdesk-nt-wine" > "$wrapper"
+install -Dm755 "$wrapper" "$HOME/.local/bin/yesterdesk-nt-wine"
+printf 'Installed ~/.local/bin/yesterdesk-nt-wine\n'
 if [[ $reactos == yes ]]; then
     x11_session reactos-shell reactos-session.json
     as_root install -Dm644 "$root/session/reactos-shell.desktop" /usr/share/xsessions/reactos-shell.desktop
-    printf 'Installed the ReactOS shell Xsession. Configuration: ~/.config/win4wine/reactos-session.json\n'
+    printf 'Installed the ReactOS shell Xsession. Configuration: ~/.config/yesterdesk-nt/reactos-session.json\n'
 fi
 if [[ $win7 == yes ]]; then
     x11_session windows7-shell win7-session.json
     as_root install -Dm644 "$root/session/windows7-shell.desktop" /usr/share/xsessions/windows7-shell.desktop
-    printf 'Installed the Windows 7 shell Xsession. Configuration: ~/.config/win4wine/win7-session.json\n'
+    printf 'Installed the Windows 7 shell Xsession. Configuration: ~/.config/yesterdesk-nt/win7-session.json\n'
 fi
 if [[ $win2k == yes ]]; then
     x11_session win2k-shell win2k-session.json
     as_root install -Dm644 "$root/session/win2k-shell.desktop" /usr/share/xsessions/win2k-shell.desktop
-    printf 'Installed the Windows 2000 shell Xsession. Configuration: ~/.config/win4wine/win2k-session.json\n'
+    printf 'Installed the Windows 2000 shell Xsession. Configuration: ~/.config/yesterdesk-nt/win2k-session.json\n'
 fi
 # Sessions of the other shells, set up earlier from this checkout with the
 # Python supervisor (session/supervisor.py, gone in 0.18): the login screen

@@ -23,8 +23,8 @@ Wine before: the server does not keep a file's security descriptor; it
 builds one from the Unix mode (two ACEs), so the comparison always failed.
 In the XP session deleted files did not show in the Recycle Bin: its index,
 INFO2, ended up with a record where the header belongs.
-Change: when the server runs with the WIN4WINE_EXTERNAL_SHELL opt-in and
-WIN4WINE_SHELL unset (the XP session), win7 or win2k, the DACL given when a file
+Change: when the server runs with the YESTERDESK_NT_EXTERNAL_SHELL opt-in and
+YESTERDESK_NT_SHELL unset (the XP session), win7 or win2k, the DACL given when a file
 or directory is created (FILE_CREATE, FILE_SUPERSEDE, FILE_OVERWRITE_IF)
 or set with DACL_SECURITY_INFORMATION is kept in the user.wine.dacl
 extended attribute (the DACL control flags, then the ACL), and reading the
@@ -42,7 +42,7 @@ of the descriptor).
 Evidence: tests/recycle.c run with XP's shell32. Before, the first delete
 brings the message; with the DACL kept it does not, INFO2 is sound (a
 20-byte header, then records of 800 bytes) and the Recycle Bin folder lists
-the deleted files. With WIN4WINE_SHELL=win7, a recreated recycle bin folder
+the deleted files. With YESTERDESK_NT_SHELL=win7, a recreated recycle bin folder
 carries the three ACEs and the message no longer appears.
 Scope: only in the XP, Windows 7 and Windows 2000 shell sessions; without the opt-in and
 in the ReactOS session nothing is stored or read.
@@ -108,7 +108,7 @@ index f70bec3..bd81729 100644
  
  #include "winternl.h"
  #include "winioctl.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "ddk/ntifs.h"
  #include "ddk/wdm.h"
  
@@ -124,9 +124,9 @@ index f70bec3..bd81729 100644
 + * folders it creates. */
 +static int stored_dacl_enabled(void)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
 +
-+    return shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K;
++    return shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +/* Written by store_dacl under the new rules: the lists written before them are judged by the old rules

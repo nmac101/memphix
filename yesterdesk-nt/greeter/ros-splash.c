@@ -11,7 +11,7 @@
  * "Logging off...", "Saving your settings..." and "Shutting down..." while the
  * session ends (no line without winlogon.exe). ASSETS is w4w extract-reactos's
  * output; without it, or when it is not whole, the files are the logon
- * screen's (/etc/win4wine/reactos-greeter.json). It exits with status 2 when
+ * screen's (/etc/yesterdesk-nt/reactos-greeter.json). It exits with status 2 when
  * there are none, so the session goes on without it. The window stays above
  * the windows mapped after it. The DPI is not used: msgina's dialogs are drawn
  * at 96.
@@ -62,8 +62,8 @@ static cairo_surface_t *moving(gint64 phase, int *x, int *y)
 static RosAssets *open_assets(const char *root, const char *lang)
 {
     const char *xdg = g_getenv("XDG_CACHE_HOME");
-    char *cache = xdg && *xdg ? g_build_filename(xdg, "win4wine/ros-splash", NULL)
-                              : g_build_filename(g_get_home_dir(), ".cache/win4wine/ros-splash", NULL);
+    char *cache = xdg && *xdg ? g_build_filename(xdg, "yesterdesk-nt/ros-splash", NULL)
+                              : g_build_filename(g_get_home_dir(), ".cache/yesterdesk-nt/ros-splash", NULL);
     japanese = lang && !strcmp(lang, "ja");
     char *problem = NULL;
     RosAssets *assets = ros_assets_open(root, lang ? lang : "en", cache, &problem);

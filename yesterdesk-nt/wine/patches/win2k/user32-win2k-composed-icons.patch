@@ -33,7 +33,7 @@ index be523a4c..5c1342d0 100644
 -    frame.alpha = create_alpha_bitmap( iconinfo->hbmColor, NULL, NULL );
 +    /* Windows 2000 has no icons with alpha. Its shell32 draws a program's icon on a page: the
 +     * drawing sets the alpha of some pixels, and those left at 0 are not transparent. */
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN2K || GetObjectW( iconinfo->hbmColor, sizeof(dib), &dib ) == sizeof(dib))
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN2K || GetObjectW( iconinfo->hbmColor, sizeof(dib), &dib ) == sizeof(dib))
 +        frame.alpha = create_alpha_bitmap( iconinfo->hbmColor, NULL, NULL );
  
      if (iconinfo->fIcon)

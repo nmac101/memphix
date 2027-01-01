@@ -36,7 +36,7 @@ index 788dd78..24df089 100644
 +/************************************************************
 + *                NetpwNameValidate (NETAPI32.@)
 + *
-+ * win4wine: as Windows 7 answers (measured for every name type with every
++ * yesterdesk-nt: as Windows 7 answers (measured for every name type with every
 + * ASCII character, lengths, empty names and flags). Windows 7's netid.dll
 + * (the Computer Name tab) checks a new computer name with it.
 + */

@@ -13,14 +13,14 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 const description = `Create and stage a dedicated 64-bit (WoW64) prefix for Windows 7's shell (experimental).
@@ -245,7 +245,7 @@ func inputLanguages(p *prefix, assets string) {
 	if !shellprefix.IsFile(pypath.Join(assets, "settings/input.dll")) || !shellprefix.IsFile(program) {
 		return
 	}
-	if _, ok := shellprefix.RegistryValues(filepath.Join(p.Path, "user.reg"), `Software\\Win4Wine\\Profile`)["KeyboardLayout"]; ok {
+	if _, ok := shellprefix.RegistryValues(filepath.Join(p.Path, "user.reg"), `Software\\YesterDeskNt\\Profile`)["KeyboardLayout"]; ok {
 		return
 	}
 	defer p.stop()
@@ -456,7 +456,7 @@ func stage(dest, wine string) {
 
 // sessionWine is the Wine of the session that uses the prefix at PATH (its session.json), or "".
 func sessionWine(path string) string {
-	for _, config := range shellprefix.Glob(filepath.Join(shellprefix.Home(), ".config/win4wine"), "*.json") {
+	for _, config := range shellprefix.Glob(filepath.Join(shellprefix.Home(), ".config/yesterdesk-nt"), "*.json") {
 		data, err := os.ReadFile(config)
 		if err != nil {
 			continue

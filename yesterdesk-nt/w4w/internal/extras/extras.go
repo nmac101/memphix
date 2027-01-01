@@ -22,23 +22,23 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/omap"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pyshutil"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xpcomponents"
-	"win4wine/w4w/internal/xpnetwork"
-	"win4wine/w4w/internal/xpprefix"
-	"win4wine/w4w/internal/xpreg"
-	"win4wine/w4w/internal/xpschemes"
-	"win4wine/w4w/internal/xputil"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/omap"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pyshutil"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xpcomponents"
+	"yesterdesk-nt/w4w/internal/xpnetwork"
+	"yesterdesk-nt/w4w/internal/xpprefix"
+	"yesterdesk-nt/w4w/internal/xpreg"
+	"yesterdesk-nt/w4w/internal/xpschemes"
+	"yesterdesk-nt/w4w/internal/xputil"
 )
 
 const description = `Add XP Explorer's additions (xp-explorer/) to the XP shell session's prefix.
@@ -124,9 +124,9 @@ const (
 	linuxRun = "{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}"
 	comProxy = "{B8DA6310-E19B-11D0-933C-00A0C90DCAA9}"
 	// The class of .iso files, whose "Mount" starts linux-launch.exe --mount-iso.
-	isoClass = "win4wine.isoimage"
+	isoClass = "yesterdesk-nt.isoimage"
 	// The class of .desktop files, which linux-launch.exe --desktop starts.
-	desktopClass = "win4wine.desktopentry"
+	desktopClass = "yesterdesk-nt.desktopentry"
 	layoutsKey   = `System\CurrentControlSet\Control\Keyboard Layouts`
 	// XP's Sharing tab, "Sharing and Security..." and the hand on a shared folder's
 	// icon (assets/network): ntshrui.dll, native in XP Explorer only, and its
@@ -267,7 +267,7 @@ func concat(lists ...[]string) []string {
 	return out
 }
 
-// win4wine's own words in the registry, which XP has not: the prefix's
+// yesterdesk-nt's own words in the registry, which XP has not: the prefix's
 // language (xp-shell.json), English when it has none of these.
 var words = map[string]map[string]string{
 	"ja": {"Open in Linux Terminal": "Linux の端末で開く", "Disc Image File": "ディスク イメージ ファイル",
@@ -630,7 +630,7 @@ func sharingRegistry() *xpprefix.Reg {
 	r.Add(`HKLM\System\CurrentControlSet\Services\LanmanServer\DefaultSecurity`, "SrvsvcDefaultShareInfo",
 		hex.EncodeToString(readOnlyShare), "REG_BINARY")
 	// Wine's netapi32 passes the shares to ours (patch netapi32-local-shares).
-	r.Add(`HKLM\Software\win4wine`, "ShareProvider", `C:\xp\bin\linuxshare.dll`)
+	r.Add(`HKLM\Software\yesterdesk-nt`, "ShareProvider", `C:\xp\bin\linuxshare.dll`)
 	return r
 }
 
@@ -639,7 +639,7 @@ func sharingRegistry() *xpprefix.Reg {
 // of session/account.c serves.
 func accountsRegistry() *xpprefix.Reg {
 	r := xpprefix.NewReg()
-	r.Add(`HKLM\Software\win4wine`, "AccountProvider", `C:\xp\bin\linuxaccounts.dll`)
+	r.Add(`HKLM\Software\yesterdesk-nt`, "AccountProvider", `C:\xp\bin\linuxaccounts.dll`)
 	return r
 }
 
@@ -1416,7 +1416,7 @@ func copyFiles(assets, prefix string) {
 		}
 	}
 	// XP's Windows Classic theme for Display Properties. A prefix has both
-	// Wine's windows/resources/themes and win4wine's Resources/Themes; on
+	// Wine's windows/resources/themes and yesterdesk-nt's Resources/Themes; on
 	// Linux they are two folders, and Display Properties lists one of them.
 	windows := filepath.Join(prefix, "drive_c/windows")
 	for _, name := range []string{"Resources/Themes", "resources/themes"} {
@@ -1470,8 +1470,8 @@ func copyFiles(assets, prefix string) {
 	writeInfs(assets, windows)
 	for _, name := range deviceInfs {
 		if pyshutil.IsFile(filepath.Join(assets, "settings", name)) {
-			must(os.MkdirAll(filepath.Join(windows, "inf/win4wine"), 0o777))
-			copyIf(filepath.Join(assets, "settings", name), filepath.Join(windows, "inf/win4wine", name))
+			must(os.MkdirAll(filepath.Join(windows, "inf/yesterdesk-nt"), 0o777))
+			copyIf(filepath.Join(assets, "settings", name), filepath.Join(windows, "inf/yesterdesk-nt", name))
 		}
 	}
 	// XP's setupapi.dll, for the device classes' icons only (registry()).
@@ -1528,7 +1528,7 @@ func fontInf() string {
 	return strings.Join(lines, "\r\n")
 }
 
-const layoutInf = "[Version]\r\nSignature=\"$Windows NT$\"\r\n\r\n[SourceDisksNames]\r\n1=win4wine\r\n"
+const layoutInf = "[Version]\r\nSignature=\"$Windows NT$\"\r\n\r\n[SourceDisksNames]\r\n1=yesterdesk-nt\r\n"
 
 func writeInfs(assets, windows string) {
 	inf := filepath.Join(windows, "inf")

@@ -9,7 +9,7 @@ clipping the address band; an explicit CCS_TOP starts at y=0
 (CreateWindowExW, GetWindowRect and MapWindowPoints probe).
 Change: add the documented default CCS_TOP before creating a named child
 ReBarWindow32 whose style has no alignment; explicit styles are kept.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0011.
 ---
  dlls/user32/win.c | 10 ++++++++++
@@ -28,7 +28,7 @@ index cef0bee..fa43b4e 100644
  #include "wine/asm.h"
  #include "wine/exception.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  
@@ -41,7 +41,7 @@ index cef0bee..fa43b4e 100644
 +     * documented default up front in the opt-in external shell. */
 +    if (!IS_INTRESOURCE(className) && !wcsicmp(className, L"ReBarWindow32")
 +        && (cs->style & WS_CHILD) && !(cs->style & (CCS_TOP | CCS_NOMOVEY))
-+        && win4wine_external_shell())
++        && yesterdesk_nt_external_shell())
 +        cs->style |= CCS_TOP;
 +
      /* Fix the styles for MDI children */

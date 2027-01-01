@@ -404,8 +404,8 @@ static void write_theme(const char *user32, const char *directory, gboolean reac
         image_free(large);
         image_free(image);
     }
-    write_index(directory, reactos ? "[Icon Theme]\nName=win4wine-reactos\nComment=ReactOS cursors\n"
-                                   : "[Icon Theme]\nName=win4wine-xp\nComment=Windows XP cursors from the user's media\n");
+    write_index(directory, reactos ? "[Icon Theme]\nName=yesterdesk-nt-reactos\nComment=ReactOS cursors\n"
+                                   : "[Icon Theme]\nName=yesterdesk-nt-xp\nComment=Windows XP cursors from the user's media\n");
 }
 
 /* ---- Windows 7's cursor files -------------------------------------------------------------- */
@@ -638,7 +638,7 @@ static void write_theme_win7(const char *user32, const char *cursor_files, const
     g_byte_array_unref(data);
     g_ptr_array_free(frames, TRUE);
     g_free(pen);
-    write_index(directory, "[Icon Theme]\nName=win4wine-win7\nComment=Windows 7 cursors from the user's media\n");
+    write_index(directory, "[Icon Theme]\nName=yesterdesk-nt-win7\nComment=Windows 7 cursors from the user's media\n");
 }
 
 int main(int argc, char **argv)

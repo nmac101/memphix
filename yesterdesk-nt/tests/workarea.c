@@ -22,7 +22,7 @@ int wmain(int argc,WCHAR **argv)
  WNDCLASSW wc={0};HWND hwnd,follower;RECT initial_spi,initial_monitor,initial_max,custom={11,13,311,213};MONITORINFO info={0};int last=0,stale=argc>2,previous_settings;DWORD deadline;
  if(argc<2)return 2;
  info.cbSize=sizeof(info);
- wc.lpfnWndProc=procedure;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"Win4WineWorkAreaProbe";if(!RegisterClassW(&wc))return 2;
+ wc.lpfnWndProc=procedure;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"YesterDeskNtWorkAreaProbe";if(!RegisterClassW(&wc))return 2;
  hwnd=CreateWindowW(wc.lpszClassName,L"Public work area regression",WS_OVERLAPPEDWINDOW|WS_VISIBLE,100,100,320,160,NULL,NULL,wc.hInstance,NULL);if(!hwnd)return 2;
  /* stays maximized: it must follow each new work area by itself, as on Windows */
  follower=CreateWindowW(wc.lpszClassName,L"Maximized follower",WS_OVERLAPPEDWINDOW|WS_VISIBLE,120,120,320,160,NULL,NULL,wc.hInstance,NULL);if(!follower)return 2;

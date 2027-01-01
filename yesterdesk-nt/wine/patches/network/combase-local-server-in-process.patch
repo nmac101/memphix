@@ -22,7 +22,7 @@ index 68ec9bc..5dfaeb0 100644
              count, results);
  }
  
-+/* win4wine: the class's InprocServer32 key has "LocalServerInProcess". */
++/* yesterdesk-nt: the class's InprocServer32 key has "LocalServerInProcess". */
 +static BOOL local_server_in_process(REFCLSID rclsid)
 +{
 +    HKEY hkey;
@@ -41,7 +41,7 @@ index 68ec9bc..5dfaeb0 100644
          hr = rpc_get_local_class_object(rclsid, clscontext, riid, obj);
          if (SUCCEEDED(hr))
              return hr;
-+        /* win4wine: a class of a Windows service that Wine serves in each
++        /* yesterdesk-nt: a class of a Windows service that Wine serves in each
 +         * process instead (Windows 7's network connection manager, netman.dll)
 +         * is created in the process when it is asked for out of process. */
 +        if (!(clscontext & CLSCTX_INPROC_SERVER) && local_server_in_process(rclsid))

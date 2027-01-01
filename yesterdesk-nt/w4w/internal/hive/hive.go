@@ -10,9 +10,9 @@ import (
 	"os"
 	"strings"
 
-	"win4wine/w4w/internal/pe"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/pe"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 // Page is the size of the header before the hive bins.

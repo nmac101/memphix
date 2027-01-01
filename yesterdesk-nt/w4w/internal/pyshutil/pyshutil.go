@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 // CopyFile is shutil.copyfile(SOURCE, TARGET).

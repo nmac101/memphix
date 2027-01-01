@@ -16,7 +16,7 @@ icon handle; the taskbar reads it as another process's icon
 (win32u-external-foreign-icons).
 Evidence: tests/notify-icon.c adds, checks and removes an icon on XP and
 on Wine.
-Scope: only with WIN4WINE_EXTERNAL_SHELL. The layout has 32-bit handles and
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL. The layout has 32-bit handles and
 the XP size in 32-bit and 64-bit processes alike.
 ---
  dlls/shell32/systray.c | 62 ++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -30,7 +30,7 @@ index c74d017..38e9c70 100644
  #include "shell32_main.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(systray);
  
@@ -104,7 +104,7 @@ index c74d017..38e9c70 100644
          return FALSE;
      }
  
-+    if (win4wine_external_shell()) return external_shell_notify_icon( tray, dwMessage, nid );
++    if (yesterdesk_nt_external_shell()) return external_shell_notify_icon( tray, dwMessage, nid );
 +
      cds.dwData = dwMessage;
      cds.cbData = sizeof(*data);

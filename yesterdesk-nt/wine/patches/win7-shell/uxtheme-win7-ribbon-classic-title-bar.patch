@@ -14,7 +14,7 @@ by name only.
 Evidence: the calls, messages and rectangles recorded in Paint on Windows 7
 SP1 (a hook that logged them; nothing was disassembled), and its screen. The name ClassicWndProc is ours. The bar under an open menu was
 not looked at on Windows.
-Scope: WIN4WINE_SHELL=win7, 64-bit programs, no visual style. The ordinal of
+Scope: YESTERDESK_NT_SHELL=win7, 64-bit programs, no visual style. The ordinal of
 GetWindowTheme changes for all; no file of the four shells imports ordinal 85.
 ---
 diff --git a/dlls/uxtheme/uxtheme.spec b/dlls/uxtheme/uxtheme.spec
@@ -58,7 +58,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 +static BOOL ribbon_caption_mouse(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL classic) { return FALSE; }
  #endif
  
-+static const WCHAR ribbon_inactiveW[] = L"Win4WineRibbonInactive";
++static const WCHAR ribbon_inactiveW[] = L"YesterDeskNtRibbonInactive";
 +
 +/* Paint sends itself WM_NCACTIVATE with FALSE while it is activated, and its title bar
 + * stays active on Windows, so the state is that of WM_ACTIVATE. The bar also stays
@@ -155,7 +155,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 +        return TRUE;
 +    }
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7 || IsThemeActive() || !GetWindowInfo(hwnd, &info) ||
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7 || IsThemeActive() || !GetWindowInfo(hwnd, &info) ||
 +        (info.dwStyle & (WS_CAPTION | WS_SYSMENU)) != (WS_CAPTION | WS_SYSMENU) || (info.dwExStyle & WS_EX_TOOLWINDOW))
 +        return FALSE;
 +    if (msg == WM_ACTIVATE)

@@ -35,13 +35,13 @@ and does not run the default user's pass. create_extra_folders makes the
 temporary folder as Local Settings\Temp of the profile, Microsoft in the
 registered common Application Data, and none of the other three.
 Evidence: a prefix laid out by hand as profile.go lays it out (Japanese
-names), .update-timestamp changed, wineboot -u with WIN4WINE_SHELL=win2k:
+names), .update-timestamp changed, wineboot -u with YESTERDESK_NT_SHELL=win2k:
 39 folders before the update; 79 after it without this change (the 40 new
 ones are those above), 39 with it, and none of the deleted values is
 written again. A prefix without the session's variables has the same 51
 folders after wineboot -i and -u with and without this change, and the
-same after an update with WIN4WINE_EXTERNAL_SHELL alone.
-Scope: the Windows 2000 shell's session only (WIN4WINE_SHELL=win2k).
+same after an update with YESTERDESK_NT_EXTERNAL_SHELL alone.
+Scope: the Windows 2000 shell's session only (YESTERDESK_NT_SHELL=win2k).
 ---
  dlls/shell32/shellpath.c | 65
  1 file changed, 59 insertions(+), 6 deletions(-)
@@ -83,7 +83,7 @@ diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
      HKEY hUserKey = NULL, hKey = NULL;
      DWORD dwType, dwPathLen;
      LONG ret;
-+    BOOL win2k = win4wine_shell() == WIN4WINE_SHELL_WIN2K;
++    BOOL win2k = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K;
  
      TRACE("%p,%p,%s,%p,%u\n", hRootKey, hToken,
       debugstr_w(szUserShellFolderPath), folders, foldersLen);
@@ -111,7 +111,7 @@ diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
               * (a Japanese install's Programs folder), and its shell would list
               * an English default as a Start menu item of its own. */
              SHGetFolderPathW(NULL, folders[i] | CSIDL_FLAG_CREATE, hToken,
--             win4wine_shell() == WIN4WINE_SHELL_WIN2K ? SHGFP_TYPE_CURRENT : SHGFP_TYPE_DEFAULT, path);
+-             yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K ? SHGFP_TYPE_CURRENT : SHGFP_TYPE_DEFAULT, path);
 +             win2k ? SHGFP_TYPE_CURRENT : SHGFP_TYPE_DEFAULT, path);
          }
      }
@@ -120,7 +120,7 @@ diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
      HRESULT hr;
      HKEY hkey;
      DWORD type, size, ret;
-+    BOOL win2k = win4wine_shell() == WIN4WINE_SHELL_WIN2K;
++    BOOL win2k = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K;
  
      ret = RegCreateKeyW( HKEY_CURRENT_USER, L"Environment", &hkey );
      if (ret) return HRESULT_FROM_WIN32( ret );
@@ -164,7 +164,7 @@ diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
 +     * defaults in the profile of the user who runs this (%USERPROFILE% is
 +     * theirs): a second Desktop and an AppData tree beside the folders of a
 +     * Windows 2000 profile. Its shell's session leaves them out. */
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN2K)
 +        hr = _SHRegisterUserShellFolders(TRUE);
      if (SUCCEEDED(hr))
          hr = _SHRegisterUserShellFolders(FALSE);

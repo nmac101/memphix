@@ -1,4 +1,4 @@
-/* win4wine's network provider: "Microsoft Windows Network" over gvfs.
+/* yesterdesk-nt's network provider: "Microsoft Windows Network" over gvfs.
  *
  * Wine's mpr.dll passes WNetAddConnection, WNetCancelConnection and the list
  * of connections to the providers of HKLM\System\CurrentControlSet\Control\

@@ -25,7 +25,7 @@ tests/listview-layout.c and screenshots of the same test window):
 Wine before: rows of the font plus one, icons and labels two pixels
 in, a header as tall as its font, and the classic highlight; the hot
 item was only tracked for the hot-tracking styles and never drawn.
-Change: as above, for the Windows 7 shell session (WIN4WINE_SHELL=win7,
+Change: as above, for the Windows 7 shell session (YESTERDESK_NT_SHELL=win7,
 Common Controls 6). Explorer-themed report views follow the item under
 the mouse (TME_LEAVE clears it), and an item's invalidation reaches the
 row's left edge, where the themed row starts.

@@ -7,7 +7,7 @@ Windows behavior: the DNS Client service (Dnscache, dnsrslvr.dll in
 svchost) caches names and takes new DNS settings
 (SERVICE_CONTROL_PARAMCHANGE). After an address change XP's TCP/IP
 notify object (netcfgx.dll) opens it and sends PARAMCHANGE. Measured in a
-win4wine session with relay traces: with no Dnscache service XP asks to
+yesterdesk-nt session with relay traces: with no Dnscache service XP asks to
 restart the computer; with a stopped one (ControlService fails with
 ERROR_SERVICE_NOT_ACTIVE) or a running one it applies the address. On
 XP SP3 with the DNS Client stopped, an address change applies without a
@@ -211,7 +211,7 @@ index 411fbad..c22714e 100644
  AddService=Schedule,0,TaskSchedulerService
  AddService=Winmgmt,0,WinmgmtService
 @@ -1127,6 +1131,19 @@ HKLM,%CurrentVersionNT%\SvcHost,"LocalServiceNetworkRestricted",0x00010008,"Audi
- ; win4wine: Windows Time. Date and Time's Internet Time asks it how the
+ ; yesterdesk-nt: Windows Time. Date and Time's Internet Time asks it how the
  ; clock is synchronized; it stands for the Linux system's NTP client
  ; (dlls/w32time). In AudioSrv's group, so that no other svchost runs.
 +[DnscacheService]

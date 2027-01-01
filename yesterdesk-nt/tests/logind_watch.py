@@ -4,7 +4,7 @@ Lock signal, sleep delayed until the screen is locked or three seconds pass.
 
     tests/logind_watch.py
 
-It runs .local/bridge/logind-watch (bridge-wm/build.sh), or $WIN4WINE_LOGIND_WATCH.
+It runs .local/bridge/logind-watch (bridge-wm/build.sh), or $YESTERDESK_NT_LOGIND_WATCH.
 Needs dbus-daemon and python3-gi; no logind and no system bus.
 """
 import os
@@ -18,7 +18,7 @@ import time
 from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parents[1]
-WATCH = os.environ.get('WIN4WINE_LOGIND_WATCH', str(ROOT / '.local/bridge/logind-watch'))
+WATCH = os.environ.get('YESTERDESK_NT_LOGIND_WATCH', str(ROOT / '.local/bridge/logind-watch'))
 NAME, PATH, SESSION_PATH = 'org.freedesktop.login1', '/org/freedesktop/login1', '/org/freedesktop/login1/session/_1'
 XML = '''<node><interface name="org.freedesktop.login1.Manager">
 <method name="GetSession"><arg type="s" direction="in"/><arg type="o" direction="out"/></method>

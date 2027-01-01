@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // Move is a folder of a template that the shared prefix has elsewhere.

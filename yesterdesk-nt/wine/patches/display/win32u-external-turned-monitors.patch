@@ -55,7 +55,7 @@ Evidence:
   --rotate left: XP's and Windows 7's desktops show each monitor's
   wallpaper and the taskbar at the portrait monitor's bottom; ReactOS
   unchanged otherwise.
-Scope: the external shell (win4wine_external_shell()).
+Scope: the external shell (yesterdesk_nt_external_shell()).
 
 ---
  dlls/win32u/sysparams.c | 68 ++++++++++++++++++++++++++++++++++++++++++++-----
@@ -77,7 +77,7 @@ index 9d79f0b..26bb932 100644
  
 +    /* The target is the monitor's signal, which a turned desktop does not
 +     * turn: 1024x768 for a 768x1024 desktop at DMDO_90. */
-+    if (win4wine_external_shell() && (devmode->dmFields & DM_DISPLAYORIENTATION) &&
++    if (yesterdesk_nt_external_shell() && (devmode->dmFields & DM_DISPLAYORIENTATION) &&
 +        (devmode->dmDisplayOrientation == DMDO_90 || devmode->dmDisplayOrientation == DMDO_270))
 +    {
 +        width = devmode->dmPelsHeight;
@@ -116,7 +116,7 @@ index 9d79f0b..26bb932 100644
      mode->height = devmode->dmPelsHeight;
 +    /* Windows gives a turned source at its unturned size, with the turn in
 +     * the path's rotation: Windows 7's Screen Resolution turns it back. */
-+    if (win4wine_external_shell() && (devmode->dmFields & DM_DISPLAYORIENTATION) &&
++    if (yesterdesk_nt_external_shell() && (devmode->dmFields & DM_DISPLAYORIENTATION) &&
 +        (devmode->dmDisplayOrientation == DMDO_90 || devmode->dmDisplayOrientation == DMDO_270))
 +    {
 +        mode->width = devmode->dmPelsHeight;
@@ -141,11 +141,11 @@ index 9d79f0b..26bb932 100644
          return mode;
      }
  
-+    /* win4wine: Windows 7's Screen Resolution turns a monitor with the size
++    /* yesterdesk-nt: Windows 7's Screen Resolution turns a monitor with the size
 +     * it shows before: 1024x768 at DMDO_90 for portrait, 768x1024 at
 +     * DMDO_DEFAULT back. Wine's modes have the size the rotation gives
 +     * (768x1024 at DMDO_90); the other way round is the same mode. */
-+    if (!turned && win4wine_external_shell() && (devmode->dmFields & DM_DISPLAYORIENTATION) &&
++    if (!turned && yesterdesk_nt_external_shell() && (devmode->dmFields & DM_DISPLAYORIENTATION) &&
 +        (devmode->dmFields & (DM_PELSWIDTH | DM_PELSHEIGHT)) == (DM_PELSWIDTH | DM_PELSHEIGHT))
 +    {
 +        DWORD width = devmode->dmPelsWidth;
@@ -168,10 +168,10 @@ index 9d79f0b..26bb932 100644
                                SMTO_ABORTIFHUNG, 2000, FALSE );
          /* post clip_fullscreen_window request to the foreground window */
          NtUserPostMessage( NtUserGetForegroundWindow(), WM_WINE_CLIPCURSOR, SET_CURSOR_FSCLIP, 0 );
-+        /* win4wine: the desktop is painted again whole, each monitor's
++        /* yesterdesk-nt: the desktop is painted again whole, each monitor's
 +         * wallpaper where the monitor is now: what the desktop kept where
 +         * it was before (a turned monitor, one that moved) is not its place. */
-+        if (win4wine_external_shell() && get_shell_window())
++        if (yesterdesk_nt_external_shell() && get_shell_window())
 +            NtUserRedrawWindow( get_shell_window(), NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN );
      }
  }
@@ -183,7 +183,7 @@ index 9d79f0b..26bb932 100644
 +            /* With EDS_ROTATEDMODE, Windows lists a mode turned by 90 or 270
 +             * degrees at the size of the unturned mode: 800x600 at DMDO_90,
 +             * not 600x800. */
-+            if (win4wine_external_shell() && (flags & EDS_ROTATEDMODE) &&
++            if (yesterdesk_nt_external_shell() && (flags & EDS_ROTATEDMODE) &&
 +                (devmode->dmFields & DM_DISPLAYORIENTATION) &&
 +                (devmode->dmDisplayOrientation == DMDO_90 || devmode->dmDisplayOrientation == DMDO_270))
 +            {

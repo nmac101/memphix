@@ -24,7 +24,7 @@ index e5a5451..c19de80 100644
 +/******************************************************************************
 + * InstallApplication [ADVAPI32.@]
 + *
-+ * win4wine: install the application that a domain's Group Policy offers for a
++ * yesterdesk-nt: install the application that a domain's Group Policy offers for a
 + * file name extension, a class, ...: there is none.
 + */
 +DWORD WINAPI InstallApplication( PINSTALLDATA data )

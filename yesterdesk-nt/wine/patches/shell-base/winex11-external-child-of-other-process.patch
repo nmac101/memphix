@@ -25,9 +25,9 @@ index 82630385..2c5ea8ec 100644
                      data->rects.client.top - data->rects.visible.top );
          release_win_data( data );
      }
-+    else if (win4wine_external_shell() && window && toplevel != hwnd)
++    else if (yesterdesk_nt_external_shell() && window && toplevel != hwnd)
 +    {
-+        /* win4wine: a child in another process's window, as a screen saver's
++        /* yesterdesk-nt: a child in another process's window, as a screen saver's
 +         * preview in the settings dialog: that window's X window starts at
 +         * its visible rect, which in these sessions holds the frame Wine
 +         * draws; without the frame's offset the picture sat that much up and

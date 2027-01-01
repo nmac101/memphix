@@ -32,7 +32,7 @@ index c94b259..851534a 100644
  {
 -    FIXME("()\n");
 -    return TRUE;
-+    /* win4wine: "Link Window" is comctl32 6's SysLink under shell32's own name */
++    /* yesterdesk-nt: "Link Window" is comctl32 6's SysLink under shell32's own name */
 +    ACTCTXW actctx = { .cbSize = sizeof(actctx) };
 +    WNDCLASSEXW class = { .cbSize = sizeof(class) };
 +    ULONG_PTR cookie;

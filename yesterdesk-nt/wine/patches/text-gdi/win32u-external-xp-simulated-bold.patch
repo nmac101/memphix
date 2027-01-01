@@ -47,7 +47,7 @@ index 8e346ac..fb45d3a 100644
 -    err = pFT_Outline_Embolden(&glyph->outline, strength);
 +    /* XP's simulated bold widens the glyph by one pixel to the right,
 +       whatever its size; the advance gets the same pixel. */
-+    if (win4wine_shell() == WIN4WINE_SHELL_XP)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +    {
 +        err = pFT_Outline_EmboldenXY(&glyph->outline, 1 << 6, 0);
 +        if (!err) pFT_Outline_Translate(&glyph->outline, 1 << 5, 0);

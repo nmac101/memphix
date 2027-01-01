@@ -16,7 +16,7 @@ alone still opens the print server, and other computers still fail. The registry
 part of DeletePrinter is delete_printer_entry, which gives an error if the printer's
 key could not be deleted, and which the import calls for queues that CUPS no longer
 has (so it never sends a request of its own). DeletePrinter, in a process with
-WIN4WINE_EXTERNAL_SHELL, first sends CUPS-Delete-Printer for a CUPS printer (through
+YESTERDESK_NT_EXTERNAL_SHELL, first sends CUPS-Delete-Printer for a CUPS printer (through
 winspool-cups-changes's cups_request); a queue that is already gone counts as
 deleted, any other error fails and changes nothing in XP. It returns TRUE only
 if everything worked. Without the opt-in only the registry part runs, as before.
@@ -173,7 +173,7 @@ index d8be6db..1c344d9 100644
 +        return FALSE;
 +    }
 +
-+    if (win4wine_external_shell() && (queue = get_cups_queue( hPrinter )))
++    if (yesterdesk_nt_external_shell() && (queue = get_cups_queue( hPrinter )))
 +    {
 +        err = cups_change( queue, CUPS_OP_DELETE, 0 );
 +        free( queue );

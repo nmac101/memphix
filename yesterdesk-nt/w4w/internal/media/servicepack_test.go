@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"win4wine/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/testkit"
 )
 
 func write(t *testing.T, path string, data []byte) {

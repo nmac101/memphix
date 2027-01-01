@@ -18,7 +18,7 @@
  *   settings ntp-sync            synchronize now; exit status 0 when it did
  *   settings zones               the Linux zones of the Windows ones it knows (tests)
  *
- * The session's Wine runs it (WIN4WINE_SETTINGS names it; Wine patch dlls-date-time-to-linux)
+ * The session's Wine runs it (YESTERDESK_NT_SETTINGS names it; Wine patch dlls-date-time-to-linux)
  * when a program sets the time (SetLocalTime, SetSystemTime) or the time zone
  * (SetTimeZoneInformation, SetDynamicTimeZoneInformation), as Date and Time
  * Properties does. systemd-timedated makes the change; polkit asks for an
@@ -100,7 +100,7 @@
  * XP's Network Connections' Repair: device NAME renew (Wine's dhcpcsvc.dll,
  * the adapter's lease taken again) connects the device again, which activates
  * its profile again; neigh-flush NAME (Wine's FlushIpNetTable) clears the
- * interface's ARP cache through /usr/local/libexec/win4wine-network
+ * interface's ARP cache through /usr/local/libexec/yesterdesk-nt-network
  * (session/network-root.c, installed by session/account-setup.c), which
  * pkexec runs after an administrator's password. Exit status 0 when it was done.
  *
@@ -112,7 +112,7 @@
  * that key and activates it; the profile goes again only when NetworkManager
  * says that the activation failed, not when it is merely slow. Exit status 0
  * when connected, 4 when NetworkManager was still at it after 60 seconds
- * (WIN4WINE_WIFI_WAIT), 5 when the access point did not accept the key (known
+ * (YESTERDESK_NT_WIFI_WAIT), 5 when the access point did not accept the key (known
  * within seconds; the profile goes), otherwise 1 with error=NetworkManager's words on the
  * standard output. wifi-disconnect SSID takes down the active connection of
  * that network, whatever its profile is called. wifi-active prints the SSID
@@ -134,8 +134,8 @@
  * seconds. polkit asks for an administrator's password where the system wants
  * one.
  *
- * For tests, WIN4WINE_SYS_NET, WIN4WINE_NETWORK_HELPER and
- * WIN4WINE_TIMESYNC_CLOCK stand for /sys/class/net, the network helper and
+ * For tests, YESTERDESK_NT_SYS_NET, YESTERDESK_NT_NETWORK_HELPER and
+ * YESTERDESK_NT_TIMESYNC_CLOCK stand for /sys/class/net, the network helper and
  * systemd-timesyncd's clock file. */
 #define _GNU_SOURCE
 #include "w4w.h"
@@ -438,7 +438,7 @@ static bool set_timezone(const char *key)
 
 static const char *timesync_clock(void)
 {
-    const char *path = g_getenv("WIN4WINE_TIMESYNC_CLOCK");
+    const char *path = g_getenv("YESTERDESK_NT_TIMESYNC_CLOCK");
     /* Touched by systemd-timesyncd at each synchronization. */
     return path && *path ? path : "/var/lib/systemd/timesync/clock";
 }
@@ -690,7 +690,7 @@ static bool x_input(const Input *v)
 static bool set_input(const Input *v)
 {
     const char *runtime = g_getenv("XDG_RUNTIME_DIR");
-    char *path = g_strdup_printf("%s/win4wine-input-%u.lock", runtime && *runtime ? runtime : "/tmp", getuid());
+    char *path = g_strdup_printf("%s/yesterdesk-nt-input-%u.lock", runtime && *runtime ? runtime : "/tmp", getuid());
     int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     g_free(path);
     if (fd < 0) {
@@ -763,8 +763,8 @@ static Input prefix_input(const char *prefix)
 static char *displays_file(void)
 {
     const char *state = g_getenv("XDG_STATE_HOME");
-    return state && *state ? g_build_filename(state, "win4wine/displays.json", NULL)
-                           : g_build_filename(g_get_home_dir(), ".local/state/win4wine/displays.json", NULL);
+    return state && *state ? g_build_filename(state, "yesterdesk-nt/displays.json", NULL)
+                           : g_build_filename(g_get_home_dir(), ".local/state/yesterdesk-nt/displays.json", NULL);
 }
 
 typedef struct {
@@ -1731,7 +1731,7 @@ static bool adapters(const char *target)
     GHashTable *ipv4 = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, free_lines);
     GHashTable *profiles = nm ? interface_profiles(ipv4) : g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     g_free(nm);
-    const char *net = g_getenv("WIN4WINE_SYS_NET");
+    const char *net = g_getenv("YESTERDESK_NT_SYS_NET");
     if (!net || !*net)
         net = "/sys/class/net";
     GArray *interfaces = g_array_new(FALSE, FALSE, sizeof(Interface));
@@ -2005,9 +2005,9 @@ static bool set_device(const char *name, bool up)
 
 static bool neigh_flush(const char *name)
 {
-    const char *helper = g_getenv("WIN4WINE_NETWORK_HELPER");
+    const char *helper = g_getenv("YESTERDESK_NT_NETWORK_HELPER");
     if (!helper || !*helper)
-        helper = "/usr/local/libexec/win4wine-network";
+        helper = "/usr/local/libexec/yesterdesk-nt-network";
     if (access(helper, X_OK)) {
         log_("neigh-flush %s: %s is not installed (session/account-setup.c)", name, helper);
         return false;
@@ -2195,7 +2195,7 @@ static int wifi_up_with_key(char **argv, const char *input, const char *uuid, in
  * slow DHCP server takes more than the 20 that this once was. */
 static const char *wifi_wait(void)
 {
-    const char *wait = g_getenv("WIN4WINE_WIFI_WAIT");
+    const char *wait = g_getenv("YESTERDESK_NT_WIFI_WAIT");
     return wait && digits(wait) ? wait : "60";
 }
 

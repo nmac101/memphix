@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"win4wine/w4w/internal/shared"
-	"win4wine/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/shared"
+	"yesterdesk-nt/w4w/internal/shellprefix"
 )
 
 const infTime = "1700000000"

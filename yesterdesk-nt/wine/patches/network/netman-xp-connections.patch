@@ -90,7 +90,7 @@ index 513f2ef..2244d51 100644
 +#include "ocidl.h"
 +#include "olectl.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(netman);
  
@@ -155,7 +155,7 @@ index 513f2ef..2244d51 100644
 + * 2000's, which share the info layout and the show icon characteristic. */
 +static BOOL xp_connections(void)
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K;
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +/* The connection's characteristics: Windows XP's show its icon in the
@@ -521,7 +521,7 @@ index 513f2ef..2244d51 100644
 +
 +/* Enabling or disabling a connection: Windows enables or disables the
 + * adapter's device. Here the Linux interface's NetworkManager device connects
-+ * or disconnects (the session's settings helper, WIN4WINE_SETTINGS, "device"),
++ * or disconnects (the session's settings helper, YESTERDESK_NT_SETTINGS, "device"),
 + * and the adapter's device keeps the state, which its connection's status
 + * shows (NCS_DISCONNECTED for a disabled one). */
 +static HRESULT set_connection_enabled( const GUID *guid, BOOL enable )
@@ -535,7 +535,7 @@ index 513f2ef..2244d51 100644
 +
 +    if (ConvertInterfaceGuidToLuid( guid, &row.InterfaceLuid ) || GetIfEntry2( &row )) return E_FAIL;
 +    if (!WideCharToMultiByte( CP_UTF8, 0, row.Alias, -1, name, sizeof(name), NULL, NULL )) return E_FAIL;
-+    len = GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) );
++    len = GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) );
 +    if (!len || len >= sizeof(helper)) return E_NOTIMPL;
 +    argv[0] = helper;
 +    argv[1] = (char *)"device";
@@ -641,7 +641,7 @@ index 513f2ef..2244d51 100644
 +    NETCON_PROPERTIES_EX props = { 0 };
 +
 +    if (!find_connection( guid, &connection )) return;
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        /* Windows 2000's sinks take INetConnection's NETCON_PROPERTIES,
 +         * as its tray reads the GUID and characteristics from them */

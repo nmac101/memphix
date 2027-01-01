@@ -54,7 +54,7 @@ index 163b7d3..de02eb9 100644
  
  /***********************************************************************
 @@ -147,9 +148,15 @@ BOOL paint_desktop_area( HDC hdc, const RECT *area )
-         if (win4wine_external_shell())
+         if (yesterdesk_nt_external_shell())
          {
              WCHAR wallpaper[MAX_PATH];
 +            /* A new WallpaperStyle comes with the same picture: win32u's serial
@@ -89,10 +89,10 @@ index 2aa77ce..c12c0cf 100644
 --- a/dlls/win32u/sysparams.c
 +++ b/dlls/win32u/sysparams.c
 @@ -5966,13 +5966,41 @@ void sysparams_init(void)
-     if (win4wine_external_shell()) NtUserSetProcessDpiAwarenessContext( NTUSER_DPI_SYSTEM_AWARE, 0 );
+     if (yesterdesk_nt_external_shell()) NtUserSetProcessDpiAwarenessContext( NTUSER_DPI_SYSTEM_AWARE, 0 );
  }
  
-+/* win4wine: raised whenever this process learns of a new wallpaper, so that
++/* yesterdesk-nt: raised whenever this process learns of a new wallpaper, so that
 + * PaintDesktop also loads a new WallpaperStyle with the same picture. */
 +static LONG desk_wallpaper_serial;
 +
@@ -104,14 +104,14 @@ index 2aa77ce..c12c0cf 100644
      return TRUE;
  }
  
-+/* win4wine: the external shell paints the desktop in its own process
++/* yesterdesk-nt: the external shell paints the desktop in its own process
 + * (PaintDesktop), which keeps the wallpaper it read first; Windows keeps one
 + * wallpaper for the desktop and repaints the desktop when it is set. */
 +static void notify_shell_wallpaper(void)
 +{
 +    HWND shell;
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    if (!(shell = get_shell_window()) && !(shell = get_progman_window())) return;
 +    send_notify_message( shell, WM_WINE_DESKWALLPAPER, 0, 0, FALSE );
 +}

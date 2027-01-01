@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"strings"
 
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // Must panics with ERR (an uncaught exception, or an *exit.Error).

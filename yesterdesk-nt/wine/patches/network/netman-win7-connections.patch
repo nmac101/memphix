@@ -76,7 +76,7 @@ index 0000000..caa9946
 +++ b/dlls/netman/main.c
 @@ -0,0 +1,1130 @@
 +/*
-+ * win4wine: Network Connections' connection manager (Windows' netman.dll)
++ * yesterdesk-nt: Network Connections' connection manager (Windows' netman.dll)
 + *
 + * Windows 7's Network Connections folder (its netshell.dll) lists the
 + * connections that the Network Connections service (netman.dll, in svchost)

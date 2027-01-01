@@ -29,7 +29,7 @@ index 528f2eea..0352af88 100644
 -    FileFsMaximumInformation
 +    FileFsMaximumInformation,
 +#ifdef __WINESRC__
-+    FileFsWineUnixNameInformation = 1000, /* win4wine: WCHARs, the Unix file system's name ("ext4") */
++    FileFsWineUnixNameInformation = 1000, /* yesterdesk-nt: WCHARs, the Unix file system's name ("ext4") */
 +#endif
  } FS_INFORMATION_CLASS, *PFS_INFORMATION_CLASS;
  
@@ -43,7 +43,7 @@ index 7d59358b..be81ba14 100644
  
  
 +#ifdef linux
-+/* win4wine: the name that Linux has for the file system of FD, by the mount it was opened
++/* yesterdesk-nt: the name that Linux has for the file system of FD, by the mount it was opened
 + * through: statfs() gives ext2 to ext4 the same number, stat() btrfs other devices. */
 +static BOOL get_unix_fs_name( int fd, char *name, size_t size )
 +{
@@ -84,7 +84,7 @@ index 7d59358b..be81ba14 100644
 +    {
 +        char name[64];
 +
-+        if (!win4wine_external_shell()) status = STATUS_NOT_IMPLEMENTED;
++        if (!yesterdesk_nt_external_shell()) status = STATUS_NOT_IMPLEMENTED;
 +        else if (!get_unix_fs_name( fd, name, sizeof(name) )) status = STATUS_NOT_FOUND;
 +        else if (length < strlen( name ) * sizeof(WCHAR)) status = STATUS_BUFFER_TOO_SMALL;
 +        else io->Information = ntdll_umbstowcs( name, strlen( name ), buffer, length / sizeof(WCHAR) ) * sizeof(WCHAR);
@@ -103,7 +103,7 @@ index 38b4fdfd..4ae70043 100644
      return ret;
  }
  
-+/* win4wine: whether the shell's own library called, to show the answer to the user */
++/* yesterdesk-nt: whether the shell's own library called, to show the answer to the user */
 +static BOOL is_shell_caller( void *address )
 +{
 +    WCHAR name[MAX_PATH], *p;
@@ -115,7 +115,7 @@ index 38b4fdfd..4ae70043 100644
 +    return !wcsicmp( (p = wcsrchr( name, '\\' )) ? p + 1 : name, L"shell32.dll" );
 +}
 +
-+/* win4wine: programs are told NTFS for every Linux file system, as they take that for one
++/* yesterdesk-nt: programs are told NTFS for every Linux file system, as they take that for one
 + * with access rights and large files; a drive's properties show what it is. */
 +static void get_shown_fs_name( const WCHAR *root, WCHAR *fsname, DWORD len )
 +{
@@ -146,12 +146,12 @@ index 38b4fdfd..4ae70043 100644
   *           GetVolumeInformationW   (kernelbase.@)
   */
 @@ -296,7 +335,14 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetVolumeInformationW( LPCWSTR root, LPWSTR label,
-         !root[3] && win4wine_external_shell() && get_mountmgr_drive_type( root ) == DRIVE_CDROM)
+         !root[3] && yesterdesk_nt_external_shell() && get_mountmgr_drive_type( root ) == DRIVE_CDROM)
          return get_optical_volume_information( root[0], label, label_len, serial, filename_len, flags,
                                                 fsname, fsname_len );
 -    return get_volume_information( root, label, label_len, serial, filename_len, flags, fsname, fsname_len );
 +    if (!get_volume_information( root, label, label_len, serial, filename_len, flags, fsname, fsname_len )) return FALSE;
-+    if (fsname && win4wine_external_shell() && !wcscmp( fsname, L"NTFS" ) && is_shell_caller( __builtin_return_address(0) ))
++    if (fsname && yesterdesk_nt_external_shell() && !wcscmp( fsname, L"NTFS" ) && is_shell_caller( __builtin_return_address(0) ))
 +    {
 +        DWORD error = GetLastError();
 +        get_shown_fs_name( root, fsname, fsname_len );

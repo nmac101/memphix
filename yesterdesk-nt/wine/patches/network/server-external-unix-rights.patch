@@ -50,7 +50,7 @@ C21 to C23, A). tests/recycle.c as startmenu.exe on C: and H:: exit 0 and the bi
 tests/netshare.c, tests/inherit-source.c and tests/home-rights.c pass; the home
 folder stays 0700. tests/file_acl.py case C28, and XP's Sharing tab on the
 bench: "Make this folder private" stays ticked.
-Scope: only the XP shell session (win4wine_shell() == XP). Everywhere else the
+Scope: only the XP shell session (yesterdesk_nt_shell() == XP). Everywhere else the
 old code runs. A stored list still wins over the mode until task 13 (W9).
 ---
  server/change.c |  35 ++--
@@ -71,7 +71,7 @@ index 4ad9705..0896692 100644
 -    if (obj->sd &&
 +    /* mode and uid the same? if so, no need to re-generate security descriptor (not in the XP session:
 +     * its POSIX ACL may have changed, W17) */
-+    if (obj->sd && win4wine_shell() != WIN4WINE_SHELL_XP &&
++    if (obj->sd && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP &&
          (st.st_mode & (S_IRWXU|S_IRWXO)) == (dir->mode & (S_IRWXU|S_IRWXO)) &&
          (st.st_uid == dir->uid))
          return obj->sd;
@@ -95,7 +95,7 @@ index 4ad9705..0896692 100644
 -    const struct passwd *pwd;
 -    struct stat home;
 -
--    if (win4wine_shell() != WIN4WINE_SHELL_XP || !(mode & ~st->st_mode & (S_IRWXG|S_IRWXO))) return 0;
+-    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP || !(mode & ~st->st_mode & (S_IRWXG|S_IRWXO))) return 0;
 -    return (pwd = getpwuid( getuid() )) && !stat( pwd->pw_dir, &home ) &&
 -           home.st_dev == st->st_dev && home.st_ino == st->st_ino;
 -}
@@ -108,7 +108,7 @@ index 4ad9705..0896692 100644
          owner = token_get_owner( current->process->token );
  
 -    if (set_info & DACL_SECURITY_INFORMATION)
-+    if ((set_info & DACL_SECURITY_INFORMATION) && win4wine_shell() == WIN4WINE_SHELL_XP)
++    if ((set_info & DACL_SECURITY_INFORMATION) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +    {
 +        if (!set_unix_sd( unix_fd, &st, sd, set_info )) return 0;
 +        free( obj->sd );
@@ -401,7 +401,7 @@ index 4fc1dfc..a7928c0 100644
      }
  
 -    if (sd)
-+    if (sd && win4wine_shell() == WIN4WINE_SHELL_XP)
++    if (sd && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +    {
 +        /* the mode the list gives owner, group and other; its POSIX ACL is set once the file is open */
 +        struct stat fake;
@@ -796,7 +796,7 @@ index 4fc1dfc..a7928c0 100644
 +    const struct sid *user = security_unix_uid_to_sid( st->st_uid );
 +    const struct sid *group = token_get_primary_group( current->process->token );
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP || read_unix_acl( unix_fd, st, 0, &acl ) == -1)
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP || read_unix_acl( unix_fd, st, 0, &acl ) == -1)
 +        return mode_to_sd( st->st_mode, user, group );
 +    return unix_acl_to_sd( st, &acl, user, group );
 +}
@@ -915,7 +915,7 @@ index 4fc1dfc..a7928c0 100644
 +    const struct passwd *pwd;
 +    struct stat home;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_XP) return 0;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return 0;
 +    return (pwd = getpwuid( getuid() )) && !stat( pwd->pw_dir, &home ) &&
 +           home.st_dev == st->st_dev && home.st_ino == st->st_ino;
 +}
@@ -931,7 +931,7 @@ index 4fc1dfc..a7928c0 100644
 -    if (obj->sd && (st.st_mode & (S_IRWXU|S_IRWXO)) == (file->mode & (S_IRWXU|S_IRWXO)) &&
 +    /* mode and uid the same? if so, no need to re-generate security descriptor (not in the XP session:
 +     * its POSIX ACL may have changed, W17) */
-+    if (obj->sd && win4wine_shell() != WIN4WINE_SHELL_XP &&
++    if (obj->sd && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP &&
 +        (st.st_mode & (S_IRWXU|S_IRWXO)) == (file->mode & (S_IRWXU|S_IRWXO)) &&
          (st.st_uid == file->uid))
          return obj->sd;
@@ -948,7 +948,7 @@ index 4fc1dfc..a7928c0 100644
      /* group and sacl not supported */
  
 -    if (set_info & DACL_SECURITY_INFORMATION)
-+    if ((set_info & DACL_SECURITY_INFORMATION) && win4wine_shell() == WIN4WINE_SHELL_XP)
++    if ((set_info & DACL_SECURITY_INFORMATION) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +    {
 +        if (!set_unix_sd( unix_fd, &st, sd, set_info )) return 0;
 +        free( obj->sd );

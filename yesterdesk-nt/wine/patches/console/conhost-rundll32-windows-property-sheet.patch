@@ -15,7 +15,7 @@ Change:
   option, which calls the DLL. The console goes on meanwhile, and a DLL that
   fails takes no console with it. It sends the settings back, and conhost
   applies them: font, colors, sizes, position, cursor, history and modes.
-- conhost reads what the DLL writes. The value Win4WineFontPixels tells sizes in
+- conhost reads what the DLL writes. The value YesterDeskNtFontPixels tells sizes in
   pixels from Wine's own, which are for 96 DPI.
 - The console's font before Defaults is written as Windows does: an earlier
   version's width of 18 for MS Gothic at 16 left Windows 7's font page without
@@ -73,8 +73,8 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +
 +        /* Windows' property sheet writes pixels (see mark_font_size) */
 +        count = sizeof(pixels);
-+        if (win4wine_external_shell() &&
-+            !RegQueryValueExW( key, L"Win4WineFontPixels", 0, &type, (BYTE *)&pixels, &count ) && pixels == val)
++        if (yesterdesk_nt_external_shell() &&
++            !RegQueryValueExW( key, L"YesterDeskNtFontPixels", 0, &type, (BYTE *)&pixels, &count ) && pixels == val)
 +        {
 +            dpi = USER_DEFAULT_SCREEN_DPI;
 +            config->cell_width = 0;  /* a TrueType font's comes from its height */
@@ -101,7 +101,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          config->win_width  = LOWORD(val);
      }
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +
 +    count = sizeof(val);
 +    if (!RegQueryValueExW( key, L"InsertMode", 0, &type, (BYTE *)&val, &count ))
@@ -189,7 +189,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +        }
          RegCloseKey( key );
      }
-+    if (win4wine_external_shell()) map_raster_font( config );
++    if (yesterdesk_nt_external_shell()) map_raster_font( config );
      TRACE( "%s\n", debugstr_config( config ));
  }
  
@@ -206,7 +206,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          val = MAKELONG( width, height );
  
          RegSetValueExW( key, L"FontSize", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
-+        if (win4wine_external_shell()) RegDeleteValueW( key, L"Win4WineFontPixels" );
++        if (yesterdesk_nt_external_shell()) RegDeleteValueW( key, L"YesterDeskNtFontPixels" );
      }
  
      if (save_all || config->font_weight != default_config.font_weight)
@@ -327,7 +327,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +                    (wcslen( config.face_name ) + 1) * sizeof(WCHAR) );
 +    RegSetValueExW( key, L"FontFamily", 0, REG_DWORD, (BYTE *)&config.font_pitch_family, sizeof(DWORD) );
 +    RegSetValueExW( key, L"FontSize", 0, REG_DWORD, (BYTE *)&size, sizeof(size) );
-+    RegSetValueExW( key, L"Win4WineFontPixels", 0, REG_DWORD, (BYTE *)&size, sizeof(size) );
++    RegSetValueExW( key, L"YesterDeskNtFontPixels", 0, REG_DWORD, (BYTE *)&size, sizeof(size) );
 +    RegCloseKey( key );
 +}
 +
@@ -406,7 +406,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +        if (before) window->properties_written = written;
 +        else if (CompareFileTime( &written, &window->properties_written ) &&
 +                 !RegQueryValueExW( key, L"FontSize", 0, NULL, (BYTE *)&val, &count ))
-+            RegSetValueExW( key, L"Win4WineFontPixels", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
++            RegSetValueExW( key, L"YesterDeskNtFontPixels", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
 +    }
 +    RegCloseKey( key );
 +}
@@ -424,7 +424,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +    SIZE_T size = 0;
 +    BOOL ret;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (window->properties_process)
 +    {
 +        if (WaitForSingleObject( window->properties_process, 0 ) == WAIT_TIMEOUT)
@@ -437,7 +437,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +        window->properties = NULL;
 +    }
 +
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7) GetSystemDirectoryW( dir, ARRAY_SIZE(dir) );
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) GetSystemDirectoryW( dir, ARRAY_SIZE(dir) );
 +    else if (!GetSystemWow64DirectoryW( dir, ARRAY_SIZE(dir) )) return FALSE;
 +    swprintf( path, ARRAY_SIZE(path), L"%s\\console.dll", dir );
 +    if (GetFileAttributesW( path ) == INVALID_FILE_ATTRIBUTES) return FALSE;
@@ -625,7 +625,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
              console->window->config_key[i] = si.lpTitle[i] == '\\' ? '_' : si.lpTitle[i];
          console->window->config_key[title_len] = 0;
 +        console->window->original_title = wcsdup( si.lpTitle );
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7 || win4wine_shell() == WIN4WINE_SHELL_REACTOS)
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_REACTOS)
 +            console->window->sheet_key = get_sheet_key( console->window->config_key );
      }
  
@@ -636,7 +636,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          config.sb_width  = si.dwXCountChars;
 @@ -3096,7 +3540,9 @@ BOOL init_window( struct console *console )
      /* Windows' console has a sunken edge around its text */
-     if (!CreateWindowExW( win4wine_external_shell() ? WS_EX_CLIENTEDGE : 0, wndclass.lpszClassName, NULL,
+     if (!CreateWindowExW( yesterdesk_nt_external_shell() ? WS_EX_CLIENTEDGE : 0, wndclass.lpszClassName, NULL,
                          WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MINIMIZEBOX|
 -                        WS_MAXIMIZEBOX|WS_HSCROLL|WS_VSCROLL, CW_USEDEFAULT, CW_USEDEFAULT,
 +                        WS_MAXIMIZEBOX|WS_HSCROLL|WS_VSCROLL,
@@ -858,7 +858,7 @@ diff --git a/programs/rundll32/rundll32.c b/programs/rundll32/rundll32.c
 +    if ((module = LoadLibraryW( L"console.dll" )) && (applet = (void *)GetProcAddress( module, "CPlApplet" )) &&
 +        applet( window, CPL_INIT, 0, 0 ))
 +    {
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7) console_properties_win7( applet, window, section );
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) console_properties_win7( applet, window, section );
 +        else applet( section ? (HWND)section : window, CPL_DBLCLK, 0, 0 );
 +        applet( window, CPL_EXIT, 0, 0 );
 +    }
@@ -873,7 +873,7 @@ diff --git a/programs/rundll32/rundll32.c b/programs/rundll32/rundll32.c
      ULONG_PTR cookie;
      ACTCTXW ctx;
  
-+    if (win4wine_external_shell() && !wcsncmp( szCmdLine, L"--console-properties ", 21 ))
++    if (yesterdesk_nt_external_shell() && !wcsncmp( szCmdLine, L"--console-properties ", 21 ))
 +    {
 +        console_properties( szCmdLine + 21 );
 +        return 0;

@@ -16,7 +16,7 @@ diff --git a/dlls/shell32/control.c b/dlls/shell32/control.c
 @@ -856,7 +856,9 @@
  static const WCHAR win7_control[] = L"C:\\w7\\w7-control.exe";
  
- /* win4wine: runs applet INDEX of FILE with PARAMS in win7_control
+ /* yesterdesk-nt: runs applet INDEX of FILE with PARAMS in win7_control
 - * ("/applet"), and waits for it as for an applet run here. */
 + * ("/applet"), and waits for it as for an applet run here. The wait answers
 + * messages: applying a theme sends some to all windows, and took two seconds

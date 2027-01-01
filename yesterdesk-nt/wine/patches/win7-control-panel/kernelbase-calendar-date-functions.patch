@@ -611,7 +611,7 @@ index a4678be..142c2f5 100644
  }
  
  
-+/* win4wine: the default date formats of Japanese (Japan) as Windows XP and 7
++/* yesterdesk-nt: the default date formats of Japanese (Japan) as Windows XP and 7
 + * return them (measured with a probe on Windows 7): no day of the week in
 + * the long date, two-digit months and days in the short date, the literals
 + * quoted (where GetCalendarDateFormatEx puts its marks). CLDR's, which Wine's
@@ -718,7 +718,7 @@ index a4678be..142c2f5 100644
  }
  
  
-+/* win4wine: the era INDEX (0 = newest) of a calendar of eras, for the era
++/* yesterdesk-nt: the era INDEX (0 = newest) of a calendar of eras, for the era
 + * types; EnumCalendarInfo enumerates all of them, as Windows does. The
 + * Japanese calendar's abbreviated era names are the first letters of the
 + * names in Windows (XP, 7), CLDR's (Wine's data) Latin letters. */
@@ -926,7 +926,7 @@ index a4678be..142c2f5 100644
  }
  
  
-+/* win4wine: the CALDATETIME functions (Vista; documented as deprecated), which
++/* yesterdesk-nt: the CALDATETIME functions (Vista; documented as deprecated), which
 + * Windows 7's Date and Time (timedate.cpl) uses. Measured on Windows 7 with
 + * a probe: the Gregorian calendars and the calendars of eras (Japanese,
 + * Taiwan, Korean, Thai) take years 1601 to 9999 of the Gregorian calendar; a
@@ -1141,7 +1141,7 @@ index a4678be..142c2f5 100644
 +}
 +
 +
-+/* win4wine: the other CALDATETIME functions that Windows 7's comctl32 (its
++/* yesterdesk-nt: the other CALDATETIME functions that Windows 7's comctl32 (its
 + * month calendar, which Date and Time's clock flyout shows) and
 + * StructuredQuery import, as Windows 7 answers them (measured with a probe,
 + * which also found the argument orders: GetCalendarDaysInMonth takes the

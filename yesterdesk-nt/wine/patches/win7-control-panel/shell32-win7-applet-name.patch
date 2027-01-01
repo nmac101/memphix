@@ -25,10 +25,10 @@ index 64b2f71..e463189 100644
                  if (StrCmpIW(extraPmts, applet->info[sp].name) == 0)
                      break;
              }
-+            /* win4wine: as Windows 7, an applet's name only chooses the applet
++            /* yesterdesk-nt: as Windows 7, an applet's name only chooses the applet
 +             * (Control Panel's items open "file.cpl",name); it is not passed
 +             * to the applet as its parameters. */
-+            if (sp < applet->count && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++            if (sp < applet->count && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +                extraPmts = NULL;
          }
  

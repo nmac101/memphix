@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/testkit"
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 // reactosAssets is `w4w extract-reactos`'s output: $W4W_REACTOS_ASSETS,

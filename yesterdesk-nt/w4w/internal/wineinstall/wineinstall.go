@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"win4wine/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/exit"
 )
 
 const usage = "usage: w4w wine-install --in-use DIR | --prefix-in-use PREFIX | --take DIR"

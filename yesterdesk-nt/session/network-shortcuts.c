@@ -33,7 +33,7 @@
  *
  * For tests: --check reads calls of its functions as JSON lines on its input
  * ({"f": NAME, "a": [ARGUMENTS], "lang": LANGUAGE}) and answers each with a JSON
- * line; WIN4WINE_BRIDGE stands for .local/bridge.
+ * line; YESTERDESK_NT_BRIDGE stands for .local/bridge.
  *
  * bridge-wm/build.sh builds it into .local/bridge/network-shortcuts. */
 #define _GNU_SOURCE
@@ -1531,7 +1531,7 @@ static bool same_contents(const char *a, const char *b)
 /* What the shortcuts start, and what writes them (WRITER). */
 static void folder_install_programs(const Folder *f)
 {
-    const char *bridge_env = g_getenv("WIN4WINE_BRIDGE");
+    const char *bridge_env = g_getenv("YESTERDESK_NT_BRIDGE");
     char *bridge = bridge_env && *bridge_env ? g_strdup(bridge_env)
                                              : g_build_filename(checkout_root(), ".local/bridge", NULL);
     g_mkdir_with_parents(f->state_dir, 0777);

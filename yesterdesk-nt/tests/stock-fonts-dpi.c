@@ -43,8 +43,8 @@ int main(void)
     int dpi = GetDeviceCaps(dc, LOGPIXELSY), large;
 
     ReleaseDC(NULL, dc);
-    if (!GetEnvironmentVariableA("WIN4WINE_EXTERNAL_SHELL", NULL, 0) ||
-        (GetEnvironmentVariableA("WIN4WINE_SHELL", shell, sizeof(shell)) && lstrcmpiA(shell, "win2k")) ||
+    if (!GetEnvironmentVariableA("YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0) ||
+        (GetEnvironmentVariableA("YESTERDESK_NT_SHELL", shell, sizeof(shell)) && lstrcmpiA(shell, "win2k")) ||
         GetACP() != 932 || (dpi != 96 && dpi != 120))
     {
         printf("SKIP: not a Japanese Windows 2000 or XP session at 96 or 120 DPI (%d)\n", dpi);

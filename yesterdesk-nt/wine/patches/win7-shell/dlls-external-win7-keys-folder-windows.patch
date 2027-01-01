@@ -27,10 +27,10 @@ its arguments (there is no desktop composition, so no preview; the
 caller passes the arguments in registers and removes them); it stays a
 stub on 32-bit. DwmpRegisterThumbnail fails with E_NOTIMPL in the same way
 (as DwmRegisterThumbnail does: there is no thumbnail without composition). In
-the Windows 7 shell's process (w7-explorer.exe, WIN4WINE_SHELL=win7),
+the Windows 7 shell's process (w7-explorer.exe, YESTERDESK_NT_SHELL=win7),
 DwmIsCompositionEnabled gives FALSE, as on Windows 7 Basic (Wine gives
 TRUE from Windows 8.1 on, and the prefix is Windows 10's: the window list
-was drawn with Aero's glass image, black without the glass). With WIN4WINE_SHELL=win7, the free-threaded marshaler
+was drawn with Aero's glass image, black without the glass). With YESTERDESK_NT_SHELL=win7, the free-threaded marshaler
 passes the given pointer within the process when the object's
 QueryInterface does not give the interface, marks it so in the marshaled
 data, and unmarshaling gives that pointer back without asking again
@@ -45,7 +45,7 @@ with Windows 7's actxprxy.dll loaded for its interfaces. The folder
 window does not show yet. Pointing at a taskbar button shows the window list in
 the reference machine's colors (the BasicMenuMode image, 117,134,154 in
 a 201,216,234 border).
-Scope: the marshaler change only with WIN4WINE_SHELL=win7, the
+Scope: the marshaler change only with YESTERDESK_NT_SHELL=win7, the
 composition only in w7-explorer.exe with it; the other changes are new
 64-bit exports.
 ---
@@ -63,7 +63,7 @@ index f638604..c5c63c2 100644
  #include "combase_private.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(ole);
  
@@ -81,7 +81,7 @@ index f638604..c5c63c2 100644
  
          data.value = 0;
          hr = IUnknown_QueryInterface((IUnknown *)pv, riid, (void **)&data.object);
-+        if (FAILED(hr) && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++        if (FAILED(hr) && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +        {
 +            /* Windows 7's explorer registers in the global interface table
 +             * interfaces of its own objects that their QueryInterface does
@@ -143,11 +143,11 @@ index 4b881b4..bf3a5df 100644
  #include "winuser.h"
  #include "dwmapi.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(dwmapi);
  
-+/* Windows 7's shell (w7-explorer.exe) in win4wine's session: as on Windows 7
++/* Windows 7's shell (w7-explorer.exe) in yesterdesk-nt's session: as on Windows 7
 + * Basic, there is no desktop composition, so it chooses its basic looks (the
 + * taskbar's window list shows as "BasicMenuMode", not over glass). */
 +static BOOL win7_shell_process(void)
@@ -161,7 +161,7 @@ index 4b881b4..bf3a5df 100644
 +        const WCHAR *name = path + len;
 +
 +        while (name > path && name[-1] != '\\' && name[-1] != '/') name--;
-+        shell = win4wine_shell() == WIN4WINE_SHELL_WIN7 && !wcsicmp( name, L"w7-explorer.exe" );
++        shell = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && !wcsicmp( name, L"w7-explorer.exe" );
 +    }
 +    return shell;
 +}

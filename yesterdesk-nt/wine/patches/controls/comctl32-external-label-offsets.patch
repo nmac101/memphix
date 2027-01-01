@@ -7,10 +7,10 @@ half-digit offset; a group box draws its frame line at half the text height
 and insets its caption by 8 pixels.
 Wine before: added its one-pixel default text margin after the offset, and
 drew the group frame a pixel higher and its caption a pixel left.
-Change: the same as XP, in win4wine-controls.dll only.
+Change: the same as XP, in yesterdesk-nt-controls.dll only.
 Evidence: the radio buttons, group frames and labels of Folder Options
 equal the reference XP machine's.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and the controls module.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and the controls module.
 Old patches: 0069.
 ---
  dlls/comctl32_v6/button.c | 11 +++++++++--

@@ -19,7 +19,7 @@ diff --git a/dlls/kernelbase/volume.c b/dlls/kernelbase/volume.c
  #include "ddk/wdm.h"
  #include "kernelbase.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(volume);
  
@@ -92,7 +92,7 @@ diff --git a/dlls/kernelbase/volume.c b/dlls/kernelbase/volume.c
   */
 +static UINT get_drive_type( LPCWSTR root );
 +
-+/* win4wine: XP's Explorer asks for the types of all drives again and again
++/* yesterdesk-nt: XP's Explorer asks for the types of all drives again and again
 + * while a folder window opens, and the answer takes opening the root. A known
 + * type stands while the mount manager reports no change, the root is there,
 + * and for a second: what is mounted there by hand is not the mount manager's. */
@@ -106,7 +106,7 @@ diff --git a/dlls/kernelbase/volume.c b/dlls/kernelbase/volume.c
 +    int drive;
 +    UINT ret;
 +
-+    if (!win4wine_external_shell() || !root || root[0] >= 0x80 || root[1] != ':' || root[2] != '\\' || root[3])
++    if (!yesterdesk_nt_external_shell() || !root || root[0] >= 0x80 || root[1] != ':' || root[2] != '\\' || root[3])
 +        return get_drive_type( root );
 +    drive = (root[0] | 0x20) - 'a';
 +    if (drive < 0 || drive >= ARRAY_SIZE(known) || !(drive_changes = get_drive_changes()))
@@ -221,7 +221,7 @@ diff --git a/include/ddk/mountmgr.h b/include/ddk/mountmgr.h
      MOUNTMGR_FS_TYPE_UDF,
  };
  
-+/* a section with a LONG that counts the changes to the drives (win4wine) */
++/* a section with a LONG that counts the changes to the drives (yesterdesk-nt) */
 +#define MOUNTMGR_DRIVE_CHANGES_NAME L"Global\\__wine_drive_changes"
 +
  struct mountmgr_unix_drive

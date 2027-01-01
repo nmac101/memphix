@@ -20,7 +20,7 @@ A caller whose BIND_OPTS2 has CLSCTX_ACTIVATE_32_BIT_SERVER (Programs and
 Features, for a program of the 32-bit registry) gets the object in the 32-bit
 dllhost.exe; made in the process, the uninstallation failed ("An error occurred
 while trying to uninstall").
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7).
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7).
 ---
  dlls/ole32/compobj.c |   65 ++++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 65 insertions(+)
@@ -32,7 +32,7 @@ diff --git a/dlls/ole32/compobj.c b/dlls/ole32/compobj.c
  #include "moniker.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +#include "ddk/ntddk.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(ole);
@@ -69,7 +69,7 @@ diff --git a/dlls/ole32/compobj.c b/dlls/ole32/compobj.c
 +    NtClose( linked.LinkedToken );
 +}
 +
-+/* win4wine: the elevation moniker, "Elevation:Administrator!new:{CLSID}" or
++/* yesterdesk-nt: the elevation moniker, "Elevation:Administrator!new:{CLSID}" or
 + * "Elevation:Highest!new:{CLSID}" (CoCreateInstanceAsAdmin), in the Windows 7
 + * shell's processes: the Linux side asks for the administrator's password
 + * where a change needs it (polkit), so the object is made in the process, as
@@ -85,7 +85,7 @@ diff --git a/dlls/ole32/compobj.c b/dlls/ole32/compobj.c
 +    CLSID clsid;
 +    unsigned int i;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return MK_E_SYNTAX;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return MK_E_SYNTAX;
 +    for (i = 0; i < ARRAY_SIZE(levels); i++)
 +    {
 +        size_t len = wcslen(levels[i]);

@@ -54,7 +54,7 @@ class Mount(unittest.TestCase):
         self.addCleanup(os.environ.__setitem__, 'PATH', old_path)
         if old_runtime is not None:
             self.addCleanup(os.environ.__setitem__, 'XDG_RUNTIME_DIR', old_runtime)
-        self.env = dict(os.environ, WIN4WINE_SYS_BLOCK=str(self.root / 'sys'), WIN4WINE_MOUNTS=str(self.root / 'mounts'))
+        self.env = dict(os.environ, YESTERDESK_NT_SYS_BLOCK=str(self.root / 'sys'), YESTERDESK_NT_MOUNTS=str(self.root / 'mounts'))
 
     def calls(self):
         path = self.root / 'calls'

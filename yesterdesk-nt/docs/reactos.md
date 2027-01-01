@@ -22,7 +22,7 @@ SHA-256 を確かめて、ISO から次のものだけを `.local/assets-reactos
 | `shell32`、`browseui`、`shdocvw`、`shlwapi`、`comctl32`（5 と 6）、`zipfldr` | ros-explorer.exe だけが使う DLL |
 | `msgina` | 「シャットダウン」と「ログオフ」のダイアログ |
 | `tahoma`、`tahomabd`、`Marlett`、`DroidSansFallback` | ReactOS の自由なフォント（日本語の字は DroidSansFallback。.NET の WPF はこのフォントを探さないので、WPF のプログラムの日本語は□になる） |
-| `user32.dll` | カーソルだけを読み、X のカーソルテーマ `win4wine-reactos` を作ります |
+| `user32.dll` | カーソルだけを読み、X のカーソルテーマ `yesterdesk-nt-reactos` を作ります |
 | `Nebula.bmp` | ReactOS の既定の壁紙 |
 | `lautus`、`lunar`、`mizu` の `.msstyles` | 任意のテーマ（既定はクラシック） |
 | `calc`、`charmap`、`mspaint`、`wordpad`、`sndrec32`、`magnify`、`osk`、`sol`、`spider`、`winmine`、`cards.dll`、`inf/shortcuts.inf` | ReactOS 自身のアクセサリとゲーム。`C:\reactos\apps` に置き（Wine の WordPad はシステムのディレクトリにあるので別にします）、スタート メニューの項目を ReactOS のセットアップと同じく `shortcuts.inf` の名前で 1 回だけ作ります。フォルダは Linux のアプリと同じ（「アクセサリ」「ゲーム」） |
@@ -33,7 +33,7 @@ SHA-256 を確かめて、ISO から次のものだけを `.local/assets-reactos
 
 ReactOS は全体として GPL-2.0-or-later です。使う DLL のソースは大半が LGPL-2.1-or-later（Wine に由来するものを含みます）で、
 一部のファイルが GPL-2.0 です。フォントはそれぞれのライセンス（Bitstream Vera 系、GPL とフォントの例外、Apache-2.0）です。
-win4wine は ReactOS のファイルを同梱せず、公式のリリースから取得して使うだけです。取り出したファイルを配るときは、
+yesterdesk-nt は ReactOS のファイルを同梱せず、公式のリリースから取得して使うだけです。取り出したファイルを配るときは、
 GPL と LGPL に従い、対応するソース（`manifest.json` の `source`、ReactOS の `0.4.16-release` のタグ）を示してください。
 
 ## prefix（`w4w reactos`）
@@ -76,13 +76,13 @@ GPL と LGPL に従い、対応するソース（`manifest.json` の `source`、
 
 ## セッション
 
-session.json（`~/.config/win4wine/reactos-session.json`）の `"shell": "reactos"` で、supervisor は次のように動きます。
+session.json（`~/.config/yesterdesk-nt/reactos-session.json`）の `"shell": "reactos"` で、supervisor は次のように動きます。
 
 - `C:\ros\ros-explorer.exe` を起動し、`w4w reactos stage` を使います。XP のようこそ画面は出しません。
-- `WIN4WINE_FOLDER_SHELL` を設定します。ReactOS のシェルはコントロール パネル、検索、Win+E、ショートカットの「リンク先を開く」を
+- `YESTERDESK_NT_FOLDER_SHELL` を設定します。ReactOS のシェルはコントロール パネル、検索、Win+E、ショートカットの「リンク先を開く」を
   `explorer.exe` の起動で開きますが、この prefix の explorer.exe は Wine のデスクトップの管理です。パッチ `explorer-external-folder-shell` で、Wine の explorer は
   そうした起動を ros-explorer.exe に渡します。
-- `WIN4WINE_SWITCHER=reactos` を設定し、proxy は Alt+Tab の窓を ReactOS の形（`appswitch.c`）で描きます。
+- `YESTERDESK_NT_SWITCHER=reactos` を設定し、proxy は Alt+Tab の窓を ReactOS の形（`appswitch.c`）で描きます。
 
 bridge と XP 向けのパッチは、そのまま ReactOS のシェルにも効きます（タスクバーのボタン、Linux の窓の枠、Alt+Tab、
 Windows キーと Ctrl+Esc、通知領域、ログオフとシャットダウン）。
@@ -104,7 +104,7 @@ ReactOS の msgina.dll のダイアログ（「Ctrl-Alt-Delete キーを押し�
 配置と文言（日本語と英語）、バナーの画像のまま、ReactOS の壁紙の上にクラシックの見た目で描きます（`greeter/rosdialog.c`）。
 認証は LightDM と PAM が行います。
 
-- 「ようこそ」では Ctrl+Alt+Delete で「ログオン」に進みます。`/etc/win4wine/reactos-greeter.json` の `"ctrl_alt_del": false` で、
+- 「ようこそ」では Ctrl+Alt+Delete で「ログオン」に進みます。`/etc/yesterdesk-nt/reactos-greeter.json` の `"ctrl_alt_del": false` で、
   最初から「ログオン」を出します。
 - 「ログオン」の利用者名は、この画面から前回ログオンした利用者です（Windows と同じ。LightDM の利用者の切り替えでは、切り替え先の利用者）。ログオン先はこのマシンの名前です。
 - 「シャットダウン」では、シャットダウンと再起動（できるならスリープ）を選べます。

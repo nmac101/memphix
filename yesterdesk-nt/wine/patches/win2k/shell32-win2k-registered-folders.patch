@@ -27,7 +27,7 @@ index f242903..5ef6474 100644
  #include "pidl.h"
  #include "shlwapi.h"
  #include "sddl.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "knownfolders.h"
  #include "initguid.h"
  #include "shobjidl.h"
@@ -43,7 +43,7 @@ index f242903..5ef6474 100644
 +             * (a Japanese install's Programs folder), and its shell would list
 +             * an English default as a Start menu item of its own. */
 +            SHGetFolderPathW(NULL, folders[i] | CSIDL_FLAG_CREATE, hToken,
-+             win4wine_shell() == WIN4WINE_SHELL_WIN2K ? SHGFP_TYPE_CURRENT : SHGFP_TYPE_DEFAULT, path);
++             yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K ? SHGFP_TYPE_CURRENT : SHGFP_TYPE_DEFAULT, path);
          }
      }
      if (hUserKey)

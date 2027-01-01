@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"win4wine/w4w/internal/media"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pyshutil"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xpreg"
-	"win4wine/w4w/internal/xputil"
+	"yesterdesk-nt/w4w/internal/media"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pyshutil"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xpreg"
+	"yesterdesk-nt/w4w/internal/xputil"
 )
 
 // User is pwd.getpwuid(os.getuid()).pw_name.
@@ -44,7 +44,7 @@ var (
 type Server struct{ CLSID, DLL string }
 
 // Servers are the COM servers XP Explorer needs that Wine's prefix does not
-// register (from win4wine's registry profile, w4w/internal/registry).
+// register (from yesterdesk-nt's registry profile, w4w/internal/registry).
 var Servers = func() []Server {
 	var s []Server
 	add := func(dll string, classes ...string) {
@@ -77,7 +77,7 @@ var Servers = func() []Server {
 		"{3F6953F0-5359-47FC-BD99-9F2CB95A62FD}", "{6D5313C0-8C62-11D1-B2CD-006097DF8C11}",
 		"{1EBDCF80-A200-11D0-A3A4-00C04FD706EC}", "{3FC0B520-68A9-11D0-8D77-00C04FD70822}",
 		"{7487CD30-F71A-11D0-9EA7-00805F714772}")
-	// Found with DllGetClassObject on the XP DLLs, as win4wine does: the folder
+	// Found with DllGetClassObject on the XP DLLs, as yesterdesk-nt does: the folder
 	// task pane (browseui) and Display Properties' pages (themeui).
 	add("browseui.dll", "{3F4EEF80-BFE8-11D0-A3A5-00C04FD706EC}")
 	add("themeui.dll",
@@ -508,14 +508,14 @@ func XPDefaults(assets, prefix, wine string) {
 		must(pyshutil.CopyFile(shimgvw, filepath.Join(prefix, "drive_c/windows/syswow64/shimgvw.dll")))
 	}
 	// Wine's Unix root folder is not one of XP's desktop items; XP's Explorer
-	// reads these keys for its two Start menu styles (as win4wine's prefix).
+	// reads these keys for its two Start menu styles (as yesterdesk-nt's prefix).
 	r := NewReg()
 	for _, style := range []string{"NewStartPanel", "ClassicStartMenu"} {
 		r.Add(`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\`+style, unixRoot, "1", "REG_DWORD")
 	}
 	texts = append(texts, r.Text())
 	// XP's system icons (IDI_APPLICATION and the message box icons) are read
-	// from XP's user32.dll as data (win4wine patch user32-external-xp-system-icons), under a name that is
+	// from XP's user32.dll as data (yesterdesk-nt patch user32-external-xp-system-icons), under a name that is
 	// not taken for the loaded user32.
 	user32 := filepath.Join(assets, "resources/user32.dll")
 	if pyshutil.IsFile(user32) {
@@ -696,11 +696,11 @@ func installWMP(assets, prefix, wine string, env []string) {
 }
 
 // WineBuild is wine_build(wine): an identifier of the Wine build:
-// win4wine's patch digest, or the version.
+// yesterdesk-nt's patch digest, or the version.
 func WineBuild(wine string) string {
 	install := filepath.Dir(filepath.Dir(xputil.Which(wine)))
 	// "+media4": IE6, Windows Media Player 9 and its Start menu integration.
-	if patches := filepath.Join(install, "win4wine-patches"); pyshutil.IsFile(patches) {
+	if patches := filepath.Join(install, "yesterdesk-nt-patches"); pyshutil.IsFile(patches) {
 		text, err := xputil.ReadText(patches)
 		must(err)
 		return pystr.Strip(text) + "+media4"

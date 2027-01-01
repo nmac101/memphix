@@ -16,7 +16,7 @@ these (their source: dll/shellext/netshell/connectmanager.cpp,
 dll/win32/netcfgx/installer.c and tcpipconf_notify.c).
 Wine before: SetupDiGetClassDevs found no devices of the class; the folder
 showed nothing.
-Change: in the ReactOS shell's session (WIN4WINE_SETTINGS set), enumerating
+Change: in the ReactOS shell's session (YESTERDESK_NT_SETTINGS set), enumerating
 the class (or all classes) first writes these keys for the Linux system's
 Ethernet and wireless interfaces, as the session's settings helper lists
 them ("settings adapters": index, name, udev model, NetworkManager
@@ -30,7 +30,7 @@ its profile ("settings ipv4-set": method, addresses, gateways, name
 servers and whether DHCP's are taken too, the connection's DNS suffix, the
 metric); name servers and suffixes that were not changed stay as the
 profile has them.
-Scope: ReactOS shell only (win4wine_shell() == WIN4WINE_SHELL_REACTOS) with
+Scope: ReactOS shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_REACTOS) with
 the session's settings helper; enumerations of other classes are unchanged.
 ---
  dlls/setupapi/Makefile.in        |   3 +-
@@ -70,7 +70,7 @@ index ef3e6a5..4d8f75e 100644
              SETUPDI_EnumerateInterfaces(set, class, enumstr, flags);
          else
 +        {
-+            win4wine_net_adapters(class);
++            yesterdesk_nt_net_adapters(class);
              SETUPDI_EnumerateDevices(set, class, enumstr, flags);
 +        }
      }
@@ -83,7 +83,7 @@ index 0000000..ae4dad7
 +++ b/dlls/setupapi/netadapters.c
 @@ -0,0 +1,674 @@
 +/*
-+ * win4wine: the Linux network interfaces as Windows' network adapters
++ * yesterdesk-nt: the Linux network interfaces as Windows' network adapters
 + *
 + * ReactOS's Network Connections (its netshell.dll and netcfgx.dll, from the
 + * user's ReactOS files) list the devices of the network adapters' class,
@@ -103,7 +103,7 @@ index 0000000..ae4dad7
 + * Wine has no such devices. In the ReactOS shell's session, enumerating the
 + * class writes them for the Linux system's Ethernet and wireless interfaces,
 + * with their NetworkManager profiles' TCP/IP settings, as the session's
-+ * settings helper gives them (WIN4WINE_SETTINGS, "adapters"); a device whose
++ * settings helper gives them (YESTERDESK_NT_SETTINGS, "adapters"); a device whose
 + * interface is gone is removed, its connection keeps its name. TCP/IP's
 + * settings that a program changes then go to the profile ("ipv4-set"): a
 + * thread waits for changes to them, as Windows' TCP/IP takes its settings
@@ -140,7 +140,7 @@ index 0000000..ae4dad7
 +#include "iphlpapi.h"
 +#include "setupapi.h"
 +#include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
 +
 +#include "setupapi_private.h"
 +
@@ -188,7 +188,7 @@ index 0000000..ae4dad7
 +
 +static BOOL settings_helper( char *helper, DWORD size )
 +{
-+    DWORD len = GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, size );
++    DWORD len = GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, size );
 +    return len && len < size;
 +}
 +
@@ -702,7 +702,7 @@ index 0000000..ae4dad7
 +    }
 +}
 +
-+void win4wine_net_adapters( const GUID *class_guid )
++void yesterdesk_nt_net_adapters( const GUID *class_guid )
 +{
 +    static const GUID net = {0x4d36e972, 0xe325, 0x11ce, {0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18}};
 +    struct adapter *list;
@@ -710,9 +710,9 @@ index 0000000..ae4dad7
 +    HKEY enum_key, class, network;
 +    char helper[4];
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_REACTOS) return;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_REACTOS) return;
 +    if (class_guid && !IsEqualGUID( class_guid, &net )) return;
-+    if (!GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) )) return;
++    if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) )) return;
 +    if (!(list = calloc( MAX_ADAPTERS, sizeof(*list) ))) return;
 +
 +    count = read_adapters( list );
@@ -752,7 +752,7 @@ index 0000000..ae4dad7
 +
 +        /* the watch outlives a program's FreeLibrary */
 +        GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-+                            (const WCHAR *)win4wine_net_adapters, &module );
++                            (const WCHAR *)yesterdesk_nt_net_adapters, &module );
 +        if ((thread = CreateThread( NULL, 0, watch_settings, NULL, 0, NULL ))) CloseHandle( thread );
 +    }
 +}
@@ -764,8 +764,8 @@ index d902272..d35c1b3 100644
  
  extern OSVERSIONINFOW OsVersionInfo;
  
-+/* win4wine: the Linux network interfaces as network adapters (netadapters.c) */
-+extern void win4wine_net_adapters( const GUID *class_guid );
++/* yesterdesk-nt: the Linux network interfaces as network adapters (netadapters.c) */
++extern void yesterdesk_nt_net_adapters( const GUID *class_guid );
 +
  extern BOOL create_fake_dll( const WCHAR *name, const WCHAR *source );
  extern void cleanup_fake_dlls(void);

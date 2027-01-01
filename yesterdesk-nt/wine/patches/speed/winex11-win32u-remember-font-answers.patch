@@ -15,7 +15,7 @@ diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
  {
      FT_Face ft_face;
      struct font_mapping *mapping;
-+    /* win4wine: the glyphs of characters asked before, by the character's low
++    /* yesterdesk-nt: the glyphs of characters asked before, by the character's low
 +     * bits; FreeType searches the font's table each time */
 +    struct { UINT code, glyph; } glyphs[128];
  };
@@ -49,7 +49,7 @@ diff --git a/dlls/winex11.drv/xrender.c b/dlls/winex11.drv/xrender.c
      }
  }
  
-+/* win4wine: the display's resources are read once, when it is opened, so that
++/* yesterdesk-nt: the display's resources are read once, when it is opened, so that
 + * XGetDefault, which searches them by name, always gives the same answer. This
 + * was asked at each selection of a font. */
 +static char *xft_antialias, *xft_rgba;

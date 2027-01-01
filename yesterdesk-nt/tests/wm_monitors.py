@@ -38,8 +38,8 @@ def make(title, x, y, width, height, cls=None):
                            background_pixel=0x406080, event_mask=X.StructureNotifyMask)
     w.set_wm_name(title)
     if cls:
-        w.change_property(atom('_WIN4WINE_CLASS'), Xatom.STRING, 8, cls.encode())
-        w.change_property(atom('_WIN4WINE_HWND'), Xatom.CARDINAL, 32, [w.id])
+        w.change_property(atom('_YESTERDESK_NT_CLASS'), Xatom.STRING, 8, cls.encode())
+        w.change_property(atom('_YESTERDESK_NT_HWND'), Xatom.CARDINAL, 32, [w.id])
     w.map()
     d.flush()
     return w

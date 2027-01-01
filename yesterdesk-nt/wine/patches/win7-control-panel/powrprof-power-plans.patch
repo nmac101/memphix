@@ -1204,7 +1204,7 @@ index 0000000..ecc31d8
 + * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
 + */
 +
-+/* win4wine: the module is language neutral, as Windows' powrprof.dll is: its
++/* yesterdesk-nt: the module is language neutral, as Windows' powrprof.dll is: its
 + * strings (the power plans' names, the units of their settings, which
 + * Windows 7's Power Options loads from powrprof.dll itself) are in
 + * <system32>\<language>\powrprof.dll.mui when the prefix has Windows' file

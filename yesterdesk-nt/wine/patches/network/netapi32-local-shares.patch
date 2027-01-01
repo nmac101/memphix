@@ -16,12 +16,12 @@ ERROR_NOT_SUPPORTED, NetShareEnum was a stub, NetShareDel did nothing,
 NetShareSetInfo and NetConnectionEnum were spec stubs, and I_NetNameValidate
 failed with ERROR_INVALID_PARAMETER, so the tab's network half stayed greyed.
 Change: in processes of the XP shell the local computer's share functions call
-the DLL that ShareProvider of HKLM\Software\win4wine names (win4wine's
+the DLL that ShareProvider of HKLM\Software\yesterdesk-nt names (yesterdesk-nt's
 xp-explorer/helpers/linuxshare.c, which uses Samba usershares).
 I_NetNameValidate checks a share's name.
 Evidence: tests/netshare.c in the XP session on the bench, and XP's Sharing tab
 there against a second computer.
-Scope: the share functions opt-in (WIN4WINE_EXTERNAL_SHELL) and only with a
+Scope: the share functions opt-in (YESTERDESK_NT_EXTERNAL_SHELL) and only with a
 provider registered; I_NetNameValidate for all programs.
 ---
  dlls/netapi32/netapi32.c    | 97 +++++++++++++++++++++++++++++++++++++++++++++
@@ -39,7 +39,7 @@ index a93607c..9a29b9c 100644
 +#include "winreg.h"
  #include "wine/debug.h"
  #include "wine/list.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "initguid.h"
  
  #include "unixlib.h"
@@ -49,7 +49,7 @@ index a93607c..9a29b9c 100644
  
 +/* A function of the provider of this computer's shares, with which the XP
 + * shell's folder sharing works: in the XP shell's processes, the DLL that
-+ * ShareProvider of HKLM\Software\win4wine names. */
++ * ShareProvider of HKLM\Software\yesterdesk-nt names. */
 +static void *get_share_provider_proc( const char *name )
 +{
 +    static HMODULE provider;
@@ -57,10 +57,10 @@ index a93607c..9a29b9c 100644
 +    DWORD size = sizeof(path);
 +    HMODULE module;
 +
-+    if (!win4wine_external_shell()) return NULL;
++    if (!yesterdesk_nt_external_shell()) return NULL;
 +    if (!provider)
 +    {
-+        if (RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\win4wine", L"ShareProvider", RRF_RT_REG_SZ, NULL,
++        if (RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\yesterdesk-nt", L"ShareProvider", RRF_RT_REG_SZ, NULL,
 +                          path, &size ) || !(module = LoadLibraryW( path ))) return NULL;
 +        if (InterlockedCompareExchangePointer( (void **)&provider, module, NULL )) FreeLibrary( module );
 +    }

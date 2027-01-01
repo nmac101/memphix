@@ -40,7 +40,7 @@ diff --git a/dlls/ntdll/version.c b/dlls/ntdll/version.c
  }
  
  
-+/* win4wine: Version is the shell's Windows, which its own programs expect. With
++/* yesterdesk-nt: Version is the shell's Windows, which its own programs expect. With
 + * one prefix for several shells, the user's programs are to find the same
 + * Windows in each of them, ProgramVersion. ShellPaths has the folders of the
 + * shell's programs, each with a semicolon after it. */
@@ -92,7 +92,7 @@ diff --git a/dlls/ntdll/version.c b/dlls/ntdll/version.c
      {
          TRACE( "getting default version\n" );
 -        got_win_ver = parse_win_version( config_key );
-+        if (win4wine_external_shell() && !is_shell_program( config_key, image ))
++        if (yesterdesk_nt_external_shell() && !is_shell_program( config_key, image ))
 +            got_win_ver = parse_win_version( config_key, L"ProgramVersion" );
 +        if (!got_win_ver) got_win_ver = parse_win_version( config_key, L"Version" );
      }

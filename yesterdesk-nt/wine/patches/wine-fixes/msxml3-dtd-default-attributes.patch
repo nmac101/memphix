@@ -29,7 +29,7 @@ diff --git a/dlls/msxml3/domdoc.c b/dlls/msxml3/domdoc.c
      pctx->sax = &sax_handler;
      pctx->_private = This;
      pctx->recovery = 0;
-+    /* win4wine: attributes that the DTD gives a default value are the
++    /* yesterdesk-nt: attributes that the DTD gives a default value are the
 +     * element's attributes, as in MSXML (WordPad of Windows 7 reads its
 +     * settings so); otherwise libxml2 answers their declarations. */
 +    pctx->loadsubset |= XML_COMPLETE_ATTRS;

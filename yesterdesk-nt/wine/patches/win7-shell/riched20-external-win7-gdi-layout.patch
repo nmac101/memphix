@@ -29,8 +29,8 @@ Segoe UI 1 9 21 33 45 57 60 68 75 (GDI's linked font for the kana),
 Meiryo UI the same. The Start menu's search box with "kouho Ag" typed: the
 same pixels as Windows 7 apart from ClearType's colours; the Japanese
 glyphs match bindw.exe's Meiryo -12 on Windows 7.
-Scope: the host's format with external shells (WIN4WINE_EXTERNAL_SHELL),
-the rest in the Windows 7 shell (WIN4WINE_SHELL=win7).
+Scope: the host's format with external shells (YESTERDESK_NT_EXTERNAL_SHELL),
+the rest in the Windows 7 shell (YESTERDESK_NT_SHELL=win7).
 ---
  dlls/riched20/style.c  |  7 +++++++
  dlls/riched20/txtsrv.c | 19 +++++++++++++++++++
@@ -45,7 +45,7 @@ index 8102ec6..eff8f83 100644
   */
  
  #include "editor.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(richedit);
  WINE_DECLARE_DEBUG_CHANNEL(richedit_style);
@@ -57,7 +57,7 @@ index 8102ec6..eff8f83 100644
 +   * links fonts for the others (Japanese text in Segoe UI takes Meiryo), as
 +   * Windows' rich edit binds fonts: the system's charset asked for a Japanese
 +   * face for the whole text. */
-+  if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && lf->lfCharSet != SYMBOL_CHARSET)
++  if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && lf->lfCharSet != SYMBOL_CHARSET)
 +    lf->lfCharSet = DEFAULT_CHARSET;
  }
  
@@ -70,7 +70,7 @@ index 5c63b3d..834cecf 100644
  #include "textserv.h"
  #include "wine/debug.h"
  #include "editstr.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(richedit);
  
@@ -78,9 +78,9 @@ index 5c63b3d..834cecf 100644
          if (SUCCEEDED( hr )) repaint = TRUE;
      }
  
-+    /* win4wine: the host's new default character format (Windows 7's search
++    /* yesterdesk-nt: the host's new default character format (Windows 7's search
 +     * boxes give theirs, Segoe UI, after creating the services). */
-+    if ((mask & TXTBIT_CHARFORMATCHANGE) && win4wine_external_shell())
++    if ((mask & TXTBIT_CHARFORMATCHANGE) && yesterdesk_nt_external_shell())
 +    {
 +        const CHARFORMATW *host_cf;
 +
@@ -107,7 +107,7 @@ index a4d638a..6a56e77 100644
  
  
  #include "editor.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(richedit);
  
@@ -125,7 +125,7 @@ index a4d638a..6a56e77 100644
 +    int len = para->text->nLen;
 +
 +    if (c->editor->password_char) return FALSE;
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return TRUE;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return TRUE;
 +    /* The paragraph's end (a control character, complex for Uniscribe) */
 +    while (len && (para->text->szData[len - 1] == '\r' || para->text->szData[len - 1] == '\n')) len--;
 +    return ScriptIsComplex( para->text->szData, len, SIC_COMPLEX ) == S_OK;

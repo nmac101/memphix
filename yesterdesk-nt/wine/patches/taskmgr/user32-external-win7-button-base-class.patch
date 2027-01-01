@@ -23,7 +23,7 @@ diff --git a/dlls/user32/class.c b/dlls/user32/class.c
 + * own cannot create a window here. */
 +static const WCHAR *external_shell_base_class( const WCHAR *name )
 +{
-+    if (IS_INTRESOURCE( name ) || wcsicmp( name, L"Button" ) || win4wine_shell() != WIN4WINE_SHELL_WIN7)
++    if (IS_INTRESOURCE( name ) || wcsicmp( name, L"Button" ) || yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7)
 +        return NULL;
 +    return external_shell_control_class( name );
 +}

@@ -6,7 +6,7 @@ and a stand-in for polkitd on a private bus. No X, no root, no polkit.
     tests/polkit_agent.py
 
 It runs .local/bridge/polkit-agent (bridge-wm/build.sh), or
-$WIN4WINE_POLKIT_AGENT. Needs dbus-daemon and python3-gi.
+$YESTERDESK_NT_POLKIT_AGENT. Needs dbus-daemon and python3-gi.
 """
 import json
 import os
@@ -24,9 +24,9 @@ import warnings
 from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENT = os.environ.get('WIN4WINE_POLKIT_AGENT', str(ROOT / '.local/bridge/polkit-agent'))
+AGENT = os.environ.get('YESTERDESK_NT_POLKIT_AGENT', str(ROOT / '.local/bridge/polkit-agent'))
 AUTHORITY, AUTHORITY_PATH = 'org.freedesktop.PolicyKit1', '/org/freedesktop/PolicyKit1/Authority'
-PATH, INTERFACE = '/org/win4wine/PolicyKit1/AuthenticationAgent', 'org.freedesktop.PolicyKit1.AuthenticationAgent'
+PATH, INTERFACE = '/org/yesterdesk-nt/PolicyKit1/AuthenticationAgent', 'org.freedesktop.PolicyKit1.AuthenticationAgent'
 ENVIRONMENT = ('PATH', 'HOME', 'LANG', 'DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR')
 XML = '''<node><interface name="org.freedesktop.PolicyKit1.Authority">
 <method name="RegisterAuthenticationAgent">
@@ -470,7 +470,7 @@ class Agent(unittest.TestCase):
 
     def test_request(self):
         self.polkitd.descriptions = {'org.example.action': 'Manage things'}
-        self.start(env=dict(os.environ, WIN4WINE_SECRET_TEST='x', LC_TIME='C'))
+        self.start(env=dict(os.environ, YESTERDESK_NT_SECRET_TEST='x', LC_TIME='C'))
         self.ask(details={'polkit.subject-pid': str(os.getpid()), 'polkit.caller-pid': '1'})
         got = self.prompt()
         self.assertEqual(got['request'], {

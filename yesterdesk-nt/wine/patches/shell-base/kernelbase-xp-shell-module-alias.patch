@@ -16,7 +16,7 @@ the main module C:\w7\w7-explorer.exe as C:\w7\explorer\explorer.exe, a copy
 that `w4w win7` keeps in a folder of its own (no search path looks there,
 so programs started from the shell still find Wine's explorer.exe; the
 shell's own resources still come from the loaded module).
-Scope: only with WIN4WINE_EXTERNAL_SHELL; project-specific, not a general
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; project-specific, not a general
 Wine fix.
 Old patches: 0007.
 ---
@@ -31,7 +31,7 @@ index f6347c1..903d0ae 100644
  #include "wine/asm.h"
  #include "wine/debug.h"
  #include "wine/exception.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(module);
  
@@ -43,7 +43,7 @@ index f6347c1..903d0ae 100644
 +     * in EXPLORER.EXE: name the renamed shell after its copy explorer\explorer.exe. */
 +    if (!module && !status && len >= 16 && len + 6 < size
 +        && !wcsnicmp( filename + len - 16, L"\\w7-explorer.exe", 16 )
-+        && win4wine_external_shell())
++        && yesterdesk_nt_external_shell())
 +    {
 +        wcscpy( filename + len - 15, L"explorer\\explorer.exe" );
 +        len += 6;
@@ -58,7 +58,7 @@ index f6347c1..903d0ae 100644
 +    /* The opt-in XP shell is renamed to isolate its native DLL overrides. */
 +    if (name && !(flags & GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS)
 +        && !wcsicmp( name, L"explorer.exe" )
-+        && win4wine_external_shell())
++        && yesterdesk_nt_external_shell())
 +    {
 +        WCHAR path[MAX_PATH], *basename;
 +

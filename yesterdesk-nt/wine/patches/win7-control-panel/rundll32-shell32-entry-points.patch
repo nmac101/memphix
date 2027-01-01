@@ -22,7 +22,7 @@ Windows 2000: its System applet (sysdm.cpl) crashed in Wine's shell32
 hosted it in a program of its own for that). In the Windows 2000 shell's
 session every shell32 entry point runs in C:\win2k\win2k-rundll32.exe
 (32-bit, prefix/win2k.py), as XP's rundll32 has XP's shell32.
-Scope: Windows 7 and ReactOS shells only (win4wine_shell()), and only for
+Scope: Windows 7 and ReactOS shells only (yesterdesk_nt_shell()), and only for
 entry points that Wine's shell32 does not have; every shell32 entry point
 in the Windows 2000 shell's session.
 ---
@@ -37,7 +37,7 @@ index 2ab635a..7eb6cbd 100644
  #include "wine/winbase16.h"
  #include "wine/asm.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(rundll32);
  
@@ -64,11 +64,11 @@ index 2ab635a..7eb6cbd 100644
 +    DWORD exit_code;
 +    SIZE_T len;
 +
-+    switch (win4wine_shell())
++    switch (yesterdesk_nt_shell())
 +    {
-+    case WIN4WINE_SHELL_WIN7: app = L"C:\\w7\\w7-rundll32.exe"; break;
-+    case WIN4WINE_SHELL_REACTOS: app = L"C:\\ros\\ros-rundll32.exe"; break;
-+    case WIN4WINE_SHELL_WIN2K: app = L"C:\\win2k\\win2k-rundll32.exe"; break;
++    case YESTERDESK_NT_SHELL_WIN7: app = L"C:\\w7\\w7-rundll32.exe"; break;
++    case YESTERDESK_NT_SHELL_REACTOS: app = L"C:\\ros\\ros-rundll32.exe"; break;
++    case YESTERDESK_NT_SHELL_WIN2K: app = L"C:\\win2k\\win2k-rundll32.exe"; break;
 +    default: return;
 +    }
 +    if (wcsicmp( name, L"shell32.dll" ) && wcsicmp( name, L"shell32" )) return;
@@ -93,7 +93,7 @@ index 2ab635a..7eb6cbd 100644
  #endif
      }
  
-+    if ((!entry_point || win4wine_shell() == WIN4WINE_SHELL_WIN2K) && hDll)
++    if ((!entry_point || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) && hDll)
 +        reexec_shell_dlls( szCmdLine, szDllName );
 +
      if (!entry_point)

@@ -32,7 +32,7 @@ index ec21973..4fc1dfc 100644
  #include "request.h"
  #include "process.h"
  #include "security.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  static const WCHAR file_name[] = {'F','i','l','e'};
  
@@ -45,7 +45,7 @@ index ec21973..4fc1dfc 100644
 + * the owner and SYSTEM may use for a private one, which cannot be shared. */
 +static int gives_admins( mode_t mode, const struct sid *user )
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_XP && S_ISDIR(mode) && (mode & S_IRWXU) &&
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP && S_ISDIR(mode) && (mode & S_IRWXU) &&
 +           equal_sid( user, security_unix_uid_to_sid( getuid() ) );
 +}
 +

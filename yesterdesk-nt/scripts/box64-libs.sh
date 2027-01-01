@@ -16,7 +16,7 @@ packages=(
     '3c71917b490d1a17aed43196a2787a256ecf060526cdb20216a74bedc061b150 bdc0b54ff7f971ecd56ae54aea604d2ab0e47aaf pool/main/g/gcc-14/libgcc-s1_14.2.0-19_amd64.deb'
 )
 state=$(printf '%s\n' "${packages[@]}" | sha256sum | cut -d' ' -f1)
-[[ $(cat "$directory/win4wine-libs" 2>/dev/null) != "$state" ]] || exit 0
+[[ $(cat "$directory/yesterdesk-nt-libs" 2>/dev/null) != "$state" ]] || exit 0
 mkdir -p -- "$directory"
 work=$(mktemp -d -- "$directory/unpack.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -34,4 +34,4 @@ for package in "${packages[@]}"; do
     tar -C "$work" -xf "$work/data" --wildcards './usr/lib/x86_64-linux-gnu/*.so*'
 done
 mv -f -- "$work"/usr/lib/x86_64-linux-gnu/*.so* "$directory/"
-printf '%s\n' "$state" > "$directory/win4wine-libs"
+printf '%s\n' "$state" > "$directory/yesterdesk-nt-libs"

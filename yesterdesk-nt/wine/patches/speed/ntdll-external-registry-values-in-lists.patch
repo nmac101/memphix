@@ -30,7 +30,7 @@ diff --git a/dlls/ntdll/unix/loadorder.c b/dlls/ntdll/unix/loadorder.c
  
  #include "wine/debug.h"
 +#include "wine/shared_changes.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(module);
  
@@ -38,7 +38,7 @@ diff --git a/dlls/ntdll/unix/loadorder.c b/dlls/ntdll/unix/loadorder.c
  }
  
  
-+/* win4wine: the overrides of a key, read together. Each module asks both keys
++/* yesterdesk-nt: the overrides of a key, read together. Each module asks both keys
 + * for two or three names, most of which are not there. */
 +struct override_list
 +{
@@ -98,7 +98,7 @@ diff --git a/dlls/ntdll/unix/loadorder.c b/dlls/ntdll/unix/loadorder.c
 +    BOOL valid;
 +    ULONG i, len;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (pthread_mutex_trylock( &override_mutex )) return FALSE;
 +
 +    keys   = __atomic_load_n( &changes->registry_keys, __ATOMIC_SEQ_CST );
@@ -154,7 +154,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
      pthread_mutex_unlock( &missing_keys_mutex );
  }
  
-+/* The values of the key that is being enumerated (win4wine). Who asks for the
++/* The values of the key that is being enumerated (yesterdesk-nt). Who asks for the
 + * second one will ask for all: they come in one reply, and are used until some
 + * value or key changes anywhere. */
 +
@@ -344,7 +344,7 @@ diff --git a/include/wine/shared_changes.h b/include/wine/shared_changes.h
 +}
 +
  /* A flag for SetWinEventHook: only for events of children of the desktop
-  * window. The bridge (win4wine's proxy.exe) follows the tasks, and was told
+  * window. The bridge (yesterdesk-nt's proxy.exe) follows the tasks, and was told
   * of every control of every window. */
 diff --git a/server/registry.c b/server/registry.c
 --- a/server/registry.c

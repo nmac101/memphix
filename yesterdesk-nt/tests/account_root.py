@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""session/account-root.c (.local/bridge/win4wine-account, bridge-wm/build.sh,
-or $WIN4WINE_ACCOUNT_ROOT) with a made-up machine and fake commands
-(WIN4WINE_ACCOUNT_TEST, which it takes only from a user who is not root): no
+"""session/account-root.c (.local/bridge/yesterdesk-nt-account, bridge-wm/build.sh,
+or $YESTERDESK_NT_ACCOUNT_ROOT) with a made-up machine and fake commands
+(YESTERDESK_NT_ACCOUNT_TEST, which it takes only from a user who is not root): no
 root, no real accounts.
 
     tests/account_root.py
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-HELPER = os.environ.get('WIN4WINE_ACCOUNT_ROOT', str(ROOT / '.local/bridge/win4wine-account'))
+HELPER = os.environ.get('YESTERDESK_NT_ACCOUNT_ROOT', str(ROOT / '.local/bridge/yesterdesk-nt-account'))
 
 # Windows' error codes, and netapi32's.
 ACCESS_DENIED, NOT_SUPPORTED, UNEXP_NET_ERR, INVALID_PARAMETER, BUSY = 5, 50, 59, 87, 170
@@ -160,7 +160,7 @@ class Accounts(unittest.TestCase):
 
     def run_helper(self, argv, stdin='', uid=1000):
         return subprocess.run([HELPER, *argv], input=stdin, capture_output=True, text=True,
-                              env={'WIN4WINE_ACCOUNT_TEST': str(self.machine.dir), 'PKEXEC_UID': str(uid)})
+                              env={'YESTERDESK_NT_ACCOUNT_TEST': str(self.machine.dir), 'PKEXEC_UID': str(uid)})
 
     def answer(self, argv, stdin='', uid=1000):
         done = self.run_helper(argv, stdin, uid)
@@ -282,7 +282,7 @@ class Accounts(unittest.TestCase):
     def test_last_admin(self):
         self.assertEqual(self.answer(['group', 'remove', 'sudo', 'tester'], uid=1000)[:2],
                          ['error', str(LAST_ADMIN)])
-        # audio is not a group win4wine manages.
+        # audio is not a group yesterdesk-nt manages.
         self.assertEqual(self.answer(['group', 'remove', 'audio', 'tester'])[:2],
                          ['error', str(INVALID_PARAMETER)])
 
@@ -340,7 +340,7 @@ class Accounts(unittest.TestCase):
         self.assertIn('runs as root', done.stderr)
         # With it, but without a caller.
         done = subprocess.run([HELPER, 'delete', 'visitor'], capture_output=True, text=True,
-                              env={'WIN4WINE_ACCOUNT_TEST': str(self.machine.dir)})
+                              env={'YESTERDESK_NT_ACCOUNT_TEST': str(self.machine.dir)})
         self.assertEqual((done.returncode, done.stdout), (1, ''))
         self.assertEqual(self.machine.calls, [])
 

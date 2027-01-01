@@ -7,7 +7,7 @@ Windows behavior: when a window has only a big icon, the small icon
 (WM_GETICON ICON_SMALL2) is that icon's 16x16 image from its resource; the
 caption draws the small icon, then the class's small icon.
 Wine before: the made-up small icon was the big image scaled down
-(CopyImage without LR_COPYFROMRESOURCE), and the themed caption (win4wine patch
+(CopyImage without LR_COPYFROMRESOURCE), and the themed caption (yesterdesk-nt patch
 uxtheme-external-window-frames) drew the big icon (ICON_BIG) before the class's
 small one.
 Change: CopyImage with LR_COPYFROMRESOURCE, as for class icons; the themed
@@ -25,7 +25,7 @@ index 9b75d5a..d2a0f6a 100644
 @@ -567,9 +567,11 @@ static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint)
      text.left += border_x + 2;
      text.right -= border_x + 2;
-     options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"Win4WineNonClientOptions");
+     options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterDeskNtNonClientOptions");
 -    icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_SMALL, 0);
 -    if (!icon) icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_BIG, 0);
 +    /* Small icons first, as the classic caption: the window's own or the one

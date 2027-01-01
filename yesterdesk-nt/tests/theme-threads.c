@@ -84,6 +84,6 @@ int main(int argc, char **argv)
     for (int i = 0; i < count; i++) threads[i] = CreateThread(NULL, 0, worker, NULL, 0, NULL);
     WaitForMultipleObjects(count, threads, TRUE, INFINITE);
     printf("threads=%d draws=%ld mismatched=%ld opt-in=%s\n", count, draws, mismatches,
-           GetEnvironmentVariableA("WIN4WINE_EXTERNAL_SHELL", NULL, 0) ? "yes" : "no");
+           GetEnvironmentVariableA("YESTERDESK_NT_EXTERNAL_SHELL", NULL, 0) ? "yes" : "no");
     return mismatches ? 1 : 0;
 }

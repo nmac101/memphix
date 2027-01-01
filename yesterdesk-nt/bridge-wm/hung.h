@@ -1,6 +1,6 @@
 /* Windows programs that do not answer: hung.c, with what it uses of proxy.c. */
-#ifndef WIN4WINE_HUNG_H
-#define WIN4WINE_HUNG_H
+#ifndef YESTERDESK_NT_HUNG_H
+#define YESTERDESK_NT_HUNG_H
 #include <windows.h>
 
 /* Start the thread for them. DIRECTORY is the IPC directory. */

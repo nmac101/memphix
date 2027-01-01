@@ -65,7 +65,7 @@ index 576acbd..546bdbf 100644
      return id;
  }
 +
-+/* win4wine: the rest of the tracing API, which Windows XP's network
++/* yesterdesk-nt: the rest of the tracing API, which Windows XP's network
 + * connections (netshell.dll and its 802.1X DLLs) call. Tracing goes to the
 + * rtutils debug channel; TraceRegisterEx gives no trace ID, so nothing is
 + * kept. */

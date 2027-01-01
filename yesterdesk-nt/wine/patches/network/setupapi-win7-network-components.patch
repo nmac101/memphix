@@ -275,7 +275,7 @@ index ae4dad7..c2fe256 100644
 --- a/dlls/setupapi/netadapters.c
 +++ b/dlls/setupapi/netadapters.c
 @@ -2,8 +2,10 @@
-  * win4wine: the Linux network interfaces as Windows' network adapters
+  * yesterdesk-nt: the Linux network interfaces as Windows' network adapters
   *
   * ReactOS's Network Connections (its netshell.dll and netcfgx.dll, from the
 - * user's ReactOS files) list the devices of the network adapters' class,
@@ -294,7 +294,7 @@ index ae4dad7..c2fe256 100644
 - * Wine has no such devices. In the ReactOS shell's session, enumerating the
 - * class writes them for the Linux system's Ethernet and wireless interfaces,
 - * with their NetworkManager profiles' TCP/IP settings, as the session's
-- * settings helper gives them (WIN4WINE_SETTINGS, "adapters"); a device whose
+- * settings helper gives them (YESTERDESK_NT_SETTINGS, "adapters"); a device whose
 - * interface is gone is removed, its connection keeps its name. TCP/IP's
 - * settings that a program changes then go to the profile ("ipv4-set"): a
 - * thread waits for changes to them, as Windows' TCP/IP takes its settings
@@ -302,7 +302,7 @@ index ae4dad7..c2fe256 100644
 + * Wine has no such devices. In the ReactOS and Windows 7 shells' sessions,
 + * enumerating the class writes them for the Linux system's Ethernet and
 + * wireless interfaces, with their NetworkManager profiles' TCP/IP settings,
-+ * as the session's settings helper gives them (WIN4WINE_SETTINGS,
++ * as the session's settings helper gives them (YESTERDESK_NT_SETTINGS,
 + * "adapters"); a device whose interface is gone is removed, its connection
 + * keeps its name. TCP/IP's settings that a program changes then go to the
 + * profile ("ipv4-set"): a thread waits for changes to them, as Windows' TCP/IP
@@ -395,7 +395,7 @@ index ae4dad7..c2fe256 100644
 -    DWORD subkeys = 0;
 -    HMODULE netcfgx;
 +    WCHAR base[64] = L"Network Connection", text[64], sub[40], other[96];
-+    BOOL win7 = win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    BOOL win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +    DWORD subkeys = 0, len, i, used = 0;
 +    HMODULE module;
 +    HKEY key;
@@ -497,7 +497,7 @@ index ae4dad7..c2fe256 100644
              set_string( linkage, L"UpperBind", L"Tcpip" );
              RegCloseKey( linkage );
          }
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7) write_win7_driver( key, adapter, instance );
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) write_win7_driver( key, adapter, instance );
          RegCloseKey( key );
      }
      swprintf( path, ARRAY_SIZE(path), L"%s\\Connection", adapter->guid );
@@ -537,15 +537,15 @@ index ae4dad7..c2fe256 100644
 +    return removed;
  }
  
- void win4wine_net_adapters( const GUID *class_guid )
-@@ -626,11 +712,15 @@ void win4wine_net_adapters( const GUID *class_guid )
+ void yesterdesk_nt_net_adapters( const GUID *class_guid )
+@@ -626,11 +712,15 @@ void yesterdesk_nt_net_adapters( const GUID *class_guid )
      HKEY enum_key, class, network;
      char helper[4];
  
--    if (win4wine_shell() != WIN4WINE_SHELL_REACTOS) return;
-+    if (win4wine_shell() != WIN4WINE_SHELL_REACTOS && win4wine_shell() != WIN4WINE_SHELL_WIN7) return;
+-    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_REACTOS) return;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_REACTOS && yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return;
      if (class_guid && !IsEqualGUID( class_guid, &net )) return;
-     if (!GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) )) return;
+     if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) )) return;
      if (!(list = calloc( MAX_ADAPTERS, sizeof(*list) ))) return;
  
 +    /* changes the watch has not sent yet, before the profiles' settings are
@@ -555,7 +555,7 @@ index ae4dad7..c2fe256 100644
      count = read_adapters( list );
      match_guids( list, count );
  
-@@ -641,8 +731,13 @@ void win4wine_net_adapters( const GUID *class_guid )
+@@ -641,8 +731,13 @@ void yesterdesk_nt_net_adapters( const GUID *class_guid )
          {
              if (!RegCreateKeyExW( HKEY_LOCAL_MACHINE, NETWORK_KEY, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &network, NULL ))
              {
@@ -566,7 +566,7 @@ index ae4dad7..c2fe256 100644
 +                for (i = 0; i < count; i++)
 +                    if (list[i].guid[0] && write_device( enum_key, class, network, &list[i] )) changed = TRUE;
 +                if (remove_devices( enum_key, class, list, count )) changed = TRUE;
-+                if (changed && win4wine_shell() == WIN4WINE_SHELL_WIN7)
++                if (changed && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +                    RegDeleteKeyValueW( HKEY_LOCAL_MACHINE, L"System\\CurrentControlSet\\Control\\Network", L"Config" );
                  RegCloseKey( network );
              }
@@ -634,7 +634,7 @@ index 8543862..fc72cef 100644
  #include "winnls.h"
 +#include "winternl.h"
 +#include "commctrl.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(setupapi);
  
@@ -642,7 +642,7 @@ index 8543862..fc72cef 100644
      return FALSE;
  }
  
-+/* win4wine: in the Windows 7 shell's session, the device classes' icons as
++/* yesterdesk-nt: in the Windows 7 shell's session, the device classes' icons as
 + * Windows 7 has them: their class keys' IconPath, "file,-id" (the setup
 + * classes of networking point at Windows 7's own files), as Windows 7's
 + * Network Connections shows them for an adapter and the items it uses. */
@@ -686,7 +686,7 @@ index 8543862..fc72cef 100644
 +
 +static BOOL win7_shell(void)
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +}
 +
  /***********************************************************************

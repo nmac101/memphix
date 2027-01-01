@@ -35,7 +35,7 @@ index 5ef6474..df2460d 100644
          else
              hr = S_OK;
      }
-+    else if (win4wine_shell() == WIN4WINE_SHELL_WIN2K && (dwPathLen = MAX_PATH * sizeof(WCHAR),
++    else if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K && (dwPathLen = MAX_PATH * sizeof(WCHAR),
 +             !RegQueryValueExW(shellFolderKey, value, NULL, &dwType, (LPBYTE)path, &dwPathLen)) &&
 +             (dwType == REG_EXPAND_SZ || dwType == REG_SZ))
 +    {
@@ -79,7 +79,7 @@ index 5ef6474..df2460d 100644
 -        if (!wcsnicmp(szTemp, L"%ALLUSERSPROFILE%", lstrlenW(L"%ALLUSERSPROFILE%")))
 +        int common;
 +
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN2K && (common = win2k_common_variable(szTemp)))
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K && (common = win2k_common_variable(szTemp)))
 +        {
 +            /* Windows 2000's common profile is AllUsersProfile in ProfilesDirectory
 +             * (Documents and Settings\All Users); it has no Public or ProgramData
@@ -103,7 +103,7 @@ index f627fb8..f8d3c49 100644
  
  static void create_volatile_environment_registry_key(void)
  {
-+    BOOL win2k = win4wine_shell() == WIN4WINE_SHELL_WIN2K;
++    BOOL win2k = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K;
      WCHAR path[MAX_PATH];
      WCHAR computername[MAX_COMPUTERNAME_LENGTH + 1 + 2];
      DWORD size;

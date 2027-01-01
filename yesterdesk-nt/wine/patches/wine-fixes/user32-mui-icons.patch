@@ -25,7 +25,7 @@ index d0bfced..d2406e2 100644
   *  failure:0;
   *  success: number of icons in file (nIcons = 0) or nr of icons retrieved
   */
-+/* win4wine: the MUI file of a language neutral module, <dir>\<UI language>\<name>.mui (or
++/* yesterdesk-nt: the MUI file of a language neutral module, <dir>\<UI language>\<name>.mui (or
 + * en-US's), as ntdll finds its resources (Wine patch ntdll-mui-files): Windows 7 keeps some modules' icons
 + * only there (icardres.dll, Windows CardSpace's Control Panel icon), and the icon is
 + * extracted from it as Windows does. FALSE without one. */

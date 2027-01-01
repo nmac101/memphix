@@ -45,7 +45,7 @@ static BOOL check_max(HWND hwnd,int width,int height,const char *label)
 static BOOL exercise(HWND owner,int width,int height,const char *label)
 {
     RECT r; BOOL result=TRUE,pass;
-    HWND hwnd=CreateWindowExW(owner?WS_EX_APPWINDOW:0,L"Win4WineMaximizeFixture",L"Initial maximized fixture",
+    HWND hwnd=CreateWindowExW(owner?WS_EX_APPWINDOW:0,L"YesterDeskNtMaximizeFixture",L"Initial maximized fixture",
         WS_OVERLAPPEDWINDOW,80,90,500,400,owner,NULL,GetModuleHandleW(NULL),NULL);
     if (!hwnd) return FALSE;
     ShowWindow(hwnd,SW_SHOWMAXIMIZED); pump(2200);
@@ -76,7 +76,7 @@ int wmain(int argc,WCHAR **argv)
     if (argc!=3) return 2;
     width=_wtoi(argv[1]); height=_wtoi(argv[2]);
     if (width<=0 || height<=0) return 2;
-    wc.lpfnWndProc=fixture_proc; wc.hInstance=GetModuleHandleW(NULL); wc.lpszClassName=L"Win4WineMaximizeFixture";
+    wc.lpfnWndProc=fixture_proc; wc.hInstance=GetModuleHandleW(NULL); wc.lpszClassName=L"YesterDeskNtMaximizeFixture";
     if (!RegisterClassW(&wc)) return 2;
     result=exercise(NULL,width,height,"normal Wine");
     owner=CreateWindowW(wc.lpszClassName,L"Owned app parent",WS_OVERLAPPEDWINDOW|WS_VISIBLE,

@@ -100,7 +100,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
      info->TotalCommittedPages = (totalram + totalswap - freeram - freeswap) / page_size;
      info->TotalCommitLimit    = (totalram + totalswap) / page_size;
 +#ifdef __linux__
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +    {
 +        /* Task Manager's kernel memory: what it can give back is the paged pool */
 +        info->PagedPoolUsage    = get_meminfo( "SReclaimable" ) / page_size;
@@ -111,7 +111,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
  
 +#ifdef __linux__
 +
-+/* win4wine: SystemSuperfetchInformation, as Windows 7's Task Manager asks for the
++/* yesterdesk-nt: SystemSuperfetchInformation, as Windows 7's Task Manager asks for the
 + * lists of cached and free memory. */
 +struct superfetch_information
 +{
@@ -198,7 +198,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
      return errno == ESRCH ? STATUS_INVALID_CID : STATUS_ACCESS_DENIED;
  }
  
-+/* win4wine: Windows' own Task Manager does not know the class above. For it,
++/* yesterdesk-nt: Windows' own Task Manager does not know the class above. For it,
 + * and for it alone, the Linux processes are among the others, and can be opened
 + * and ended like them. */
 +
@@ -227,7 +227,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    {
 +        const UNICODE_STRING *path = &peb->ProcessParameters->ImagePathName;
 +        unsigned int i, len = path->Length / sizeof(WCHAR);
-+        BOOL ret = win4wine_external_shell() && len > ARRAY_SIZE(nameW) &&
++        BOOL ret = yesterdesk_nt_external_shell() && len > ARRAY_SIZE(nameW) &&
 +                   path->Buffer[len - ARRAY_SIZE(nameW) - 1] == '\\' &&
 +                   /* Wine's asks for the Linux processes itself */
 +                   memcmp( (const char *)peb->ImageBaseAddress + sizeof(IMAGE_DOS_HEADER), "Wine builtin DLL", 16 );
@@ -529,8 +529,8 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
          SYSTEM_TIMEOFDAY_INFORMATION sti = {{{ 0 }}};
  
 -        sti.BootTime.QuadPart = server_start_time;
-+        /* win4wine: Task Manager's up time is the computer's, not the session's */
-+        sti.BootTime.QuadPart = win4wine_external_shell() ? get_boot_time() : server_start_time;
++        /* yesterdesk-nt: Task Manager's up time is the computer's, not the session's */
++        sti.BootTime.QuadPart = yesterdesk_nt_external_shell() ? get_boot_time() : server_start_time;
  
          utc = time( NULL );
          pthread_mutex_lock( &timezone_mutex );
@@ -547,7 +547,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
          SYSTEM_CACHE_INFORMATION sci = { 0 };
  
 +#ifdef __linux__
-+        if (win4wine_external_shell())
++        if (yesterdesk_nt_external_shell())
 +        {
 +            sci.CurrentSize = get_meminfo( "Cached" ) + get_meminfo( "Buffers" );
 +            sci.CurrentSizeIncludingTransitionInPages = sci.CurrentSize / page_size;
@@ -561,7 +561,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
          }
          else ret = STATUS_INFO_LENGTH_MISMATCH;
 -        FIXME("info_class SYSTEM_CACHE_INFORMATION\n");
-+        if (!win4wine_external_shell()) FIXME("info_class SYSTEM_CACHE_INFORMATION\n");
++        if (!yesterdesk_nt_external_shell()) FIXME("info_class SYSTEM_CACHE_INFORMATION\n");
          break;
      }
  
@@ -571,7 +571,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
  
 +#ifdef __linux__
 +    case SystemSuperfetchInformation:  /* 79 */
-+        if (!win4wine_external_shell()) ret = STATUS_NOT_IMPLEMENTED;
++        if (!yesterdesk_nt_external_shell()) ret = STATUS_NOT_IMPLEMENTED;
 +        else ret = get_superfetch_info( info, size, &len );
 +        break;
 +#endif
@@ -586,7 +586,7 @@ diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
  extern NTSTATUS get_thread_wow64_context( HANDLE handle, void *ctx, ULONG size );
  extern NTSTATUS set_thread_wow64_context( HANDLE handle, const void *ctx, ULONG size );
  extern void fill_vm_counters( VM_COUNTERS_EX *pvmi, int unix_pid );
-+/* win4wine: Linux processes for Windows' own Task Manager (system.c) */
++/* yesterdesk-nt: Linux processes for Windows' own Task Manager (system.c) */
 +extern NTSTATUS open_unix_process( HANDLE *handle, ACCESS_MASK access, ULONG id );
 +extern void close_unix_process( HANDLE handle );
 +extern BOOL terminate_unix_process( HANDLE handle, NTSTATUS *status );

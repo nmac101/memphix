@@ -10,8 +10,8 @@ Wine before: WinStationEnumerateW failed, WinStationQueryInformationW knew
 no WinStationInformation, and WinStationFreeMemory was a stub.
 Change: in the Windows 7 shell, one active "Console" session, whose user is
 the session's; WinStationFreeMemory frees.
-Scope: the session: Windows 7 shell only (win4wine_shell() ==
-WIN4WINE_SHELL_WIN7); WinStationFreeMemory: every program.
+Scope: the session: Windows 7 shell only (yesterdesk_nt_shell() ==
+YESTERDESK_NT_SHELL_WIN7); WinStationFreeMemory: every program.
 ---
  dlls/winsta/Makefile.in |  1 +
  dlls/winsta/main.c      | 80 +++++++++++++++++++++++++++++++++++++++++++++++++
@@ -52,11 +52,11 @@ index 8c36907..f6c8ac5 100644
 +C_ASSERT( sizeof(station_information) == sizeof(WINSTATIONINFORMATIONW) );
 +C_ASSERT( offsetof(station_information, LogonId) == offsetof(WINSTATIONINFORMATIONW, LogonId) );
 +
-+/* win4wine: in Windows 7's shell, the session of the Linux user's, at the
++/* yesterdesk-nt: in Windows 7's shell, the session of the Linux user's, at the
 + * console: its User Accounts asks whether an account it deletes is logged on. */
 +static BOOL own_session( void )
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_WIN7;
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
 +}
 +
  BOOLEAN WINAPI WinStationQueryInformationW( HANDLE server, ULONG logon_id, WINSTATIONINFOCLASS class,

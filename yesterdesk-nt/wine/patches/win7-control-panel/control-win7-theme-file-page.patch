@@ -44,7 +44,7 @@ diff --git a/programs/control/control.c b/programs/control/control.c
 +    HRESULT hr;
      int argc, i;
  
-     if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return;
+     if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return;
 @@ -169,14 +185,7 @@
      }
      if (name && i == argc)

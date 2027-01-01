@@ -11,18 +11,18 @@ shows nothing where its alpha is 0, and mouse input there goes to the
 windows beneath (Microsoft's documentation of layered windows).
 Wine before: winex11 sets the alpha as _NET_WM_WINDOW_OPACITY, which the
 X11 session's window manager (Composite's automatic redirection) and
-win4wine's labwc do not show (as in patch
+yesterdesk-nt's labwc do not show (as in patch
 win32u-external-no-selection-fade), so the toolbar stayed opaque at alpha 0.
-Change: with WIN4WINE_EXTERNAL_SHELL, a WS_EX_LAYERED window whose
+Change: with YESTERDESK_NT_EXTERNAL_SHELL, a WS_EX_LAYERED window whose
 constant alpha is 0 gets an empty surface shape, so its X window shows
 nothing and gets no input (an X window's input region is within its
 bounding shape); a later alpha above 0 gives it its own shape again.
 Alphas from 1 to 254 still show the window opaque: a fade ends in one
 step at its end.
-Evidence: on an X server (Xvfb) with WIN4WINE_EXTERNAL_SHELL, after
+Evidence: on an X server (Xvfb) with YESTERDESK_NT_EXTERNAL_SHELL, after
 Notepad became active, Magnifier's toolbar is gone and only the glass
 shows; before the change both showed.
-Scope: only with WIN4WINE_EXTERNAL_SHELL, only layered windows at alpha 0.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL, only layered windows at alpha 0.
 ---
  dlls/win32u/window.c | 27 +++++++++++++++++++++++++++
  1 file changed, 27 insertions(+)
@@ -35,7 +35,7 @@ index fd0f12b..c93b507 100644
      return status;
  }
  
-+/* win4wine: a layered window whose constant alpha is 0 (SetLayeredWindowAttributes
++/* yesterdesk-nt: a layered window whose constant alpha is 0 (SetLayeredWindowAttributes
 + * with LWA_ALPHA) shows nothing on Windows, and mouse input goes through it. winex11
 + * gives that alpha to the window manager as _NET_WM_WINDOW_OPACITY, which the
 + * sessions' window managers do not show, so the window stayed opaque (Windows 7's
@@ -48,7 +48,7 @@ index fd0f12b..c93b507 100644
 +    DWORD flags;
 +    BYTE alpha;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (!(get_window_long( hwnd, GWL_EXSTYLE ) & WS_EX_LAYERED)) return FALSE;
 +    if (!NtUserGetLayeredWindowAttributes( hwnd, &key, &alpha, &flags )) return FALSE;
 +    return (flags & LWA_ALPHA) && !alpha;

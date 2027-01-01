@@ -25,7 +25,7 @@ diff --git a/dlls/user32/uitools.c b/dlls/user32/uitools.c
      HBRUSH prev_brush;
  
 +    /* XP's folder window fills the four borders of every item, most of them 0 wide */
-+    if ((rect->left == rect->right || rect->top == rect->bottom) && win4wine_external_shell())
++    if ((rect->left == rect->right || rect->top == rect->bottom) && yesterdesk_nt_external_shell())
 +    {
 +        DWORD type = GetObjectType( hdc );
 +        if (type == OBJ_DC || type == OBJ_MEMDC) return 1;
@@ -211,7 +211,7 @@ diff --git a/dlls/win32u/bitblt.c b/dlls/win32u/bitblt.c
          return FALSE;
      }
  
-+    if (win4wine_external_shell() &&
++    if (yesterdesk_nt_external_shell() &&
 +        transparent_blt_xp( hdcDest, xDest, yDest, widthDest, heightDest,
 +                            hdcSrc, xSrc, ySrc, widthSrc, heightSrc, crTransparent )) return TRUE;
 +

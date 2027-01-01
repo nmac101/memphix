@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pe"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pe"
 )
 
 // Controls is the version of the Common Controls 6 that only SP3 has. `w4w create`
@@ -73,7 +73,7 @@ func CheckShell(what, explorer, shell32 string) error {
 	for _, path := range []string{explorer, shell32} {
 		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 			return exit.Fail("No Windows XP in %s: %s is missing.\n"+
-				"win4wine needs Windows XP Professional with Service Pack 3 (x86).", what, filepath.Base(path))
+				"yesterdesk-nt needs Windows XP Professional with Service Pack 3 (x86).", what, filepath.Base(path))
 		}
 		v, err := FileVersion(path)
 		if err != nil {
@@ -81,7 +81,7 @@ func CheckShell(what, explorer, shell32 string) error {
 		}
 		if name, ok := windowsOf(v); !ok {
 			return exit.Fail("Wrong Windows in %s: %s (%s has version %d.%d.%d.%d).\n"+
-				"win4wine needs Windows XP Professional with Service Pack 3 (x86), version 6.0.2900.%d.",
+				"yesterdesk-nt needs Windows XP Professional with Service Pack 3 (x86), version 6.0.2900.%d.",
 				what, name, filepath.Base(path), v[0], v[1], v[2], v[3], sp3Build)
 		}
 	}
@@ -119,7 +119,7 @@ func CheckControls(assets string) error {
 	})
 	if !found {
 		return exit.Fail("The XP files in %s lack Service Pack 3's Common Controls (comctl32.dll %s).\n"+
-			"win4wine needs an unchanged Windows XP Professional with Service Pack 3 (x86).", assets, Controls)
+			"yesterdesk-nt needs an unchanged Windows XP Professional with Service Pack 3 (x86).", assets, Controls)
 	}
 	return nil
 }

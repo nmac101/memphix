@@ -7,12 +7,12 @@ Windows behavior: the dialogs of shell32.dll have Common Controls 6's Static,
 Button and Edit.
 Wine before: Windows 7's shell32 has Windows 7's comctl32, whose Static and
 others need win32k's own data, so user32 creates Wine's from
-win4wine-controls.dll instead (comctl32-external-themed-shell-controls). In a
+yesterdesk-nt-controls.dll instead (comctl32-external-themed-shell-controls). In a
 program whose manifest names Common Controls 6, that file is loaded already
 as Wine's comctl32.dll, the loader returned that module, and
-Win4WineRegisterControl refused as its name was not the alias's.
+YesterDeskNtRegisterControl refused as its name was not the alias's.
 Change: in the Windows 7 shell it registers the controls in that module too.
-Scope: only with WIN4WINE_SHELL=win7.
+Scope: only with YESTERDESK_NT_SHELL=win7.
 ---
 diff --git a/dlls/comctl32/commctrl.c b/dlls/comctl32/commctrl.c
 --- a/dlls/comctl32/commctrl.c
@@ -23,9 +23,9 @@ diff --git a/dlls/comctl32/commctrl.c b/dlls/comctl32/commctrl.c
  
 -    if (!COMCTL32_IsExternalAlias()) return FALSE;
 +    /* In a program that has Wine's Common Controls 6 already, the loader gives
-+     * that module for win4wine-controls.dll, as both are the same file. The
++     * that module for yesterdesk-nt-controls.dll, as both are the same file. The
 +     * Windows 7 shell's DLLs need the controls there too (ShellAbout). */
 +    if (!COMCTL32_IsExternalAlias() && !COMCTL32_IsWin7Shell()) return FALSE;
-     lstrcpyW(alias, L"Win4Wine");
+     lstrcpyW(alias, L"YesterDeskNt");
      lstrcatW(alias, class);
      if (GetClassInfoW(COMCTL32_hModule, alias, &wc)) return TRUE;

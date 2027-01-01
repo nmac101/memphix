@@ -6,12 +6,12 @@
  * dialogs (greeter/rosdialog.c) from ReactOS's files that greeter/install.sh
  * copies: "Press Ctrl-Alt-Delete to begin", then the Logon dialog (user name,
  * password, Shut Down). When those files or LightDM's library are missing, it
- * starts the usual greeter instead (/etc/win4wine/reactos-greeter.json
+ * starts the usual greeter instead (/etc/yesterdesk-nt/reactos-greeter.json
  * "fallback", lightdm-gtk-greeter by default).
  *
  * For tests: --assets DIR and --lang LANG stand for the configuration where
- * there is no /etc/win4wine/reactos-greeter.json (--no-ctrl-alt-del for its
- * "ctrl_alt_del": false), and WIN4WINE_GREETER_FAKE for LightDM
+ * there is no /etc/yesterdesk-nt/reactos-greeter.json (--no-ctrl-alt-del for its
+ * "ctrl_alt_del": false), and YESTERDESK_NT_GREETER_FAKE for LightDM
  * (greeter/ldm.c).
  *
  * bridge-wm/build.sh builds it into .local/bridge/reactos-greeter. */
@@ -217,7 +217,7 @@ int main(int argc, char **argv)
     };
     static const GreeterScreen reactos = {
         .name = "reactos-greeter", .summary = "A LightDM greeter that looks like ReactOS's logon screen.",
-        .config = ROS_CONFIG, .unavailable = "the logon screen is not available", .cursor_theme = "win4wine-reactos",
+        .config = ROS_CONFIG, .unavailable = "the logon screen is not available", .cursor_theme = "yesterdesk-nt-reactos",
         .options = options, .open = open_files, .begin = begin, .render = render, .caret = caret, .key = key,
         .press = press, .release = release, .ldm = {answer_prompt, log_message, on_complete},
     };

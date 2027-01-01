@@ -34,7 +34,7 @@ index 74930e2e..3b1f8e10 100644
  #include "immdev.h"
  #include "mmsystem.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  
  WINE_DEFAULT_DEBUG_CHANNEL(graphics);
@@ -43,7 +43,7 @@ index 74930e2e..3b1f8e10 100644
      HMENU ret = LoadMenuW( user32_module, params->mdi ? L"SYSMENUMDI" : L"SYSMENU" );
      if (!ret) return STATUS_NO_MEMORY;
 +    /* Windows' ends with Close */
-+    if (!params->mdi && win4wine_external_shell())
++    if (!params->mdi && yesterdesk_nt_external_shell())
 +    {
 +        int count = GetMenuItemCount( ret );
 +        NtUserDeleteMenu( ret, count - 1, MF_BYPOSITION );  /* About Wine */
@@ -62,7 +62,7 @@ index f9b0b4c6..81d08427 100644
          Line[2].y = myr.bottom - (687*SmallDiam/1000 + 1);
 +        /* XP's 17-pixel button has it a pixel lower, the other three as here
 +         * (a console with Luna's sizes on the reference XP machine) */
-+        if (SmallDiam == 15 && win4wine_shell() == WIN4WINE_SHELL_XP) Line[2].y++;
++        if (SmallDiam == 15 && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP) Line[2].y++;
          Line[0].x = Line[2].x - tri;
          Line[1].x = Line[2].x + tri;
          Line[0].y = Line[1].y = Line[2].y + tri;
@@ -114,16 +114,16 @@ index d05110a0..70bf0124 100644
      config->popup_attr   = 0xF5;
      config->quick_edit   = 0;
 -    config->sb_height    = 150;
-+    config->sb_height    = win4wine_external_shell() ? 300 : 150;
++    config->sb_height    = yesterdesk_nt_external_shell() ? 300 : 150;
      config->sb_width     = 80;
      /* Windows writes light grey on black */
-     config->attr         = win4wine_external_shell() ? 0x0007 : 0x000F;
+     config->attr         = yesterdesk_nt_external_shell() ? 0x0007 : 0x000F;
 @@ -2099,11 +2099,41 @@ static void set_menu_details( struct console *console, HMENU menu )
      EnableMenuItem( menu, IDS_COPY, MF_BYCOMMAND |
                      (console->window->in_selection ? MF_ENABLED : MF_GRAYED) );
      EnableMenuItem( menu, IDS_PASTE, MF_BYCOMMAND |
 -                    (IsClipboardFormatAvailable(CF_UNICODETEXT) ? MF_ENABLED : MF_GRAYED) );
-+                    (win4wine_external_shell() /* as on Windows */ ||
++                    (yesterdesk_nt_external_shell() /* as on Windows */ ||
 +                     IsClipboardFormatAvailable(CF_UNICODETEXT) ? MF_ENABLED : MF_GRAYED) );
      EnableMenuItem( menu, IDS_SCROLL, MF_BYCOMMAND | MF_GRAYED );
      EnableMenuItem( menu, IDS_SEARCH, MF_BYCOMMAND | MF_GRAYED );
@@ -134,7 +134,7 @@ index d05110a0..70bf0124 100644
 +static BOOL windows_words(void)
 +{
 +    WORD language = PRIMARYLANGID( GetUserDefaultUILanguage() );
-+    return win4wine_external_shell() && (language == LANG_ENGLISH || language == LANG_JAPANESE);
++    return yesterdesk_nt_external_shell() && (language == LANG_ENGLISH || language == LANG_JAPANESE);
 +}
 +
 +static HMENU create_edit_menu(void)
@@ -182,7 +182,7 @@ index d05110a0..70bf0124 100644
 -    LoadStringW( module, IDS_SEARCH, buff, ARRAY_SIZE(buff) );
 -    InsertMenuW( sub_menu, -1, MF_BYPOSITION|MF_STRING, IDS_SEARCH, buff );
 -
-+    if (sep && win4wine_external_shell())
++    if (sep && yesterdesk_nt_external_shell())
 +    {
 +        /* Windows' console has its items right below Close, which has no key:
 +         * Alt+F4 does not close a console. */
@@ -199,7 +199,7 @@ index d05110a0..70bf0124 100644
      InsertMenuW( menu, -1, MF_BYPOSITION|MF_STRING|MF_POPUP, (UINT_PTR)sub_menu, buff );
 -    LoadStringW( module, IDS_DEFAULT, buff, ARRAY_SIZE(buff) );
 +    LoadStringW( module, !windows_words() ? IDS_DEFAULT :
-+                 win4wine_shell() == WIN4WINE_SHELL_WIN7 ? IDS_WIN7_DEFAULT : IDS_WIN_DEFAULT, buff, ARRAY_SIZE(buff) );
++                 yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ? IDS_WIN7_DEFAULT : IDS_WIN_DEFAULT, buff, ARRAY_SIZE(buff) );
      InsertMenuW( menu, -1, MF_BYPOSITION|MF_STRING, IDS_DEFAULT, buff );
      LoadStringW( module, IDS_PROPERTIES, buff, ARRAY_SIZE(buff) );
      InsertMenuW( menu, -1, MF_BYPOSITION|MF_STRING, IDS_PROPERTIES, buff );
@@ -252,12 +252,12 @@ index d05110a0..70bf0124 100644
          if (!sys_menu) return 0;
 -        console->window->popup_menu = CreatePopupMenu();
 +        /* Windows' right click gives the Edit menu itself */
-+        console->window->popup_menu = win4wine_external_shell() ? create_edit_menu() : CreatePopupMenu();
++        console->window->popup_menu = yesterdesk_nt_external_shell() ? create_edit_menu() : CreatePopupMenu();
          if (!console->window->popup_menu) return 0;
  
          fill_menu( sys_menu, TRUE );
 -        fill_menu( console->window->popup_menu, FALSE );
-+        if (!win4wine_external_shell()) fill_menu( console->window->popup_menu, FALSE );
++        if (!yesterdesk_nt_external_shell()) fill_menu( console->window->popup_menu, FALSE );
  
          console->window->mem_dc = CreateCompatibleDC( 0 );
          set_classic_frame( hwnd );
@@ -266,7 +266,7 @@ index d05110a0..70bf0124 100644
          break;
  
 +    case WM_GETMINMAXINFO:
-+        if (console && console->window && win4wine_external_shell())
++        if (console && console->window && yesterdesk_nt_external_shell())
 +            limit_window_size( console, (MINMAXINFO *)lparam );
 +        break;
 +
@@ -274,7 +274,7 @@ index d05110a0..70bf0124 100644
      case WM_SYSKEYUP:
 +        /* Alt+Space opens the system menu (no WM_SYSCHAR comes: the message
 +         * loop does not translate the keys) */
-+        if (win4wine_external_shell() && wparam == VK_SPACE && console->window)
++        if (yesterdesk_nt_external_shell() && wparam == VK_SPACE && console->window)
 +        {
 +            if (msg == WM_SYSKEYDOWN) SendMessageW( hwnd, WM_SYSCOMMAND, SC_KEYMENU, ' ' );
 +            break;
@@ -287,7 +287,7 @@ index d05110a0..70bf0124 100644
  
      case WM_RBUTTONDOWN:
 +        /* Quick Edit mode: the right button copies the selection, or pastes */
-+        if (win4wine_external_shell() && console->window && console->window->quick_edit)
++        if (yesterdesk_nt_external_shell() && console->window && console->window->quick_edit)
 +        {
 +            if (console->window->in_selection)
 +            {
@@ -308,7 +308,7 @@ index d05110a0..70bf0124 100644
 +        /* Alt+F4 does not close a Windows console. The window manager takes
 +         * the key and asks to close the window; a menu's Close has the
 +         * pointer's place. */
-+        if (win4wine_external_shell() && wparam == SC_CLOSE && !lparam && GetKeyState( VK_MENU ) < 0)
++        if (yesterdesk_nt_external_shell() && wparam == SC_CLOSE && !lparam && GetKeyState( VK_MENU ) < 0)
 +            break;
          switch (wparam)
          {

@@ -10,13 +10,13 @@ the focus rectangle is 3 pixels inside the edge.
 Wine before: the bitmap started at the frame's inner edge (2 pixels left
 of Windows 2000's), did not move when pressed, and the focus rectangle was
 2 pixels inside the edge.
-Change: for the Windows 2000 Start button (Win4WineStartButton), a
+Change: for the Windows 2000 Start button (YesterDeskNtStartButton), a
 2-pixel left margin for the bitmap, the label clipped to the frame's
 inside, and the pressed offset and focus rectangle as on Windows 2000.
 Evidence: the Start button at 1024x768 against the reference VM,
 released and pressed (with user32-external-xp-message-boxes): identical
 apart from the reference's mouse pointer.
-Scope: only Windows 2000's Start button (WIN4WINE_SHELL=win2k).
+Scope: only Windows 2000's Start button (YESTERDESK_NT_SHELL=win2k).
 ---
  dlls/comctl32_v6/button.c |   24 +++++++++++++++++++++++-
  1 file changed, 23 insertions(+), 1 deletion(-)
@@ -35,7 +35,7 @@ diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
         BUTTON_PositionRect(style, labelRc, &imageRect,
 -                           infoPtr->imagelist.himl ? &infoPtr->imagelist.margin : &emptyMargin);
 +                           infoPtr->imagelist.himl ? &infoPtr->imagelist.margin
-+                           : infoPtr->start_button && win4wine_shell() == WIN4WINE_SHELL_WIN2K ? &win2k_start_margin
++                           : infoPtr->start_button && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K ? &win2k_start_margin
 +                           : &emptyMargin);
         labelRect = imageRect;
         SetRectEmpty(&textRect);
@@ -46,7 +46,7 @@ diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
          {
 +            /* Windows 2000's Start bitmap, further right, stays inside the
 +             * frame (cleanup restores the clip region) */
-+            if (infoPtr->start_button && win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++            if (infoPtr->start_button && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +            {
 +                IntersectClipRect( hDC, rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2 );
 +                /* pressed, the bitmap a pixel right and down and the focus

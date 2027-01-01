@@ -69,7 +69,7 @@ static int run(int format,int scale,int mirror,BOOL bottomup,int mode,BOOL dibit
 }
 int wmain(void)
 {
-    int failed=0,cases=0;BOOL enabled=GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL,0)>0;
+    int failed=0,cases=0;BOOL enabled=GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0)>0;
     for(int dibits=0;dibits<2;dibits++)for(int mode=COLORONCOLOR;mode<=HALFTONE;mode++)
     {
         uint32_t hash=2166136261u;int mismatches=0,count=0;

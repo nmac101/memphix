@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pystr"
 )
 
 // Actions.

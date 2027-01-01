@@ -6,11 +6,11 @@ ARP cache".
 Windows behavior: FlushIpNetTable removes an interface's ARP entries; it
 needs an administrator.
 Wine before: a stub that returned ERROR_NOT_SUPPORTED.
-Change: in the shells' sessions (WIN4WINE_SETTINGS) the settings helper
+Change: in the shells' sessions (YESTERDESK_NT_SETTINGS) the settings helper
 removes the Linux interface's IPv4 neighbours ("neigh-flush NAME"), through
 a root helper that polkit runs after an administrator's password;
 ERROR_ACCESS_DENIED when that was refused. Elsewhere it is the stub it was.
-Scope: FlushIpNetTable in the win4wine sessions.
+Scope: FlushIpNetTable in the yesterdesk-nt sessions.
 ---
  dlls/iphlpapi/iphlpapi_main.c | 31 ++++++++++++++++++++++++++-----
  1 file changed, 26 insertions(+), 5 deletions(-)
@@ -26,8 +26,8 @@ index 88f86d7..7446d04 100644
 - * FIXME
 - *  Stub, returns ERROR_NOT_SUPPORTED.
 + * NOTES
-+ *  win4wine: removing the neighbours of a Linux interface takes root. In
-+ *  the shells' sessions the settings helper (WIN4WINE_SETTINGS) has it done
++ *  yesterdesk-nt: removing the neighbours of a Linux interface takes root. In
++ *  the shells' sessions the settings helper (YESTERDESK_NT_SETTINGS) has it done
 + *  ("neigh-flush NAME"), after an administrator's password; elsewhere it is
 + *  a stub that returns ERROR_NOT_SUPPORTED.
   */
@@ -41,7 +41,7 @@ index 88f86d7..7446d04 100644
 +  DWORD err, len;
 +  NTSTATUS status;
 +
-+  len = GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) );
++  len = GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) );
 +  if (!len || len >= sizeof(helper))
 +  {
 +    FIXME("(dwIfIndex 0x%08lx): stub\n", dwIfIndex);

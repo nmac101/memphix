@@ -10,7 +10,7 @@ label calculation (seven fixtures). The image's rounded corners show the
 taskbar behind them. Above 96 DPI XP's Button draws the image list scaled
 to the DPI (ILD_DPISCALE), rounding down: 31x25 at 120 DPI, 37x30 at 144.
 Change: for Shell_TrayWnd's children, create Button from Wine's themed
-implementation registered as Win4WineStartButton in win4wine-controls.dll,
+implementation registered as YesterDeskNtStartButton in yesterdesk-nt-controls.dll,
 a copy of Wine's comctl32_v6 (since Wine 11 the module with Wine's v6
 controls) that leaves the native XP controls and their activation context
 alone. Native image lists stay opaque: size, count and drawing go
@@ -24,7 +24,7 @@ ILD_DPISCALE and counted at its scaled size.
 Evidence: tests/start-button.c, tests/start-sizing.c,
 tests/classic-start-sizing.c; the taskbar's pixels equal the reference XP
 machine's.
-Scope: only with WIN4WINE_EXTERNAL_SHELL and the Start button class.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL and the Start button class.
 Old patches: 0013, 0033, 0037, 0044.
 ---
  dlls/comctl32_v6/button.c         | 140 ++++++++++++++++++++++++++++++++++----
@@ -40,7 +40,7 @@ index 9128e52..f570783 100644
  
  #include "comctl32.h"
  #include "uiautomationclient.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(button);
  
@@ -48,7 +48,7 @@ index 9128e52..f570783 100644
          HBITMAP bitmap;
          HANDLE  image; /* Duplicated handle used for drawing. */
      } u;
-+    BOOL             start_button; /* the external taskbar's Start button (Win4WineStartButton) */
++    BOOL             start_button; /* the external taskbar's Start button (YesterDeskNtStartButton) */
  } BUTTON_INFO;
  
  static UINT BUTTON_CalcLayoutRects( const BUTTON_INFO *infoPtr, HDC hdc, RECT *labelRc, RECT *imageRc, RECT *textRc );
@@ -65,7 +65,7 @@ index 9128e52..f570783 100644
          hrgn = 0;
      }
 -    DPtoLP( hdc, (POINT *)&rc, 2 );
-+    if (!win4wine_external_shell() || GetMapMode(hdc) != MM_TEXT)
++    if (!yesterdesk_nt_external_shell() || GetMapMode(hdc) != MM_TEXT)
 +        DPtoLP( hdc, (POINT *)&rc, 2 );
      if (GetLayout( hdc ) & LAYOUT_RTL)  /* compensate for the shifting done by IntersectClipRect */
      {
@@ -76,8 +76,8 @@ index 9128e52..f570783 100644
          infoPtr->style = cs->style;
 +        {
 +            WCHAR name[64];
-+            infoPtr->start_button = win4wine_external_shell() &&
-+                GetClassNameW(hWnd, name, ARRAY_SIZE(name)) && !wcscmp(name, L"Win4WineStartButton");
++            infoPtr->start_button = yesterdesk_nt_external_shell() &&
++                GetClassNameW(hWnd, name, ARRAY_SIZE(name)) && !wcscmp(name, L"YesterDeskNtStartButton");
 +            if (infoPtr->start_button) SetRect(&infoPtr->text_margin, 1, 1, 1, 1);
 +        }
          infoPtr->split_style = BCSS_STRETCH;
@@ -127,7 +127,7 @@ index 9128e52..f570783 100644
 +static BOOL external_notify_button(const BUTTON_INFO *info)
 +{
 +    WCHAR name[64];
-+    return win4wine_shell() == WIN4WINE_SHELL_XP &&
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP &&
 +        GetClassNameW(GetParent(info->hwnd), name, ARRAY_SIZE(name)) && !wcscmp(name, L"TrayNotifyWnd");
 +}
 +
@@ -279,12 +279,12 @@ index 9128e52..f570783 100644
 +    register_button_class(WC_BUTTONW);
 +}
 +
-+BOOL WINAPI Win4WineRegisterStartButton(void)
++BOOL WINAPI YesterDeskNtRegisterStartButton(void)
 +{
 +    WNDCLASSW wc;
-+    if (GetClassInfoW(COMCTL32_hModule, L"Win4WineStartButton", &wc)) return TRUE;
-+    register_button_class(L"Win4WineStartButton");
-+    return GetClassInfoW(COMCTL32_hModule, L"Win4WineStartButton", &wc);
++    if (GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc)) return TRUE;
++    register_button_class(L"YesterDeskNtStartButton");
++    return GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc);
 +}
 diff --git a/dlls/comctl32_v6/comctl32_v6.spec b/dlls/comctl32_v6/comctl32_v6.spec
 index 73f2590..74ecd1f 100644
@@ -294,7 +294,7 @@ index 73f2590..74ecd1f 100644
  @ stdcall RegisterClassNameW(wstr)
  @ stdcall UninitializeFlatSB(long)
  @ stdcall _TrackMouseEvent(ptr)
-+@ stdcall Win4WineRegisterStartButton()
++@ stdcall YesterDeskNtRegisterStartButton()
 diff --git a/dlls/user32/win.c b/dlls/user32/win.c
 index fa43b4e..86b0fff 100644
 --- a/dlls/user32/win.c
@@ -307,17 +307,17 @@ index fa43b4e..86b0fff 100644
 +     * the taskbar Start button uses Wine's independently registered themed
 +     * Button implementation. */
 +    if (!IS_INTRESOURCE(className) && !wcsicmp(className, L"Button") && cs->hwndParent
-+        && win4wine_external_shell())
++        && yesterdesk_nt_external_shell())
 +    {
 +        WCHAR parent_class[64];
 +        if (GetClassNameW(cs->hwndParent, parent_class, ARRAY_SIZE(parent_class))
 +            && !wcsicmp(parent_class, L"Shell_TrayWnd"))
 +        {
-+            HMODULE controls = LoadLibraryW(L"win4wine-controls.dll");
++            HMODULE controls = LoadLibraryW(L"yesterdesk-nt-controls.dll");
 +            BOOL (WINAPI *register_button)(void) = controls
-+                ? (void *)GetProcAddress(controls, "Win4WineRegisterStartButton") : NULL;
++                ? (void *)GetProcAddress(controls, "YesterDeskNtRegisterStartButton") : NULL;
 +            if (register_button && register_button())
-+                className = L"Win4WineStartButton";
++                className = L"YesterDeskNtStartButton";
 +        }
 +    }
 +

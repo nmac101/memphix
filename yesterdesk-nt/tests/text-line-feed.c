@@ -11,7 +11,7 @@
  * For each font the probe measures and draws a lone line feed, a lone
  * carriage return and "A<LF>B" against "AB", black on white into a DIB
  * section. Prints PASS or FAIL per check; exit code 0 when all pass. The
- * change is for the Windows 7 session (WIN4WINE_SHELL=win7) only.
+ * change is for the Windows 7 session (YESTERDESK_NT_SHELL=win7) only.
  *
  *   text-line-feed-test.exe
  */

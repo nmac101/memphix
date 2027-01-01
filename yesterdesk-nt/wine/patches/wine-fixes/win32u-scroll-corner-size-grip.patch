@@ -55,7 +55,7 @@ index 02693dd..155aaba 100644
                                  BOOL interior, RECT *rect, UINT enable_flags, INT arrowSize,
                                  INT thumbPos, INT thumbSize, BOOL vertical )
  {
-+    /* win4wine: the corner between the scroll bars, with a size grip when
++    /* yesterdesk-nt: the corner between the scroll bars, with a size grip when
 +     * arrows is set, mirrored when vertical is (see win32u's nc_paint) */
 +    if (nBar == SB_BOTH)
 +    {
@@ -96,7 +96,7 @@ index 4810269..26679ce 100644
   *
   * Draw a scroll-bar control coming from DrawFrameControl()
   */
-+/* win4wine: Windows' size grip (Windows 2000, XP and 7 alike: grip.exe on
++/* yesterdesk-nt: Windows' size grip (Windows 2000, XP and 7 alike: grip.exe on
 + * the reference machines, 4 to 48 pixels): diagonal bands of the shadow and
 + * then the highlight colour, counted from the bottom right pixel (x + y
 + * from there): the blank ones first, then three bands each of so many
@@ -115,11 +115,11 @@ index 4810269..26679ce 100644
 +        {3,2,5,3,3}, {3,2,5,3,3}, {4,3,5,3,3}, {4,3,5,3,3}, {3,2,6,3,3}, {3,2,6,3,3}, /* 40 to 45 */
 +        {4,3,6,3,3}, {4,3,6,3,3}, {4,3,6,3,3},                                        /* 46 to 48 */
 +    };
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
 +    int size = min( r->right - r->left, r->bottom - r->top ), d, band, i;
 +    HPEN old;
 +
-+    if (shell != WIN4WINE_SHELL_XP && shell != WIN4WINE_SHELL_WIN7 && shell != WIN4WINE_SHELL_WIN2K)
++    if (shell != YESTERDESK_NT_SHELL_XP && shell != YESTERDESK_NT_SHELL_WIN7 && shell != YESTERDESK_NT_SHELL_WIN2K)
 +        return FALSE;
 +    if (size < 4 || size >= 4 + (int)ARRAY_SIZE(grips)) return FALSE;
 +    UITOOLS95_DrawRectEdge( dc, (RECT *)r, EDGE_BUMP, BF_MIDDLE, 1 );
@@ -159,7 +159,7 @@ index e752b55..7a39aab 100644
  #include "uxthemedll.h"
  #include "vssym32.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(theme_scroll);
  
@@ -167,14 +167,14 @@ index e752b55..7a39aab 100644
          return;
      }
  
-+    /* win4wine: the corner between the scroll bars, with a size grip when
++    /* yesterdesk-nt: the corner between the scroll bars, with a size grip when
 +     * draw_arrows is set, on the left when vertical is (see win32u's
 +     * nc_paint); XP's visual styles draw none on the left (the reference XP
 +     * machine leaves that corner unpainted) */
 +    if (bar == SB_BOTH)
 +    {
 +        FillRect(dc, rect, GetSysColorBrush(COLOR_BTNFACE));
-+        if (draw_arrows && !(vertical && win4wine_shell() == WIN4WINE_SHELL_XP))
++        if (draw_arrows && !(vertical && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP))
 +            DrawThemeBackground(theme, dc, SBP_SIZEBOX, vertical ? SZB_LEFTALIGN : SZB_RIGHTALIGN, rect, NULL);
 +        CloseThemeData(theme);
 +        return;
@@ -191,7 +191,7 @@ index 66783b0..018d1d9 100644
  }
  
  /* Paint the non-client area for windows */
-+/* win4wine: Windows fills the whole corner between the scroll bars (Wine
++/* yesterdesk-nt: Windows fills the whole corner between the scroll bars (Wine
 + * left a pixel above it and on its left) and draws a size grip in it when it
 + * is the bottom corner of a sizable window that is not maximized; a child's
 + * when it reaches its parent's client corner, the parent's then counting.
@@ -203,13 +203,13 @@ index 66783b0..018d1d9 100644
 + * 2000 and XP (whose visual styles draw no grip there). */
 +static BOOL scroll_corner_shell(void)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
-+    return shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K;
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
++    return shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +static BOOL size_grip_visible( HWND hwnd )
 +{
-+    static const WCHAR maximizedW[] = {'W','i','n','4','W','i','n','e','M','a','x','i','m','i','z','e','d',0};
++    static const WCHAR maximizedW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','M','a','x','i','m','i','z','e','d',0};
 +    struct window_rects rects;
 +    RECT client;
 +    HWND parent;
@@ -272,7 +272,7 @@ index 66783b0..018d1d9 100644
 +                 * Windows 7's is HTBOTTOMLEFT with its grip */
 +                if (!scroll_corner_shell()) return HTSIZE;
 +                if (!(ex_style & WS_EX_LEFTSCROLLBAR)) return size_grip_visible( hwnd ) ? HTBOTTOMRIGHT : HTSIZE;
-+                if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return HTHSCROLL;
++                if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return HTHSCROLL;
 +                return size_grip_visible( hwnd ) ? HTBOTTOMLEFT : HTSIZE;
 +            }
              return HTHSCROLL;
@@ -305,7 +305,7 @@ index 719cd5b..717e0de 100644
      }
  }
  
-+/* win4wine: the corner between the scroll bars (see nc_paint), drawn by
++/* yesterdesk-nt: the corner between the scroll bars (see nc_paint), drawn by
 + * user32 or the theme as a scroll bar of its own: SB_BOTH, arrows set for a
 + * size grip and vertical for the corner on the left. */
 +void draw_scroll_corner( HWND hwnd, HDC hdc, const RECT *rect, BOOL grip, BOOL left )

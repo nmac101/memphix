@@ -13,7 +13,7 @@ CUPS's default back, so a choice in XP lasted until the next import (seconds, wi
 the folder open), and CUPS never knew it.
 Change: the registry part of SetDefaultPrinterW is now set_default_printer, which the
 import and DeletePrinter call. The exported function, in a process with
-WIN4WINE_EXTERNAL_SHELL, first sends CUPS-Set-Default for a CUPS printer (port
+YESTERDESK_NT_EXTERNAL_SHELL, first sends CUPS-Set-Default for a CUPS printer (port
 "CUPS:", through task 6a's cups_request); if CUPS says no, it fails with that error
 and changes nothing. It sends also when XP already has that default, as XP's registry
 can be behind CUPS (CUPS's default was changed while no program waited for changes).
@@ -41,7 +41,7 @@ index 512b11b..d8be6db 100644
  #include "prsht.h"
  #include "ddk/compstui.h"
  #include "ddk/winsplp.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "wspool.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(winspool);
@@ -164,7 +164,7 @@ index 512b11b..d8be6db 100644
 +        pszPrinter = first;
 +    }
 +
-+    if (win4wine_external_shell() && (queue = get_cups_queue_by_name( pszPrinter )))
++    if (yesterdesk_nt_external_shell() && (queue = get_cups_queue_by_name( pszPrinter )))
 +    {
 +        err = cups_change( queue, CUPS_OP_SET_DEFAULT, 0 );
 +        free( queue );
@@ -195,7 +195,7 @@ index 512b11b..d8be6db 100644
 +    BOOL changed;
 +    unsigned int i;
 +
-+    if (!win4wine_external_shell() || !GetDefaultPrinterW( name, &size )) return FALSE;
++    if (!yesterdesk_nt_external_shell() || !GetDefaultPrinterW( name, &size )) return FALSE;
 +    EnterCriticalSection( &default_cs );
 +    changed = written_default_valid && wcscmp( name, written_default );
 +    if (changed) wcscpy( written_default, name );

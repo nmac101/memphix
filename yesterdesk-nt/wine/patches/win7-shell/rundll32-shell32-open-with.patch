@@ -37,8 +37,8 @@ index f636fbd..cc88830 100644
  #endif
      }
  
--    if ((!entry_point || win4wine_shell() == WIN4WINE_SHELL_WIN2K) && hDll)
-+    if ((!entry_point || win4wine_shell() == WIN4WINE_SHELL_WIN2K || is_shell32_stub( szEntryPoint )) && hDll)
+-    if ((!entry_point || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) && hDll)
++    if ((!entry_point || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K || is_shell32_stub( szEntryPoint )) && hDll)
          reexec_shell_dlls( szCmdLine, szDllName );
  
      if (!entry_point)

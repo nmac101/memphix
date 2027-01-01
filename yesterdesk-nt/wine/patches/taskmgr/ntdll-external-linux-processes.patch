@@ -31,7 +31,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
  
 +#ifdef __linux__
 +
-+/* win4wine: the Linux processes, for Task Manager */
++/* yesterdesk-nt: the Linux processes, for Task Manager */
 +
 +/* Read a small file of process PID; its length, or -1. */
 +static int read_proc_file( int pid, const char *name, char *buffer, int size )
@@ -196,7 +196,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    DIR *dir;
 +
 +    *len = 0;
-+    if (!win4wine_external_shell()) return STATUS_INVALID_INFO_CLASS;
++    if (!yesterdesk_nt_external_shell()) return STATUS_INVALID_INFO_CLASS;
 +    if ((status = get_wine_unix_pids( &wine_pids, &wine_count ))) return status;
 +    if (!(dir = opendir( "/proc" )))
 +    {
@@ -238,7 +238,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    char comm[64];
 +    unsigned int i;
 +
-+    if (!win4wine_external_shell()) return STATUS_INVALID_INFO_CLASS;
++    if (!yesterdesk_nt_external_shell()) return STATUS_INVALID_INFO_CLASS;
 +    if (size != sizeof(*info)) return STATUS_INFO_LENGTH_MISMATCH;
 +    if ((int)info->ProcessId <= 1) return STATUS_ACCESS_DENIED;
 +    /* not another process that has got the id since */
@@ -305,13 +305,13 @@ diff --git a/include/winternl.h b/include/winternl.h
      SystemHandleCountInformation = 253,
  #ifdef __WINESRC__
      SystemWineVersionInformation = 1000,
-+    SystemWineUnixProcessInformation = 1001, /* win4wine */
++    SystemWineUnixProcessInformation = 1001, /* yesterdesk-nt */
  #endif
  } SYSTEM_INFORMATION_CLASS, *PSYSTEM_INFORMATION_CLASS;
  
-+/* win4wine: SystemWineUnixProcessInformation. The query gives an array with the
++/* yesterdesk-nt: SystemWineUnixProcessInformation. The query gives an array with the
 + * Unix processes that are no Wine processes of this session (nothing without
-+ * WIN4WINE_EXTERNAL_SHELL); setting it with one of them ends that process. */
++ * YESTERDESK_NT_EXTERNAL_SHELL); setting it with one of them ends that process. */
 +typedef struct _SYSTEM_WINE_UNIX_PROCESS
 +{
 +    ULONGLONG StartTime;            /* since boot; with the id, names one process */

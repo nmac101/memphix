@@ -17,7 +17,7 @@ func dataHome() string {
 
 // forgetAssociations removes what Wine's winemenubuilder wrote to DATA, the
 // user's Linux desktop, for the prefixes below ROOT: programs for file types
-// and protocols, which started another shell's prefix. win4wine no longer runs
+// and protocols, which started another shell's prefix. yesterdesk-nt no longer runs
 // it (winerun.Run). Those of other prefixes (~/.wine) stay.
 func forgetAssociations(data, root string) {
 	applications, mime := filepath.Join(data, "applications"), filepath.Join(data, "mime")

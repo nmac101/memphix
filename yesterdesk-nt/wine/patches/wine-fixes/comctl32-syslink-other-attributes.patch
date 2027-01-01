@@ -32,7 +32,7 @@ index ecf9b24..019dd32 100644
                      else
                      {
 -                        ValidParam = FALSE;
-+                        /* win4wine: other attributes (title, target) are skipped */
++                        /* yesterdesk-nt: other attributes (title, target) are skipped */
 +                        UINT len = 0;
 +
 +                        while((tmp[len] >= 'a' && tmp[len] <= 'z') || (tmp[len] >= 'A' && tmp[len] <= 'Z')) len++;

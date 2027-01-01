@@ -6,7 +6,7 @@ after it, and what it leaves on the root window when the session ends.
     tests/xp_splash.py ASSETS
 
 ASSETS is `w4w extract`'s output. It runs .local/bridge/xp-splash
-(bridge-wm/build.sh), or $WIN4WINE_XP_SPLASH, and needs Xvfb, xprop, xwininfo,
+(bridge-wm/build.sh), or $YESTERDESK_NT_XP_SPLASH, and needs Xvfb, xprop, xwininfo,
 ImageMagick's import and python3-xlib. What the screen is drawn with is
 greeter/welcome.c, whose layout tests/greeter_layout.py checks against XP.
 """
@@ -23,7 +23,7 @@ import screens  # noqa: E402
 from screens import pixels  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SPLASH = os.environ.get('WIN4WINE_XP_SPLASH', str(ROOT / '.local/bridge/xp-splash'))
+SPLASH = os.environ.get('YESTERDESK_NT_XP_SPLASH', str(ROOT / '.local/bridge/xp-splash'))
 ASSETS = None
 
 
@@ -44,7 +44,7 @@ class Splash(screens.Display):
         """The id of the splash's window once it is mapped, or None."""
         tree = self.tool('xwininfo', '-root', '-children')
         for line in tree.splitlines():
-            if '"win4wine-splash"' in line:
+            if '"yesterdesk-nt-splash"' in line:
                 ident = line.split()[0]
                 if 'IsViewable' in self.tool('xwininfo', '-id', ident):
                     return ident
@@ -108,7 +108,7 @@ class Splash(screens.Display):
     def test_not_set_up(self):
         done = subprocess.run([SPLASH, 'logon', '--assets', str(self.dir / 'none')], env=self.env,
                               capture_output=True, text=True)
-        if Path('/etc/win4wine/greeter.json').is_file():
+        if Path('/etc/yesterdesk-nt/greeter.json').is_file():
             self.skipTest('the greeter is set up on this computer')
         self.assertEqual(done.returncode, 2)
         self.assertIn('xp-splash: missing', done.stderr)

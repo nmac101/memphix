@@ -37,7 +37,7 @@ Calculator opens with its buttons. A Windows Forms program (.NET 10, 64-bit and
 32-bit) shows its buttons, and its OpenFileDialog is Windows 7's with its icons.
 The runtime's uninstaller, started from Programs and Features, shows its window
 and uninstalls it.
-Scope: the Windows 7 session (WIN4WINE_SHELL=win7), only those programs.
+Scope: the Windows 7 session (YESTERDESK_NT_SHELL=win7), only those programs.
 ---
  dlls/ntdll/loader.c |   54 +++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 50 insertions(+), 4 deletions(-)
@@ -50,7 +50,7 @@ diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
  }
  
 -/* whether the active activation context is that of a native (Windows) DLL's own manifest */
-+/* win4wine: whether PATH (LEN characters) is where Windows 7 keeps its own
++/* yesterdesk-nt: whether PATH (LEN characters) is where Windows 7 keeps its own
 + * files: the Windows directory, C:\w7, its Accessories, games and data access
 + * components. Installers unpack their own programs in the Windows directory's
 + * Temp (when they run elevated) and Installer. */
@@ -98,7 +98,7 @@ diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
   * manifest's context; the programs themselves keep Wine's assembly. A copy
   * there that is a Wine builtin is not used.
   */
-+/* win4wine: whether the process is one of Windows 7's own programs: an .exe
++/* yesterdesk-nt: whether the process is one of Windows 7's own programs: an .exe
 + * that is not a Wine builtin, where Windows 7 keeps its programs
 + * (windows_place). Their manifests ask for Common Controls 6, and they are made for Windows 7's (System Properties' pages come
 + * from DLLs with manifests of their own, such as netid.dll's Computer Name,
@@ -119,8 +119,8 @@ diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
          memcpy( path, image->Buffer, dir * sizeof(WCHAR) );
          wcscpy( path + dir, L"comctl32.dll" );
      }
--    else if (kind == WIN4WINE_SHELL_WIN7 && native_module_context())
-+    else if (kind == WIN4WINE_SHELL_WIN7 && (native_module_context() || windows_program( image )))
+-    else if (kind == YESTERDESK_NT_SHELL_WIN7 && native_module_context())
++    else if (kind == YESTERDESK_NT_SHELL_WIN7 && (native_module_context() || windows_program( image )))
      {
          /* A Windows 7 DLL that another program loaded (the shell's DLLs in its file
 -         * dialogs) binds to Windows 7's Common Controls 6, the program to Wine's. */

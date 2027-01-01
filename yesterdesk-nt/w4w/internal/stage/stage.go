@@ -12,22 +12,22 @@ import (
 	"strings"
 	"time"
 
-	"win4wine/w4w/internal/argparse"
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/extras"
-	"win4wine/w4w/internal/fontreg"
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pyshutil"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/registry"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xattr"
-	"win4wine/w4w/internal/xpschemes"
-	"win4wine/w4w/internal/xputil"
+	"yesterdesk-nt/w4w/internal/argparse"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/extras"
+	"yesterdesk-nt/w4w/internal/fontreg"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pyshutil"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/registry"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xpschemes"
+	"yesterdesk-nt/w4w/internal/xputil"
 )
 
 const description = "Restore native shell DLLs atomically after Wine prefix updates."
@@ -198,11 +198,11 @@ func Stage(prefix, wine string) error {
 	system := ShellSystem(prefix)
 	if wine != "" {
 		for _, t := range ControlsTargets(prefix, wine) {
-			source := filepath.Join(t.Lib, "win4wine-controls.dll")
+			source := filepath.Join(t.Lib, "yesterdesk-nt-controls.dll")
 			if !pyshutil.IsFile(source) {
 				return exit.Fail("Rebuild patched Wine: missing self-built themed controls module")
 			}
-			target := filepath.Join(t.Dir, "win4wine-controls.dll")
+			target := filepath.Join(t.Dir, "yesterdesk-nt-controls.dll")
 			if !samefile.Same(source, target) {
 				replaceAtomic(t.Dir, ".wine-controls-", source, target)
 			}

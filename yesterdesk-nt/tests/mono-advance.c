@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <wchar.h>
-static const WCHAR title[]=L"Agjp WIN4WINE title";
+static const WCHAR title[]=L"Agjp YESTERDESK_NT title";
 #define WIDTH 420
 #define HEIGHT 60
 static uint64_t render(HDC target,HDC capture,DWORD *bits,int method,int extra)
@@ -26,13 +26,13 @@ static uint64_t render(HDC target,HDC capture,DWORD *bits,int method,int extra)
 }
 int wmain(int argc,WCHAR **argv)
 {
-    BOOL smoothing,enabled=GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL,0)>0;
+    BOOL smoothing,enabled=GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0)>0;
     WNDCLASSW cls={0};HWND hwnd;HDC screen,memory;HBITMAP bitmap,oldbitmap;DWORD *bits;
     BITMAPINFO info={0};int fail=0;const int qualities[]={DEFAULT_QUALITY,NONANTIALIASED_QUALITY,ANTIALIASED_QUALITY,CLEARTYPE_QUALITY};
     if(argc==2&&(!wcscmp(argv[1],L"--smoothing-off")||!wcscmp(argv[1],L"--smoothing-on")))
     {smoothing=!wcscmp(argv[1],L"--smoothing-on");return !SystemParametersInfoW(SPI_SETFONTSMOOTHING,smoothing,NULL,SPIF_UPDATEINIFILE);}
     if(argc!=1||!SystemParametersInfoW(SPI_GETFONTSMOOTHING,0,&smoothing,0))return 2;
-    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"Win4WineMonoAdvance";
+    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterDeskNtMonoAdvance";
     if(!RegisterClassW(&cls))return 2;
     hwnd=CreateWindowW(cls.lpszClassName,L"GDI mono advance regression",WS_POPUP|WS_VISIBLE,20,20,WIDTH,HEIGHT,NULL,NULL,cls.hInstance,NULL);
     if(!hwnd)return 2;

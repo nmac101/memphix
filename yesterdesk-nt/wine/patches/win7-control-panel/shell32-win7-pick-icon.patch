@@ -29,7 +29,7 @@ diff --git a/dlls/shell32/dialogs.c b/dlls/shell32/dialogs.c
  static void FillList (HWND, char *, BOOL) ;
  
  
-+/* win4wine: PickIconDlg (documented) in the Windows 7 shell session, with
++/* yesterdesk-nt: PickIconDlg (documented) in the Windows 7 shell session, with
 + * Windows 7's Change Icon dialog (dialog 1060 of shell32.dll.mui): the file's
 + * icons in a list of columns, which fills the dialog down to its buttons;
 + * Restore Defaults is not shown (the reference machine, from the Desktop Icon
@@ -258,7 +258,7 @@ diff --git a/dlls/shell32/dialogs.c b/dlls/shell32/dialogs.c
  {
 +    int ret;
 +
-+    /* win4wine: Windows 7's Change Icon dialog in its shell session */
++    /* yesterdesk-nt: Windows 7's Change Icon dialog in its shell session */
 +    if (win7_pick_icon_dlg(hwndOwner, path, path_len, index, &ret)) return ret;
      FIXME("(%p,%s,%u,%p):stub.\n", hwndOwner, debugstr_w(path), path_len, index);
      return 0xffffffff;

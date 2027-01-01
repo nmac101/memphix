@@ -30,7 +30,7 @@ diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
 +/* whether the calling thread surely has no token of its own */
 +BOOL is_not_impersonating(void)
 +{
-+    return win4wine_external_shell() && !ntdll_get_thread_data()->impersonating &&
++    return yesterdesk_nt_external_shell() && !ntdll_get_thread_data()->impersonating &&
 +           !ReadNoFence( &other_impersonated ) &&
 +           !__atomic_load_n( &get_shared_changes( user_shared_data )->foreign_tokens, __ATOMIC_SEQ_CST );
 +}
@@ -45,7 +45,7 @@ diff --git a/dlls/ntdll/unix/security.c b/dlls/ntdll/unix/security.c
  
      *handle = 0;
  
-+    /* win4wine: COM and the registry's classes ask each time */
++    /* yesterdesk-nt: COM and the registry's classes ask each time */
 +    if (thread == GetCurrentThread() && is_not_impersonating()) return STATUS_NO_TOKEN;
 +
      SERVER_START_REQ( open_token )
@@ -90,7 +90,7 @@ diff --git a/server/token.c b/server/token.c
              if (thread->token)
                  release_object( thread->token );
              thread->token = token;
-+            /* win4wine: the thread does not know */
++            /* yesterdesk-nt: the thread does not know */
 +            if (thread != current && user_shared_data)
 +                __atomic_add_fetch( &get_shared_changes( user_shared_data )->foreign_tokens, 1, __ATOMIC_SEQ_CST );
          }

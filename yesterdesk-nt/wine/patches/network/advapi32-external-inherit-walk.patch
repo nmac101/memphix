@@ -86,7 +86,7 @@ index a68566f..668f0dd 100644
 -        break;
 +        /* a folder's new rights are passed on to what is inside it, in the XP session, where they are the
 +         * Linux permissions too */
-+        if (win4wine_shell() == WIN4WINE_SHELL_XP)
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
 +            return propagate_security( pObjectName, SecurityInfo, psidOwner, psidGroup, pDacl, pSacl );
 +        return set_named_file_security( pObjectName, SecurityInfo, psidOwner, psidGroup, pDacl, pSacl );
      default:

@@ -20,7 +20,7 @@ import time
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTIFY = Path(os.environ.get('WIN4WINE_NOTIFY', ROOT / '.local/bridge/notify'))
+NOTIFY = Path(os.environ.get('YESTERDESK_NT_NOTIFY', ROOT / '.local/bridge/notify'))
 if not os.environ.get('NOTIFICATIONS_TEST_BUS'):
     os.environ['NOTIFICATIONS_TEST_BUS'] = '1'
     os.execvp('dbus-run-session', ['dbus-run-session', '--', sys.executable, *sys.argv])
@@ -131,7 +131,7 @@ def main():
         check({'actions', 'body', 'body-markup', 'icon-static'} <= set(capabilities),
               'capabilities: %r' % capabilities)
         information = call(bus, 'GetServerInformation', None).unpack()
-        check(information[0] == 'win4wine' and information[3] == '1.2',
+        check(information[0] == 'yesterdesk-nt' and information[3] == '1.2',
               'server information: %r' % (information,))
 
         first = notify(bus, app='Test App', icon='notify-test-app', summary='<b>Build</b> done',

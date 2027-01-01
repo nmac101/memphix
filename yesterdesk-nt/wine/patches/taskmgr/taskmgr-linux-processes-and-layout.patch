@@ -46,7 +46,7 @@ diff --git a/programs/taskmgr/applpage.c b/programs/taskmgr/applpage.c
 -         * FIXME: Select the process item in the list
 -         */
 +        /* The bridge's window of a Linux application is not a process to end */
-+        if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"Win4WineProxy"))
++        if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"YesterDeskNtProxy"))
 +            ProcessPage_Select(dwProcessId, FALSE);
      }
  }
@@ -617,7 +617,7 @@ diff --git a/programs/taskmgr/perfdata.h b/programs/taskmgr/perfdata.h
  	TIME				KernelTime;
  	BOOL				Wow64Process;
 +	ULONG				ParentProcessId;
-+	/* a Linux process (win4wine), whose id means nothing to the Windows API */
++	/* a Linux process (yesterdesk-nt), whose id means nothing to the Windows API */
 +	BOOL				Unix;
 +	ULONGLONG			UnixStartTime;
  } PERFDATA, *PPERFDATA;
@@ -888,7 +888,7 @@ diff --git a/programs/taskmgr/taskmgr.c b/programs/taskmgr/taskmgr.c
  #include "taskmgr.h"
  #include "perfdata.h"
 +#include "uxtheme.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "column.h"
  
  #define STATUS_WINDOW   2001
@@ -939,7 +939,7 @@ diff --git a/programs/taskmgr/taskmgr.c b/programs/taskmgr/taskmgr.c
      /* Size everything correctly */
 +    SizePages(hWnd);
 +    /* Windows 7's pages have the tab control's white; XP's are plain */
-+    if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    {
 +        EnableThemeDialogTexture(hApplicationPage, ETDT_ENABLETAB);
 +        EnableThemeDialogTexture(hProcessPage, ETDT_ENABLETAB);

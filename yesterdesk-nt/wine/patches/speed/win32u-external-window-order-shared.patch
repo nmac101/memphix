@@ -288,7 +288,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 +
 +static struct handle_pool *get_handle_pool( unsigned short type )
 +{
-+    if (!win4wine_external_shell()) return NULL;
++    if (!yesterdesk_nt_external_shell()) return NULL;
 +    if (type == NTUSER_OBJ_MENU) return &menu_pool;
 +    if (type == NTUSER_OBJ_WINPOS) return &winpos_pool;
 +    return NULL;
@@ -370,7 +370,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 +    user_handle_t handle = 0;
 +    NTSTATUS status;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +
 +    while ((status = get_shared_window( hwnd, &lock, &window_shm )) == STATUS_PENDING)
 +    {
@@ -448,7 +448,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
          if (found) return (HANDLE)ret;
 +        /* A window that never had any property has not got this one either. For a name that is
 +         * not an atom the server would set an error: ask, unless it was one before. */
-+        if (!serial && win4wine_external_shell() && (IS_INTRESOURCE(str) || known)) return 0;
++        if (!serial && yesterdesk_nt_external_shell() && (IS_INTRESOURCE(str) || known)) return 0;
      }
  
      SERVER_START_REQ( get_window_property )

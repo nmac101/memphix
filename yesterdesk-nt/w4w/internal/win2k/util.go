@@ -12,10 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/samefile"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/samefile"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 func must(err error) {

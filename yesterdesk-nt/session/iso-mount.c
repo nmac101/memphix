@@ -16,7 +16,7 @@
  * Wine's mountmgr.sys, which follows UDisks2, makes it a CD drive. An image that
  * already is on a loop device is not attached a second time.
  *
- * For tests, WIN4WINE_SYS_BLOCK and WIN4WINE_MOUNTS stand for /sys/block and
+ * For tests, YESTERDESK_NT_SYS_BLOCK and YESTERDESK_NT_MOUNTS stand for /sys/block and
  * /proc/self/mounts. bridge-wm/build.sh builds it into .local/bridge/iso-mount. */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -182,7 +182,7 @@ static bool same_file(const char *a, const char *b)
 /* The loop device that already holds IMAGE, or NULL. */
 static char *loop_device(const char *image)
 {
-    const char *base = g_getenv("WIN4WINE_SYS_BLOCK") ? g_getenv("WIN4WINE_SYS_BLOCK") : "/sys/block";
+    const char *base = g_getenv("YESTERDESK_NT_SYS_BLOCK") ? g_getenv("YESTERDESK_NT_SYS_BLOCK") : "/sys/block";
     char *pattern = g_strdup_printf("%s/loop*/loop/backing_file", base);
     glob_t found;
     char *device = NULL;
@@ -226,7 +226,7 @@ static char *unoctal(const char *field)
 /* Whether DEVICE is mounted; its mount point and file system type then. */
 static bool mounted(const char *device, char **point, char **type)
 {
-    const char *path = g_getenv("WIN4WINE_MOUNTS") ? g_getenv("WIN4WINE_MOUNTS") : "/proc/self/mounts";
+    const char *path = g_getenv("YESTERDESK_NT_MOUNTS") ? g_getenv("YESTERDESK_NT_MOUNTS") : "/proc/self/mounts";
     char *text;
     if (!g_file_get_contents(path, &text, NULL, NULL))
         return false;
@@ -355,7 +355,7 @@ int main(int argc, char **argv)
     }
     /* One at a time: two double clicks must not make two drives. */
     const char *runtime = g_getenv("XDG_RUNTIME_DIR");
-    char *name = g_strdup_printf("win4wine-iso-%u.lock", (unsigned)getuid());
+    char *name = g_strdup_printf("yesterdesk-nt-iso-%u.lock", (unsigned)getuid());
     char *lock_path = g_build_filename(runtime && *runtime ? runtime : g_get_tmp_dir(), name, NULL);
     int lock = open(lock_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (lock >= 0)

@@ -28,7 +28,7 @@ give XP's heights.
 In every shell session a progress bar of a style without the later fill part
 (ReactOS's Mizu, for one) takes its chunk part, as one band: Wine drew the
 class's own pale default, hardly to be told from the bar's ground.
-Scope: the XP shell session (WIN4WINE_EXTERNAL_SHELL, no WIN4WINE_SHELL); the
+Scope: the XP shell session (YESTERDESK_NT_EXTERNAL_SHELL, no YESTERDESK_NT_SHELL); the
 fill part any shell session.
 ---
  dlls/comctl32/comctl32.h   |  1 +
@@ -64,13 +64,13 @@ index c6fdc16..35d487e 100644
      return win7;
  }
  
-+/* Whether the process runs in the XP shell session (win4wine: an external
-+ * shell without WIN4WINE_SHELL): the controls then follow XP's comctl32 6
++/* Whether the process runs in the XP shell session (yesterdesk-nt: an external
++ * shell without YESTERDESK_NT_SHELL): the controls then follow XP's comctl32 6
 + * where Wine's differs (measured with xpcmp.exe on the reference XP machine). */
 +BOOL COMCTL32_IsXPShell(void)
 +{
 +    static int xp = -1;
-+    if (xp < 0) xp = win4wine_shell() == WIN4WINE_SHELL_XP;
++    if (xp < 0) xp = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP;
 +    return xp;
 +}
 +
@@ -157,7 +157,7 @@ index bcffd202755..a2766e5a3dd 100644
  #include "commctrl.h"
  #include "comctl32.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(progress);
  
@@ -169,7 +169,7 @@ index bcffd202755..a2766e5a3dd 100644
 + * such as ReactOS's), whose fill would be the class's own pale default. */
 +static int get_fill_part (HTHEME theme, int fill, int chunk)
 +{
-+    return win4wine_external_shell() && !IsThemePartDefined (theme, fill, 0) &&
++    return yesterdesk_nt_external_shell() && !IsThemePartDefined (theme, fill, 0) &&
 +           IsThemePartDefined (theme, chunk, 0) ? chunk : fill;
 +}
 +

@@ -28,7 +28,7 @@ index bab036e..1a4b2fc 100644
 --- a/dlls/win32u/menu.c
 +++ b/dlls/win32u/menu.c
 @@ -2065,6 +2065,20 @@ static BOOL xp_menu_bar(void)
-     return win4wine_shell() == WIN4WINE_SHELL_XP && !themed_menus();
+     return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP && !themed_menus();
  }
  
 +/* Windows 2000's menu bar: like XP's, the items fill the bar from
@@ -42,7 +42,7 @@ index bab036e..1a4b2fc 100644
 + * centering gives + 3. */
 +static BOOL win2k_menu_bar(void)
 +{
-+    return win4wine_shell() == WIN4WINE_SHELL_WIN2K && !themed_menus();
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K && !themed_menus();
 +}
 +
  static void draw_menu_part( HWND hwnd, HDC hdc, int part, int state, const RECT *rect )

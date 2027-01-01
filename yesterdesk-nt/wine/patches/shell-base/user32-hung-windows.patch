@@ -18,7 +18,7 @@ Change:
 - With the opt-in, SwitchToThisWindow for another thread's window asks it to
   restore or raise it without waiting. A thread that does not answer WM_NULL
   within 200 ms is reported (WM_APP + 1) to the proxy's window of class
-  Win4WineHungWindows, which has the WM raise it. Called as Alt+Tab
+  YesterDeskNtHungWindows, which has the WM raise it. Called as Alt+Tab
   (alt_tab set), it also makes the window the foreground window whatever
   Win32's foreground rule says, as Alt+Tab does on Windows; bridge-wm/proxy.c
   now uses that instead of attaching its input to the foreground thread's,
@@ -36,7 +36,7 @@ taskbar button the Start menu did not open (Explorer's thread was in
 SwitchToThisWindow, NtUserSetWindowPos), and "Close" in the button's menu
 ended Explorer. After, the Start menu, Alt+Tab and other taskbar buttons work,
 and minimizing and restoring a program that answers is as before.
-Scope: SwitchToThisWindow only with WIN4WINE_EXTERNAL_SHELL; EndTask in all of
+Scope: SwitchToThisWindow only with YESTERDESK_NT_EXTERNAL_SHELL; EndTask in all of
 Wine.
 ---
  dlls/user32/misc.c          | 37 +++++++++++++++++++++++++++++++++++++
@@ -54,7 +54,7 @@ index 48c5ae5..d9242d3 100644
  #include "user_private.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  
@@ -84,7 +84,7 @@ index 48c5ae5..d9242d3 100644
 +        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
 +        return FALSE;
 +    }
-+    if (win4wine_external_shell() && (helper = FindWindowW( L"Win4WineHungWindows", NULL )))
++    if (yesterdesk_nt_external_shell() && (helper = FindWindowW( L"YesterDeskNtHungWindows", NULL )))
 +        return PostMessageW( helper, WM_APP, (WPARAM)hwnd, force );
 +
 +    if (SendMessageTimeoutW( hwnd, WM_CLOSE, 0, 0, SMTO_ABORTIFHUNG, 5000, &result ) && !IsWindow( hwnd ))
@@ -126,16 +126,16 @@ index dd7618c..bd04574 100644
 -    else BringWindowToTop( hwnd );
 -    /* Windows also makes it the foreground window; an external shell's
 -     * taskbar (ReactOS's) switches tasks with this alone. */
--    if (win4wine_external_shell()) NtUserSetForegroundWindow( hwnd );
+-    if (yesterdesk_nt_external_shell()) NtUserSetForegroundWindow( hwnd );
 +    DWORD thread = GetWindowThreadProcessId( hwnd, NULL );
 +    HWND helper = NULL;
 +    DWORD_PTR result;
 +
-+    if (!win4wine_external_shell() || !thread || thread == GetCurrentThreadId())
++    if (!yesterdesk_nt_external_shell() || !thread || thread == GetCurrentThreadId())
 +    {
 +        if (IsIconic( hwnd )) NtUserShowWindow( hwnd, SW_RESTORE );
 +        else BringWindowToTop( hwnd );
-+        if (win4wine_external_shell())
++        if (yesterdesk_nt_external_shell())
 +        {
 +            if (alt_tab) NtUserSetForegroundWindowInternal( hwnd );
 +            else NtUserSetForegroundWindow( hwnd );
@@ -148,7 +148,7 @@ index dd7618c..bd04574 100644
 +     * program that did not answer. Only ask for it, and have the session's
 +     * proxy raise the window of a thread that does not answer soon. */
 +    if (!SendMessageTimeoutW( hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 200, &result ))
-+        helper = FindWindowW( L"Win4WineHungWindows", NULL );
++        helper = FindWindowW( L"YesterDeskNtHungWindows", NULL );
 +    if (IsIconic( hwnd )) NtUserShowWindowAsync( hwnd, SW_RESTORE );
 +    else NtUserSetWindowPos( hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS );
 +    /* Also makes it the foreground window; an external shell's taskbar

@@ -28,7 +28,7 @@ new file mode 100644
 +++ b/dlls/utildll/main.c
 @@ -0,0 +1,78 @@
 +/*
-+ * Terminal Services helpers (win4wine)
++ * Terminal Services helpers (yesterdesk-nt)
 + *
 + * This library is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU Lesser General Public
@@ -140,7 +140,7 @@ diff --git a/dlls/winsta/main.c b/dlls/winsta/main.c
      return FALSE;
  }
  
-+/* win4wine: the user of a Linux process, which Task Manager has among the others
++/* yesterdesk-nt: the user of a Linux process, which Task Manager has among the others
 + * (ntdll adds them for it). Those of the system without an account here run as
 + * Windows' services do: root is SYSTEM, the others LOCAL SERVICE. */
 +static BOOL get_unix_process_user( ULONG id, TOKEN_USER *user, DWORD size )
@@ -157,7 +157,7 @@ diff --git a/dlls/winsta/main.c b/dlls/winsta/main.c
 +    WCHAR domain[256];
 +    BOOL ret;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    if (id >= 0x40000000) id -= 0x40000000; /* where a Windows process has the same */
 +
 +    EnterCriticalSection( &section );
@@ -267,7 +267,7 @@ diff --git a/dlls/wtsapi32/wtsapi32.c b/dlls/wtsapi32/wtsapi32.c
  #include "winnls.h"
  #include "lmcons.h"
  #include "wtsapi32.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "wine/debug.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(wtsapi);
@@ -289,7 +289,7 @@ diff --git a/dlls/wtsapi32/wtsapi32.c b/dlls/wtsapi32/wtsapi32.c
 +    BOOLEAN (WINAPI *disconnect)(HANDLE,ULONG,BOOLEAN);
 +    BOOL ret = FALSE;
 +
-+    if (win4wine_external_shell() && !hServer && is_current_session(SessionId) &&
++    if (yesterdesk_nt_external_shell() && !hServer && is_current_session(SessionId) &&
 +        (winsta = LoadLibraryW(L"winsta.dll")))
 +    {
 +        /* locks the screen and shows the logon screen, as "Switch User" does */
@@ -305,7 +305,7 @@ diff --git a/dlls/wtsapi32/wtsapi32.c b/dlls/wtsapi32/wtsapi32.c
   */
  BOOL WINAPI WTSLogoffSession(HANDLE hserver, DWORD session_id, BOOL bwait)
  {
-+    if (win4wine_external_shell() && !hserver && is_current_session(session_id))
++    if (yesterdesk_nt_external_shell() && !hserver && is_current_session(session_id))
 +        return ExitWindowsEx(EWX_LOGOFF, 0);
      FIXME("(%p, 0x%lx, %d): stub\n", hserver, session_id, bwait);
      SetLastError(ERROR_CALL_NOT_IMPLEMENTED);

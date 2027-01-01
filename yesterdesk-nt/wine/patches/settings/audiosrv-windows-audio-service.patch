@@ -203,7 +203,7 @@ index 7699b90..bcc9787 100644
  HKR,Parameters,"ServiceDll",,"%11%\srvsvc.dll"
  HKLM,%CurrentVersionNT%\SvcHost,"LocalServiceNetworkRestricted",0x00010008,"LanmanWorkstation"
  
-+; win4wine: Windows Audio. Windows 7's notification area shows its volume
++; yesterdesk-nt: Windows Audio. Windows 7's notification area shows its volume
 +; crossed out while the service does not run. In EventLog's group too.
 +[AudioSrvService]
 +AddReg=AudioSrvServiceKeys

@@ -237,7 +237,7 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
  /* changed when all kept visible regions are to be asked for again */
  static LONG vis_rgn_serial;
  
-+/* win4wine: the visible region that came with the last update region, for the DC
++/* yesterdesk-nt: the visible region that came with the last update region, for the DC
 + * that is taken next to erase or paint that window; protected by the user lock */
 +static struct
 +{
@@ -322,8 +322,8 @@ diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 +    RECT win_rect, top_rect;
 +    LONG serial = 0;
 +
-+    /* win4wine: the window's DC is taken next, which needs its visible region */
-+    if ((req_flags & UPDATE_ERASE) && win4wine_external_shell() && hwnd != get_desktop_window() &&
++    /* yesterdesk-nt: the window's DC is taken next, which needs its visible region */
++    if ((req_flags & UPDATE_ERASE) && yesterdesk_nt_external_shell() && hwnd != get_desktop_window() &&
 +        is_current_process_window( hwnd ))
 +    {
 +        top = NtUserGetAncestor( hwnd, GA_ROOT );

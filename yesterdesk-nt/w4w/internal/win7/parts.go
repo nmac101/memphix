@@ -13,14 +13,14 @@ import (
 	"time"
 	"unicode"
 
-	"win4wine/w4w/internal/pyint"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/winerun"
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/pyint"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 // loadJSON is json.loads(Path(path).read_text()).
@@ -335,7 +335,7 @@ func taskbarPins(p *prefix) {
 	p.place(helper, filepath.Join(p.Path, "drive_c/w7/taskbar-pin.exe"))
 	func() {
 		defer p.stop()
-		p.reg(`HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce`, "win4wine taskbar pins",
+		p.reg(`HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce`, "yesterdesk-nt taskbar pins",
 			`C:\w7\taskbar-pin.exe "`+explorerLink+`"`)
 	}()
 	shellprefix.WriteText(markerPath, "1\n")
@@ -773,7 +773,7 @@ func accounts(p *prefix) {
 	}
 	shellprefix.Must(os.Chmod(filepath.Join(folder, "account"), 0o755))
 	systemReg := filepath.Join(p.Path, "system.reg")
-	provider, have := shellprefix.RegistryValues(systemReg, `Software\\win4wine`)["AccountProvider"]
+	provider, have := shellprefix.RegistryValues(systemReg, `Software\\yesterdesk-nt`)["AccountProvider"]
 	policies := shellprefix.RegistryValues(systemReg, uacKey)
 	var unset []int
 	for i, d := range uacDefaults {
@@ -785,7 +785,7 @@ func accounts(p *prefix) {
 		return
 	}
 	defer p.stop()
-	p.reg(`HKLM\Software\win4wine`, "AccountProvider", accountProvider)
+	p.reg(`HKLM\Software\yesterdesk-nt`, "AccountProvider", accountProvider)
 	for _, i := range unset {
 		p.regDword(`HKLM\`+strings.ReplaceAll(uacKey, `\\`, `\`), uacDefaults[i].name, uacDefaults[i].value)
 	}
@@ -821,7 +821,7 @@ func network(p *prefix, assets string) {
 		p.place(path, filepath.Join(p.system(), "DriverStore", filepath.Base(filepath.Dir(path)), filepath.Base(path)))
 	}
 	for _, path := range shellprefix.Glob(pypath.Join(assets, "network/inf"), "*.inf") {
-		p.place(path, filepath.Join(p.Path, "drive_c/windows/inf/win4wine", filepath.Base(path)))
+		p.place(path, filepath.Join(p.Path, "drive_c/windows/inf/yesterdesk-nt", filepath.Base(path)))
 	}
 	if shellprefix.IsFile(pypath.Join(assets, "res/setupapi.dll")) {
 		p.place(pypath.Join(assets, "res/setupapi.dll"), filepath.Join(p.Path, "drive_c/w7/res/setupapi.dll"))
@@ -1713,7 +1713,7 @@ var classicFonts = map[string]struct {
 
 // appearance applies Windows 7 Basic (Aero's visual style) or Windows Classic.
 func appearance(p *prefix) {
-	env := winerun.Env(p.Env, "WIN4WINE_EXTERNAL_SHELL=1", "WIN4WINE_SHELL=win7")
+	env := winerun.Env(p.Env, "YESTERDESK_NT_EXTERNAL_SHELL=1", "YESTERDESK_NT_SHELL=win7")
 	bridge := pypath.Join(winerun.Root(), ".local/bridge")
 	p.Call(shellprefix.Call{Env: env}, filepath.Join(bridge, "theme-settings.exe"), "msstyles",
 		`C:\windows\Resources\Themes\Aero\aero.msstyles`, "NormalColor", "NormalSize")

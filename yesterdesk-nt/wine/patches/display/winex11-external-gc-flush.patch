@@ -15,7 +15,7 @@ Evidence: a profile of the proxy while Mousepad's frame is resized on Xvfb:
 CreateCompatibleDC went from 22% of its time to 2.5% (XFlush from it from
 19% to none); of 100 steps of the drag, 46-64 sizes were taken (38-51
 before).
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
  dlls/winex11.drv/init.c | 6 +++++-
  1 file changed, 5 insertions(+), 1 deletion(-)
@@ -28,7 +28,7 @@ index 09ef2bf..8263038 100644
  #include "x11drv.h"
  #include "xcomposite.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(x11drv);
  
@@ -40,7 +40,7 @@ index 09ef2bf..8263038 100644
 +    /* Every request using the GC goes out on gdi_display after these ones.
 +     * Themed painting creates memory DCs by the dozen (TransparentBlt makes
 +     * two each time), and each flush here woke the X server for nothing. */
-+    if (!win4wine_external_shell()) XFlush( gdi_display );
++    if (!yesterdesk_nt_external_shell()) XFlush( gdi_display );
      return physDev;
  }
  

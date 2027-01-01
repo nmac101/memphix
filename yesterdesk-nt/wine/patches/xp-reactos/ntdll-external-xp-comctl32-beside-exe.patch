@@ -13,8 +13,8 @@ Evidence: tests/windows-folder-comctl32.c, 32-bit and 64-bit, gets Common
 Controls 6 and creates its controls from C:\windows as from another folder
 (before, version 5.81 and none of them); Notepad and Registry Editor run from
 C:\windows have their controls.
-Scope: only in the XP shell's session (WIN4WINE_EXTERNAL_SHELL without
-WIN4WINE_SHELL; ntdll-external-reactos-comctl32 serves ReactOS's shell) and
+Scope: only in the XP shell's session (YESTERDESK_NT_EXTERNAL_SHELL without
+YESTERDESK_NT_SHELL; ntdll-external-reactos-comctl32 serves ReactOS's shell) and
 with a native comctl32.dll beside the executable (C:\xp\xp-explorer.exe and
 C:\windows\rundll32.exe here). In the Windows directory only rundll32.exe
 counts: the XP shell's 32-bit comctl32.dll there is for it alone, and Wine's
@@ -42,7 +42,7 @@ index 76276c7..e6d4aa8 100644
 +static BOOL shell_comctl32_beside_exe( const WCHAR *libname )
 +{
 +    static int beside = -1;
-+    if (wcsicmp( libname, L"comctl32.dll" ) || win4wine_shell() != WIN4WINE_SHELL_XP) return FALSE;
++    if (wcsicmp( libname, L"comctl32.dll" ) || yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return FALSE;
 +    if (beside == -1)
 +    {
 +        const UNICODE_STRING *image = &NtCurrentTeb()->Peb->ProcessParameters->ImagePathName;

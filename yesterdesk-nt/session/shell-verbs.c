@@ -32,7 +32,7 @@
  * C:\xp\linux-apps\shell-verbs.json says what was registered; nothing is done
  * while it is current; `w4w shared` removes the file when the shell changes.
  * A class that a program gave .iso or .desktop files stays theirs.
- * The files come from .local/bridge ($WIN4WINE_BRIDGE for tests).
+ * The files come from .local/bridge ($YESTERDESK_NT_BRIDGE for tests).
  *
  * bridge-wm/build.sh builds it into .local/bridge/shell-verbs. */
 #define _GNU_SOURCE
@@ -48,8 +48,8 @@
 #define VERSION 7
 #define STATE "drive_c/xp/linux-apps"
 #define WINDOWS_STATE "C:\\xp\\linux-apps"
-#define ISO_CLASS "Win4Wine.DiscImage"
-#define DESKTOP_CLASS "Win4Wine.DesktopEntry"
+#define ISO_CLASS "YesterDeskNt.DiscImage"
+#define DESKTOP_CLASS "YesterDeskNt.DesktopEntry"
 #define LINUX_TERMINAL "{8524E83F-A4B4-4B25-8120-520029CC6172}"
 #define LINUX_RUN "{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}"
 #define EXPLORER "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\"
@@ -69,7 +69,7 @@ static const char *const HANDLER_CLASSES[] = { "Directory", "Drive", "Directory\
 /* A folder window's background has no item: %V is its folder. */
 static const char *const TERMINAL_KEYS[][2] = { { "Directory\\Background", "%V" } };
 
-/* The verbs are win4wine's own words, in the shell's language (its marker's
+/* The verbs are yesterdesk-nt's own words, in the shell's language (its marker's
  * "lang"); English for a language without them. */
 typedef struct {
     const char *lang, *terminal, *image, *mount, *application;
@@ -394,7 +394,7 @@ static bool regedit(const char *prefix, const char *wine, const char *text, View
 
 static char *bridge_dir(void)
 {
-    const char *dir = g_getenv("WIN4WINE_BRIDGE");
+    const char *dir = g_getenv("YESTERDESK_NT_BRIDGE");
     return dir && *dir ? g_strdup(dir) : g_build_filename(checkout_root(), ".local/bridge", NULL);
 }
 

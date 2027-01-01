@@ -36,8 +36,8 @@ index e69b2ee..fac5a51 100644
         MSGBOX_OnInit(hwnd, mbp);
         SetPropA(hwnd, "WINE_MSGBOX_HELPCALLBACK", mbp->lpfnMsgBoxCallback);
 +       /* The XP, Windows 7 and Windows 2000 sessions: the sound of the box's icon, as Windows plays it */
-+       if (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN7 ||
-+           win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++       if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ||
++           yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +           NtUserMessageBeep( mbp->dwStyle & MB_ICONMASK );
         break;
     }
@@ -99,8 +99,8 @@ index e4308d9..0b86e80 100644
 +    /* The XP, Windows 7 and Windows 2000 sessions play the sound scheme's
 +       sound of the type, as Windows does (user32's callback), instead of
 +       the X bell. */
-+    if (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN7 ||
-+        win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ||
++        yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        struct sound_event_params params = { .type = type };
 +        void *ret_ptr;
@@ -148,12 +148,12 @@ index f8aa8f9..f34cb37 100644
      BOOL grayed;
  };
  
-+/* NtUserSoundEvent params: the sound of a MessageBeep type (win4wine) */
++/* NtUserSoundEvent params: the sound of a MessageBeep type (yesterdesk-nt) */
 +struct sound_event_params
 +{
 +    UINT type;
 +};
 +
- /* NtUserMenuTheme params: the menu parts of a version 4 visual style (win4wine) */
+ /* NtUserMenuTheme params: the menu parts of a version 4 visual style (yesterdesk-nt) */
  enum menu_theme_op
  {

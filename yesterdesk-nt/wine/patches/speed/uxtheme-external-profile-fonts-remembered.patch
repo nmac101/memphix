@@ -31,7 +31,7 @@ diff --git a/dlls/uxtheme/font-profile.c b/dlls/uxtheme/font-profile.c
  #include "msstyles.h"
  #include "ntuser.h"
 +#include "wine/shared_changes.h"
- #include "wine/win4wine.h"
+ #include "wine/yesterdesk_nt.h"
  
  static BOOL read_dword(HKEY key, const WCHAR *name, DWORD *value)
 @@ -116,10 +121,75 @@ static BOOL profile_font(PTHEME_FILE file, HDC dc, const WCHAR *name, LOGFONTW *
@@ -69,7 +69,7 @@ diff --git a/dlls/uxtheme/font-profile.c b/dlls/uxtheme/font-profile.c
 +    UINT dpi;
 +    BOOL ret;
 +
-+    if (!name || !file || !win4wine_external_shell() || !IsThemeActive()) return FALSE;
++    if (!name || !file || !yesterdesk_nt_external_shell() || !IsThemeActive()) return FALSE;
 +    if (wcslen(file->pszSelectedColor) >= ARRAY_SIZE(fonts->color)
 +        || wcslen(file->pszSelectedSize) >= ARRAY_SIZE(fonts->size)) return profile_font(file, dc, name, font);
 +    if (!dc) dc = screen = GetDC(NULL);

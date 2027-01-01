@@ -43,7 +43,7 @@ diff --git a/dlls/user32/cursoricon.c b/dlls/user32/cursoricon.c
 +         * error 1813 on the reference Windows 7). Windows 7's "Window Color and
 +         * Appearance" passes the result to DrawCaptionTempW and draws no icon. */
 +        if (!hinst && !(loadflags & (LR_SHARED | LR_LOADFROMFILE)) &&
-+            win4wine_shell() == WIN4WINE_SHELL_WIN7)
++            yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +        {
 +            SetLastError( ERROR_RESOURCE_TYPE_NOT_FOUND );
 +            return 0;
@@ -64,7 +64,7 @@ diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 +     * there is neither a window nor an icon (the reference Windows 7,
 +     * tests/preview-temp.c; the preview of "Window Color and Appearance") */
 +    if ((flags & DC_ICON) && !(flags & DC_SMALLCAP) &&
-+        (hwnd || icon || win4wine_shell() != WIN4WINE_SHELL_WIN7))
++        (hwnd || icon || yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7))
      {
          POINT pt;
  
@@ -88,7 +88,7 @@ diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
 +    return menu_theme_active && !get_user_thread_info()->classic_menu_bar;
  }
  
- /* XP's menu bar (the XP shell: no WIN4WINE_SHELL): the items fill the bar
+ /* XP's menu bar (the XP shell: no YESTERDESK_NT_SHELL): the items fill the bar
 @@ -3160,15 +3160,15 @@ done:
      if (old_clip) NtGdiDeleteObjectApp( old_clip );
  }
@@ -143,7 +143,7 @@ diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
 + */
 +DWORD WINAPI NtUserDrawMenuBarTemp( HWND hwnd, HDC hdc, RECT *rect, HMENU handle, HFONT font )
 +{
-+    return draw_menu_bar_temp( hwnd, hdc, rect, handle, font, win4wine_shell() == WIN4WINE_SHELL_WIN7 );
++    return draw_menu_bar_temp( hwnd, hdc, rect, handle, font, yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 );
 +}
 +
  static UINT get_scroll_arrow_height( const struct menu *menu )
@@ -155,8 +155,8 @@ diff --git a/dlls/win32u/ntuser_private.h b/dlls/win32u/ntuser_private.h
 @@ -129,6 +129,7 @@ struct user_thread_info
      struct session_thread_data   *session_data;           /* shared session thread data */
      struct mouse_tracking_info   *mouse_tracking_info;    /* NtUserTrackMouseEvent handling */
-     DWORD                         foreground_time;        /* win4wine: when the thread last made one of its windows the foreground window */
-+    BOOL                          classic_menu_bar;       /* win4wine: DrawMenuBarTemp from a program draws a classic menu bar */
+     DWORD                         foreground_time;        /* yesterdesk-nt: when the thread last made one of its windows the foreground window */
++    BOOL                          classic_menu_bar;       /* yesterdesk-nt: DrawMenuBarTemp from a program draws a classic menu bar */
  };
  
  C_ASSERT( sizeof(struct user_thread_info) <= sizeof(((TEB *)0)->Win32ClientInfo) );

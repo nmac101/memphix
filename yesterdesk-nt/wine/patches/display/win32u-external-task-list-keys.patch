@@ -12,7 +12,7 @@ Change: when a key message is removed from the queue, a Windows key
 release after its press with no other key message in between, and with
 no other key still down, and a Ctrl+Esc press (without Shift or Alt; the
 press is not delivered) post HSHELL_TASKMAN to the windows with the
-Win4WineShellHook property (user32-shell-hook-subscriptions), after handing
+YesterDeskNtShellHook property (user32-shell-hook-subscriptions), after handing
 the foreground to the first one's top-level window: this process has the
 input, and XP's own SetForegroundWindow for the Start menu is refused
 otherwise. A Windows key press counts as new unless one came within the last
@@ -31,7 +31,7 @@ a probe); in the test VM the Windows key, Ctrl+Esc, Win+R and Win+E were
 tried six times each from a Wine window and from a native one (bridge-wm
 passes those keys through the proxy with SendInput); Win+R from the
 desktop gave an active Run dialog 8 times in 8.
-Scope: only with WIN4WINE_EXTERNAL_SHELL, in the process that gets the key.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL, in the process that gets the key.
 ---
  dlls/win32u/message.c | 119 ++++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 119 insertions(+)
@@ -46,7 +46,7 @@ index 4cc7dd2..53a9794 100644
  
 +/* XP opens the task list, its Start menu, for Ctrl+Esc and for a Windows key
 + * pressed and released alone: windows registered with RegisterShellHookWindow
-+ * (the Win4WineShellHook property) get HSHELL_TASKMAN. A hotkey such as Win+R
++ * (the YesterDeskNtShellHook property) get HSHELL_TASKMAN. A hotkey such as Win+R
 + * takes the other key's press away in the server, but its release still
 + * comes here, and a key still held is in the desktop's key state. */
 +static BOOL win_key_down, win_key_alone;
@@ -60,7 +60,7 @@ index 4cc7dd2..53a9794 100644
 +/* The windows with the shell hook property under PARENT, at most COUNT. */
 +static unsigned int find_shell_hooks( HWND parent, HWND *found, unsigned int count )
 +{
-+    static const WCHAR propW[] = {'W','i','n','4','W','i','n','e','S','h','e','l','l','H','o','o','k',0};
++    static const WCHAR propW[] = {'Y','e','s','t','e','r','D','e','s','k','N','t','S','h','e','l','l','H','o','o','k',0};
 +    unsigned int i, n = 0;
 +    HWND *list;
 +
@@ -119,7 +119,7 @@ index 4cc7dd2..53a9794 100644
 +{
 +    BOOL win = msg->wParam == VK_LWIN || msg->wParam == VK_RWIN;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    switch (msg->message)
 +    {
 +    case WM_KEYDOWN:

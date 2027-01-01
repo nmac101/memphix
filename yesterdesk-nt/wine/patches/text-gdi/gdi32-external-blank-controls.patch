@@ -25,7 +25,7 @@ diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
  #include "winnls.h"
  #include "usp10.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "gdi_private.h"
  #include "resource.h"
  
@@ -33,7 +33,7 @@ diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
      return ch == 0x200e || ch == 0x200f || (ch >= 0x202a && ch <= 0x202e) || (ch >= 0x2066 && ch <= 0x2069);
  }
  
-+/* win4wine: CR, LF and TAB, which Windows' language processing gives no width and
++/* yesterdesk-nt: CR, LF and TAB, which Windows' language processing gives no width and
 + * does not draw. Bitmap fonts have their own glyphs for them, and keep these. */
 +static BOOL is_blank_control( WCHAR ch )
 +{
@@ -45,7 +45,7 @@ diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
 +    TEXTMETRICW tm;
 +    UINT i;
 +
-+    if (!win4wine_external_shell()) return FALSE;
++    if (!yesterdesk_nt_external_shell()) return FALSE;
 +    for (i = 0; i < count; i++) if (is_blank_control( str[i] )) break;
 +    return i < count && GetTextMetricsW( hdc, &tm ) && (tm.tmPitchAndFamily & (TMPF_TRUETYPE | TMPF_VECTOR));
 +}

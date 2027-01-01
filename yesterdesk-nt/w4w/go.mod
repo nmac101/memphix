@@ -1,3 +1,3 @@
-module win4wine/w4w
+module yesterdesk-nt/w4w
 
 go 1.24

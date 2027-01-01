@@ -1,9 +1,9 @@
-/* win4wine's share provider: XP's folder sharing over Samba's usershares.
+/* yesterdesk-nt's share provider: XP's folder sharing over Samba's usershares.
  *
  * XP's Sharing tab (ntshrui.dll) shares folders with netapi32's NetShare*
  * functions, which Wine does not have for the local computer: Wine's
  * netapi32 passes them to this DLL (patch netapi32-local-shares), named by the value
- * ShareProvider of HKLM\Software\win4wine (w4w extras).
+ * ShareProvider of HKLM\Software\yesterdesk-nt (w4w extras).
  *
  * A share is a Samba usershare, a file in /var/lib/samba/usershares that
  * Samba reads as it changes. Lists are read from those files here, since XP
@@ -13,10 +13,10 @@
  *
  * "Allow network users to change my files" is Everyone's access in the
  * share's security descriptor: full control with it, reading without. Visitors,
- * guests or with an account, act as win4wine-net (session/samba-setup.c).
+ * guests or with an account, act as yesterdesk-nt-net (session/samba-setup.c).
  *
  * A usershare names a Linux folder; the Windows path it was shared by is kept
- * in HKLM\Software\win4wine\Shares, since several can lead to one folder, and
+ * in HKLM\Software\yesterdesk-nt\Shares, since several can lead to one folder, and
  * XP finds a share by its path.
  *
  * The DLL is also the class Shell.LocalMachine, XP's shgina.dll's, as far as
@@ -35,7 +35,7 @@
 #include "linuxhelper.h"
 
 #define USERSHARES L"Z:\\var\\lib\\samba\\usershares"
-#define PATHS_KEY L"Software\\win4wine\\Shares"
+#define PATHS_KEY L"Software\\yesterdesk-nt\\Shares"
 
 /* Samba's and Windows' limit of a share name, and a comment's of ours. */
 #define SHARE_CHARS 81

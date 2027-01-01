@@ -5,8 +5,8 @@ Purpose: let the X11 window manager tell the desktop, the taskbar and the
 proxy windows apart.
 XP behavior: Progman stays below applications and Shell_TrayWnd reserves
 the work area; titles and process names cannot identify them.
-Change: set the private _WIN4WINE_CLASS (class name, ASCII) and
-_WIN4WINE_HWND properties on every whole window.
+Change: set the private _YESTERDESK_NT_CLASS (class name, ASCII) and
+_YESTERDESK_NT_HWND properties on every whole window.
 Scope: every Wine window gets the two properties; window managers other
 than the bridge ignore them, so behaviour is unchanged.
 Old patches: 0001.
@@ -35,10 +35,10 @@ index 7ff9b88..308a76b 100644
 +            class_name[i] = buffer[i] < 128 ? buffer[i] : '?';
 +        class_name[i] = 0;
 +        XChangeProperty( data->display, data->whole_window,
-+                         XInternAtom( data->display, "_WIN4WINE_CLASS", False ),
++                         XInternAtom( data->display, "_YESTERDESK_NT_CLASS", False ),
 +                         XA_STRING, 8, PropModeReplace, (unsigned char *)class_name, i );
 +        XChangeProperty( data->display, data->whole_window,
-+                         XInternAtom( data->display, "_WIN4WINE_HWND", False ),
++                         XInternAtom( data->display, "_YESTERDESK_NT_HWND", False ),
 +                         XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&hwnd, 1 );
 +    }
      set_wm_hints( data );

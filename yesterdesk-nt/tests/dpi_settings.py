@@ -169,7 +169,7 @@ class Resources(unittest.TestCase):
             self.assertEqual(resources(), ['*customization:\t-color', 'Xft.dpi:\t144', KEYS])
             dpi.set_resources(d, 120, cleartype=True)
             self.assertEqual(resources(), ['*customization:\t-color', 'Xft.dpi:\t120', 'Xft.rgba:\trgb',
-                                           'Xft.lcdfilter:\tlcddefault', 'win4wine.cleartype:\t1', KEYS])
+                                           'Xft.lcdfilter:\tlcddefault', 'yesterdesk-nt.cleartype:\t1', KEYS])
             # A later session with standard smoothing on the same server takes them back ...
             dpi.set_resources(d, 96)
             self.assertEqual(resources(), ['*customization:\t-color', 'Xft.dpi:\t96', KEYS])

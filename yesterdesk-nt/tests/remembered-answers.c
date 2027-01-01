@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define BASE "win4wine-remembered"  /* not in Software, which has two views in some prefixes */
+#define BASE "yesterdesk-nt-remembered"  /* not in Software, which has two views in some prefixes */
 
 static int failures;
 static HWND helper, mine;
@@ -95,7 +95,7 @@ static void test_registry(void)
     static const WCHAR new_name[] = L"renamed";
     NTSTATUS (WINAPI *rename_key)(HANDLE, UNICODE_STRING *) = (void *)GetProcAddress(GetModuleHandleA("ntdll"), "NtRenameKey");
     UNICODE_STRING name = { sizeof(new_name) - sizeof(WCHAR), sizeof(new_name), (WCHAR *)new_name };
-    static const WCHAR target[] = L"\\Registry\\Machine\\Software\\win4wine-remembered-target";
+    static const WCHAR target[] = L"\\Registry\\Machine\\Software\\yesterdesk-nt-remembered-target";
     HKEY base, key, one, two;
     int i, same = 0, wrong = 0;
 
@@ -139,14 +139,14 @@ static void test_registry(void)
     RegDeleteKeyA(base, "two\\deep"); RegDeleteKeyA(base, "two"); RegDeleteKeyA(base, "one");
 
     /* the 32-bit and the 64-bit view, and a link whose target comes later */
-    exists(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-view", KEY_WOW64_32KEY);
-    exists(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-view", KEY_WOW64_64KEY);
-    if (!RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-view", 0, NULL, 0, KEY_ALL_ACCESS | KEY_WOW64_64KEY, NULL, &key, NULL))
+    exists(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-view", KEY_WOW64_32KEY);
+    exists(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-view", KEY_WOW64_64KEY);
+    if (!RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-view", 0, NULL, 0, KEY_ALL_ACCESS | KEY_WOW64_64KEY, NULL, &key, NULL))
     {
         RegCloseKey(key);
-        check(exists(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-view", KEY_WOW64_64KEY) &&
-              !exists(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-view", KEY_WOW64_32KEY), "a key in one view only");
-        RegDeleteKeyExA(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-view", KEY_WOW64_64KEY, 0);
+        check(exists(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-view", KEY_WOW64_64KEY) &&
+              !exists(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-view", KEY_WOW64_32KEY), "a key in one view only");
+        RegDeleteKeyExA(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-view", KEY_WOW64_64KEY, 0);
     }
     if (!RegCreateKeyExA(base, "link", 0, NULL, REG_OPTION_VOLATILE | REG_OPTION_CREATE_LINK, KEY_ALL_ACCESS, NULL, &key, NULL))
     {
@@ -154,10 +154,10 @@ static void test_registry(void)
         check(!exists(base, "link", KEY_WOW64_64KEY), "a link without a value");
         RegSetValueExW(key, L"SymbolicLinkValue", 0, REG_LINK, (const BYTE *)target, sizeof(target) - sizeof(WCHAR));
         check(!exists(base, "link", KEY_WOW64_64KEY), "a link to a missing key");
-        RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-target", 0, NULL, 0, KEY_ALL_ACCESS | KEY_WOW64_64KEY, NULL, &t, NULL);
+        RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-target", 0, NULL, 0, KEY_ALL_ACCESS | KEY_WOW64_64KEY, NULL, &t, NULL);
         check(exists(base, "link", KEY_WOW64_64KEY), "the link once its target is there");
         RegCloseKey(t);
-        RegDeleteKeyExA(HKEY_LOCAL_MACHINE, "Software\\win4wine-remembered-target", KEY_WOW64_64KEY, 0);
+        RegDeleteKeyExA(HKEY_LOCAL_MACHINE, "Software\\yesterdesk-nt-remembered-target", KEY_WOW64_64KEY, 0);
         check(!exists(base, "link", KEY_WOW64_64KEY), "and gone again");
         { NTSTATUS (WINAPI *delete_key)(HANDLE) = (void *)GetProcAddress(GetModuleHandleA("ntdll"), "NtDeleteKey"); delete_key(key); }
         RegCloseKey(key);

@@ -47,7 +47,7 @@ def main():
         if not ok:
             failures.append(what)
     with tempfile.TemporaryDirectory(prefix='cursor-theme-') as temp:
-        theme = Path(temp) / 'win4wine-xp'
+        theme = Path(temp) / 'yesterdesk-nt-xp'
         subprocess.run([str(TOOL), str(args.assets / 'resources/user32.dll'), str(theme)], check=True)
         for name in WINEX11 + TOOLKITS:
             check((theme / 'cursors' / name).is_file(), f'cursor {name}')

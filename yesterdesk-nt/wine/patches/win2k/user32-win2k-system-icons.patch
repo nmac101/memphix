@@ -53,7 +53,7 @@ index c22845b..d46101c 100644
 +    if (!IS_INTRESOURCE( name )) return 0;
 +    if (LOWORD( name ) >= LOWORD( IDI_APPLICATION ) && LOWORD( name ) <= LOWORD( IDI_SHIELD ))
 +        id = ids[LOWORD( name ) - LOWORD( IDI_APPLICATION )];
-+    else if (win4wine_shell() == WIN4WINE_SHELL_WIN2K && LOWORD( name ) >= 100 && LOWORD( name ) <= 105)
++    else if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K && LOWORD( name ) >= 100 && LOWORD( name ) <= 105)
 +        id = LOWORD( name );
 +    else
          return 0;
@@ -61,9 +61,9 @@ index c22845b..d46101c 100644
      {
 @@ -1397,11 +1404,11 @@ static HICON shell_system_icon( LPCWSTR name, INT width, INT height, INT depth,
          tried = TRUE;
-         if (win4wine_shell() == WIN4WINE_SHELL_WIN7) path = L"C:\\w7\\res\\user32-w7.dll";
-         else if (win4wine_shell() == WIN4WINE_SHELL_XP) path = L"C:\\xp\\res\\user32-xp.dll";
-+        else if (win4wine_shell() == WIN4WINE_SHELL_WIN2K) path = L"C:\\win2k\\res\\user32-win2k.dll";
+         if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) path = L"C:\\w7\\res\\user32-w7.dll";
+         else if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP) path = L"C:\\xp\\res\\user32-xp.dll";
++        else if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) path = L"C:\\win2k\\res\\user32-win2k.dll";
          if (path)
              shell_icon_module = LoadLibraryExW( path, NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE );
      }

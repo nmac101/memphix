@@ -18,7 +18,7 @@ object namespace (\Sessions\1) are unchanged. With it Power Options
 opens, lists Windows 2000's schemes and saves them through patch
 dlls-power-options-to-linux's powrprof, and the session applies them to
 Linux as for XP.
-Scope: the Windows 2000 shell's session only (win4wine_shell()); XP's
+Scope: the Windows 2000 shell's session only (yesterdesk_nt_shell()); XP's
 powercfg.cpl does not check the session.
 ---
  dlls/kernelbase/process.c | 18 ++++++++++++------
@@ -32,7 +32,7 @@ index 3656e40..c391573 100644
  #include "winternl.h"
  
  #include "kernelbase.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "wine/debug.h"
  #include "wine/condrv.h"
  
@@ -57,7 +57,7 @@ index 3656e40..c391573 100644
 +    /* Windows 2000 numbers the console session 0 (Vista and later reserve
 +     * session 0 for services and give the console 1, as Wine does). Its
 +     * Power Options refuses to start in any other session. */
-+    if (*id == 1 && win4wine_shell() == WIN4WINE_SHELL_WIN2K) *id = 0;
++    if (*id == 1 && yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K) *id = 0;
 +    return TRUE;
  }
  

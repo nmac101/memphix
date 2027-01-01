@@ -7,7 +7,7 @@
 #   LABEL  the name's version part, e.g. the tag (v0.21.0) or a commit
 #   OUT    the directory for the file (default: .local/wine-dist)
 #
-# It writes win4wine-bridge-LABEL-linux-amd64.tar.xz (or -arm64) and adds it to OUT's
+# It writes yesterdesk-nt-bridge-LABEL-linux-amd64.tar.xz (or -arm64) and adds it to OUT's
 # SHA256SUMS. Its source is the checkout's own (LICENSE).
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -20,9 +20,9 @@ case $(uname -m) in
 esac
 state=$("$root/bridge-wm/build.sh" --state) ||
     { echo 'The checkout has changes in the sources of .local/bridge' >&2; exit 1; }
-[[ $(cat "$root/.local/bridge/win4wine-sources" 2>/dev/null) == "$state" ]] ||
+[[ $(cat "$root/.local/bridge/yesterdesk-nt-sources" 2>/dev/null) == "$state" ]] ||
     { echo '.local/bridge is not built from this checkout: run bridge-wm/build.sh' >&2; exit 1; }
-name=win4wine-bridge-$label
+name=yesterdesk-nt-bridge-$label
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$out"

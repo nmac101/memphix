@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/shellprefix"
 )
 
 const usage = `usage: w4w wine-hold PREFIX --wine WINE   keep Wine from updating an outdated PREFIX by itself`

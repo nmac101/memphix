@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <wchar.h>
 
-static const WCHAR key_name[]=L"Software\\Win4Wine\\ThemeProfiles\\JapaneseXPLuna";
+static const WCHAR key_name[]=L"Software\\YesterDeskNt\\ThemeProfiles\\JapaneseXPLuna";
 static const WCHAR *names[]={L"CaptionFont",L"SmallCaptionFont",L"MenuFont",L"StatusFont",L"MessageFont",L"IconFont",L"StartFont",L"ClockFont",L"TaskFont"};
 static const int ids[]={TMT_CAPTIONFONT,TMT_SMALLCAPTIONFONT,TMT_MENUFONT,TMT_STATUSFONT,TMT_MSGBOXFONT,TMT_ICONTITLEFONT};
 static int failures;
@@ -61,7 +61,7 @@ int wmain(int argc,WCHAR **argv)
     LOGFONTW task_outside_font={0},ordinary_toolbar_font={0};
     HRESULT ordinary_toolbar_hr;
     if(argc!=2||wcscmp(argv[1],L"--isolated-prefix"))return 2;
-    if(!SetProcessDPIAware()||!GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL,0))return 2;
+    if(!SetProcessDPIAware()||!GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0))return 2;
     if(RegOpenKeyExW(HKEY_CURRENT_USER,key_name,0,KEY_READ|KEY_WRITE,&key))return 2;
     size=sizeof(enabled);
     if(RegQueryValueExW(key,L"Enabled",NULL,&type,(BYTE*)&enabled,&size)||type!=REG_DWORD||enabled!=1)return 2;
@@ -155,9 +155,9 @@ int wmain(int argc,WCHAR **argv)
         for(int i=0;i<9;i++)compare(window,start,i,&baseline[i]);
         check(!RegSetValueExW(key,value,0,kind,(BYTE*)saved_name,bytes),"restore theme selection");
     }
-    check(SetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL),"disable process opt-in");
+    check(SetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL),"disable process opt-in");
     for(int i=0;i<9;i++)compare(window,start,i,&baseline[i]);
-    check(SetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",L"1"),"restore process opt-in");
+    check(SetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",L"1"),"restore process opt-in");
     n.cbSize=sizeof(n);
     if(SystemParametersInfoW(SPI_GETNONCLIENTMETRICS,sizeof(n),&n,0))
     {

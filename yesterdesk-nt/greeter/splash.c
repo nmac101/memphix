@@ -134,7 +134,7 @@ int splash_run(const Splash *given, int argc, char **argv)
     set_word(argv[1]);
     show();
     /* The supervisor waits for this name before it goes on to end the session. */
-    XStoreName(d, window, "win4wine-splash");
+    XStoreName(d, window, "yesterdesk-nt-splash");
     XMapWindow(d, window);
     XFlush(d);
 

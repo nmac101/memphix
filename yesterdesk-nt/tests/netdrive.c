@@ -1,6 +1,6 @@
 /* Network drives, as programs use them: mapping, listing, universal names,
  * passwords, open files, remembered connections. Needs the XP session with
- * win4wine's network provider (xp-explorer/helpers/linuxnp.c, Wine patch
+ * yesterdesk-nt's network provider (xp-explorer/helpers/linuxnp.c, Wine patch
  * mpr-persistent-connections) and a Samba server with the shares and the password the checks below
  * expect (LunaticOS's test container had one):
  *

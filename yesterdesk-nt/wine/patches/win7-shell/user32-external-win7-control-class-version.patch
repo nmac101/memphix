@@ -42,7 +42,7 @@ diff --git a/dlls/user32/class.c b/dlls/user32/class.c
          memcpy( name->Buffer, ptr, wndclass->name_len );
          name->Length = wndclass->name_len;
          name->Buffer[name->Length / sizeof(WCHAR)] = 0;
-+        if (win4wine_shell() == WIN4WINE_SHELL_WIN7 && is_comctl32_class( class_name ))
++        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && is_comctl32_class( class_name ))
 +            set_win7_class_version( name->Buffer, load ? hmod : GetModuleHandleW( module ));
      }
      /* comctl32 v5 */

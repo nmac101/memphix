@@ -11,7 +11,7 @@ helper.
 Each ASSETS is the output of `w4w extract` (XP, with credui.dll and
 luna.msstyles), `w4w extract-reactos`, `w4w extract-win7` or `w4w extract-win2k`; the look is chosen by
 the files, as the prompt chooses it. It runs .local/bridge/xp-permission
-(bridge-wm/build.sh), or $WIN4WINE_XP_PERMISSION.
+(bridge-wm/build.sh), or $YESTERDESK_NT_XP_PERMISSION.
 """
 import json
 import os
@@ -23,7 +23,7 @@ import unittest
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAM = os.environ.get('WIN4WINE_XP_PERMISSION', str(ROOT / '.local/bridge/xp-permission'))
+PROGRAM = os.environ.get('YESTERDESK_NT_XP_PERMISSION', str(ROOT / '.local/bridge/xp-permission'))
 COOKIE = '7-c00k1e'
 WRONG = 'The password is not correct. Try again.'
 SCREEN = (1024, 600)  # a preview's size

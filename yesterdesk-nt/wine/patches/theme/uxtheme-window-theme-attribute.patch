@@ -21,7 +21,7 @@ Evidence: Windows 7 SP1 x64 explorer.exe calls it with 8 bytes for its
 folder window; with the change its caption is empty when active and
 inactive, and the caption buttons follow the activation.
 Scope: windows that call SetWindowThemeAttribute; the frame drawing only
-with WIN4WINE_EXTERNAL_SHELL.
+with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
  dlls/uxtheme/system.c | 18 ++++++++++++++++--
  dlls/uxtheme/window.c |  7 ++++++-
@@ -48,10 +48,10 @@ index 7db83af..0801cec 100644
 +        return E_INVALIDARG;
 +    if (!IsWindow(hwnd)) return E_HANDLE;
 +
-+    flags = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"Win4WineNonClientOptions");
++    flags = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterDeskNtNonClientOptions");
 +    flags = (flags & ~options->dwMask) | (options->dwFlags & options->dwMask);
-+    if (flags) SetPropW(hwnd, L"Win4WineNonClientOptions", (HANDLE)(DWORD_PTR)flags);
-+    else RemovePropW(hwnd, L"Win4WineNonClientOptions");
++    if (flags) SetPropW(hwnd, L"YesterDeskNtNonClientOptions", (HANDLE)(DWORD_PTR)flags);
++    else RemovePropW(hwnd, L"YesterDeskNtNonClientOptions");
 +    RedrawWindow(hwnd, NULL, 0, RDW_FRAME | RDW_INVALIDATE);
 +    return S_OK;
  }
@@ -67,13 +67,13 @@ index a9ab39d..e7fea6b 100644
      HICON icon;
 +    DWORD options;
  
-     if (!win4wine_external_shell()
+     if (!yesterdesk_nt_external_shell()
          || (style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD)
 @@ -545,6 +546,7 @@ static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint)
      text.top = border_y;
      text.left += border_x + 2;
      text.right -= border_x + 2;
-+    options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"Win4WineNonClientOptions");
++    options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterDeskNtNonClientOptions");
      icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_SMALL, 0);
      if (!icon) icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_BIG, 0);
      if (!icon) icon = (HICON)GetClassLongPtrW(hwnd, GCLP_HICONSM);

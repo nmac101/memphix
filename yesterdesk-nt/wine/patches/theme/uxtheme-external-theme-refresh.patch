@@ -10,7 +10,7 @@ Change: watch the ThemeManager registry key in external-shell processes. When
 its setting changes, reload the theme before IsThemeActive or OpenThemeData
 uses the process-local state. Broadcast a new theme-change number so XP's
 common controls discard their cached styles, then redraw non-client frames.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
  dlls/user32/defwnd.c  |  19 +++++++++
  dlls/uxtheme/system.c | 115 +++++++++++++++++++++++++++++++++++++++++++++++++-
@@ -30,7 +30,7 @@ index 9095c57..b1204db 100644
 +{
 +    HMODULE theme;
 +    BOOL (WINAPI *is_active)(void);
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    theme = GetModuleHandleW(L"uxtheme.dll");
 +    if (!theme) theme = LoadLibraryW(L"uxtheme.dll");
 +    is_active = theme ? (void *)GetProcAddress(theme, "IsThemeActive") : NULL;
@@ -45,7 +45,7 @@ index 9095c57..b1204db 100644
      switch (msg)
      {
 +    case WM_THEMECHANGED:
-+        if (!win4wine_external_shell()) break;
++        if (!yesterdesk_nt_external_shell()) break;
 +        external_shell_refresh_theme();
 +        if (!(GetWindowLongW( hwnd, GWL_STYLE ) & WS_CHILD))
 +            NtUserRedrawWindow( hwnd, NULL, 0, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW );
@@ -72,7 +72,7 @@ index dbc9970..7db83af 100644
  static BOOL CALLBACK UXTHEME_broadcast_msg_enumchild (HWND hWnd, LPARAM msg)
  {
 -    PostMessageW(hWnd, msg, 0, 0);
-+    WPARAM change = msg == WM_THEMECHANGED && win4wine_external_shell() ? theme_change_number : 0;
++    WPARAM change = msg == WM_THEMECHANGED && yesterdesk_nt_external_shell() ? theme_change_number : 0;
 +    PostMessageW(hWnd, msg, change, 0);
      return TRUE;
  }
@@ -81,7 +81,7 @@ index dbc9970..7db83af 100644
  {
      if (hWnd == NULL)
      {
-+	if (msg == WM_THEMECHANGED && win4wine_external_shell())
++	if (msg == WM_THEMECHANGED && yesterdesk_nt_external_shell())
 +	{
 +	    WPARAM change = GetTickCount();
 +	    if (!change || change == theme_change_number) change = theme_change_number + 1;
@@ -93,7 +93,7 @@ index dbc9970..7db83af 100644
      else
      {
 -	PostMessageW(hWnd, msg, 0, 0);
-+	WPARAM change = msg == WM_THEMECHANGED && win4wine_external_shell() ? theme_change_number : 0;
++	WPARAM change = msg == WM_THEMECHANGED && yesterdesk_nt_external_shell() ? theme_change_number : 0;
 +	PostMessageW(hWnd, msg, change, 0);
  	EnumChildWindows (hWnd, UXTHEME_broadcast_msg_enumchild, msg);
      }
@@ -178,7 +178,7 @@ index dbc9970..7db83af 100644
 +{
 +    DWORD disposition;
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    if (RegCreateKeyExW(HKEY_CURRENT_USER, szThemeManager, 0, NULL, 0,
 +                        KEY_QUERY_VALUE | KEY_NOTIFY, NULL, &theme_manager_watch_key,
 +                        &disposition))

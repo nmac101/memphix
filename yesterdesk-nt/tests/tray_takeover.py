@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check that the tray host takes the watcher name from a stale host left by
-an ended session, and leaves the name to another live win4wine session.
+an ended session, and leaves the name to another live yesterdesk-nt session.
 
 A stale host has no proxy.lock held and no supervisor.pid; its session ended.
 A live session has supervisor.pid (written by session/supervisor.c). The
@@ -15,7 +15,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-TRAY = Path(os.environ.get('WIN4WINE_TRAY', ROOT / '.local/bridge/tray'))
+TRAY = Path(os.environ.get('YESTERDESK_NT_TRAY', ROOT / '.local/bridge/tray'))
 if not os.environ.get('TRAY_TAKEOVER_TEST_BUS'):
     os.environ['TRAY_TAKEOVER_TEST_BUS'] = '1'
     os.execvp('dbus-run-session', ['dbus-run-session', '--', sys.executable, *sys.argv])

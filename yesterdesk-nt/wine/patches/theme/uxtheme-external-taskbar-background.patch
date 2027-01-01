@@ -24,7 +24,7 @@ with a direct DrawThemeBackground of the user's theme. On XP and on Wine,
 tests/theme-part-pixels.c prints partial=1 for Toolbar under TrayNotify,
 part 0. tests/notify-icon.c compares a transparent notification icon's
 button with the TrayNotify background.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0016.
 ---
  dlls/uxtheme/draw.c | 57 +++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -51,7 +51,7 @@ index ba0f764..743f361 100644
 +    int part, saved;
 +    HRESULT result;
 +
-+    if (!win4wine_external_shell() || !IsThemeActive()) return FALSE;
++    if (!yesterdesk_nt_external_shell() || !IsThemeActive()) return FALSE;
 +    while (tray)
 +    {
 +        if (GetClassNameW(tray, name, ARRAY_SIZE(name)))
@@ -108,7 +108,7 @@ index ba0f764..743f361 100644
  
 +    /* XP reports a part that draws nothing as see-through, and the XP
 +     * notification area's toolbar then fills its buffer from its parent. */
-+    if (bgtype == BT_NONE && win4wine_external_shell()) return TRUE;
++    if (bgtype == BT_NONE && yesterdesk_nt_external_shell()) return TRUE;
      if (bgtype != BT_IMAGEFILE) return FALSE;
  
      if (FAILED(UXTHEME_LoadImage(hTheme, iPartId, iStateId, &rect, FALSE, &bmpSrc, &rcSrc,

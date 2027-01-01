@@ -53,7 +53,7 @@ diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
 +    return ret;
 +}
 +
-+/* win4wine: whether the program loads Wine's builtin comctl32 (DllOverrides,
++/* yesterdesk-nt: whether the program loads Wine's builtin comctl32 (DllOverrides,
 + * as Wine's own programs in the Windows 7 session have it, its control.exe
 + * among them). Windows 7's Common Controls 6 in C:\w7 would load there as
 + * Wine's version 5, which has none of the user controls (Edit). */
@@ -93,14 +93,14 @@ diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
 + * builtin comctl32 (control.exe with Windows 7's applets) keeps Wine's
 + * assembly for its DLLs too.
   */
- /* win4wine: whether the process is one of Windows 7's own programs: an .exe
+ /* yesterdesk-nt: whether the process is one of Windows 7's own programs: an .exe
   * that is not a Wine builtin, where Windows 7 keeps its programs
 @@ -3410,7 +3466,8 @@
          memcpy( path, image->Buffer, dir * sizeof(WCHAR) );
          wcscpy( path + dir, L"comctl32.dll" );
      }
--    else if (kind == WIN4WINE_SHELL_WIN7 && (native_module_context() || windows_program( image )))
-+    else if (kind == WIN4WINE_SHELL_WIN7 && ((native_module_context() && !builtin_comctl32( image, dir )) ||
+-    else if (kind == YESTERDESK_NT_SHELL_WIN7 && (native_module_context() || windows_program( image )))
++    else if (kind == YESTERDESK_NT_SHELL_WIN7 && ((native_module_context() && !builtin_comctl32( image, dir )) ||
 +                                             windows_program( image )))
      {
          /* A Windows 7 DLL that another program loaded (the shell's DLLs in its file

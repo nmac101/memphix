@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"win4wine/w4w/internal/testkit"
+	"yesterdesk-nt/w4w/internal/testkit"
 )
 
 // A new prefix seeds Wine's synthetic bold/italic policy only where the
@@ -23,8 +23,8 @@ func TestFreshSeedKeepsExistingPreference(t *testing.T) {
 			"assets/themes/Luna/luna.msstyles":                      nil,
 			"assets/manifest.json":                                  []byte(`[{"fixture": true}]`),
 			"assets/system32/shell32.dll":                           testkit.VersionPE(0x411),
-			"runtime/lib/wine/i386-windows/win4wine-controls.dll":   nil,
-			"runtime/lib/wine/x86_64-windows/win4wine-controls.dll": nil,
+			"runtime/lib/wine/i386-windows/yesterdesk-nt-controls.dll":   nil,
+			"runtime/lib/wine/x86_64-windows/yesterdesk-nt-controls.dll": nil,
 			"checkout/.local/bridge/theme-settings.exe":             nil,
 		}
 		for _, name := range []string{"shdocvw", "browseui", "shlwapi", "comctl32", "linkinfo", "browselc", "shdoclc"} {

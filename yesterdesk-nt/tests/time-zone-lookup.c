@@ -21,7 +21,7 @@ int main( int argc, char **argv )
     if (argc > 1)
     {
         ret = RegDeleteKeyValueW( HKEY_LOCAL_MACHINE, L"System\\CurrentControlSet\\Control\\TimeZoneInformation",
-                                  L"Win4WineLastZone" );
+                                  L"YesterDeskNtLastZone" );
         return ret && ret != ERROR_FILE_NOT_FOUND;
     }
 

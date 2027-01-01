@@ -17,14 +17,14 @@ environment block without the session's variables, so a service could
 not use the settings helper.
 Change: SetComputerNameEx sets the NV values with the others (wineboot
 sets them at each start from the Linux name). In the session
-(WIN4WINE_SETTINGS), services.exe passes WIN4WINE_SETTINGS on to the
+(YESTERDESK_NT_SETTINGS), services.exe passes YESTERDESK_NT_SETTINGS on to the
 services, and the Server and Workstation services' process watches
 srvcomment: it starts as the Linux system's description, and a new one
 goes to NetServerSetInfo (patch dlls-computer-name-to-linux: the Linux
 system's pretty host name, through polkit), or back to the Linux system's
 when that fails.
 Scope: the NV values everywhere, as Windows; the rest only with
-WIN4WINE_SETTINGS.
+YESTERDESK_NT_SETTINGS.
 ---
  dlls/kernelbase/registry.c   |  6 +++
  dlls/srvsvc/Makefile.in      |  2 +-
@@ -40,7 +40,7 @@ index 04930d3..f09a992 100644
          if (ret) break;
          ret = RegSetValueExW( key, L"Hostname", 0, REG_SZ,
                                (BYTE *)name, (lstrlenW(name) + 1) * sizeof(WCHAR) );
-+        /* win4wine: and the name for the next start, which Windows keeps
++        /* yesterdesk-nt: and the name for the next start, which Windows keeps
 +         * beside it and its System Properties read (ReactOS's netid.dll). */
 +        if (!ret) ret = RegSetValueExW( key, L"NV Hostname", 0, REG_SZ,
 +                                        (BYTE *)name, (lstrlenW(name) + 1) * sizeof(WCHAR) );
@@ -90,11 +90,11 @@ index e317e1a..ecefa4e 100644
      return NO_ERROR;
  }
  
-+/* win4wine: the computer's description where programs write it themselves.
++/* yesterdesk-nt: the computer's description where programs write it themselves.
 + * ReactOS's System Properties (netid.dll) reads and writes the registry's
 + * srvcomment, as the Server service keeps it, where XP's calls
 + * NetServerSetInfo, which sets the Linux system's (patch dlls-computer-name-to-linux). In the
-+ * session (WIN4WINE_SETTINGS), the registry starts with the Linux system's
++ * session (YESTERDESK_NT_SETTINGS), the registry starts with the Linux system's
 + * description; a new one written there goes to NetServerSetInfo, and back to
 + * the Linux system's when that fails (no password given). */
 +#define SERVER_PARAMETERS L"System\\CurrentControlSet\\Services\\LanmanServer\\Parameters"
@@ -168,7 +168,7 @@ index e317e1a..ecefa4e 100644
 +    static LONG started;
 +    HANDLE thread;
 +
-+    if (!GetEnvironmentVariableW(L"WIN4WINE_SETTINGS", NULL, 0) || InterlockedExchange(&started, 1)) return;
++    if (!GetEnvironmentVariableW(L"YESTERDESK_NT_SETTINGS", NULL, 0) || InterlockedExchange(&started, 1)) return;
 +    if ((thread = CreateThread(NULL, 0, comment_thread, NULL, 0, NULL))) CloseHandle(thread);
 +}
 +
@@ -200,11 +200,11 @@ index 04bb2ba..2377387 100644
              RtlInitUnicodeString( &value, val );
              RtlSetEnvironmentVariable( (WCHAR **)&environment, &name, &value );
          }
-+        /* win4wine: the session's settings helper, for the services that
++        /* yesterdesk-nt: the session's settings helper, for the services that
 +         * hand settings to the Linux system (srvsvc: the description). */
-+        if (GetEnvironmentVariableW( L"WIN4WINE_SETTINGS", settings, ARRAY_SIZE(settings) ) - 1 < ARRAY_SIZE(settings) - 1)
++        if (GetEnvironmentVariableW( L"YESTERDESK_NT_SETTINGS", settings, ARRAY_SIZE(settings) ) - 1 < ARRAY_SIZE(settings) - 1)
 +        {
-+            UNICODE_STRING name = RTL_CONSTANT_STRING(L"WIN4WINE_SETTINGS");
++            UNICODE_STRING name = RTL_CONSTANT_STRING(L"YESTERDESK_NT_SETTINGS");
 +            UNICODE_STRING value;
 +
 +            RtlInitUnicodeString( &value, settings );

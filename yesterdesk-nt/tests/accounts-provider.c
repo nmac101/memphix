@@ -1,11 +1,11 @@
-/* win4wine's account provider (xp-explorer/helpers/linuxaccounts.c) called
+/* yesterdesk-nt's account provider (xp-explorer/helpers/linuxaccounts.c) called
  * directly, as Wine's netapi32 calls it (patch netapi32-local-accounts): the lists, the
  * information, the groups, the SIDs and the changes, with PASS or FAIL for each
  * check. No netapi32 patch needed; the provider is loaded from C:\xp\bin, and
  * the changes go through session/account.c and the root helper (pkexec).
  *
  *   accounts-provider-test.exe           the reads
- *   WIN4WINE_ACCOUNT_TEST=1 ...          also creates w4wtest, changes it and
+ *   YESTERDESK_NT_ACCOUNT_TEST=1 ...          also creates w4wtest, changes it and
  *                                        removes it. Real accounts: bench only.
  *
  * The exit code is the number of failures. */
@@ -294,10 +294,10 @@ int wmain(void)
         return 1;
     }
     reads();
-    if (_wgetenv(L"WIN4WINE_ACCOUNT_TEST") && !wcscmp(_wgetenv(L"WIN4WINE_ACCOUNT_TEST"), L"1"))
+    if (_wgetenv(L"YESTERDESK_NT_ACCOUNT_TEST") && !wcscmp(_wgetenv(L"YESTERDESK_NT_ACCOUNT_TEST"), L"1"))
         changes();
     else
-        printf("SKIP the changes: WIN4WINE_ACCOUNT_TEST=1 creates real accounts\n");
+        printf("SKIP the changes: YESTERDESK_NT_ACCOUNT_TEST=1 creates real accounts\n");
     printf("%d failure%s\n", failures, failures == 1 ? "" : "s");
     return failures;
 }

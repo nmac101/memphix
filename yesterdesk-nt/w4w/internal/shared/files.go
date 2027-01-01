@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 // Entry is a file, link or folder of a template. ID tells what is in it: the
@@ -233,7 +233,7 @@ func place(source, target string, e Entry, link bool) error {
 		copyAttributes(source, target) // hidden, or with a name in desktop.ini
 		return nil
 	}
-	temp := filepath.Join(filepath.Dir(target), ".win4wine-new")
+	temp := filepath.Join(filepath.Dir(target), ".yesterdesk-nt-new")
 	if err := os.Remove(temp); err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -288,7 +288,7 @@ func clone(out, in *os.File) bool {
 // shares says whether place can put the large file SOURCE into DIR without a
 // copy of its contents.
 func shares(source, dir string) bool {
-	temp := filepath.Join(dir, ".win4wine-new")
+	temp := filepath.Join(dir, ".yesterdesk-nt-new")
 	os.Remove(temp)
 	defer os.Remove(temp)
 	if os.Link(source, temp) == nil {

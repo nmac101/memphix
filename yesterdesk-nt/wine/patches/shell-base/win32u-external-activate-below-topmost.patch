@@ -26,7 +26,7 @@ index 6a1c1945..e1273dff 100644
      return FALSE;
  }
  
-+/* win4wine: a window that takes over from a closed or minimized one before the tool
++/* yesterdesk-nt: a window that takes over from a closed or minimized one before the tool
 + * windows do: the taskbar is the next one below a topmost window */
 +static BOOL is_program_window( HWND hwnd )
 +{
@@ -44,7 +44,7 @@ index 6a1c1945..e1273dff 100644
          if (can_activate_window( hwnd_to )) goto done;
      }
  
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +    {
 +        for (hwnd_to = hwnd; (hwnd_to = get_window_relative( hwnd_to, GW_HWNDNEXT )); )
 +            if (is_program_window( hwnd_to )) goto done;

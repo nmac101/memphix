@@ -26,7 +26,7 @@ import (
 	"strings"
 	"syscall"
 
-	"win4wine/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pyjson"
 )
 
 // Name is the file that keeps the pairs, in the prefix.

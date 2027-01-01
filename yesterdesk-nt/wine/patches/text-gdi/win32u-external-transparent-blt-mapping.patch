@@ -19,7 +19,7 @@ elsewhere (16 to 20 gave 0 1 1 2 where Windows gives 0 1 2 2), which bent
 the title bar's 16x16 icon at 120 DPI. The DIB engine's stretch now steps
 from Windows' first error term in the XP, Windows 7 and Windows 2000
 shells, and keeps the last of the rows it merges (tests/stretch-centres.c).
-Scope: only with WIN4WINE_EXTERNAL_SHELL; the DIB engine's stretch in the
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL; the DIB engine's stretch in the
 XP, Windows 7 and Windows 2000 shell sessions.
 Old patches: 0064.
 ---
@@ -85,7 +85,7 @@ index 95e6246..c495f39 100644
 +    /* Empty rectangles take the generic path, which succeeds without copying;
 +     * XP's explorer stops painting the Start panel when the empty bands of its
 +     * nine-grid images fail. */
-+    if (win4wine_external_shell() && widthDest && heightDest && widthSrc && heightSrc &&
++    if (yesterdesk_nt_external_shell() && widthDest && heightDest && widthSrc && heightSrc &&
 +        (widthDest != widthSrc || heightDest != heightSrc))
 +    {
 +        if (!transparent_stretch_xp( hdcWork, widthDest, heightDest, hdcSrc, xSrc, ySrc, widthSrc, heightSrc ))
@@ -107,7 +107,7 @@ index 0a6916d..e91c08a 100644
  #include "dibdrv.h"
  
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(dib);
  
@@ -115,7 +115,7 @@ index 0a6916d..e91c08a 100644
   * and add the additional dy - dx error term by passing this as the bias.
   *
   */
-+/* win4wine: Windows picks the source pixel under the centre of each
++/* yesterdesk-nt: Windows picks the source pixel under the centre of each
 + * destination pixel: destination pixel x of d takes source pixel
 + * ((2x + 1) s) / 2d of s, when stretching and when shrinking with
 + * COLORONCOLOR (StretchBlt, AlphaBlend and DrawIconEx on the reference XP,
@@ -126,8 +126,8 @@ index 0a6916d..e91c08a 100644
 + * term; a clipped start is found by stepping from the unclipped one. */
 +static BOOL stretch_at_centres(void)
 +{
-+    enum win4wine_shell shell = win4wine_shell();
-+    return shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_WIN2K;
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
++    return shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_WIN2K;
 +}
 +
 +static BOOL calc_1d_stretch_params_xp( INT dst_start, INT dst_length, INT dst_vis_start, INT dst_vis_end,

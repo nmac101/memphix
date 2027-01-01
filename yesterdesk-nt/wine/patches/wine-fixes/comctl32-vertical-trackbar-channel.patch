@@ -64,7 +64,7 @@ index 3ffb8e0..5142e79 100644
  {
      if (lprc == NULL) return 0;
  
-+    /* win4wine: a vertical trackbar's channel comes as if it were horizontal,
++    /* yesterdesk-nt: a vertical trackbar's channel comes as if it were horizontal,
 +     * its x and y swapped (Windows 7, measured); Windows 7's Volume Mixer
 +     * sizes its meter from it. */
 +    if (infoPtr->dwStyle & TBS_VERT)

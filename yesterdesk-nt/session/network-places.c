@@ -467,7 +467,7 @@ static GBytes *fetch(const char *location, const char **why)
         free_url(&url);
         return NULL;
     }
-    request = g_strdup_printf("GET %s HTTP/1.1\r\nHost: %s%s%.0d\r\nUser-Agent: win4wine\r\nAccept-Encoding: "
+    request = g_strdup_printf("GET %s HTTP/1.1\r\nHost: %s%s%.0d\r\nUser-Agent: yesterdesk-nt\r\nAccept-Encoding: "
                               "identity\r\nConnection: close\r\n\r\n",
                               *url.path == '/' ? url.path : "/", url.host, url.port >= 0 ? ":" : "",
                               url.port >= 0 ? url.port : 0);

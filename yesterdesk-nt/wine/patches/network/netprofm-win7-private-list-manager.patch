@@ -79,7 +79,7 @@ index af40dc0..021c80f 100644
  struct network
  {
      INetwork             INetwork_iface;
-+    IPropertyBag         IPropertyBag_iface; /* win4wine: the network's properties (private.c) */
++    IPropertyBag         IPropertyBag_iface; /* yesterdesk-nt: the network's properties (private.c) */
      LONG                 refs;
      struct list          entry;
      GUID                 id;
@@ -165,7 +165,7 @@ index af40dc0..021c80f 100644
          }
      }
  
-+    /* win4wine: a network of the private Network List Manager (private.c),
++    /* yesterdesk-nt: a network of the private Network List Manager (private.c),
 +     * which Windows 7's network user interface asks for by its id */
 +    {
 +        VARIANT_BOOL connected, internet;
@@ -216,7 +216,7 @@ index dc92504..271caf0 100644
      {
         cf = &list_manager_cf.IClassFactory_iface;
      }
-+    /* win4wine: Windows 7's private Network List Manager (private.c) */
++    /* yesterdesk-nt: Windows 7's private Network List Manager (private.c) */
 +    else if (IsEqualGUID( rclsid, &CLSID_CNetworkListManager ))
 +    {
 +       cf = &private_list_manager_cf.IClassFactory_iface;
@@ -231,7 +231,7 @@ index 0000000..746e9be
 +++ b/dlls/netprofm/netprofm.rc
 @@ -0,0 +1,33 @@
 +/*
-+ * netprofm resources (win4wine: Windows 7's private Network List Manager)
++ * netprofm resources (yesterdesk-nt: Windows 7's private Network List Manager)
 + *
 + * Copyright 2026 win4wine contributors
 + *
@@ -272,7 +272,7 @@ index 86da00d..5bd3e18 100644
  
  HRESULT list_manager_create(void **);
 +
-+/* win4wine: Windows 7's private Network List Manager (private.c) */
++/* yesterdesk-nt: Windows 7's private Network List Manager (private.c) */
 +extern HINSTANCE netprofm_instance;
 +extern const CLSID CLSID_CNetworkListManager;
 +HRESULT private_list_manager_create(void **);
@@ -285,7 +285,7 @@ index 0000000..0cdb7ba
 +++ b/dlls/netprofm/private.c
 @@ -0,0 +1,2320 @@
 +/*
-+ * win4wine: Windows 7's private Network List Manager
++ * yesterdesk-nt: Windows 7's private Network List Manager
 + *
 + * Windows 7's network user interface (the Network and Sharing Center,
 + * netcenter.dll, and the notification area's network icon, pnidui.dll) asks
@@ -312,7 +312,7 @@ index 0000000..0cdb7ba
 + *   disconnected, 3 all); GetIcon E_INVALIDARG without an icon; GetNewNetworks
 + *   S_FALSE
 + *
-+ * Windows serves the class from a service; win4wine's prefix registers it in
++ * Windows serves the class from a service; yesterdesk-nt's prefix registers it in
 + * the process ("LocalServerInProcess", which combase honours for a request
 + * for a local server). The networks are the Linux system's: one for each
 + * gateway (by the gateway's MAC address and the DNS suffix), kept as Windows 7
@@ -2029,7 +2029,7 @@ index 0000000..0cdb7ba
 +    if (changed) refresh_sharing_centers();
 +}
 +
-+static const WCHAR timer_class[] = L"win4wine_netprofm_events";
++static const WCHAR timer_class[] = L"yesterdesk_nt_netprofm_events";
 +
 +static LRESULT CALLBACK timer_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
 +{
@@ -2611,7 +2611,7 @@ index 0000000..2f3c55c
 +++ b/dlls/netprofm/resource.h
 @@ -0,0 +1,23 @@
 +/*
-+ * netprofm resource ids (win4wine: Windows 7's private Network List Manager)
++ * netprofm resource ids (yesterdesk-nt: Windows 7's private Network List Manager)
 + *
 + * Copyright 2026 win4wine contributors
 + *

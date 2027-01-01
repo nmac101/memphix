@@ -17,7 +17,7 @@ the user's last input).
 Wine before: SetWindowPlacement failed for another process's window
 (WND_OTHER_PROCESS); the windows stayed minimized (relay trace of XP's
 explorer: SetWindowPlacement returned 0).
-Change: with WIN4WINE_EXTERNAL_SHELL, the placement of another process's
+Change: with YESTERDESK_NT_EXTERNAL_SHELL, the placement of another process's
 window is sent to the window's thread (WM_WINE_SETWINDOWPLACEMENT, the
 WINDOWPLACEMENT copied as it holds no pointers or handles), which sets it.
 On Windows the caller restores the window, with its right to set the
@@ -103,7 +103,7 @@ diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
  extern void update_window_state( HWND hwnd );
  extern void refit_maximized_window( HWND hwnd );
 +extern BOOL set_window_placement( HWND hwnd, const WINDOWPLACEMENT *wndpl, UINT flags );
-+/* win4wine: WM_WINE_SETWINDOWPLACEMENT from the foreground process */
++/* yesterdesk-nt: WM_WINE_SETWINDOWPLACEMENT from the foreground process */
 +#define PLACE_FOREGROUND 0x0100
  extern HWND window_from_point( HWND hwnd, POINT pt, INT *hittest, BOOL send_nchittest );
  extern HWND get_shell_window(void);
@@ -116,7 +116,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
  }
  
 -static BOOL set_window_placement( HWND hwnd, const WINDOWPLACEMENT *wndpl, UINT flags )
-+/* win4wine: whether this process may give the foreground to the windows that it
++/* yesterdesk-nt: whether this process may give the foreground to the windows that it
 + * restores with SetWindowPlacement. XP's Show Desktop restores the windows it
 + * minimized from the bottom up, each activated, so that the one that was on top
 + * and active is again; Windows lets it, as the process that got the user's last
@@ -141,10 +141,10 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
             wp.ptMaxPosition.x, wp.ptMaxPosition.y,
             wine_dbgstr_rect(&wp.rcNormalPosition) );
  
-+    /* win4wine: Windows sets the placement of another process's window too; the
++    /* yesterdesk-nt: Windows sets the placement of another process's window too; the
 +     * thread of the window sets it (XP's Show Desktop restores the windows that
 +     * it minimized with their placements). */
-+    if (win == WND_OTHER_PROCESS && win4wine_external_shell())
++    if (win == WND_OTHER_PROCESS && yesterdesk_nt_external_shell())
 +    {
 +        /* Windows activates a window that this restores with the caller's right to
 +         * set the foreground window (Show Desktop's second press brings back the
@@ -159,9 +159,9 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
  
      NtUserShowWindow( hwnd, wndpl->showCmd );
  
-+    /* win4wine: a window of this process that Show Desktop restores is activated
++    /* yesterdesk-nt: a window of this process that Show Desktop restores is activated
 +     * with the same right as those of the other processes (above) */
-+    if (win4wine_external_shell() && (style & WS_MINIMIZE) && !is_iconic( hwnd ) &&
++    if (yesterdesk_nt_external_shell() && (style & WS_MINIMIZE) && !is_iconic( hwnd ) &&
 +        (wndpl->showCmd == SW_SHOWNORMAL || wndpl->showCmd == SW_RESTORE || wndpl->showCmd == SW_SHOW) &&
 +        is_window_visible( hwnd ) && NtUserGetForegroundWindow() != hwnd && placement_foreground_right())
 +        set_foreground_window( hwnd, FALSE, TRUE );

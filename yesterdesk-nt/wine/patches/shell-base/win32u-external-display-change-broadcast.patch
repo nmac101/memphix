@@ -15,7 +15,7 @@ Change: in the external shells, a change the driver reports is broadcast
 as one made with ChangeDisplaySettingsEx. A change a program makes is
 then broadcast twice (by the program and by the X server's report),
 which the shells' windows take as one.
-Scope: the external shells only (WIN4WINE_EXTERNAL_SHELL).
+Scope: the external shells only (YESTERDESK_NT_EXTERNAL_SHELL).
 ---
  dlls/win32u/sysparams.c | 5 ++++-
  1 file changed, 4 insertions(+), 1 deletion(-)
@@ -29,10 +29,10 @@ index c12c0cf..80a32cf 100644
  
      case NtUserCallNoParam_DisplayModeChanged:
 -        display_mode_changed( FALSE );
-+        /* win4wine: in the shells, a change made outside Wine (xrandr, the
++        /* yesterdesk-nt: in the shells, a change made outside Wine (xrandr, the
 +         * Linux display settings, a monitor plugged in) reaches every window,
 +         * as on Windows: the shell's taskbar and desktop refit on it. */
-+        display_mode_changed( win4wine_external_shell() );
++        display_mode_changed( yesterdesk_nt_external_shell() );
          return TRUE;
  
      case NtUserCallNoParam_GetDeskWallpaperSerial:

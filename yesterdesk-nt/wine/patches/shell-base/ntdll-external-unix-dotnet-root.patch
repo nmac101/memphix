@@ -26,7 +26,7 @@ index 0fb7c59e..4d265afe 100644
  #include "winnls.h"
  #include "wine/condrv.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "unix_private.h"
  #include "locale_private.h"
  #include "error.h"
@@ -34,13 +34,13 @@ index 0fb7c59e..4d265afe 100644
  
  #define STARTS_WITH(var,str) (!strncmp( var, str, sizeof(str) - 1 ))
  
-+/* win4wine: DOTNET_ROOT, DOTNET_ROOT_X64 etc. with a Unix path are the Linux .NET's.
++/* yesterdesk-nt: DOTNET_ROOT, DOTNET_ROOT_X64 etc. with a Unix path are the Linux .NET's.
 + * Windows' .NET programs look for their runtime only there when it is set. */
 +static BOOL is_unix_dotnet_root( const char *var )
 +{
 +    const char *value;
 +
-+    if (!STARTS_WITH( var, "DOTNET_ROOT" ) || !win4wine_external_shell()) return FALSE;
++    if (!STARTS_WITH( var, "DOTNET_ROOT" ) || !yesterdesk_nt_external_shell()) return FALSE;
 +    return (value = strchr( var, '=' )) && value[1] == '/';
 +}
 +

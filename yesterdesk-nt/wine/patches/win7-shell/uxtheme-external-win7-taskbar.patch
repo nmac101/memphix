@@ -16,7 +16,7 @@ notification area was black; uxtheme-external-clock subclassed the clock and
 drew one line of time over it, so the time appeared twice.
 BeginBufferedPaint ignored BP_PAINTPARAMS, and BufferedPaintClear and
 BufferedPaintSetAlpha were stubs.
-Change: with WIN4WINE_SHELL=win7 neither XP change applies. As documented
+Change: with YESTERDESK_NT_SHELL=win7 neither XP change applies. As documented
 for BeginBufferedPaint: BPPF_ERASE starts the buffer as ARGB 0, prcExclude
 is excluded from the buffer's clip, and with pBlendFunction
 EndBufferedPaint alpha blends the buffer onto the target instead of
@@ -25,7 +25,7 @@ the alpha of the rectangle (the whole buffer when it is NULL). The BPPF_*
 values are added to uxtheme.h.
 Evidence: Windows 7 SP1 x64 explorer.exe shows the taskbar background
 under the notification area and the time and date once.
-Scope: the XP changes are only left out with WIN4WINE_SHELL=win7. The
+Scope: the XP changes are only left out with YESTERDESK_NT_SHELL=win7. The
 buffered paint functions apply to all programs; neither Wine nor the XP
 and ReactOS shell modules call them.
 ---
@@ -203,8 +203,8 @@ index 5646972..f9d4468 100644
          return;
      }
  
--    if (!win4wine_external_shell() ||
-+    if (!win4wine_shell() || win4wine_shell() == WIN4WINE_SHELL_WIN7 ||
+-    if (!yesterdesk_nt_external_shell() ||
++    if (!yesterdesk_nt_shell() || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 ||
          !enabled ||
          !GetClassNameW(hwnd, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayClockWClass") ||
          !GetClassNameW(parent, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayNotifyWnd") ||
@@ -216,10 +216,10 @@ index b93f0a5..5ba632a 100644
      int part, saved;
      HRESULT result;
  
--    if (!win4wine_external_shell() || !IsThemeActive()) return FALSE;
+-    if (!yesterdesk_nt_external_shell() || !IsThemeActive()) return FALSE;
 +    /* Windows 7's taskbar paints its children's backgrounds itself, and its
 +     * notification area background is translucent. */
-+    if (!win4wine_shell() || !IsThemeActive() || win4wine_shell() == WIN4WINE_SHELL_WIN7) return FALSE;
++    if (!yesterdesk_nt_shell() || !IsThemeActive() || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7) return FALSE;
      while (tray)
      {
          if (GetClassNameW(tray, name, ARRAY_SIZE(name)))

@@ -30,7 +30,7 @@ foreground window even when it was hidden: ReactOS's tray thread focuses
 its hidden "General" dialog at startup, which took the foreground from
 the desktop, and the Windows key and Ctrl+Esc did nothing until the
 first click (ReactOS session, X11 and Wayland).
-Change: in win4wine's sessions the message carries the time it was sent,
+Change: in yesterdesk-nt's sessions the message carries the time it was sent,
 and a thread records when it last made one of its own windows the
 foreground window; the message does nothing when the thread did so after
 it was sent. (The foreground window alone cannot tell: until the thread
@@ -62,7 +62,7 @@ session (Arch VM), the foreground was the hidden dialog and the Windows
 key and Ctrl+Esc opened no Start menu (Wayland 0 of 2, X11 0 of 1); with
 the change the desktop has the foreground and both open it (Wayland 3 of
 3 logons, X11 1 of 1).
-Scope: win4wine's sessions (win4wine_external_shell).
+Scope: yesterdesk-nt's sessions (yesterdesk_nt_external_shell).
 ---
  dlls/win32u/input.c          | 18 ++++++++++++++++--
  dlls/win32u/message.c        | 21 ++++++++++++++++++++-
@@ -77,7 +77,7 @@ index 925cd10..726081f 100644
  #include "wine/server.h"
  #include "wine/debug.h"
  #include "kbd.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(win);
  WINE_DECLARE_DEBUG_CHANNEL(keyboard);
@@ -85,9 +85,9 @@ index 925cd10..726081f 100644
      if (previous == hwnd)
      {
          if (prev) *prev = hwnd;
-+        /* win4wine: activated before it had the foreground (a hidden window,
++        /* yesterdesk-nt: activated before it had the foreground (a hidden window,
 +         * see NtUserSetFocus), it has painted itself inactive */
-+        if (hwnd && win4wine_external_shell() && !(win_get_flags( hwnd ) & WIN_NCACTIVATED) &&
++        if (hwnd && yesterdesk_nt_external_shell() && !(win_get_flags( hwnd ) & WIN_NCACTIVATED) &&
 +            hwnd == NtUserGetForegroundWindow())
 +            send_message( hwnd, WM_NCACTIVATE, TRUE, 0 );
          goto done;
@@ -98,11 +98,11 @@ index 925cd10..726081f 100644
  
          /* activate hwndTop if needed. */
 -        if (!(active = get_active_window()) && !set_foreground_window( hwndTop, FALSE, FALSE )) return 0;
-+        /* win4wine: a hidden window does not take the foreground: Windows
++        /* yesterdesk-nt: a hidden window does not take the foreground: Windows
 +         * activates it in its own thread only. ReactOS's tray thread focused
 +         * its hidden dialog at startup and took the keyboard from the desktop. */
 +        if (!(active = get_active_window()) &&
-+            !(win4wine_external_shell() && !(get_window_long( hwndTop, GWL_STYLE ) & WS_VISIBLE)) &&
++            !(yesterdesk_nt_external_shell() && !(get_window_long( hwndTop, GWL_STYLE ) & WS_VISIBLE)) &&
 +            !set_foreground_window( hwndTop, FALSE, FALSE )) return 0;
          if (hwndTop != active)
          {
@@ -111,7 +111,7 @@ index 925cd10..726081f 100644
      BOOL ret, send_msg_old = FALSE, send_msg_new = FALSE;
      DWORD new_thread_id;
      HWND previous = 0;
-+    /* win4wine: when the foreground window changed; the old window's
++    /* yesterdesk-nt: when the foreground window changed; the old window's
 +     * deactivation (below) may take a while */
 +    DWORD changed = NtGetTickCount() | 1;
  
@@ -121,11 +121,11 @@ index 925cd10..726081f 100644
          else if (send_msg_new)  /* old window belongs to us but new one to other thread */
              ret = set_active_window( 0, NULL, mouse, TRUE, new_thread_id );
  
-+        /* win4wine: the message carries when it was sent (see WM_WINE_SETACTIVEWINDOW) */
++        /* yesterdesk-nt: the message carries when it was sent (see WM_WINE_SETACTIVEWINDOW) */
          if (send_msg_new)  /* new window belongs to other thread */
 -            NtUserMessageCall( hwnd, WM_WINE_SETACTIVEWINDOW, (WPARAM)hwnd, 0,
 +            NtUserMessageCall( hwnd, WM_WINE_SETACTIVEWINDOW, (WPARAM)hwnd,
-+                               win4wine_external_shell() ? changed : 0,
++                               yesterdesk_nt_external_shell() ? changed : 0,
                                 0, NtUserSendNotifyMessage, FALSE );
          else  /* new window belongs to us */
 +        {
@@ -144,20 +144,20 @@ index d34c965..723e8fc 100644
  
          if (!wparam && NtUserGetForegroundWindow() == hwnd) return 0;
 -        if (!set_active_window( (HWND)wparam, &prev, FALSE, TRUE, lparam )) return 0;
-+        /* win4wine: the window lost the foreground to another window of this thread
++        /* yesterdesk-nt: the window lost the foreground to another window of this thread
 +         * (the session's proxy has the frames of all Linux windows): this thread
 +         * activates that one itself, and it may have done so before it got to this
 +         * message, which then deactivated it and left no window active. */
-+        if (!wparam && lparam == GetCurrentThreadId() && win4wine_external_shell())
++        if (!wparam && lparam == GetCurrentThreadId() && yesterdesk_nt_external_shell())
 +        {
 +            TRACE( "%p: the foreground went to another window of this thread\n", hwnd );
 +            return 0;
 +        }
-+        /* win4wine: another thread made the window the foreground window (at the time in
++        /* yesterdesk-nt: another thread made the window the foreground window (at the time in
 +         * lparam), but this thread got to the message only after it had made one of its
 +         * own windows the foreground window (as Windows 7's jump list, shown meanwhile);
 +         * activating the window now would deactivate that newer one. */
-+        if (wparam && lparam && win4wine_external_shell() &&
++        if (wparam && lparam && yesterdesk_nt_external_shell() &&
 +            (int)(get_user_thread_info()->foreground_time - (DWORD)lparam) > 0)
 +        {
 +            TRACE( "%p: the thread made another window the foreground window since\n", (HWND)wparam );
@@ -175,7 +175,7 @@ index 77480ae..b05f7ab 100644
      DWORD                         clipping_reset;         /* time when clipping was last reset */
      struct session_thread_data   *session_data;           /* shared session thread data */
      struct mouse_tracking_info   *mouse_tracking_info;    /* NtUserTrackMouseEvent handling */
-+    DWORD                         foreground_time;        /* win4wine: when the thread last made one of its windows the foreground window */
++    DWORD                         foreground_time;        /* yesterdesk-nt: when the thread last made one of its windows the foreground window */
  };
  
  C_ASSERT( sizeof(struct user_thread_info) <= sizeof(((TEB *)0)->Win32ClientInfo) );

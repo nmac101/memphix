@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 // Attribute is the extended attribute's name.

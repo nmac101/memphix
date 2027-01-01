@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"win4wine/w4w/internal/omap"
-	"win4wine/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/omap"
+	"yesterdesk-nt/w4w/internal/pystr"
 )
 
 // RegKey is a key of RegValues: its name, and the lines of its values by their

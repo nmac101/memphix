@@ -64,7 +64,7 @@ int wmain(int argc, WCHAR **argv)
     int unknown;
     if (argc < 2 || !(out = _wfopen(argv[1], L"w, ccs=UTF-8"))) return 2;
     CoInitialize(NULL);
-    unknown = icon_index(L".win4wine-unknown", NULL);
+    unknown = icon_index(L".yesterdesk-nt-unknown", NULL);
     if (argc > 2)
         for (int i = 2; i < argc; i++) report(out, argv[i], unknown);
     else

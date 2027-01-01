@@ -32,7 +32,7 @@ scripts/setup.sh --shell win7 --media /path/to/Windows7SP1x64.iso
 | `stobject`、`batmeter`、`mmres`、`SndVol.exe` | 通知領域のシステム アイコン（音量と電源。`batmeter` は電池の表示）、音声の装置のアイコン（Wine の `mmdevapi-win7-endpoint-icons` が装置のプロパティにします）、音量アイコンが開く音量のフライアウトと音量ミキサー。`devices` と同じく `system32` に置きます（`.local/assets-win7/tray`）。登録（システム トレイのオブジェクトと、電源アイコンと電源オプションが読む電源の設定とプラン）は別の `registry-tray.reg` に入れます |
 | `timedate.cpl`、`mmsys.cpl`、`powercfg.cpl`、`powercpl.dll`、`sysdm.cpl`、`netid.dll`、`SystemPropertiesComputerName.exe`、`SystemPropertiesAdvanced.exe`、`SystemPropertiesRemote.exe`、`SystemPropertiesProtection.exe`、`Display.dll`、`shgina.dll`、`systemcpl.dll`、`cttune.exe`、`main.cpl`、`devmgr.dll`、`themecpl.dll`、`themeui.dll`、`desk.cpl`、`usercpl.dll`、`shpafact.dll`、`UserAccountControlSettings.exe`、`UserAccountControlSettings.dll`、`wpccpl.dll`、`Wpc.dll`、`infocardcpl.cpl`、`infocardapi.dll`、`icardres.dll`、`Vault.dll`、`appwiz.cpl`、`osbaseln.dll`、`runonce.exe`（32bit だけ） | 「日付と時刻」（時計のフライアウトの「日付と時刻の設定の変更」から）と「サウンド」（音量アイコンの「再生デバイス」「録音デバイス」から）と電源オプションの詳細設定（powercpl.dll はその変更を書く電源プランのオブジェクト。powrprof.dll の MUI も名前と単位のために置きます）とシステムのプロパティ（「コンピューター名」「ハードウェア」「詳細設定」のタブ）とコントロール パネルの「ディスプレイ」（文字の大きさと画面の解像度のページ。shgina.dll は Display.dll が開くときに作るオブジェクト）と「システム」（systemcpl.dll。「コンピューター」の「プロパティ」）と「ClearType テキスト チューナー」（cttune.exe。「ディスプレイ」の「ClearType テキストの調整」。全ユーザーに当てる昇格用のサーバーは入れません）と「マウス」「キーボード」（main.cpl。ハードウェアのタブは devmgr.dll）と「個人設定」（themecpl.dll）と「ウィンドウの色とデザイン」（themeui.dll と desk.cpl。desk.cpl は Wine のものの代わりに native）と「ユーザー アカウント」（usercpl.dll。shpafact.dll は管理者のページが使う昇格のファクトリ）と「ユーザー アカウント制御の設定」と同じカテゴリの「保護者による制限」（wpccpl.dll と Wpc.dll）、「Windows CardSpace」（infocardcpl.cpl と infocardapi.dll。icardres.dll は名前とアイコン）、「資格情報マネージャー」（Vault.dll）と「プログラムと機能」（appwiz.cpl と、それが import する osbaseln.dll。32 ビット版も `syswow64` に置き、登録は `registry-settings-wow64.reg` に入れます）、Run キーの 32bit のプログラムをログオンで起動する `runonce.exe`（explorer.exe が呼びます）。日付と時刻・タイム ゾーンは Wine の `dlls-date-time-to-linux` が、「インターネット時刻」は Wine の w32time（`w32time-linux-ntp-service`）が Linux の設定にします。`devices` と同じく `system32` に置きます（`.local/assets-win7/settings`）。登録（時計のフライアウトのクラスなど）は別の `registry-settings.reg` に入れます |
 | `ncpa.cpl`、`netshell.dll`、`wlanutil.dll`、`netcfgx.dll`、`tcpipcfg.dll`、`netcenter.dll`、`qutil.dll`、`pnidui.dll`、`VAN.dll`、`RASMM.dll`、`WlanMM.dll`、`WLanConn.dll`、`wlandlg.dll`、`xwizards.dll`、`xwizard.dtd`、`xwreg.dll`、`xwtpdui.dll`、`xwtpw32.dll`、`DriverStore\ja-JP\*.inf_loc`、`setupapi.dll`（データ） | 「ネットワーク接続」（netshell.dll のフォルダー）と接続のプロパティ（netcfgx.dll。ネットワークのコンポーネントとバインド）と「インターネット プロトコル バージョン 4 (TCP/IPv4) のプロパティ」（tcpipcfg.dll）と「ネットワークと共有センター」（netcenter.dll。qutil.dll を import します）と通知領域のネットワークのアイコン（pnidui.dll）とそのフライアウト（VAN.dll。一覧はメディア マネージャーのもので、RASMM.dll がダイヤルアップと VPN、WlanMM.dll が無線）と無線への接続のウィザード（WLanConn.dll と、それを動かす xwizards.dll など。wlandlg.dll はキーを聞く画面と文だけを Wine の wlanapi.dll が読みます）。`devices` と同じく `system32` に置き（`.local/assets-win7/network`。netcfgx.dll は Wine の fake の上に置き、native で読みます）、登録は `registry-network.reg` に入れます。`inf_loc` はコンポーネントの名前の訳（Wine の setupapi が Windows 7 と同じく `system32\DriverStore\<言語>` から読みます）で、イメージのレジストリが持つコンポーネントの INF のものだけを取ります。setupapi.dll はデバイスのクラスのアイコンだけを読み、`C:\w7\res\setupapi.dll` に置きます |
-| `Cursors\*.cur`、`*.ani`、`user32.dll` | Windows 7 のカーソル。Aero の配色を X のカーソルのテーマ `win4wine-win7` にします（I ビームと十字は user32.dll のもの）。すべての配色のファイルを prefix の `Windows\Cursors` に置き、配色の一覧（SOFTWARE のハイブの `Control Panel\Cursors`）を `registry-cursors.reg` にします |
+| `Cursors\*.cur`、`*.ani`、`user32.dll` | Windows 7 のカーソル。Aero の配色を X のカーソルのテーマ `yesterdesk-nt-win7` にします（I ビームと十字は user32.dll のもの）。すべての配色のファイルを prefix の `Windows\Cursors` に置き、配色の一覧（SOFTWARE のハイブの `Control Panel\Cursors`）を `registry-cursors.reg` にします |
 | `Bubbles.scr`、`Mystify.scr`、`PhotoScreensaver.scr`、`Ribbons.scr`、`scrnsave.scr`、`ssText3d.scr` | スクリーン セーバーの設定が並べ、セッションが起動するスクリーン セーバー（`settings` と同じく `system32` に置きます） |
 | `Branding\Basebrd\basebrd.dll` | ログオン画面のエディションの名前 |
 | 上の DLL と `imageres` の 32bit 版（`SysWOW64`） | 32bit のプログラムのファイルのダイアログ、アイコンと名前 |
@@ -170,10 +170,10 @@ Windows 7 の comdlg32 の部品が登録する `FileOpenDialog`（シェルの�
   プローブまで無いので、セッションが Wine の前に出力をプローブします。前はログオン直後に「Display1」でした）。
 - ユーザー アカウント: 上の表の `usercpl.dll` と `shpafact.dll` を置き、`registry-settings.reg` に入れます。XP と同じく
   Linux のアカウントを扱います: `w4w win7 stage` が 64bit のアカウント プロバイダー（`bridge-wm/build.sh` の
-  `linuxaccounts64.dll` を `C:\w7\bin\linuxaccounts.dll` に）と補助プログラム `account` を置き、`HKLM\Software\win4wine` の
+  `linuxaccounts64.dll` を `C:\w7\bin\linuxaccounts.dll` に）と補助プログラム `account` を置き、`HKLM\Software\yesterdesk-nt` の
   `AccountProvider` に登録します。Windows 7 では全員が Users に入り（Power Users は空）、「標準ユーザー」は sudo に入っていない
   人、「管理者」は sudo の人です（sudo のグループが無い Arch や Fedora では wheel）。アカウントの一覧（Wine の `netapi32-win7-user-accounts`）、パスワードの有無（`advapi32-win7-logon-user`）、自分と他の人のパスワードの変更と
-  ヒント、名前、画像（shacct.dll の SAM、`samlib-win7-account-provider`。ヒントと画像は `HKLM\Software\win4wine\SAM\<RID>`）、種類の変更、
+  ヒント、名前、画像（shacct.dll の SAM、`samlib-win7-account-provider`。ヒントと画像は `HKLM\Software\yesterdesk-nt\SAM\<RID>`）、種類の変更、
   作成（ログインできないロックされたアカウント。後でパスワードを付けられます）、削除（`userenv-win7-delete-profile`、`winsta-win7-console-session`、`winbio-no-units`。ホームは残ります）が
   Linux に反映され、管理者の権限が要るときは Windows 7 の見た目のパスワードの画面が出ます（polkit。setup.sh が
   XP と同じく `account-setup` を入れます）。盾の付いたリンクは昇格のモニカー（`ole32-win7-elevation-moniker`）で開きます。**既知の制限**: パスワードの
@@ -326,7 +326,7 @@ Windows 7 の DLL でうまく動かないアプリには、Wine の DLL を使�
 ## カーソルとログオン画面
 
 - カーソル: `greeter/cursors.c`（`.local/bridge/cursor-theme --win7`）が、Windows 7 の Aero の配色（shell-cursors の部品のマニフェストにある既定の割り当て）の
-  `.cur`・`.ani` を X のカーソルのテーマ `win4wine-win7` にします。画像の影は Windows 7 のファイルに入っているものです。待ち（`aero_busy.ani`）と
+  `.cur`・`.ani` を X のカーソルのテーマ `yesterdesk-nt-win7` にします。画像の影は Windows 7 のファイルに入っているものです。待ち（`aero_busy.ani`）と
   バックグラウンドで作業中（`aero_working.ani`）は動くカーソルです。Wine のアプリも Linux のアプリも、このテーマのカーソルを使います。
 - ポインターの配色: 「マウスのプロパティ」の「ポインター」は Windows 7 と同じ 12 の配色（Windows Aero、その大きいサイズ、
   Windows スタンダード、Windows 黒、Windows 反転色、拡大ポインター）を並べ（`w4w win7 stage` がファイルと一覧を入れます。
@@ -334,7 +334,7 @@ Windows 7 の DLL でうまく動かないアプリには、Wine の DLL を使�
   上の X のテーマ）。起動中のプログラムも Windows 7 と同じくすぐ変わります（`user32-win7-pointer-scheme`）。**既知の制限**: ルート ウィンドウと
   Linux のアプリは Aero のテーマのままです。
 - ログオン画面: `greeter/win7-greeter.c`（LightDM の greeter。`bridge-wm/build.sh` が作り、`greeter/install.sh --win7` が
-  `/usr/local/libexec/win4wine-win7-greeter` に入れます）が、Windows 7 の LogonUI の画面を描きます（`greeter/w7logon.c`）。
+  `/usr/local/libexec/yesterdesk-nt-win7-greeter` に入れます）が、Windows 7 の LogonUI の画面を描きます（`greeter/w7logon.c`）。
   背景（imageres.dll。画面の縦横比に近いもの）、利用者の写真とその枠、パスワードの欄と矢印のボタン、下のボタンと文字（authui.dll と
   その MUI、メイリオ）、エディションの名前（basebrd.dll）は、メディアのファイルのものです。大きさや位置は authui のレイアウトの
   ファイル（UIFILE）と、Windows 7 SP1 の実機（1024x768 と 1280x800）で測ったものです。パスワードが違うときのメッセージ、
@@ -357,7 +357,7 @@ Windows 7 の DLL でうまく動かないアプリには、Wine の DLL を使�
   枠・ボタン・タイルの背景は aero.msstyles（`greeter/aero.c` が形式 4 を読みます）、盾・エラー・プログラムのアイコンは
   imageres.dll、写真の枠は authui.dll、文字はメイリオか Segoe UI です。位置と大きさは実機（管理者に資格情報を求める設定、
   `ConsentPromptBehaviorAdmin` 1 で出したもの）で測りました。パスワードが違うときは Windows 7 と同じく、エラーの分だけ高くなって
-  画面の中央に残ります。言葉は win4wine のもの（XP の画面と同じ）で、「詳細を表示する」はありません。利用者の写真は Linux の
+  画面の中央に残ります。言葉は yesterdesk-nt のもの（XP の画面と同じ）で、「詳細を表示する」はありません。利用者の写真は Linux の
   アカウントのもの（AccountsService）か Windows 7 の既定の `user.bmp` です。キーボードとポインタはこの画面が持ちます（XP と同じ）。
   ロック画面（Win+L、スタートメニューの「ロック」、スリープの前）は Windows 7 の Win+L の画面です（`greeter/shell-lock.c`。
   [architecture.md](architecture.md) の「スクリーンセーバーとロック画面」）。スクリーンセーバーは個人設定の「スクリーン セーバーの設定」で
@@ -366,10 +366,10 @@ Windows 7 の DLL でうまく動かないアプリには、Wine の DLL を使�
 
 ## セッション
 
-session.json（`~/.config/win4wine/win7-session.json`）の `"shell": "win7"` で、supervisor は次のように動きます。
+session.json（`~/.config/yesterdesk-nt/win7-session.json`）の `"shell": "win7"` で、supervisor は次のように動きます。
 
 - `C:\w7\w7-explorer.exe` を起動し、`w4w win7 stage` を使います。ようこそ画面は Windows 7 のもの（下の「カーソルとログオン画面」）です。
-- `WIN4WINE_SHELL=win7` を設定します。Windows 7 のためだけの Wine のパッチ（`server-external-stored-dacl`、`ntdll-external-win7-readonly-folders`、`dlls-external-win7-start-button`、`shell32-external-win7-notify-icon`、`dlls-external-win7-keys-folder-windows` の一部）は、これがあるときだけ効きます。
+- `YESTERDESK_NT_SHELL=win7` を設定します。Windows 7 のためだけの Wine のパッチ（`server-external-stored-dacl`、`ntdll-external-win7-readonly-folders`、`dlls-external-win7-start-button`、`shell32-external-win7-notify-icon`、`dlls-external-win7-keys-folder-windows` の一部）は、これがあるときだけ効きます。
 - Linux の窓は、アプリ（`WM_CLASS`）ごとにタスクバーのボタンにまとまります（proxy が窓に
   AppUserModelID を付けます）。スタートメニューにあるアプリなら、ジャンプリストの題とアイコンはそのアプリのもので、
   「タスク バーにこのプログラムを表示する」で固定でき、固定したボタンから起動できます（`session/linux-apps.c` が
@@ -478,7 +478,7 @@ Windows 7 のシェルのために足した Wine のパッチは、`wine/patches
 
 - Aero の効果（ガラス、ライブ サムネイル、Aero Peek）はありません。デスクトップの合成（DWM）が無いためです。
 - クラシックの太字（MS UI Gothic）は、Windows では 1 px 太らせた画素の一部が灰色になります（濃さは字の列ごとに決まりますが、
-  規則はまだ分かっていません）。win4wine では黒のままで、アクティブなタスクボタンの名前などで少しの画素が違います。
+  規則はまだ分かっていません）。yesterdesk-nt では黒のままで、アクティブなタスクボタンの名前などで少しの画素が違います。
 - 自動再生（CD や USB メモリを入れたときのダイアログ）はありません。Windows 7 のダイアログは DirectUI の窓で、XP のように
   Windows 自身のダイアログのテンプレートを使って出すことができないためです（Windows 7 は autorun.inf を直接は実行しないので、
   Windows 2000 のような AutoRun だけの形にもしていません）。今後の候補です。

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"win4wine/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/textenc"
 )
 
 // byLang is a text by language ("*" for any).

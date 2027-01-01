@@ -27,14 +27,14 @@ const Shell *shell_find(const char *key)
 
 char **session_variables(char **env)
 {
-    env = g_environ_unsetenv(env, "WIN4WINE_SESSION_VARIABLES");
+    env = g_environ_unsetenv(env, "YESTERDESK_NT_SESSION_VARIABLES");
     GString *names = g_string_new(NULL);
     for (size_t i = 0; env[i]; i++) {
         const char *end = strchr(env[i], '=');
         if (end && end != env[i])
             g_string_append_printf(names, "%s%.*s", names->len ? ";" : "", (int)(end - env[i]), env[i]);
     }
-    env = g_environ_setenv(env, "WIN4WINE_SESSION_VARIABLES", names->str, TRUE);
+    env = g_environ_setenv(env, "YESTERDESK_NT_SESSION_VARIABLES", names->str, TRUE);
     g_string_free(names, TRUE);
     return env;
 }
@@ -42,7 +42,7 @@ char **session_variables(char **env)
 char **shell_environment(char **env, const Shell *shell, const char *wine, const char *prefix, const char *locale,
                          const char *settings)
 {
-    /* WIN4WINE_EXTERNAL_SHELL is the opt-in of win4wine's Wine changes: without
+    /* YESTERDESK_NT_EXTERNAL_SHELL is the opt-in of yesterdesk-nt's Wine changes: without
      * it a program gets Wine's own behaviour (no Windows 7 Basic frames, for one).
      * No winemenubuilder: for each link an installer saves on the desktop it
      * writes a Linux launcher (NAME.desktop) beside it, into the prefix's
@@ -59,23 +59,23 @@ char **shell_environment(char **env, const Shell *shell, const char *wine, const
     char *overrides = g_strdup_printf("explorer=b;%s=n;%suxtheme=b;winemenubuilder.exe=d", shell->module,
                                       registry ? "" : "mshtml=;");
     env = g_environ_setenv(env, "WINEPREFIX", prefix, TRUE);
-    env = g_environ_setenv(env, "WIN4WINE_EXTERNAL_SHELL", "1", TRUE);
+    env = g_environ_setenv(env, "YESTERDESK_NT_EXTERNAL_SHELL", "1", TRUE);
     env = g_environ_setenv(env, "WINEDLLOVERRIDES", overrides, TRUE);
     g_free(overrides);
     /* Wine's explorer.exe hands folder windows to the shell's own explorer. */
     if (shell->folders)
-        env = g_environ_setenv(env, "WIN4WINE_FOLDER_SHELL", shell->command, TRUE);
+        env = g_environ_setenv(env, "YESTERDESK_NT_FOLDER_SHELL", shell->command, TRUE);
     /* The proxy draws ReactOS's Alt+Tab window instead of XP's. */
     if (shell->switcher)
-        env = g_environ_setenv(env, "WIN4WINE_SWITCHER", shell->switcher, TRUE);
+        env = g_environ_setenv(env, "YESTERDESK_NT_SWITCHER", shell->switcher, TRUE);
     /* Wine leaves ReactOS's own controls to it (Start button, dialogs); with
      * Windows 7's shell the XP shell's taskbar replacements are left out and
      * the Windows 7 changes apply (wine/patches/win7-shell). */
     if (shell->name)
-        env = g_environ_setenv(env, "WIN4WINE_SHELL", shell->name, TRUE);
+        env = g_environ_setenv(env, "YESTERDESK_NT_SHELL", shell->name, TRUE);
     /* Windows' settings dialogs change the Linux system through this helper (Wine patch
      * dlls-date-time-to-linux). */
-    env = g_environ_setenv(env, "WIN4WINE_SETTINGS", settings, TRUE);
+    env = g_environ_setenv(env, "YESTERDESK_NT_SETTINGS", settings, TRUE);
     /* The prefix decides its architecture; the recovery prefix takes Wine's default. */
     env = g_environ_unsetenv(env, "WINEARCH");
     /* "wine" in the session's prefix must be this Wine, not another one in

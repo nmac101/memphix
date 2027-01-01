@@ -1,9 +1,9 @@
 /* The shells a session can start, and the environment its Wine programs run
- * in: the supervisor's (session/supervisor.c) and win4wine-wine's
+ * in: the supervisor's (session/supervisor.c) and yesterdesk-nt-wine's
  * (session/wine.c), so that a program started from outside the session gets
  * the session's prefix, Wine and opt-ins. */
-#ifndef WIN4WINE_SHELLS_H
-#define WIN4WINE_SHELLS_H
+#ifndef YESTERDESK_NT_SHELLS_H
+#define YESTERDESK_NT_SHELLS_H
 
 #include <glib.h>
 #include <stdbool.h>
@@ -17,7 +17,7 @@ typedef struct {
     const char *welcome; /* the screen over the shell's start and the session's end */
     bool folders;
     const char *name, *switcher;
-    const char *config;  /* its session.json in ~/.config/win4wine (scripts/setup.sh) */
+    const char *config;  /* its session.json in ~/.config/yesterdesk-nt (scripts/setup.sh) */
 } Shell;
 
 extern const Shell SHELLS[];
@@ -32,7 +32,7 @@ const Shell *shell_find(const char *key);
 char **shell_environment(char **env, const Shell *shell, const char *wine, const char *prefix, const char *locale,
                          const char *settings);
 
-/* ENV (consumed) with the names of its variables in WIN4WINE_SESSION_VARIABLES:
+/* ENV (consumed) with the names of its variables in YESTERDESK_NT_SESSION_VARIABLES:
  * the shell makes its environment anew from the registry when an installer
  * changes PATH, and Wine's ntdll keeps these (Wine patch ntdll-external-session-environment). For the
  * finished environment; shell_environment() has done it for its own. */

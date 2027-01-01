@@ -7,7 +7,7 @@ ntdll opened the zones of the registry one after another, in the order of
 their names, until one matched the system's: about 1000 requests to the
 server for Tokyo, of the 1150 that a small program makes.
 Change: the search's input (year, bias, dates, name) and the zone it found
-are kept in the registry (TimeZoneInformation, Win4WineLastZone). The same
+are kept in the registry (TimeZoneInformation, YesterDeskNtLastZone). The same
 input tries that zone first, with the same checks; if they fail, or if the
 input is another, all zones are searched as before.
 Evidence: tests/time-zone-lookup.sh: 28 zones, each after another one and
@@ -104,7 +104,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    return ret;
 +}
 +
-+/* win4wine: what the last search of the time zones was for, and what it found.
++/* yesterdesk-nt: what the last search of the time zones was for, and what it found.
 + * Every process asks when it starts, and the zones are searched in the order of
 + * their names: about 1000 requests to the server for Tokyo, in each process. */
 +struct last_tz
@@ -133,7 +133,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    return NtOpenKey( key, access, &attr );
 +}
 +
-+static const WCHAR last_tzW[] = { 'W','i','n','4','W','i','n','e','L','a','s','t','Z','o','n','e',0 };
++static const WCHAR last_tzW[] = { 'Y','e','s','t','e','r','D','e','s','k','N','t','L','a','s','t','Z','o','n','e',0 };
 +
 +/* find the zone that the same search found before; it has to match still */
 +static BOOL find_last_tz( HANDLE key, const struct last_tz *search, RTL_DYNAMIC_TIME_ZONE_INFORMATION *tzi,
@@ -186,7 +186,7 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 -    static const WCHAR Dynamic_DstW[] = { 'D','y','n','a','m','i','c',' ','D','S','T',0 };
 -    RTL_DYNAMIC_TIME_ZONE_INFORMATION reg_tzi;
 -    HANDLE key, subkey, subkey_dyn = 0;
-+    BOOL remember = win4wine_external_shell();
++    BOOL remember = yesterdesk_nt_external_shell();
 +    struct last_tz search;
 +    HANDLE key;
      ULONG idx, len;

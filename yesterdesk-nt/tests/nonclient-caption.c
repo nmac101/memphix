@@ -125,8 +125,8 @@ done:
 int wmain(void)
 {
     WNDCLASSW wc={0};HWND hwnd,other;HTHEME theme;WCHAR title[400];
-    if(!GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL,0)||!dpi_aware()||!IsThemeActive())return 2;
-    wc.lpfnWndProc=DefWindowProcW;wc.lpszClassName=L"Win4WineNcCaption";wc.hInstance=GetModuleHandleW(NULL);wc.hIcon=LoadIconW(NULL,IDI_APPLICATION);
+    if(!GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0)||!dpi_aware()||!IsThemeActive())return 2;
+    wc.lpfnWndProc=DefWindowProcW;wc.lpszClassName=L"YesterDeskNtNcCaption";wc.hInstance=GetModuleHandleW(NULL);wc.hIcon=LoadIconW(NULL,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     hwnd=CreateWindowW(wc.lpszClassName,L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE,80,80,400,200,NULL,NULL,wc.hInstance,NULL);
     other=CreateWindowW(wc.lpszClassName,L"Foreground control",WS_OVERLAPPEDWINDOW|WS_VISIBLE,550,100,200,160,NULL,NULL,wc.hInstance,NULL);

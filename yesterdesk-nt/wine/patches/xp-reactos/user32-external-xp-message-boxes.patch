@@ -128,7 +128,7 @@ index 5e0a2de..6283fca 100644
          HeapFree( GetProcessHeap(), 0, buffer );
          return;
      }
-+    if (win4wine_shell() == WIN4WINE_SHELL_XP || win4wine_shell() == WIN4WINE_SHELL_WIN2K)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN2K)
 +    {
 +        MSGBOX_XPLayout( hwnd, lpmb, lpszText );
 +        HeapFree( GetProcessHeap(), 0, buffer );
@@ -148,7 +148,7 @@ index e16fa06..4810269 100644
 -/* Windows 7 inverts the focus rectangle with a gray checkerboard aligned to
 - * the DC's brush origin, its pixel (0, 0) left alone (measured on SP1);
 - * Wine's dotted pen starts at the rectangle's corner instead. For the
-- * Windows 7 shell session (WIN4WINE_SHELL=win7). */
+- * Windows 7 shell session (YESTERDESK_NT_SHELL=win7). */
 -static void draw_focus_pattern( HDC hdc, const RECT *rc )
 +/* The focus rectangle of the Windows 7 and XP shell sessions: a checkerboard
 + * XORed onto the edges, where Wine's dotted pen starts at the rectangle's
@@ -205,15 +205,15 @@ index e16fa06..4810269 100644
      HPEN hOldPen, hNewPen;
      INT oldDrawMode, oldBkMode;
      LOGBRUSH lb;
-+    enum win4wine_shell shell = win4wine_shell();
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
  
--    if (win4wine_shell() == WIN4WINE_SHELL_WIN7)
+-    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
 +    /* Windows 2000 SP4 draws it as Windows 7 does (the pressed Start
 +     * button's dots, compared with screenshots) */
-+    if (shell == WIN4WINE_SHELL_WIN7 || shell == WIN4WINE_SHELL_XP || shell == WIN4WINE_SHELL_WIN2K)
++    if (shell == YESTERDESK_NT_SHELL_WIN7 || shell == YESTERDESK_NT_SHELL_XP || shell == YESTERDESK_NT_SHELL_WIN2K)
      {
 -        draw_focus_pattern( hdc, rc );
-+        draw_focus_pattern( hdc, rc, shell == WIN4WINE_SHELL_XP );
++        draw_focus_pattern( hdc, rc, shell == YESTERDESK_NT_SHELL_XP );
          return TRUE;
      }
  

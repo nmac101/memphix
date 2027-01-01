@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """session/account.c (.local/bridge/account, bridge-wm/build.sh, or
-$WIN4WINE_ACCOUNT) with a fake pkexec on a made-up PATH: no root, no polkit, no
+$YESTERDESK_NT_ACCOUNT) with a fake pkexec on a made-up PATH: no root, no polkit, no
 accounts changed. The fake records its arguments and stdin, and answers as the
 helper does, or as pkexec does when it refuses. The keeper, which lets a
 wizard's changes share one permission, runs as real processes: the fake writes
@@ -22,9 +22,9 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ACCOUNT = os.environ.get('WIN4WINE_ACCOUNT', str(ROOT / '.local/bridge/account'))
-HELPER = '/usr/local/libexec/win4wine-account'
-SOCKET = 'win4wine-account.sock'
+ACCOUNT = os.environ.get('YESTERDESK_NT_ACCOUNT', str(ROOT / '.local/bridge/account'))
+HELPER = '/usr/local/libexec/yesterdesk-nt-account'
+SOCKET = 'yesterdesk-nt-account.sock'
 # Windows' error codes.
 ACCESS_DENIED, NOT_SUPPORTED, UNEXP_NET_ERR, INVALID_PARAMETER = 5, 50, 59, 87
 BAD_USERNAME, PASSWORD_TOO_SHORT = 2202, 2245
@@ -139,12 +139,12 @@ class Pkexec(unittest.TestCase):
 
     def test_helper_missing(self):
         # pkexec says 127 for a missing helper, and for a refusal: the helper's file tells them apart.
-        self.env['WIN4WINE_ACCOUNT_HELPER'] = str(self.dir / 'no-such-helper')
+        self.env['YESTERDESK_NT_ACCOUNT_HELPER'] = str(self.dir / 'no-such-helper')
         self.assertEqual(self.run_request({'op': 'delete', 'name': 'anna'}, 'missing')[:2],
                          ['error', str(NOT_SUPPORTED)])
 
     def test_refused_as_127(self):
-        self.env['WIN4WINE_ACCOUNT_HELPER'] = str(self.dir / 'helper')
+        self.env['YESTERDESK_NT_ACCOUNT_HELPER'] = str(self.dir / 'helper')
         (self.dir / 'helper').write_text('')
         self.assertEqual(self.run_request({'op': 'delete', 'name': 'anna'}, 'missing')[:2],
                          ['error', str(ACCESS_DENIED)])
@@ -200,7 +200,7 @@ class Keeper(unittest.TestCase):
         self.runtime.mkdir(mode=0o700)
         self.environment = dict(os.environ, PATH=f'{self.dir / "bin"}:{os.environ["PATH"]}',
                                 XDG_RUNTIME_DIR=str(self.runtime), RECORD=str(self.dir / 'record'),
-                                WIN4WINE_ACCOUNT_HELPER=str(self.dir / 'helper'), WIN4WINE_ACCOUNT_KEEP_IDLE='2')
+                                YESTERDESK_NT_ACCOUNT_HELPER=str(self.dir / 'helper'), YESTERDESK_NT_ACCOUNT_KEEP_IDLE='2')
         self.requests = 0
 
     def end_keepers(self):
@@ -222,7 +222,7 @@ class Keeper(unittest.TestCase):
             lines.update(action='remove', group='users')
         request.write_text(''.join(f'{k}={v}\n' for k, v in lines.items()) + f'result={result}\n')
         environment = dict(self.environment,
-                           **{f'WIN4WINE_ACCOUNT_{k}': str(v) for k, v in options.items() if k.isupper()})
+                           **{f'YESTERDESK_NT_ACCOUNT_{k}': str(v) for k, v in options.items() if k.isupper()})
         with open(self.dir / 'log', 'ab') as log:
             process = subprocess.Popen([ACCOUNT, str(request)], env=environment, stdin=subprocess.DEVNULL,
                                        stdout=subprocess.DEVNULL, stderr=log)

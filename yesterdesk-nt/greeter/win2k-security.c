@@ -335,7 +335,7 @@ int main(int argc, char **argv)
         lang = g_strdup(lang_option);
     } else
         w2k_session_assets(&root, &lang);
-    char *cache = g_build_filename(g_get_user_cache_dir(), "win4wine", "win2k-security", NULL);
+    char *cache = g_build_filename(g_get_user_cache_dir(), "yesterdesk-nt", "win2k-security", NULL);
     W2kAssets *assets = root ? w2k_assets_open(root, lang ? lang : "ja", cache, &problem) : NULL;
     if (!assets) {
         fprintf(stderr, NAME ": %s\n", problem ? problem : "no Windows 2000 files (win2k-shell.json)");

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHELL_VERBS = ROOT / '.local/bridge/shell-verbs'
 VERSION = 7
 STATE = 'drive_c/xp/linux-apps'
-ISO_CLASS = 'Win4Wine.DiscImage'
+ISO_CLASS = 'YesterDeskNt.DiscImage'
 LINUX_RUN = '{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}'
 LINUX_TERMINAL = '{8524E83F-A4B4-4B25-8120-520029CC6172}'
 
@@ -60,7 +60,7 @@ class ShellVerbs(unittest.TestCase):
         (self.bridge / 'linuxrun64.dll').write_bytes(b'MZ 64')
         os.environ['FAKE_LOG'] = str(self.log)
         os.environ['ISO_CLASS'] = ''
-        os.environ['WIN4WINE_BRIDGE'] = str(self.bridge)
+        os.environ['YESTERDESK_NT_BRIDGE'] = str(self.bridge)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -107,9 +107,9 @@ class ShellVerbs(unittest.TestCase):
         self.assertIn('[HKEY_CLASSES_ROOT\\Directory\\Background\\shell\\LinuxTerminal\\command]', text)
         self.assertIn('--terminal \\"%V\\"', text)
         self.assertIn('--mount-iso \\"%1\\"', text)
-        self.assertIn('[HKEY_CLASSES_ROOT\\.iso]\r\n@="Win4Wine.DiscImage"', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\.iso]\r\n@="YesterDeskNt.DiscImage"', text)
         self.assertIn('--desktop \\"%1\\"', text)
-        self.assertIn('[HKEY_CLASSES_ROOT\\.desktop]\r\n@="Win4Wine.DesktopEntry"', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\.desktop]\r\n@="YesterDeskNt.DesktopEntry"', text)
         # Never on folders or drives themselves: it would become their default verb.
         self.assertNotIn('[HKEY_CLASSES_ROOT\\Directory\\shell', text)
         self.assertNotIn('[HKEY_CLASSES_ROOT\\Drive\\shell', text)
@@ -148,7 +148,7 @@ class ShellVerbs(unittest.TestCase):
         self.install()
         text = self.regs()[0]
         self.assertNotIn('[HKEY_CLASSES_ROOT\\.iso]', text)
-        self.assertIn('[HKEY_CLASSES_ROOT\\Win4Wine.DiscImage\\shell\\mount\\command]', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\YesterDeskNt.DiscImage\\shell\\mount\\command]', text)
 
     def test_key_without_a_class(self):
         # reg.exe says so in the user's language.
@@ -168,8 +168,8 @@ class ShellVerbs(unittest.TestCase):
         self.remove()
         text = self.regs()[-1]
         self.assertIn('[-HKEY_CLASSES_ROOT\\Directory\\Background\\shell\\LinuxTerminal]', text)
-        self.assertIn('[-HKEY_CLASSES_ROOT\\Win4Wine.DiscImage]', text)
-        self.assertIn('[-HKEY_CLASSES_ROOT\\Win4Wine.DesktopEntry]', text)
+        self.assertIn('[-HKEY_CLASSES_ROOT\\YesterDeskNt.DiscImage]', text)
+        self.assertIn('[-HKEY_CLASSES_ROOT\\YesterDeskNt.DesktopEntry]', text)
         self.assertIn(f'[-HKEY_CLASSES_ROOT\\CLSID\\{LINUX_RUN}]', text)
         self.assertIn(f'"{LINUX_RUN}"=-', text)
         for name in ('shell-verbs.json', 'iso-mount', 'iso-disc.ico', 'linuxrun64.dll'):

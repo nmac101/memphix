@@ -10,7 +10,7 @@ and close button differed by one (tests/part-black.c), as did the soft
 corners of caption buttons on screen.
 Change: XP's rounding.
 Evidence: tests/part-black.c equals the reference XP machine's output.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 Old patches: 0070.
 ---
  dlls/uxtheme/msstyles.c | 15 ++++++++++++++-
@@ -24,7 +24,7 @@ index 9b81064..0726c68 100644
  
  #include "wine/exception.h"
  #include "wine/debug.h"
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(uxtheme);
  
@@ -35,7 +35,7 @@ index 9b81064..0726c68 100644
 -    /* AlphaBlend() wants premultiplied alpha, so do that now */
 +    /* AlphaBlend() wants premultiplied alpha, so do that now. XP truncates
 +     * colour * alpha / 255; the external shell matches its pixels. */
-+    if (win4wine_external_shell())
++    if (yesterdesk_nt_external_shell())
 +    {
 +        while (n-- > 0)
 +        {

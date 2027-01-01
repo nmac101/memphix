@@ -22,7 +22,7 @@ Evidence: on the bench, HKLM\Software\Wow6432Node\...\Run with the value
 C:\Program Files (x86)\Test App\hello.exe (a copy of Notepad) opened the
 folder window at login; with the patch Notepad starts and no window of
 C:\Program Files opens.
-Scope: only with WIN4WINE_EXTERNAL_SHELL.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL.
 ---
  programs/wineboot/wineboot.c | 92 ++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 92 insertions(+)
@@ -35,7 +35,7 @@ index 3fb13f4..da1d759 100644
  #include <setupapi.h>
  #include <wininet.h>
  #include <newdev.h>
-+#include "wine/win4wine.h"
++#include "wine/yesterdesk_nt.h"
  #include "resource.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(wineboot);
@@ -47,7 +47,7 @@ index 3fb13f4..da1d759 100644
 + * which runs the Run keys, takes the first part of an unquoted command up to a space that
 + * names a file or a folder: for a program below "Program Files (x86)" that is the folder
 + * "C:\Program Files", which it opens.  XP has no such pair of folders. */
-+static BOOL win4wine_path_exists( const WCHAR *path, BOOL *is_dir )
++static BOOL yesterdesk_nt_path_exists( const WCHAR *path, BOOL *is_dir )
 +{
 +    WCHAR exe[MAX_PATH];
 +    DWORD attrs = GetFileAttributesW( path );
@@ -65,7 +65,7 @@ index 3fb13f4..da1d759 100644
 +}
 +
 +/* The length of the program in CMDLINE if quoting it changes what explorer runs, or 0. */
-+static DWORD win4wine_unquoted_program( const WCHAR *cmdline )
++static DWORD yesterdesk_nt_unquoted_program( const WCHAR *cmdline )
 +{
 +    WCHAR path[MAX_PATH];
 +    BOOL is_dir, past_dir = FALSE;
@@ -77,7 +77,7 @@ index 3fb13f4..da1d759 100644
 +        if (cmdline[i] && cmdline[i] != ' ') continue;
 +        memcpy( path, cmdline, i * sizeof(WCHAR) );
 +        path[i] = 0;
-+        if (win4wine_path_exists( path, &is_dir ))
++        if (yesterdesk_nt_path_exists( path, &is_dir ))
 +        {
 +            if (!is_dir) return past_dir ? i : 0;
 +            past_dir = TRUE;
@@ -87,7 +87,7 @@ index 3fb13f4..da1d759 100644
 +    return 0;
 +}
 +
-+static void win4wine_quote_run_key( HKEY root, const WCHAR *name, REGSAM view )
++static void yesterdesk_nt_quote_run_key( HKEY root, const WCHAR *name, REGSAM view )
 +{
 +    DWORD i, count, max_value, max_data, len, size, type, program;
 +    WCHAR *value = NULL, *data = NULL, *quoted = NULL;
@@ -106,7 +106,7 @@ index 3fb13f4..da1d759 100644
 +            if (RegEnumValueW( key, i, value, &len, NULL, &type, (BYTE *)data, &size )) continue;
 +            if (type != REG_SZ) continue;
 +            data[size / sizeof(WCHAR)] = 0;
-+            if (!(program = win4wine_unquoted_program( data ))) continue;
++            if (!(program = yesterdesk_nt_unquoted_program( data ))) continue;
 +            quoted[0] = '"';
 +            memcpy( quoted + 1, data, program * sizeof(WCHAR) );
 +            quoted[program + 1] = '"';
@@ -122,15 +122,15 @@ index 3fb13f4..da1d759 100644
 +}
 +
 +/* Quote the programs of the Run keys that explorer is going to read (it runs after this). */
-+static void win4wine_quote_run_keys(void)
++static void yesterdesk_nt_quote_run_keys(void)
 +{
 +    static const WCHAR run[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 +    static const WCHAR run_once[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
 +
-+    win4wine_quote_run_key( HKEY_LOCAL_MACHINE, run, KEY_WOW64_64KEY );
-+    if (is_64bit) win4wine_quote_run_key( HKEY_LOCAL_MACHINE, run, KEY_WOW64_32KEY );
-+    win4wine_quote_run_key( HKEY_CURRENT_USER, run, 0 );
-+    win4wine_quote_run_key( HKEY_CURRENT_USER, run_once, 0 );
++    yesterdesk_nt_quote_run_key( HKEY_LOCAL_MACHINE, run, KEY_WOW64_64KEY );
++    if (is_64bit) yesterdesk_nt_quote_run_key( HKEY_LOCAL_MACHINE, run, KEY_WOW64_32KEY );
++    yesterdesk_nt_quote_run_key( HKEY_CURRENT_USER, run, 0 );
++    yesterdesk_nt_quote_run_key( HKEY_CURRENT_USER, run_once, 0 );
 +}
 +
  /* Process items in the StartUp group of the user's Programs under the Start Menu. Some installers put
@@ -140,7 +140,7 @@ index 3fb13f4..da1d759 100644
          ProcessRunKeys( HKEY_CURRENT_USER, L"Run", FALSE, FALSE );
          ProcessStartupItems();
      }
-+    if (init && win4wine_external_shell()) win4wine_quote_run_keys();
++    if (init && yesterdesk_nt_external_shell()) yesterdesk_nt_quote_run_keys();
  
      WINE_TRACE("Operation done\n");
  

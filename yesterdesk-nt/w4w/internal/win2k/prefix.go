@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"win4wine/w4w/internal/exit"
-	"win4wine/w4w/internal/pyjson"
-	"win4wine/w4w/internal/pypath"
-	"win4wine/w4w/internal/pystr"
-	"win4wine/w4w/internal/shellprefix"
-	"win4wine/w4w/internal/textenc"
-	"win4wine/w4w/internal/win2kdefaults"
-	"win4wine/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/exit"
+	"yesterdesk-nt/w4w/internal/pyjson"
+	"yesterdesk-nt/w4w/internal/pypath"
+	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/shellprefix"
+	"yesterdesk-nt/w4w/internal/textenc"
+	"yesterdesk-nt/w4w/internal/win2kdefaults"
+	"yesterdesk-nt/w4w/internal/winerun"
 )
 
 // ve stands for a name of None: the default value (/ve).
@@ -54,7 +54,7 @@ func newPrefix(path, wine, lang string) *prefix {
 		debug = "-all"
 	}
 	env := winerun.Env(nil, "WINEPREFIX="+path, "WINEDEBUG="+debug, "WINEDLLOVERRIDES=mscoree,mshtml=",
-		"LANG="+locale, "LC_ALL="+locale, "WIN4WINE_EXTERNAL_SHELL=1", "WIN4WINE_SHELL=win2k")
+		"LANG="+locale, "LC_ALL="+locale, "YESTERDESK_NT_EXTERNAL_SHELL=1", "YESTERDESK_NT_SHELL=win2k")
 	// Every Wine process setup runs -- wineboot included -- must already run
 	// under the external shell's semantics: wineboot builds the session
 	// environment from the shell folders it resolves, and an ungated boot
@@ -180,14 +180,14 @@ func (p *prefix) seedQuickLaunch() {
 	}
 	helper := pypath.Join(winerun.Root(), ".local/bridge/win2k-defaults.exe")
 	env := winerun.Env(p.env, "WINEDLLOVERRIDES=explorer=b;w2k-explorer=n;mscoree,mshtml=;uxtheme=b")
-	env = winerun.Unset(env, "WIN4WINE_SESSION_REQUEST")
+	env = winerun.Unset(env, "YESTERDESK_NT_SESSION_REQUEST")
 	p.flush()
 	func() {
 		defer p.stop()
 		_, err := winerun.Run(winerun.Opts{Env: env, Timeout: 60 * time.Second, Check: true},
 			"xvfb-run", "-a", "-s", "-screen 0 1280x800x24",
 			"sh", "-ec", `"$1" "$2" --quick-launch; "$1" wineboot -e -s`,
-			"win4wine-quick-launch", p.wine, helper)
+			"yesterdesk-nt-quick-launch", p.wine, helper)
 		must(err)
 	}()
 	if _, ok := registryValues(registry, streams)["Taskbar"]; !ok {
@@ -281,7 +281,7 @@ func (p *prefix) deactivateTheme(check bool) {
 		}
 		return
 	}
-	p.runWith(runOpts{env: winerun.Env(p.env, "WIN4WINE_EXTERNAL_SHELL=1"), noCheck: !check}, helper, "classic")
+	p.runWith(runOpts{env: winerun.Env(p.env, "YESTERDESK_NT_EXTERNAL_SHELL=1"), noCheck: !check}, helper, "classic")
 }
 
 // logfont is logfont(height, weight, face) as hex.
@@ -583,7 +583,7 @@ func (p *prefix) webview(assets string, fresh, refresh bool) {
 	app := `HKCU\Software\Wine\AppDefaults\w2k-explorer.exe\DllOverrides`
 	modules := append([]string{"mshtml"}, webviewDlls...)
 	for _, name := range modules {
-		// Other Win4Wine helpers live beside Explorer, so their DLL search
+		// Other YesterDeskNt helpers live beside Explorer, so their DLL search
 		// would see these files before the system directory.
 		if !p.regValuePresent(options, name, 0) {
 			value := "builtin"

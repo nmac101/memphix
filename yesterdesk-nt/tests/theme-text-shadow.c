@@ -12,7 +12,7 @@
 #define HEIGHT 60
 static DWORD *bits;
 static int fail;
-static const WCHAR title[]=L"Agjp WIN4WINE title";
+static const WCHAR title[]=L"Agjp YESTERDESK_NT title";
 static uint64_t paint(HDC dc,HTHEME theme,int state,RECT *rect,DWORD flags,int method,WCHAR *text)
 {
     RECT before=*rect,clip_before,clip_after;POINT vp_before,vp_after;DTTOPTS opts={0};
@@ -45,10 +45,10 @@ static uint64_t paint(HDC dc,HTHEME theme,int state,RECT *rect,DWORD flags,int m
 }
 int wmain(void)
 {
-    BOOL enabled=GetEnvironmentVariableW(L"WIN4WINE_EXTERNAL_SHELL",NULL,0)>0;
+    BOOL enabled=GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0)>0;
     WNDCLASSW cls={0};HWND hwnd;HDC screen,dc;HBITMAP bitmap,old_bitmap;HFONT font,old_font;
     BITMAPINFO info={0};LOGFONTW lf={0};HTHEME theme;
-    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"Win4WineThemeShadow";
+    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterDeskNtThemeShadow";
     if(!RegisterClassW(&cls))return 2;
     hwnd=CreateWindowW(cls.lpszClassName,L"Theme shadow",WS_OVERLAPPEDWINDOW,0,0,420,160,NULL,NULL,cls.hInstance,NULL);
     screen=GetDC(hwnd);dc=CreateCompatibleDC(screen);theme=OpenThemeData(hwnd,L"Window");if(!theme)return 2;

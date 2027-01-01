@@ -20,7 +20,7 @@ Evidence: Wine's Notepad, Open dialog, "files of type" list open: a click
 on Notepad's taskbar button in the Windows 7 session left it open, and
 closes it after the change; choosing an item with the mouse and the
 keyboard still works.
-Scope: external shells (WIN4WINE_EXTERNAL_SHELL).
+Scope: external shells (YESTERDESK_NT_EXTERNAL_SHELL).
 ---
  dlls/winex11.drv/event.c | 24 ++++++++++++++++++++++++
  1 file changed, 24 insertions(+)
@@ -33,7 +33,7 @@ index 195f2f0..34cb33e 100644
      return TRUE;
  }
  
-+/* win4wine: Windows gives a click outside the foreground application to the
++/* yesterdesk-nt: Windows gives a click outside the foreground application to the
 + * window that has the mouse capture, and a combo box closes its list on it.
 + * Under a window manager the click goes to the other X client (the shell's
 + * taskbar) and the application may keep the foreground, as when its own
@@ -45,7 +45,7 @@ index 195f2f0..34cb33e 100644
 +    POINT pt;
 +    RECT rect;
 +
-+    if (!win4wine_external_shell()) return;
++    if (!yesterdesk_nt_external_shell()) return;
 +    if (!NtUserGetGUIThreadInfo( GetCurrentThreadId(), &info ) || !info.hwndCapture) return;
 +    if (info.flags & (GUI_INMOVESIZE | GUI_INMENUMODE)) return;
 +    if (!NtUserGetCursorPos( &pt )) return;

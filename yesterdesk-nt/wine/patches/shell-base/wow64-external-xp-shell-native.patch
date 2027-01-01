@@ -17,7 +17,7 @@ the same query. Other processes, 64-bit processes and queries about other
 processes are unchanged; file system and registry redirection stay.
 Evidence: with the change the Start panel and the folder icons in the test
 VM match the 32-bit build.
-Scope: only with WIN4WINE_EXTERNAL_SHELL, and only in XP Explorer.
+Scope: only with YESTERDESK_NT_EXTERNAL_SHELL, and only in XP Explorer.
 ---
  dlls/wow64/process.c | 23 +++++++++++++++++++++++
  1 file changed, 23 insertions(+)
@@ -41,7 +41,7 @@ index 6172810..e0d2fb7 100644
 +    if (handle != GetCurrentProcess()) return FALSE;
 +    if (hide == -1)
 +    {
-+        UNICODE_STRING variable = RTL_CONSTANT_STRING( L"WIN4WINE_EXTERNAL_SHELL" ), value = { 0 };
++        UNICODE_STRING variable = RTL_CONSTANT_STRING( L"YESTERDESK_NT_EXTERNAL_SHELL" ), value = { 0 };
 +        const UNICODE_STRING *image = &NtCurrentTeb()->Peb->ProcessParameters->ImagePathName;
 +        USHORT length = image->Length / sizeof(WCHAR), count = ARRAY_SIZE(name) - 1;
 +

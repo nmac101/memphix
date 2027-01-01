@@ -43,7 +43,7 @@ diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
      return NULL;
  }
  
-+/* win4wine: each program looked through all fonts of the system when it started:
++/* yesterdesk-nt: each program looked through all fonts of the system when it started:
 + * fontconfig's files, and the names in each font file. The first one that does
 + * writes down which faces it found, and which files and folders this depends on.
 + * The next ones take the list from there while none of these changed. */
@@ -589,7 +589,7 @@ diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
      return FALSE;
  }
  
-+/* win4wine: fontconfig reads and parses all its files, so it is started by the first
++/* yesterdesk-nt: fontconfig reads and parses all its files, so it is started by the first
 + * who needs it. A process that takes the list of fonts from the file does not. */
 +static UINT freetype_get_default_aa_flags(void)
 +{

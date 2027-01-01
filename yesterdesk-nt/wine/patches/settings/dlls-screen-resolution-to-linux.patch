@@ -19,7 +19,7 @@ monitor's work area already right, did not set it again, and XP's desktop,
 which sizes its view from SPI_GETWORKAREA, kept the smaller screen's size
 after the screen grew back: the wallpaper's right and bottom were not
 repainted and the icons stayed in the smaller area.
-Change: with WIN4WINE_SETTINGS, user32 runs the session's settings
+Change: with YESTERDESK_NT_SETTINGS, user32 runs the session's settings
 helper ("display") after a mode is applied and kept in the registry:
 a mode set with CDS_UPDATEREGISTRY without CDS_NORESET, or the
 registry's modes applied after one was put there with CDS_NORESET. The
@@ -28,8 +28,8 @@ session sets them again at the next logon. Modes that programs set for
 themselves are not recorded. In the external shells, SPI_GETWORKAREA
 forgets a work area set explicitly when the primary monitor's rectangle
 is no longer the one it had when the work area was set.
-Scope: the helper only with WIN4WINE_SETTINGS (set by the session); the
-work area only with WIN4WINE_EXTERNAL_SHELL. On Wayland Wine emulates
+Scope: the helper only with YESTERDESK_NT_SETTINGS (set by the session); the
+work area only with YESTERDESK_NT_EXTERNAL_SHELL. On Wayland Wine emulates
 the modes, and the helper records nothing.
 ---
  dlls/user32/sysparams.c | 34 +++++++++++++++++++++++++++++++++-
@@ -44,9 +44,9 @@ index a165d3f..2943293 100644
  }
  
  
-+/* win4wine: a display mode kept in the registry, as Display Properties keeps
++/* yesterdesk-nt: a display mode kept in the registry, as Display Properties keeps
 + * one, is the Linux system's too: the session's settings helper
-+ * (WIN4WINE_SETTINGS, session/settings.c) records the outputs' modes, which
++ * (YESTERDESK_NT_SETTINGS, session/settings.c) records the outputs' modes, which
 + * the session sets again at the next logon. A mode that a program sets for
 + * itself only (without CDS_UPDATEREGISTRY) is not recorded, as on Windows. */
 +static void linux_display_settings( const DEVMODEW *devmode, DWORD flags )
@@ -65,7 +65,7 @@ index a165d3f..2943293 100644
 +    if (devmode ? !(flags & CDS_UPDATEREGISTRY) || (flags & CDS_NORESET)
 +                : !InterlockedExchange( &saved, 0 ))
 +        return;
-+    if (!GetEnvironmentVariableA( "WIN4WINE_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return;
++    if (!GetEnvironmentVariableA( "YESTERDESK_NT_SETTINGS", helper, sizeof(helper) ) || !helper[0]) return;
 +    argv[0] = helper;
 +    argv[1] = display;
 +    argv[2] = NULL;
@@ -115,11 +115,11 @@ index 128b945..e4308d9 100644
          spi_idx = SPI_SETWORKAREA_IDX;
 +        /* As on Windows, a display mode change drops the work area set
 +         * before it; the taskbar sets its own again. */
-+        if (win4wine_external_shell() && work_area_explicit)
++        if (yesterdesk_nt_external_shell() && work_area_explicit)
 +        {
 +            RECT monitor_rect = get_primary_monitor_rect( 0 );
 +            if (!EqualRect( &monitor_rect, &work_area_monitor )) work_area_explicit = FALSE;
 +        }
          if (!spi_loaded[spi_idx] ||
-             (win4wine_external_shell() && !work_area_explicit))
+             (yesterdesk_nt_external_shell() && !work_area_explicit))
          {

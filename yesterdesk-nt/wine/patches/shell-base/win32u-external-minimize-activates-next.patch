@@ -35,7 +35,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
   */
 +static void activate_other_window_from( HWND hwnd, BOOL from_taskbar );
 +
-+/* win4wine: whether HWND is the first visible top-level window that is not
++/* yesterdesk-nt: whether HWND is the first visible top-level window that is not
 + * topmost, the one that was active last */
 +static BOOL is_top_window( HWND hwnd )
 +{
@@ -56,7 +56,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 +    activate_other_window_from( hwnd, FALSE );
 +}
 +
-+/* win4wine: FROM_TASKBAR: the shell's taskbar has the foreground, as the user
++/* yesterdesk-nt: FROM_TASKBAR: the shell's taskbar has the foreground, as the user
 + * clicked the button of HWND there, and the next window takes it */
 +static void activate_other_window_from( HWND hwnd, BOOL from_taskbar )
 +{
@@ -71,7 +71,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 +    if (!fg || hwnd == fg || from_taskbar)
      {
 -        if (set_foreground_window( hwnd_to, FALSE, FALSE )) return;
-+        /* win4wine: from the taskbar, this process does not have the foreground
++        /* yesterdesk-nt: from the taskbar, this process does not have the foreground
 +         * (nor the user's last input) to give: the system gives it, as Windows */
 +        if (set_foreground_window( hwnd_to, FALSE, from_taskbar )) return;
      }
@@ -81,12 +81,12 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
              NtUserNotifyWinEvent( EVENT_SYSTEM_MINIMIZEEND, hwnd, OBJID_WINDOW, 0 );
      }
  
-+    /* win4wine: as on Windows, minimizing the active window activates the next
++    /* yesterdesk-nt: as on Windows, minimizing the active window activates the next
 +     * window in the Z order (the taskbar button of the active window, its
 +     * Minimize button); Wine left the minimized window active and the
 +     * foreground window (or the taskbar), and with no other window activated
 +     * nothing had the keyboard. */
-+    if (win4wine_external_shell() && (cmd == SW_MINIMIZE || cmd == SW_FORCEMINIMIZE) &&
++    if (yesterdesk_nt_external_shell() && (cmd == SW_MINIMIZE || cmd == SW_FORCEMINIMIZE) &&
 +        !(style & WS_MINIMIZE) && (new_style & WS_MINIMIZE) && !(new_style & WS_CHILD))
 +    {
 +        /* the click on the window's taskbar button may have given the taskbar

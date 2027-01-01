@@ -25,7 +25,7 @@ without WS_SYSMENU.
 Wine before: DefWindowProc did not answer (zeros); GetTitleBarInfo
 left room for a system menu also without one.
 Change: in the Windows 7 shell user32's DefWindowProc asks uxtheme
-(Win4WineTitleBarInfoEx), which computes both from the caption geometry
+(YesterDeskNtTitleBarInfoEx), which computes both from the caption geometry
 it draws with; win32u's GetTitleBarInfo leaves the system menu's place
 out without WS_SYSMENU there. winuser.h gets TITLEBARINFOEX.
 Evidence: tb.exe's output in Wine equals the reference's line for line
@@ -55,9 +55,9 @@ index df15cd1..d617c83 100644
 +{
 +    HMODULE theme;
 +    BOOL (WINAPI *get)(HWND, TITLEBARINFOEX *);
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7) return original;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7) return original;
 +    if (!(theme = GetModuleHandleW( L"uxtheme.dll" ))) theme = LoadLibraryW( L"uxtheme.dll" );
-+    get = theme ? (void *)GetProcAddress( theme, "Win4WineTitleBarInfoEx" ) : NULL;
++    get = theme ? (void *)GetProcAddress( theme, "YesterDeskNtTitleBarInfoEx" ) : NULL;
 +    return get && get( hwnd, info ) ? TRUE : original;
 +}
 +
@@ -78,16 +78,16 @@ index d40d7bf..1efb3a5 100644
 --- a/dlls/uxtheme/uxtheme.spec
 +++ b/dlls/uxtheme/uxtheme.spec
 @@ -128,4 +128,5 @@
- @ stdcall Win4WineDrawNonClient(ptr ptr)
- @ stdcall Win4WineCaptionBand(ptr ptr)
- @ stdcall Win4WineNcHitTest(ptr long long)
-+@ stdcall Win4WineTitleBarInfoEx(ptr ptr)
- @ stdcall Win4WineMenuTheme(long ptr ptr long long ptr ptr)
+ @ stdcall YesterDeskNtDrawNonClient(ptr ptr)
+ @ stdcall YesterDeskNtCaptionBand(ptr ptr)
+ @ stdcall YesterDeskNtNcHitTest(ptr long long)
++@ stdcall YesterDeskNtTitleBarInfoEx(ptr ptr)
+ @ stdcall YesterDeskNtMenuTheme(long ptr ptr long long ptr ptr)
 diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 index 5573a20..02e7b34 100644
 --- a/dlls/uxtheme/window.c
 +++ b/dlls/uxtheme/window.c
-@@ -459,6 +459,88 @@ LRESULT WINAPI Win4WineNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -459,6 +459,88 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      return HTCAPTION;
  }
  
@@ -105,7 +105,7 @@ index 5573a20..02e7b34 100644
 + * places from the frame (close, then maximize or help, then minimize; the
 + * small sizes in a tool window, which keeps minimize and maximize), a pixel
 + * larger on each side. */
-+BOOL WINAPI Win4WineTitleBarInfoEx(HWND hwnd, TITLEBARINFOEX *info)
++BOOL WINAPI YesterDeskNtTitleBarInfoEx(HWND hwnd, TITLEBARINFOEX *info)
 +{
 +    DWORD style = GetWindowLongW(hwnd, GWL_STYLE), exstyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
 +    BOOL tool = (exstyle & WS_EX_TOOLWINDOW) != 0;
@@ -113,7 +113,7 @@ index 5573a20..02e7b34 100644
 +    HTHEME theme = NULL;
 +    int border_x, border_y, i;
 +
-+    if (win4wine_shell() != WIN4WINE_SHELL_WIN7 || !info || info->cbSize != sizeof(*info)) return FALSE;
++    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7 || !info || info->cbSize != sizeof(*info)) return FALSE;
 +    memset(&info->rcTitleBar, 0, sizeof(*info) - FIELD_OFFSET(TITLEBARINFOEX, rcTitleBar));
 +    if (IsThemeActive() && !(style & WS_CHILD) && (style & WS_CAPTION) == WS_CAPTION)
 +        theme = OpenThemeDataForDpi(NULL, L"Window", GetDpiForWindow(hwnd));
@@ -175,7 +175,7 @@ index 5573a20..02e7b34 100644
 +
  /* Render the user's active Window theme while retaining user32's non-client
   * geometry and hit testing. This is only enabled for the external XP shell. */
- BOOL WINAPI Win4WineDrawNonClient(HWND hwnd, HDC target)
+ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
 diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 index 82fe0ca..d960dc6 100644
 --- a/dlls/win32u/defwnd.c
@@ -186,7 +186,7 @@ index 82fe0ca..d960dc6 100644
          info->rcTitleBar.bottom += get_system_metrics( SM_CYCAPTION );
 -        info->rcTitleBar.left += get_system_metrics( SM_CXSIZE );
 +        /* Windows 7 leaves the system menu's place out only when there is one */
-+        if ((style & WS_SYSMENU) || win4wine_shell() != WIN4WINE_SHELL_WIN7)
++        if ((style & WS_SYSMENU) || yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_WIN7)
 +            info->rcTitleBar.left += get_system_metrics( SM_CXSIZE );
      }
  

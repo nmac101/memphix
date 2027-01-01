@@ -13,10 +13,10 @@ Wine before: samlib's functions were stubs that failed or aborted.
 Change: with an account provider in the Windows 7 shell, the SAM's handles
 name accounts that LookupAccountName/Sid and NetUserGetInfo answer from the
 provider; class 21 comes from level 2, class 29 from LogonUserW with a blank
-password, and class 28 is kept in HKLM\Software\win4wine\SAM\<RID> (the
+password, and class 28 is kept in HKLM\Software\yesterdesk-nt\SAM\<RID> (the
 provider deletes it with the account). What shacct.dll imports but does
 not need here returns STATUS_NOT_IMPLEMENTED instead of aborting.
-Scope: Windows 7 shell only (win4wine_shell() == WIN4WINE_SHELL_WIN7), with
+Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7), with
 an account provider; otherwise SamConnect is refused as before.
 ---
  dlls/samlib/Makefile.in |   1 +
@@ -50,7 +50,7 @@ index baf0392..866b21b 100644
  
  WINE_DEFAULT_DEBUG_CHANNEL(samlib);
  
-+/* win4wine: in Windows 7's shell, with an account provider (linuxaccounts.dll,
++/* yesterdesk-nt: in Windows 7's shell, with an account provider (linuxaccounts.dll,
 + * which netapi32 and advapi32 use), a SAM of this computer's accounts for
 + * Windows 7's own components: shacct.dll (User Accounts) opens the accounts
 + * there to keep a password's hint. It knows the accounts by advapi32's
@@ -72,9 +72,9 @@ index baf0392..866b21b 100644
 +    WCHAR shell[8], provider[MAX_PATH];
 +    DWORD size = sizeof(provider);
 +
-+    if (GetEnvironmentVariableW( L"WIN4WINE_SHELL", shell, ARRAY_SIZE(shell) ) != wcslen( win7 ) ||
++    if (GetEnvironmentVariableW( L"YESTERDESK_NT_SHELL", shell, ARRAY_SIZE(shell) ) != wcslen( win7 ) ||
 +        wcscmp( shell, win7 )) return FALSE;
-+    return !RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\win4wine", L"AccountProvider", RRF_RT_REG_SZ, NULL,
++    return !RegGetValueW( HKEY_LOCAL_MACHINE, L"Software\\yesterdesk-nt", L"AccountProvider", RRF_RT_REG_SZ, NULL,
 +                          provider, &size );
 +}
 +
@@ -312,7 +312,7 @@ index baf0392..866b21b 100644
 +/* USER_EXTENDED_INFORMATION and USER_LOGON_UI_INFORMATION, which [MS-SAMR]
 + * leaves out, as System Informer's phnt (ntsam.h) has them. Windows keeps the
 + * extended fields in the SAM; Linux has none of them, so they are kept in the
-+ * prefix, under HKLM\Software\win4wine\SAM\<RID>. */
++ * prefix, under HKLM\Software\yesterdesk-nt\SAM\<RID>. */
 +typedef struct
 +{
 +    ULONG Size;
@@ -349,7 +349,7 @@ index baf0392..866b21b 100644
 +    WCHAR path[64];
 +    HKEY key;
 +
-+    swprintf( path, ARRAY_SIZE(path), L"Software\\win4wine\\SAM\\%lu", rid );
++    swprintf( path, ARRAY_SIZE(path), L"Software\\yesterdesk-nt\\SAM\\%lu", rid );
 +    if (create ? RegCreateKeyExW( HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL )
 +               : RegOpenKeyExW( HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key )) return NULL;
 +    return key;

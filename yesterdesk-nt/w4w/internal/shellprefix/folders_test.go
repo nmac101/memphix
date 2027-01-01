@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"win4wine/w4w/internal/xattr"
+	"yesterdesk-nt/w4w/internal/xattr"
 )
 
 func TestMarkFolders(t *testing.T) {

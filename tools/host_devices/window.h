@@ -3,10 +3,10 @@
    of its own. It is a dialog of Windows, and all in it are controls of Windows.
    The host (tools/host_window_linux.h) has read the description and tells the
    parts one by one; this lays them out, tells what the user does, and takes changes. */
-typedef struct { U kind,parent,flags;I low,high,wide,lines;H hwnd;I w,h; } PART;
+typedef struct { U kind,parent,flags;I low,high,wide,lines;H hwnd;I w,h; RECT at; } PART;
 enum { PARTS=200, FIRST=100, GAP=7, MARGIN=11, WIDEST=330 };
 static PART parts[PARTS+1];            /* 0 is the window */
-static U part_count,window_id,setting;
+static U part_count,window_id,setting,moved;
 static char words[1024];
 static I gui(U op,U part,U flags){memset(&in,0,sizeof in);in.op=op;in.id=window_id;in.parent=part;in.flags=flags;return exchange(&in);}
 static void say_value(U i,S value)
@@ -78,7 +78,11 @@ static void measure(U i)
 static void place(U i,I x,I y,I wide,I high)
 {
     PART *p=parts+i;
-    if(p->hwnd&&i)MoveWindow(p->hwnd,x,y,wide,p->kind==AH_GUI_COMBO?high+13*8+6:high,1);
+    if(p->hwnd&&i&&(p->at.left!=x||p->at.top!=y||p->at.right!=wide||p->at.bottom!=high)) /* the last two are its size */
+    {
+        p->at.left=x;p->at.top=y;p->at.right=wide;p->at.bottom=high;moved=1;
+        MoveWindow(p->hwnd,x,y,wide,p->kind==AH_GUI_COMBO?high+13*8+6:high,1);
+    }
     if(!holds(p->kind))return;
     if(p->kind==AH_GUI_GROUP){x+=MARGIN;y+=18;wide-=2*MARGIN;}
     const I across=p->kind==AH_GUI_ROW;I growing=0,free=wide,count=0,buttons=1;
@@ -108,7 +112,8 @@ static void lay_out(void)
     measure(0);
     if(p->w>least_w)least_w=p->w;
     if(p->h>least_h)least_h=p->h;
-    place(0,MARGIN,MARGIN,least_w,least_h);
+    moved=0;place(0,MARGIN,MARGIN,least_w,least_h);
+    if(moved)RedrawWindow(p->hwnd,0,0,0x85); /* each took along the picture of what it lay over on its way */
     r.right=least_w+2*MARGIN;r.bottom=least_h+2*MARGIN;
     AdjustWindowRectEx(&r,(U)GetWindowLongA(p->hwnd,-16),0,(U)GetWindowLongA(p->hwnd,-20));
     GetWindowRect(p->hwnd,&now);
@@ -159,6 +164,15 @@ static void press(U i)
     else finish(i);
 }
 static U with(U flag){for(U i=1;i<=part_count;++i)if(parts[i].kind==AH_GUI_BUTTON&&parts[i].flags&flag)return i;return 0;}
+/* Windows leaves the keyboard with a control that was disabled, which hears nothing. */
+static void keep_focus(void)
+{
+    static H parked;const H now=GetFocus();
+    if(now&&now!=parked&&IsWindowEnabled(now))return;
+    U i=with(AH_GUI_DEFAULT);
+    if(!i||!IsWindowEnabled(parts[i].hwnd)){i=with(AH_GUI_CANCEL);parked=i?parts[i].hwnd:0;}else parked=0;
+    if(i&&parts[i].hwnd!=now&&GetActiveWindow()==parts[0].hwnd)SetFocus(parts[i].hwnd);
+}
 static I __stdcall window_proc(H hwnd,U msg,U wp,I lp)
 {
     if(msg==WAKE)
@@ -167,7 +181,7 @@ static I __stdcall window_proc(H hwnd,U msg,U wp,I lp)
         while(gui(AH_DESK_GUI_NEXT,0,0))
         {
             const U i=in.parent,what=in.flags;
-            if(!what){if(again)lay_out();return 1;}
+            if(!what){if(again)lay_out();keep_focus();return 1;}
             if(i>part_count)continue;
             copy(words,(char*)in.pixels,sizeof words);
             if(what==AH_GUI_SET_LABEL){SetWindowTextA(parts[i].hwnd,words);again=1;InvalidateRect(parts[i].hwnd,0,1);}

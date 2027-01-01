@@ -191,6 +191,8 @@ uxtheme: reads the Windows Vista and 7 themes (msstyles format 4: binary propert
 - The way format 3 (XP, ReactOS) is read does not change.
 - The patch creates the PNG decoder directly and does not read the registry list of image formats for each image. The time to draw all the main parts went from 120 to 55 ms (`tests/theme-parts.c`).
 
+- The text of a property has room for the longest list of numbers. Before, the transition durations of check boxes were cut off, and GetThemeTransitionDuration failed for them (`tests/transition-durations.c`).
+
 ## `uxtheme-window-theme-attribute`
 
 Scope: every program (no opt-in)
@@ -208,6 +210,8 @@ Scope: every program (no opt-in)
 uxtheme: adds DrawThemeParentBackgroundEx.
 
 Windows 7's comctl32 calls this function.
+
+The flags follow the documentation since `dtpb-unhandled-parent`.
 
 ## `uxtheme-padded-border-caption-buttons`
 
@@ -232,7 +236,10 @@ win32u, user32, uxtheme: add Windows 7 themed menus.
 
 Scope: every program (no opt-in)
 
-uxtheme: implements DTT_CALLBACK (draw with the caller's function) and DTT_COMPOSITED (draw opaquely onto a surface with alpha) of DrawThemeTextEx.
+uxtheme: implements DTT_CALLBACK (draw with the caller's function), DTT_COMPOSITED (draw with antialiased alpha onto a surface with alpha) and DTT_COLORPROP (another color of the style) of DrawThemeTextEx.
+
+- Black text on a cleared buffer is visible, and the edges of letters have alpha (`tests/composited-text.c`).
+- What a callback draws has no known coverage. The pixels that it changed become opaque.
 
 Before: "プログラムとファイルの検索" (Search programs and files) in the search box of the Windows 7 Start menu did not appear.
 
@@ -253,3 +260,19 @@ uxtheme: a theme class's own values, also those for the whole class, are used be
 Before: the Windows 7 Show desktop button (Aero Peek) had the picture of an ordinary push button. `ShowDesktop::Button` has its own picture for the whole class, and `Button` has one for part 1, which Wine found first.
 
 Evidence: the properties in the `VARIANT` resource of `aero.msstyles`.
+
+## `uxtheme-buffered-animations`
+
+Scope: every program (no opt-in)
+
+uxtheme: implements the buffered animations (BeginBufferedAnimation, BufferedPaintRenderAnimation, EndBufferedAnimation, BufferedPaintStopAllAnimations, BufferedPaintInit, BufferedPaintUnInit).
+
+- An animation belongs to its window. A timer of 30 ms in the window makes one WM_PAINT for each frame.
+- A WM_PAINT for another reason is left to the program. At the end the program paints the final state itself, and the timer and the buffers are freed.
+- When animations are off (SPI_GETCLIENTAREAANIMATION or SPI_GETUIEFFECTS), the program is only asked for the final state.
+- The curves of BPAS_CUBIC and BPAS_SINE are not documented. Both start and end slowly here.
+- A fade that turns around half way starts from the full state.
+
+Before: the functions were stubs, and nothing faded.
+
+Evidence: `tests/buffered-animation.c`.

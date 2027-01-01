@@ -18,20 +18,27 @@ WM_PRINTCLIENT; uxtheme notes it for the parent that
 DrawThemeParentBackground is asking (same thread) and returns S_FALSE when
 both went to DefWindowProc. The themed check box and radio button fill only
 after S_FALSE.
-Scope: YESTERDESK_NT_SHELL=win7.
+DrawThemeParentBackgroundEx uses the same answer for its documented flags:
+without flags it gives S_OK only when the parent handled WM_PRINTCLIENT;
+DTPB_USEERASEBKGND takes a parent that painted on WM_ERASEBKGND as well;
+DTPB_USECTLCOLORSTATIC then fills with the parent's brush, or COLOR_BTNFACE;
+DTPB_WINDOWDC takes the DC's origin as the window's. Before, the brush
+covered what the parent had painted, and no brush left the area as it was.
+Evidence: tests/parent-background-ex.c.
+Scope: YESTERDESK_NT_SHELL=win7; DrawThemeParentBackgroundEx in every program.
 ---
- dlls/comctl32_v6/button.c |  8 +++++---
- dlls/user32/defwnd.c      |  6 ++++++
- dlls/user32/hook.c        |  1 +
- dlls/uxtheme/draw.c       | 40 +++++++++++++++++++++++++++++++++++++++-
- dlls/uxtheme/main.c       |  2 ++
- dlls/uxtheme/system.c     |  1 +
- dlls/uxtheme/uxthemedll.h |  2 ++
- include/winuser.h         |  1 +
- 8 files changed, 57 insertions(+), 4 deletions(-)
+ dlls/comctl32_v6/button.c |   8 +++--
+ dlls/user32/defwnd.c      |   6 ++++
+ dlls/user32/hook.c        |   1 +
+ dlls/uxtheme/draw.c       | 106 ++++++++++++++++++++++++++++++++++++++++++++++++++++--------------
+ dlls/uxtheme/main.c       |   2 ++
+ dlls/uxtheme/system.c     |   1 +
+ dlls/uxtheme/uxthemedll.h |   2 ++
+ include/winuser.h         |   1 +
+ 8 files changed, 102 insertions(+), 25 deletions(-)
 
 diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
-index c533c51..bd7d261 100644
+index 44dd8a5..fc551b4 100644
 --- a/dlls/comctl32_v6/button.c
 +++ b/dlls/comctl32_v6/button.c
 @@ -3109,11 +3109,13 @@ static void CB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, in
@@ -52,10 +59,10 @@ index c533c51..bd7d261 100644
      if (cdrf & CDRF_NOTIFYPOSTERASE)
      {
 diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
-index b725e8b..df15cd1 100644
+index 428d60e..bbe25bd 100644
 --- a/dlls/user32/defwnd.c
 +++ b/dlls/user32/defwnd.c
-@@ -438,6 +438,9 @@ LRESULT WINAPI DefWindowProcA( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
+@@ -497,6 +497,9 @@ LRESULT WINAPI DefWindowProcA( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
      }
      hwnd = full_handle;
  
@@ -65,7 +72,7 @@ index b725e8b..df15cd1 100644
      SPY_EnterMessage( SPY_DEFWNDPROC, hwnd, msg, wParam, lParam );
      held = external_shell_hold_frame( hwnd, msg );
  
-@@ -519,6 +522,9 @@ LRESULT WINAPI DefWindowProcW(
+@@ -588,6 +591,9 @@ LRESULT WINAPI DefWindowProcW(
          return 0;
      }
      hwnd = full_handle;
@@ -88,13 +95,17 @@ index 4727d36..6bb0977 100644
  static struct user_api_hook hooked_user_api;
  struct user_api_hook *user_api = &original_user_api;
 diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
-index 1dce5ae..791099d 100644
+index d8cdb73..167ac58 100644
 --- a/dlls/uxtheme/draw.c
 +++ b/dlls/uxtheme/draw.c
-@@ -150,8 +150,32 @@ static BOOL external_shell_taskbar_background(HWND hwnd, HDC dc, const RECT *cli
+@@ -150,18 +150,37 @@ static BOOL external_shell_taskbar_background(HWND hwnd, HDC dc, const RECT *cli
      return SUCCEEDED(result);
  }
  
+-/***********************************************************************
+- *      DrawThemeParentBackground                           (UXTHEME.@)
+- */
+-HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
 +/* The parent that DrawThemeParentBackground is asking for its background, and
 + * which of the two messages it left to DefWindowProc. */
 +struct parent_background
@@ -114,30 +125,41 @@ index 1dce5ae..791099d 100644
 +    pb->unhandled |= msg == WM_ERASEBKGND ? 1 : 2;
 +}
 +
- /***********************************************************************
-  *      DrawThemeParentBackground                           (UXTHEME.@)
-+ *
-+ * On Windows 7 it answers S_FALSE when the parent leaves both WM_ERASEBKGND
-+ * and WM_PRINTCLIENT to DefWindowProc (even if DefWindowProc fills the class
-+ * brush); the themed check boxes and radio buttons then fill with the
-+ * WM_CTLCOLORSTATIC brush, and otherwise leave the parent's background.
-  */
- HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
++/* Lets the parent paint; returns which of the two messages it left to
++ * DefWindowProc, as in struct parent_background. */
++static UINT draw_parent_background(HWND hwnd, HDC hdc, const RECT *prc, BOOL window_dc)
  {
-@@ -159,6 +183,8 @@ HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
+     POINT org, origin = {0, 0};
      HWND hParent;
      HRGN clip = NULL;
      int hasClip = -1;
+-    
+-    TRACE("(%p,%p,%p)\n", hwnd, hdc, prc);
+-    if (external_shell_taskbar_background(hwnd, hdc, prc)) return S_OK;
 +    struct parent_background pb, *prev = NULL;
 +    BOOL track;
-     
-     TRACE("(%p,%p,%p)\n", hwnd, hdc, prc);
-     if (external_shell_taskbar_background(hwnd, hdc, prc)) return S_OK;
-@@ -179,9 +205,21 @@ HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
++
++    if (external_shell_taskbar_background(hwnd, hdc, prc)) return 0;
+     hParent = GetParent(hwnd);
+     if(!hParent)
+         hParent = hwnd;
+@@ -177,11 +196,33 @@ HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
+     /* The parent paints at the child's position; the rectangle, in the
+      * child's coordinates, only clips (tests/theme-parent-background.c on XP). */
      MapWindowPoints(hwnd, hParent, &origin, 1);
++    if (window_dc)
++    {
++        POINT client = {0, 0};
++        RECT window;
++
++        ClientToScreen(hwnd, &client);
++        GetWindowRect(hwnd, &window);
++        origin.x -= client.x - window.left;
++        origin.y -= client.y - window.top;
++    }
      OffsetViewportOrgEx(hdc, -origin.x, -origin.y, &org);
  
-+    track = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && parent_background_tls != TLS_OUT_OF_INDEXES &&
++    track = parent_background_tls != TLS_OUT_OF_INDEXES &&
 +            GetWindowThreadProcessId(hParent, NULL) == GetCurrentThreadId();
 +    if (track)
 +    {
@@ -155,15 +177,79 @@ index 1dce5ae..791099d 100644
      SetViewportOrgEx(hdc, org.x, org.y, NULL);
      if(prc) {
          if(hasClip == 0)
-@@ -190,7 +228,7 @@ HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
+@@ -190,36 +231,57 @@ HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
              SelectClipRgn(hdc, clip);
          DeleteObject(clip);
      }
 -    return S_OK;
-+    return track && pb.unhandled == 3 ? S_FALSE : S_OK;
++    return track ? pb.unhandled : 0;
++}
++
++/***********************************************************************
++ *      DrawThemeParentBackground                           (UXTHEME.@)
++ *
++ * On Windows 7 it answers S_FALSE when the parent leaves both WM_ERASEBKGND
++ * and WM_PRINTCLIENT to DefWindowProc (even if DefWindowProc fills the class
++ * brush); the themed check boxes and radio buttons then fill with the
++ * WM_CTLCOLORSTATIC brush, and otherwise leave the parent's background.
++ */
++HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT *prc)
++{
++    UINT unhandled;
++
++    TRACE("(%p,%p,%p)\n", hwnd, hdc, prc);
++    unhandled = draw_parent_background(hwnd, hdc, prc, FALSE);
++    return yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && unhandled == 3 ? S_FALSE : S_OK;
  }
  
  
+ /***********************************************************************
+  *      DrawThemeParentBackgroundEx                         (UXTHEME.@)
+  *
+- * Windows 7's comctl32 calls it. DTPB_USECTLCOLORSTATIC fills with the brush
+- * that the parent gives for WM_CTLCOLORSTATIC; otherwise the parent paints as
+- * for DrawThemeParentBackground (DTPB_WINDOWDC and DTPB_USEERASEBKGND are the
+- * ways it already uses).
++ * Windows 7's comctl32 calls it. What the parent painted for WM_PRINTCLIENT
++ * (with DTPB_USEERASEBKGND also for WM_ERASEBKGND) stays; otherwise
++ * DTPB_USECTLCOLORSTATIC fills with its WM_CTLCOLORSTATIC brush.
+  */
+ HRESULT WINAPI DrawThemeParentBackgroundEx(HWND hwnd, HDC hdc, DWORD flags, const RECT *prc)
+ {
+     RECT rect;
+     HBRUSH brush;
++    HWND parent;
++    UINT unhandled;
+ 
+     TRACE("(%p,%p,%#lx,%p)\n", hwnd, hdc, flags, prc);
+-    if (flags & DTPB_USECTLCOLORSTATIC)
++    unhandled = draw_parent_background(hwnd, hdc, prc, !!(flags & DTPB_WINDOWDC));
++    if (!(unhandled & 2) || ((flags & DTPB_USEERASEBKGND) && !(unhandled & 1))) return S_OK;
++    if (!(flags & DTPB_USECTLCOLORSTATIC)) return S_FALSE;
++
++    if (!(parent = GetParent(hwnd))) parent = hwnd;
++    brush = (HBRUSH)SendMessageW(parent, WM_CTLCOLORSTATIC, (WPARAM)hdc, (LPARAM)hwnd);
++    if (prc) rect = *prc;
++    else if (flags & DTPB_WINDOWDC)
+     {
+-        HWND parent = GetParent(hwnd) ? GetParent(hwnd) : hwnd;
+-        if ((brush = (HBRUSH)SendMessageW(parent, WM_CTLCOLORSTATIC, (WPARAM)hdc, (LPARAM)hwnd)))
+-        {
+-            if (prc) rect = *prc;
+-            else GetClientRect(hwnd, &rect);
+-            FillRect(hdc, &rect, brush);
+-            return S_OK;
+-        }
++        GetWindowRect(hwnd, &rect);
++        OffsetRect(&rect, -rect.left, -rect.top);
+     }
+-    return DrawThemeParentBackground(hwnd, hdc, (RECT *)prc);
++    else GetClientRect(hwnd, &rect);
++    FillRect(hdc, &rect, brush ? brush : GetSysColorBrush(COLOR_BTNFACE));
++    return S_OK;
+ }
+ 
+ /***********************************************************************
 diff --git a/dlls/uxtheme/main.c b/dlls/uxtheme/main.c
 index 211b6e3..b8f238a 100644
 --- a/dlls/uxtheme/main.c
@@ -183,10 +269,10 @@ index 211b6e3..b8f238a 100644
      }
      return TRUE;
 diff --git a/dlls/uxtheme/system.c b/dlls/uxtheme/system.c
-index d247c5b..1850a77 100644
+index 2676406..ba73f4d 100644
 --- a/dlls/uxtheme/system.c
 +++ b/dlls/uxtheme/system.c
-@@ -2009,6 +2009,7 @@ BOOL WINAPI ThemeHooksInstall(void)
+@@ -2113,6 +2113,7 @@ BOOL WINAPI ThemeHooksInstall(void)
      hooks.pNonClientButtonDraw = UXTHEME_NonClientButtonDraw;
      hooks.pScrollBarDraw = UXTHEME_ScrollBarDraw;
      hooks.pScrollBarWndProc = UXTHEME_ScrollbarWndProc;
@@ -208,10 +294,10 @@ index e10a34a..3eb561e 100644
                                          BOOL unicode);
  
 diff --git a/include/winuser.h b/include/winuser.h
-index faa71d2..fffa552 100644
+index 51cbf43..bfb31c0 100644
 --- a/include/winuser.h
 +++ b/include/winuser.h
-@@ -4878,6 +4878,7 @@ struct user_api_hook
+@@ -4885,6 +4885,7 @@ struct user_api_hook
                                    const struct SCROLL_TRACKING_INFO *, BOOL, BOOL, RECT *, UINT,
                                    INT, INT, INT, BOOL);
      LRESULT (WINAPI *pScrollBarWndProc)(HWND, UINT, WPARAM, LPARAM, BOOL);

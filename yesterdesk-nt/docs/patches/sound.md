@@ -95,6 +95,10 @@ winmm: mmioOpenW opens the file with its Unicode name.
 
 Before: mmioOpenW converted the name to ANSI, so a sound file with characters outside the code page in its name did not open (for example, sounds with Chinese names).
 
+- `MMIO_PARSE` and `MMIO_EXIST` write the full name into the buffer of `mmioOpenW`. They write at most 128 characters, the documented size of the buffer.
+- `MMIO_PARSE` of a longer name fails with `MMIOERR_OUTOFMEMORY`, and `MMIO_EXIST` of a missing file gives `MMIOERR_FILENOTFOUND`. Wine's own tests record both as results of Windows.
+- `MMIO_DELETE` deletes the file. Before, it opened the file.
+
 ## `winmm-playsound-current-first`
 
 Scope: every program (no opt-in)

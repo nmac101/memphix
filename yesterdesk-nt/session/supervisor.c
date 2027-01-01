@@ -1465,14 +1465,19 @@ static void start_guard(void)
         g_free(watch);
     }
     char **saver = strv_new(S.wine, NULL);
+    char *windows_half = bridge("linux-desktop.exe");
+    char **windows_command = is_file(windows_half) ? strv_new(S.wine, windows_half, NULL) : NULL;
+    g_free(windows_half);
     char **idle_command = S.screen_saver && idle_ok ? strv_new(idle, NULL) : NULL;
     char **agent = agent_command();
     ScreenConfig c = { .prefix = S.prefix, .ipc = S.ipc, .logs = S.state, .env = S.env, .saver_command = saver,
+                       .windows_half = windows_command,
                        .idle_command = idle_command, .lock_command = lock, .logind_command = logind,
                        .agent_command = agent, .dpms = S.dpms, .standby = S.xp, .win7 = S.win7, .batteries = -1 };
     S.guard = screen_new(&c);
     screen_start(S.guard);
     g_strfreev(saver);
+    g_strfreev(windows_command);
     g_strfreev(idle_command);
     g_strfreev(agent);
     g_strfreev(lock);

@@ -1,0 +1,103 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] wtsapi32: WTSRegisterSessionNotification
+
+Purpose: programs that do something when the screen is locked or unlocked
+(messengers, password managers, players) hear of it.
+Windows behavior: a window that is registered gets WM_WTSSESSION_CHANGE with
+WTS_SESSION_LOCK or WTS_SESSION_UNLOCK and the session's id. Each registration
+needs its own WTSUnRegisterSessionNotification.
+Wine before: registering succeeded, ending it failed, and no message came.
+Change: the registrations are counted in a property of the window, which goes
+with the window. When the screen is locked or unlocked, the session has
+session/linux-desktop.c --session post the message to the windows with the
+property, message-only windows too.
+Limit: the other events (logon, console connect, ...) do not come: a prefix has
+one session, and the programs start after the logon.
+Evidence: learn.microsoft.com, WTSRegisterSessionNotification and
+WM_WTSSESSION_CHANGE. tests/power-notify.c and tests/power-notify.sh (32 and 64
+bit).
+Scope: all programs; the message in the external shells' sessions.
+---
+ dlls/wtsapi32/wtsapi32.c | 28 +++++++++++++++++++++-------
+ include/wtsapi32.h       |  3 +++
+ 2 files changed, 24 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/wtsapi32/wtsapi32.c b/dlls/wtsapi32/wtsapi32.c
+--- a/dlls/wtsapi32/wtsapi32.c
++++ b/dlls/wtsapi32/wtsapi32.c
+@@ -32,6 +32,8 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(wtsapi);
+ 
++static const WCHAR session_notifyW[] = L"YesterDeskNtSessionNotify";
++
+ static BOOL is_current_session(DWORD id)
+ {
+     DWORD current;
+@@ -719,8 +721,7 @@ BOOL WINAPI WTSQueryUserConfigW(LPWSTR pServerName, LPWSTR pUserName, WTS_CONFIG
+  */
+ BOOL WINAPI WTSRegisterSessionNotification(HWND hWnd, DWORD dwFlags)
+ {
+-    FIXME("Stub %p 0x%08lx\n", hWnd, dwFlags);
+-    return TRUE;
++    return WTSRegisterSessionNotificationEx( WTS_CURRENT_SERVER_HANDLE, hWnd, dwFlags );
+ }
+ 
+ /************************************************************
+@@ -728,8 +729,16 @@ BOOL WINAPI WTSRegisterSessionNotification(HWND hWnd, DWORD dwFlags)
+  */
+ BOOL WINAPI WTSRegisterSessionNotificationEx(HANDLE hServer, HWND hWnd, DWORD dwFlags)
+ {
+-    FIXME("Stub %p %p 0x%08lx\n", hServer, hWnd, dwFlags);
+-    return TRUE;
++    TRACE( "%p %p 0x%08lx\n", hServer, hWnd, dwFlags );
++
++    if (dwFlags > NOTIFY_FOR_ALL_SESSIONS)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++    /* there is one session, and a yesterdesk-nt session tells the windows that have this
++     * (session/linux-desktop.c); it counts, as each call has its WTSUnRegisterSessionNotification */
++    return SetPropW( hWnd, session_notifyW, (char *)GetPropW( hWnd, session_notifyW ) + 1 );
+ }
+ 
+ 
+@@ -821,8 +830,7 @@ BOOL WINAPI WTSTerminateProcess(HANDLE hServer, DWORD ProcessId, DWORD ExitCode)
+  */
+ BOOL WINAPI WTSUnRegisterSessionNotification(HWND hWnd)
+ {
+-    FIXME("Stub %p\n", hWnd);
+-    return FALSE;
++    return WTSUnRegisterSessionNotificationEx( WTS_CURRENT_SERVER_HANDLE, hWnd );
+ }
+ 
+ /************************************************************
+@@ -830,7 +838,13 @@ BOOL WINAPI WTSUnRegisterSessionNotification(HWND hWnd)
+  */
+ BOOL WINAPI WTSUnRegisterSessionNotificationEx(HANDLE hServer, HWND hWnd)
+ {
+-    FIXME("Stub %p %p\n", hServer, hWnd);
++    ULONG_PTR count = (ULONG_PTR)GetPropW( hWnd, session_notifyW );
++
++    TRACE( "%p %p\n", hServer, hWnd );
++
++    if (count > 1) return SetPropW( hWnd, session_notifyW, (HANDLE)(count - 1) );
++    if (count) return RemovePropW( hWnd, session_notifyW ) != NULL;
++    SetLastError( IsWindow( hWnd ) ? ERROR_INVALID_PARAMETER : ERROR_INVALID_WINDOW_HANDLE );
+     return FALSE;
+ }
+ 
+diff --git a/include/wtsapi32.h b/include/wtsapi32.h
+--- a/include/wtsapi32.h
++++ b/include/wtsapi32.h
+@@ -231,6 +231,9 @@ DECL_WINELIB_TYPE_AW(PWTSINFO)
+ #define WTS_CURRENT_SESSION (~0u)
+ #define WTS_ANY_SESSION ((DWORD)-2)
+ 
++#define NOTIFY_FOR_THIS_SESSION 0
++#define NOTIFY_FOR_ALL_SESSIONS 1
++
+ void WINAPI WTSCloseServer(HANDLE);
+ BOOL WINAPI WTSConnectSessionA(ULONG, ULONG, PSTR, BOOL);
+ BOOL WINAPI WTSConnectSessionW(ULONG, ULONG, PWSTR, BOOL);

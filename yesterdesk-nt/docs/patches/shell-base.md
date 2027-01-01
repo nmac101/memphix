@@ -462,3 +462,19 @@ The desktop window is excluded.
 Before: opening an already open folder again from "ファイル名を指定して実行" (Run) or from the Start menu did not bring the folder to the front.
 
 Source: LunaticOS L0057
+
+## `dlls-external-screen-saver-question`
+
+Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
+
+user32, winex11: a program can refuse the session's screen saver, and start it.
+
+- When the waiting time is over, `session/screen.c` runs `linux-desktop.exe --saver SECURE XID`. It marks the active window with a property and sends it `WM_SYSCOMMAND` with `SC_SCREENSAVE` (and `SCF_ISSECURE` with a password). `DefWindowProc` takes the property away, and the screen saver starts. If the property is still there, the program refused.
+- A Linux window in front, no window, a disabled one, and a program that does not answer in 2 seconds do not keep the screen saver away.
+- On Windows 7, a password required by policy (`ScreenSaverIsSecure`) means that no program is asked. XP asks then too.
+- After a refusal the window is asked again after the same waiting time.
+- A program that sends the message itself starts the session's screen saver (the word `saver` in `lock-request`).
+
+Before: the session started the screen saver without asking, also over a film.
+
+Evidence: `tests/saver-question.sh`, `tests/screen_guard.py`.

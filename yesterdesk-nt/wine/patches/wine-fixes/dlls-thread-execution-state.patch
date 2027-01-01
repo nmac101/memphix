@@ -1,42 +1,51 @@
 From: YesterDesk <yesterdesk@localhost>
-Subject: [PATCH] server, ntdll, kernel32: SetThreadExecutionState keeps the system awake
+Subject: [PATCH] server, ntdll, kernel32, winex11: SetThreadExecutionState keeps the system or the display awake
 
 Purpose: a video player, a presentation or a long job that asks for it is not
-interrupted by the session's screen saver, by the monitor's power saving or
-by Power Options' standby.
+interrupted by the monitor's power saving or by Power Options' standby.
 Windows behavior: as documented for SetThreadExecutionState. Each thread has
 a state. With ES_CONTINUOUS the flags last until the thread calls again with
 ES_CONTINUOUS or ends; without it they reset the idle timers once. The
 return value is the state before, NULL (0) on failure. ES_USER_PRESENT
-fails; ES_AWAYMODE_REQUIRED needs ES_CONTINUOUS.
+fails; ES_AWAYMODE_REQUIRED needs ES_CONTINUOUS. ES_SYSTEM_REQUIRED keeps the
+system working, ES_DISPLAY_REQUIRED the display on, and "this function does
+not stop the screen saver from executing".
 Wine before: one value for the whole process was stored, with a made-up first
 value, and nothing else happened: the idle time went on.
-Change: wineserver keeps the state of each thread. ES_SYSTEM_REQUIRED and
-ES_DISPLAY_REQUIRED send the desktop window the message that dinput sends
-for a joystick (its driver calls XResetScreenSaver, which sets back the
-counter that session/idle-watch.c follows), at once and, while a thread
-holds one of them with ES_CONTINUOUS, every 30 seconds: the shortest idle
-time to choose is a minute. There is one timer for all threads, and only as
-long as one holds: an idle machine is not woken up. A thread that ends or is
-killed lets go. The state at first is ES_CONTINUOUS.
-Limit: X has one idle time, so that ES_SYSTEM_REQUIRED alone keeps the
-display on as well, which Windows does not do.
+Change: wineserver keeps the state of each thread and counts the threads that
+hold the system and the display. When that changes, and for a call without
+ES_CONTINUOUS, the desktop windows get the message that dinput sends for a
+joystick, with what is held. X has one idle time for everything, so in a
+yesterdesk-nt session the X11 driver does not touch it: it writes what is held
+to the root window's property _YESTERDESK_NT_AWAKE for session/idle-watch.c,
+which has one waiting time each for the screen saver, the display and standby.
+Only while that program owns the selection _YESTERDESK_NT_IDLE_WATCH; the
+driver calls XResetScreenSaver otherwise, which holds off all three. For that
+case the message comes again every 30 seconds while something is held: the
+shortest idle time to choose is a minute. There is one timer for all threads,
+and only as long as one holds: an idle machine is not woken up. A thread that
+ends or is killed lets go. The state at first is ES_CONTINUOUS.
+Limit: outside such a session the screen saver is held off as well. One
+prefix at a time can hold something in an X session.
 Evidence: learn.microsoft.com, SetThreadExecutionState. tests/execution-state.c
-(32 and 64 bit): 7 of 8 checks failed before. With "hold" and tests/x-idle.c
-in Xvfb the idle time passed 39 s before; now it goes back to 0 at once and
-every 30 s, and grows again once the thread ends or the program is killed.
-Scope: all programs.
+(32 and 64 bit): 7 of 8 checks failed before. tests/awake-state.sh with it, a
+real idle-watch and Xvfb (32 and 64 bit): all 6 checks pass, 4 failed with
+XResetScreenSaver for everything. tests/idle_watch.py: the three waiting times.
+Scope: all programs; the property only in the external shells' sessions.
 ---
- dlls/kernel32/powermgnt.c      |  3 +-
- dlls/ntdll/unix/system.c       | 21 ++++++++++----
- include/wine/server_protocol.h | 19 +++++++++++-
+ dlls/kernel32/powermgnt.c      |  3 +--
+ dlls/ntdll/unix/system.c       | 21 ++++++++++-----
+ dlls/winex11.drv/window.c      | 42 ++++++++++++++++++++++++++++++
+ dlls/winex11.drv/x11drv.h      |  2 ++
+ dlls/winex11.drv/x11drv_main.c |  2 ++
+ include/wine/server_protocol.h | 19 +++++++++++++-
  include/winnt.h                |  1 +
- server/protocol.def            |  8 +++++
- server/request_handlers.h      |  6 ++++
- server/request_trace.h         | 13 +++++++++
- server/thread.c                | 63 ++++++++++++++++++++++++++++++++++++++++
+ server/protocol.def            |  8 ++++++
+ server/request_handlers.h      |  6 +++++
+ server/request_trace.h         | 13 ++++++++++
+ server/thread.c                | 56 ++++++++++++++++++++++++++++++++++++++++
  server/thread.h                |  1 +
- 9 files changed, 126 insertions(+), 9 deletions(-)
+ 12 files changed, 165 insertions(+), 9 deletions(-)
 
 diff --git a/dlls/kernel32/powermgnt.c b/dlls/kernel32/powermgnt.c
 --- a/dlls/kernel32/powermgnt.c
@@ -88,6 +97,90 @@ diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
 +    SERVER_END_REQ;
 +    return status;
  }
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -3163,6 +3163,33 @@ void X11DRV_SetDesktopWindow( HWND hwnd )
+ #define WM_WINE_DELETE_TAB      (WM_USER + 1)
+ #define WM_WINE_ADD_TAB         (WM_USER + 2)
+ 
++/* Tell the session's idle-watch (session/idle-watch.c), which follows this
++ * property of the root window, what programs keep awake: a window that is gone
++ * when this desktop is, and the ES_* flags that are held and those whose time
++ * starts afresh. FALSE: there is none. */
++static BOOL tell_idle_watch( HWND hwnd, UINT held, UINT once )
++{
++    unsigned long state[3] = { (unsigned long)NtUserGetProp( hwnd, clip_window_prop ), held, once };
++    unsigned long count, remaining, *old = NULL;
++    BOOL same = FALSE;
++    Atom type;
++    int format;
++
++    if (!XGetSelectionOwner( gdi_display, x11drv_atom(_YESTERDESK_NT_IDLE_WATCH) )) return FALSE;
++    /* the server repeats what is held: nothing new wakes nobody */
++    if (!once && !XGetWindowProperty( gdi_display, root_window, x11drv_atom(_YESTERDESK_NT_AWAKE), 0, 3, False,
++                                      XA_CARDINAL, &type, &format, &count, &remaining, (unsigned char **)&old ))
++        same = format == 32 && count == 3 && old[0] == state[0] && old[1] == held;
++    if (old) XFree( old );
++    if (!same)
++    {
++        XChangeProperty( gdi_display, root_window, x11drv_atom(_YESTERDESK_NT_AWAKE), XA_CARDINAL, 32,
++                         PropModeReplace, (unsigned char *)state, 3 );
++        XFlush( gdi_display );
++    }
++    return TRUE;
++}
++
+ /**********************************************************************
+  *           DesktopWindowProc   (X11DRV.@)
+  */
+@@ -3173,7 +3200,22 @@ LRESULT X11DRV_DesktopWindowProc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
+     case WM_WINE_NOTIFY_ACTIVITY:
+     {
+         static ULONG last = 0;
++        static UINT last_held;
+         ULONG now = NtGetTickCount();
++        UINT held = wp & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
++
++        /* wp is 0 for activity (dinput), or else what SetThreadExecutionState holds, as is lp for once.
++         * Programs may ask for once all the time. */
++        if (wp && yesterdesk_nt_external_shell())
++        {
++            static ULONG last_once[4];
++            UINT once = lp & 3;
++
++            if (held == last_held && once && now - last_once[once] < 5000) break;
++            last_once[once] = now;
++            last_held = held;
++            if (tell_idle_watch( hwnd, held, once )) break;
++        }
+         /* calling XResetScreenSaver too often can cause performance
+          * problems, so throttle it */
+         if (now > last + 5000)
+diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -544,6 +544,8 @@ enum x11drv_atoms
+     XATOM__GTK_WORKAREAS_D0,
+     XATOM__XEMBED,
+     XATOM__XEMBED_INFO,
++    XATOM__YESTERDESK_NT_AWAKE,
++    XATOM__YESTERDESK_NT_IDLE_WATCH,
+     XATOM_XdndAware,
+     XATOM_XdndEnter,
+     XATOM_XdndPosition,
+diff --git a/dlls/winex11.drv/x11drv_main.c b/dlls/winex11.drv/x11drv_main.c
+--- a/dlls/winex11.drv/x11drv_main.c
++++ b/dlls/winex11.drv/x11drv_main.c
+@@ -162,6 +162,8 @@ const char * const X11DRV_atom_names[NB_XATOMS - FIRST_XATOM] =
+     "_GTK_WORKAREAS_D0",
+     "_XEMBED",
+     "_XEMBED_INFO",
++    "_YESTERDESK_NT_AWAKE",
++    "_YESTERDESK_NT_IDLE_WATCH",
+     "XdndAware",
+     "XdndEnter",
+     "XdndPosition",
 diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
 --- a/include/wine/server_protocol.h
 +++ b/include/wine/server_protocol.h
@@ -268,54 +361,47 @@ diff --git a/server/thread.c b/server/thread.c
      thread->bypass_proc_suspend = 0;
      thread->desktop_users   = 0;
      thread->token           = NULL;
-@@ -604,6 +608,56 @@ static struct list *thread_get_kernel_obj_list( struct object *obj )
+@@ -604,6 +608,49 @@ static struct list *thread_get_kernel_obj_list( struct object *obj )
      return &thread->kernel_object;
  }
  
 +/* the shortest idle time that the screen saver and the power schemes have is a minute */
 +static const timeout_t awake_interval = -30 * TICKS_PER_SEC;
 +static struct timeout_user *awake_timeout;  /* only while a thread keeps something awake */
-+static unsigned int awake_threads;
++static unsigned int awake_system, awake_display;  /* how many threads do */
 +
-+static int is_awake( unsigned int state )
++/* the idle time is the display server's: tell the drivers of the desktop windows
++ * what is kept awake, and what starts to wait afresh now (ES_* flags) */
++static void notify_awake( unsigned int once )
 +{
-+    return !!(state & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED));
-+}
++    unsigned int held = (awake_system ? ES_SYSTEM_REQUIRED : 0) | (awake_display ? ES_DISPLAY_REQUIRED : 0);
++    struct winstation *winstation = get_visible_winstation();
++    struct desktop *desktop;
 +
-+/* the idle time is the display server's: the driver of the desktop window resets it */
-+static void reset_idle_time( struct thread *thread )
-+{
-+    struct desktop *desktop = thread->desktop ? get_thread_desktop( thread, 0 ) : NULL;
-+    struct winstation *winstation;
-+
-+    /* services and programs without windows have no desktop on the screen */
-+    if (desktop && !desktop->top_window)
-+    {
-+        release_object( desktop );
-+        desktop = NULL;
-+    }
-+    if (!desktop && (winstation = get_visible_winstation())) desktop = get_input_desktop( winstation );
-+    if (!desktop) return;
-+    post_desktop_message( desktop, WM_USER /* WM_WINE_NOTIFY_ACTIVITY */, 0, 0 );
-+    release_object( desktop );
++    if (!winstation) return;
++    LIST_FOR_EACH_ENTRY( desktop, &winstation->desktops, struct desktop, entry )
++        post_desktop_message( desktop, WM_USER /* WM_WINE_NOTIFY_ACTIVITY */, ES_CONTINUOUS | held, once );
 +}
 +
 +static void keep_awake( void *private )
 +{
-+    struct thread *thread;
-+
-+    LIST_FOR_EACH_ENTRY( thread, &thread_list, struct thread, entry )
-+        if (is_awake( thread->execution_state )) reset_idle_time( thread );
++    notify_awake( 0 );
 +    awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
 +}
 +
 +static void set_execution_state( struct thread *thread, unsigned int state )
 +{
-+    awake_threads += is_awake( state ) - is_awake( thread->execution_state );
++    unsigned int old_state = thread->execution_state;
++
++    awake_system += !!(state & ES_SYSTEM_REQUIRED) - !!(old_state & ES_SYSTEM_REQUIRED);
++    awake_display += !!(state & ES_DISPLAY_REQUIRED) - !!(old_state & ES_DISPLAY_REQUIRED);
 +    thread->execution_state = state;
-+    if (awake_threads && !awake_timeout)
++    /* the time begins when a state is set, and again when it ends */
++    state = (state | old_state) & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
++    if (state) notify_awake( state );
++    if ((awake_system || awake_display) && !awake_timeout)
 +        awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
-+    else if (!awake_threads && awake_timeout)
++    else if (!awake_system && !awake_display && awake_timeout)
 +    {
 +        remove_timeout_user( awake_timeout );
 +        awake_timeout = NULL;
@@ -325,7 +411,7 @@ diff --git a/server/thread.c b/server/thread.c
  /* cleanup everything that is no longer needed by a dead thread */
  /* used by destroy_thread and kill_thread */
  static void cleanup_thread( struct thread *thread )
-@@ -611,6 +665,7 @@ static void cleanup_thread( struct thread *thread )
+@@ -611,6 +658,7 @@ static void cleanup_thread( struct thread *thread )
      int i;
  
      cleanup_thread_completion( thread );
@@ -333,7 +419,7 @@ diff --git a/server/thread.c b/server/thread.c
      if (thread->context)
      {
          thread->context->status = STATUS_ACCESS_DENIED;
-@@ -1905,6 +1960,14 @@ DECL_HANDLER(set_thread_info)
+@@ -1905,6 +1953,14 @@ DECL_HANDLER(set_thread_info)
      }
  }
  
@@ -341,8 +427,8 @@ diff --git a/server/thread.c b/server/thread.c
 +DECL_HANDLER(set_thread_execution_state)
 +{
 +    reply->old_state = current->execution_state;
-+    if (is_awake( req->state )) reset_idle_time( current );
 +    if (req->state & ES_CONTINUOUS) set_execution_state( current, req->state );
++    else if (req->state & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)) notify_awake( req->state );
 +}
 +
  /* suspend a thread */

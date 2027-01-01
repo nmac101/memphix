@@ -15,7 +15,7 @@ dlls: adds the functions that the Windows 7 explorer, shell32 and others import.
 
 - ntdll: WinSqm*, ShipAssert, RtlSetEnvironmentVar.
 - user32: CalculatePopupWindowPosition and others.
-- kernel32: CheckElevation and others.
+- kernel32: CheckElevation and others. GetDurationFormat and GetDurationFormatEx follow the documented format pictures (`tests/duration-format.c`).
 - kernelbase: LoadStringByReference.
 - winsta: WinStationIsSessionRemoteable.
 - 64-bit oleaut32: the NDR64 names (NDR = Network Data Representation).
@@ -66,6 +66,8 @@ Scope: every program (no opt-in)
 advapi32: adds SaferiIsExecutableFileType, which Windows 7 ShellExecute calls.
 
 Before: without the function, the process exited when it opened a file.
+
+As documented, `bFromShellExecute` leaves .exe files out (`tests/saferi-file-type.c`).
 
 ## `xmllite-utf16-input`
 
@@ -246,6 +248,8 @@ uxtheme: lets the Windows 7 taskbar draw the notification area and clock itself.
 
 - With `YESTERDESK_NT_SHELL=win7`, the patch does not apply `uxtheme-external-taskbar-background` (drawing only the notification area background in DrawThemeParentBackground) or `uxtheme-external-clock` (clock replacement). Reason: the Windows 7 notification area background is translucent, it became black, and the time appeared twice.
 - Implements the following as documented: BP_PAINTPARAMS of BeginBufferedPaint (BPPF_ERASE, prcExclude, AlphaBlend with pBlendFunction), BufferedPaintClear, BufferedPaintSetAlpha.
+
+- The excluded rectangle stays as it is on the target. BufferedPaintClear gives E_FAIL for a NULL buffer, BeginBufferedPaint fails without a place for the DC, and monochrome buffers have a black and a white (`tests/buffered-animation.c`).
 
 ## `dlls-external-win7-start-button`
 
@@ -522,6 +526,8 @@ dwmapi: in the Windows 7 shell, DwmIsCompositionEnabled returns FALSE to all pro
 
 Before: the Paint and WordPad ribbons were moved down by the height of a glass title bar and left an empty band.
 
+For the same programs, DwmExtendFrameIntoClientArea, DwmEnableBlurBehindWindow, DwmSetWindowAttribute and DwmRegisterThumbnail return DWM_E_COMPOSITIONDISABLED. After S_OK, a program paints its frame black for the glass (`tests/dwm-basic.c`).
+
 ## `uxtheme-win7-ribbon-title-bar`
 
 Scope: external-shell sessions (`YESTERDESK_NT_SHELL=win7`, 64-bit programs)
@@ -576,3 +582,18 @@ Scope: Windows 7 shell; only contexts created from a manifest inside an .exe
 user32: runs window procedures in the activation context (the Common Controls 6 specification) that was active when the window was created.
 
 Before: Windows 7 mmc.exe activates the context only while it creates its main window, so the inner trees and lists became Wine version 5, and it stopped with "新しいドキュメントを作成できません" ("Cannot create a new document").
+
+## `comctl32-win7-fades`
+
+Scope: external-shell sessions (`YESTERDESK_NT_SHELL=win7`), comctl32 version 6
+
+comctl32: buttons, check boxes, radio buttons, command links and drop-down lists fade between their states, for the durations that the style gives.
+
+- The pulse of the default button is made of two such fades. Its own timer is gone.
+- Fades, the pulse and the glow of progress bars follow the animation settings (SPI_GETCLIENTAREAANIMATION, SPI_GETUIEFFECTS).
+- The glow's timer stops while the progress bar is not visible. No timer runs while nothing fades.
+- Edit borders, scroll bars, toolbars, tabs and headers do not fade.
+
+Before: the states changed at once, and the pulse and the glow ran even when animations were off.
+
+Evidence: `tests/button-fade.c`.

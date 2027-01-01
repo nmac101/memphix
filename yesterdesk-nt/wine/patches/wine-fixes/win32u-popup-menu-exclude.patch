@@ -1,0 +1,82 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: TrackPopupMenuEx keeps the menu off the excluded rectangle
+
+Purpose: the menu of a toolbar's drop-down button near the bottom of the
+screen covered the button.
+Windows behavior: the menu does not overlap TPMPARAMS' rcExclude when there
+is room: with TPM_VERTICAL it keeps the vertical side that was asked for, or
+goes to the other one, before it moves to the left or right; without, left
+or right come first.
+Wine before: the rectangle only kept mouse clicks from closing the menu.
+Change: place the menu beside the rectangle by the rules measured on Windows
+7 for CalculatePopupWindowPosition (user32-win7-calculate-popup-position),
+whose flags are documented to be the same.
+Evidence: tests/popup-exclude.c: six of seven places covered the rectangle,
+now none does.
+Scope: every program that gives TPMPARAMS. Other menus open as before.
+---
+ dlls/win32u/menu.c | 30 +++++++++++++++++++++++++++---
+ 1 file changed, 27 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
+index 04e3768..8a254e8 100644
+--- a/dlls/win32u/menu.c
++++ b/dlls/win32u/menu.c
+@@ -3621,7 +3621,7 @@ static void calc_popup_menu_size( struct menu *menu, UINT max_height )
+ }
+ 
+ static BOOL show_popup( HWND owner, HMENU hmenu, UINT id, UINT flags,
+-                        int x, int y, INT xanchor, INT yanchor )
++                        int x, int y, INT xanchor, INT yanchor, const RECT *exclude )
+ {
+     struct menu *menu;
+     MONITORINFO info;
+@@ -3671,6 +3671,30 @@ static BOOL show_popup( HWND owner, HMENU hmenu, UINT id, UINT flags,
+     }
+     if (y < info.rcWork.top) y = info.rcWork.top;
+ 
++    /* beside TPMPARAMS' rectangle, by the rules of user32's CalculatePopupWindowPosition */
++    if (exclude && x < exclude->right && exclude->left < x + menu->Width &&
++        y < exclude->bottom && exclude->top < y + menu->Height)
++    {
++        int across[2] = { exclude->right, exclude->left - menu->Width };
++        int down[2] = { exclude->bottom, exclude->top - menu->Height };
++        BOOL vertical = !!(flags & TPM_VERTICAL);
++        int i, pass;
++
++        for (pass = 0; pass < 2; pass++, vertical = !vertical)
++        {
++            for (i = 0; i < 2; i++)
++            {
++                int new_x = across[i ^ !!(flags & TPM_RIGHTALIGN)], new_y = down[i ^ !!(flags & TPM_BOTTOMALIGN)];
++
++                if (vertical && new_y >= info.rcWork.top && new_y + menu->Height <= info.rcWork.bottom) y = new_y;
++                else if (!vertical && new_x >= info.rcWork.left && new_x + menu->Width <= info.rcWork.right) x = new_x;
++                else continue;
++                break;
++            }
++            if (i < 2) break;
++        }
++    }
++
+     if (!top_popup)
+     {
+         top_popup = menu->hWnd;
+@@ -4043,7 +4067,7 @@ static HMENU show_sub_popup( HWND owner, HMENU hmenu, BOOL select_first, UINT fl
+     flags &= ~(TPM_CENTERALIGN | TPM_RIGHTALIGN | TPM_VCENTERALIGN | TPM_BOTTOMALIGN);
+     init_popup( owner, item->hSubMenu, flags );
+     show_popup( owner, item->hSubMenu, menu->FocusedItem, flags,
+-                rect.left, rect.top, rect.right, rect.bottom );
++                rect.left, rect.top, rect.right, rect.bottom, NULL );
+     if (select_first) move_selection( owner, item->hSubMenu, ITEM_NEXT );
+     return item->hSubMenu;
+ }
+@@ -5179,7 +5203,7 @@ BOOL WINAPI NtUserTrackPopupMenuEx( HMENU handle, UINT flags, INT x, INT y, HWND
+             init_sys_menu_popup( handle, get_window_long( hwnd, GWL_STYLE ),
+                                  get_class_long( hwnd, GCL_STYLE, FALSE ));
+ 
+-        if (show_popup( hwnd, handle, 0, flags, x, y, 0, 0 ))
++        if (show_popup( hwnd, handle, 0, flags, x, y, 0, 0, params ? &params->rcExclude : NULL ))
+             ret = track_menu( handle, flags | TPM_POPUPMENU, 0, 0, hwnd,
+                               params ? &params->rcExclude : NULL );
+         exit_tracking( hwnd, TRUE );

@@ -26,16 +26,18 @@ Scope: shells only (yesterdesk_nt_external_shell). Needs
 winex11-adapter-name-from-udev (wine/udev_names.h) and
 mountmgr-ports-come-and-go (the ports).
 ---
- dlls/setupapi/Makefile.in        |    1 
- dlls/setupapi/devinst.c          |    4 
- dlls/setupapi/linuxdevs.c        |  507 +++++++++++++++++++++++++++++++++++++++
- dlls/setupapi/setupapi_private.h |    5 
+ dlls/setupapi/Makefile.in        |   1 +
+ dlls/setupapi/devinst.c          |   4 +-
+ dlls/setupapi/linuxdevs.c        | 507 +++++++++++++++++++++++++++++++++++++
+ dlls/setupapi/setupapi_private.h |   5 +
  4 files changed, 516 insertions(+), 1 deletion(-)
+ create mode 100644 dlls/setupapi/linuxdevs.c
 
 diff --git a/dlls/setupapi/Makefile.in b/dlls/setupapi/Makefile.in
+index ccc908e..12aa1b7 100644
 --- a/dlls/setupapi/Makefile.in
 +++ b/dlls/setupapi/Makefile.in
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,7 @@ SOURCES = \
  	fakedll.c \
  	inputdevs.c \
  	install.c \
@@ -44,9 +46,10 @@ diff --git a/dlls/setupapi/Makefile.in b/dlls/setupapi/Makefile.in
  	netadapters.c \
  	parser.c \
 diff --git a/dlls/setupapi/devinst.c b/dlls/setupapi/devinst.c
+index be824a2..a45e05a 100644
 --- a/dlls/setupapi/devinst.c
 +++ b/dlls/setupapi/devinst.c
-@@ -2681,6 +2681,7 @@
+@@ -2699,6 +2699,7 @@ HDEVINFO WINAPI SetupDiGetClassDevsExW(const GUID *class, PCWSTR enumstr, HWND p
          {
              yesterdesk_nt_net_adapters(class);
              yesterdesk_nt_input_devices(class);
@@ -54,8 +57,8 @@ diff --git a/dlls/setupapi/devinst.c b/dlls/setupapi/devinst.c
              SETUPDI_EnumerateDevices(set, class, enumstr, flags);
          }
      }
-@@ -6111,7 +6112,8 @@
-     if (devnode >= devinst_table_size || !devinst_table[devnode]) return CR_INVALID_DEVNODE;
+@@ -6124,7 +6125,8 @@ CONFIGRET WINAPI CM_Get_DevNode_Status_Ex(ULONG *status, ULONG *problem, DEVINST
+     if (!is_root_devinst(devnode) && !device_is_registered(devinst_table[devnode])) return CR_NO_SUCH_DEVNODE;
      *status = DN_DRIVER_LOADED | DN_STARTED | DN_NT_ENUMERATOR | DN_NT_DRIVER;
      if (is_root_devinst(devnode)) *status |= DN_ROOT_ENUMERATED;
 -    else if (!yesterdesk_nt_input_device(devinst_table[devnode])) *status |= DN_DISABLEABLE;
@@ -66,6 +69,7 @@ diff --git a/dlls/setupapi/devinst.c b/dlls/setupapi/devinst.c
  
 diff --git a/dlls/setupapi/linuxdevs.c b/dlls/setupapi/linuxdevs.c
 new file mode 100644
+index 0000000..63cb831
 --- /dev/null
 +++ b/dlls/setupapi/linuxdevs.c
 @@ -0,0 +1,507 @@
@@ -577,9 +581,10 @@ new file mode 100644
 +    return !RegGetValueW( HKEY_LOCAL_MACHINE, path, MARK, RRF_RT_REG_SZ, NULL, NULL, NULL );
 +}
 diff --git a/dlls/setupapi/setupapi_private.h b/dlls/setupapi/setupapi_private.h
+index 11e5e9e..a78905d 100644
 --- a/dlls/setupapi/setupapi_private.h
 +++ b/dlls/setupapi/setupapi_private.h
-@@ -108,6 +108,11 @@
+@@ -108,6 +108,11 @@ BOOL WINAPI pSetupLoadIndirectString( const WCHAR *source, WCHAR *buffer, DWORD
  extern void yesterdesk_nt_input_devices( const GUID *class_guid );
  extern BOOL yesterdesk_nt_input_device( const WCHAR *instance_id );
  

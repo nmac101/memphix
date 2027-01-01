@@ -21,6 +21,8 @@ typedef struct {
     const char *prefix, *ipc, *logs;
     char **env;
     char **saver_command;   /* runs a Windows program (the session's Wine) */
+    char **windows_half;    /* session/linux-desktop.c, which asks the active window before a screen saver and
+                             * tells programs of the lock; NULL: left out */
     char **idle_command, **lock_command, **logind_command, **agent_command; /* NULL: left out */
     int dpms;
     bool standby;
@@ -63,7 +65,7 @@ void screen_free(Screen *s);
 
 /* For tests/screen_guard.py (through ctypes) */
 int screen_test_fds(Screen *s, int *fds, int size);
-/* The pid of "idle", "lock", "standby", "agent" or "saver", 0 for none. */
+/* The pid of "idle", "lock", "standby", "agent", "saver", "asker" or "teller", 0 for none. */
 int screen_test_pid(Screen *s, const char *which);
 /* screen_close, ending each process alone. */
 void screen_test_close(Screen *s);

@@ -73,6 +73,7 @@ Audio tracks:
 ### Screen saver and lock screen (X11)
 
 - `session/screen.c` starts the screen saver (a .scr with `/s`) and the lock screen, based on notices from `session/idle-watch.c` (the IDLETIME counter of the X SYNC extension) and the settings in the prefix's `user.reg` (XP's Display Properties, Windows 7's screen saver settings).
+- Before the screen saver, `session/screen.c` asks the active Windows program (`linux-desktop.exe --saver`, patch `dlls-external-screen-saver-question`). When the screen is locked or unlocked, it tells the programs that registered for it (`linux-desktop.exe --session`, patch `wtsapi32-session-notifications`).
 - The XP lock screen (`greeter/xp-lock.c`) keeps one instance waiting hidden and shows it immediately at lock time.
 - The Windows 7 and ReactOS lock screens (`greeter/shell-lock.c`, same exchange) are started at lock time and use no memory while not locked.
 - The Windows 7 one is the Win+L screen (user tile, "ロックしています" (Locked), password, "ユーザーの切り替え" (Switch User); drawn by the logon screen's `greeter/w7logon.c`, at positions measured on a real machine).

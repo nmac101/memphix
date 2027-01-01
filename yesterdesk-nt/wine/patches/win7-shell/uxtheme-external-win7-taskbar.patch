@@ -18,38 +18,44 @@ BeginBufferedPaint ignored BP_PAINTPARAMS, and BufferedPaintClear and
 BufferedPaintSetAlpha were stubs.
 Change: with YESTERDESK_NT_SHELL=win7 neither XP change applies. As documented
 for BeginBufferedPaint: BPPF_ERASE starts the buffer as ARGB 0, prcExclude
-is excluded from the buffer's clip, and with pBlendFunction
+is excluded from the buffer's clip and stays as it is on the target, and with pBlendFunction
 EndBufferedPaint alpha blends the buffer onto the target instead of
 copying it. BufferedPaintClear sets ARGB 0 and BufferedPaintSetAlpha sets
-the alpha of the rectangle (the whole buffer when it is NULL). The BPPF_*
+the alpha of the rectangle (the whole buffer when it is NULL); for a NULL
+buffer BufferedPaintClear gives E_FAIL, as on Windows (Wine's own test).
+BeginBufferedPaint without a place for the DC fails instead of ending the
+program, and a monochrome buffer has a black and a white. The BPPF_*
 values are added to uxtheme.h.
 Evidence: Windows 7 SP1 x64 explorer.exe shows the taskbar background
 under the notification area and the time and date once.
+tests/buffered-animation.c: the excluded rectangle keeps its pixels (it
+became black), and monochrome buffers show what was drawn.
 Scope: the XP changes are only left out with YESTERDESK_NT_SHELL=win7. The
 buffered paint functions apply to all programs; neither Wine nor the XP
 and ReactOS shell modules call them.
 ---
- dlls/uxtheme/buffer.c | 106 +++++++++++++++++++++++++++++++++++++++++++-------
+ dlls/uxtheme/buffer.c | 130 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---------
  dlls/uxtheme/clock.c  |   2 +-
- dlls/uxtheme/draw.c   |   4 +-
- include/uxtheme.h     |   4 ++
- 4 files changed, 101 insertions(+), 15 deletions(-)
+ dlls/uxtheme/draw.c   |   4 ++-
+ include/uxtheme.h     |   4 +++
+ 4 files changed, 122 insertions(+), 18 deletions(-)
 
 diff --git a/dlls/uxtheme/buffer.c b/dlls/uxtheme/buffer.c
-index 7003d3d..59e7244 100644
+index 7003d3d..9970146 100644
 --- a/dlls/uxtheme/buffer.c
 +++ b/dlls/uxtheme/buffer.c
-@@ -40,6 +40,9 @@ struct paintbuffer
+@@ -40,6 +40,10 @@ struct paintbuffer
      HBITMAP bitmap;
      RECT rect;
      void *bits;
 +    BP_BUFFERFORMAT format;
 +    BOOL blend;
 +    BLENDFUNCTION blendfunc;
++    RECT exclude;
  };
  
  static void free_paintbuffer(struct paintbuffer *buffer)
-@@ -91,13 +94,19 @@ HPAINTBUFFER WINAPI BeginBufferedPaint(HDC targetdc, const RECT *rect,
+@@ -91,13 +95,20 @@ HPAINTBUFFER WINAPI BeginBufferedPaint(HDC targetdc, const RECT *rect,
      if (!targetdc || IsRectEmpty(rect))
          return NULL;
  
@@ -59,7 +65,8 @@ index 7003d3d..59e7244 100644
 +        FIXME("BPPF_NONCLIENT is ignored\n");
  
 -    buffer = malloc(sizeof(*buffer));
-+    buffer = calloc(1, sizeof(*buffer));
++    if (!(buffer = calloc(1, sizeof(*buffer))))
++        return NULL;
      buffer->targetdc = targetdc;
      buffer->rect = *rect;
 +    buffer->format = format;
@@ -72,44 +79,76 @@ index 7003d3d..59e7244 100644
  
      switch (format)
      {
-@@ -137,6 +146,14 @@ HPAINTBUFFER WINAPI BeginBufferedPaint(HDC targetdc, const RECT *rect,
+@@ -117,6 +128,7 @@ HPAINTBUFFER WINAPI BeginBufferedPaint(HDC targetdc, const RECT *rect,
+         bmi->bmiHeader.biBitCount = format == BPBF_TOPDOWNMONODIB ? 1 : 32;
+         bmi->bmiHeader.biPlanes = 1;
+         bmi->bmiHeader.biCompression = BI_RGB;
++        if (format == BPBF_TOPDOWNMONODIB) *(DWORD *)&bmi->bmiColors[1] = 0xffffff;
+         buffer->bitmap = CreateDIBSection(buffer->memorydc, bmi, DIB_RGB_COLORS, &buffer->bits, NULL, 0);
+         break;
+     default:
+@@ -137,11 +149,47 @@ HPAINTBUFFER WINAPI BeginBufferedPaint(HDC targetdc, const RECT *rect,
      IntersectClipRect(buffer->memorydc, rect->left, rect->top, rect->right, rect->bottom);
      DeleteObject(SelectObject(buffer->memorydc, buffer->bitmap));
  
+-    *retdc = buffer->memorydc;
 +    if (params && params->prcExclude)
-+        ExcludeClipRect(buffer->memorydc, params->prcExclude->left, params->prcExclude->top,
-+                        params->prcExclude->right, params->prcExclude->bottom);
++    {
++        buffer->exclude = *params->prcExclude;
++        ExcludeClipRect(buffer->memorydc, buffer->exclude.left, buffer->exclude.top,
++                        buffer->exclude.right, buffer->exclude.bottom);
++    }
 +
 +    /* BPPF_ERASE: the buffer starts as ARGB = 0. */
 +    if (params && (params->dwFlags & BPPF_ERASE))
 +        BufferedPaintClear((HPAINTBUFFER)buffer, NULL);
 +
-     *retdc = buffer->memorydc;
++    if (retdc)
++        *retdc = buffer->memorydc;
  
      return (HPAINTBUFFER)buffer;
-@@ -156,34 +173,97 @@ HRESULT WINAPI EndBufferedPaint(HPAINTBUFFER bufferhandle, BOOL update)
+ }
+ 
++static void draw_paintbuffer(const struct paintbuffer *buffer, HDC hdc)
++{
++    int width = buffer->rect.right - buffer->rect.left, height = buffer->rect.bottom - buffer->rect.top;
++    int saved = 0;
++    BOOL ret;
++
++    /* nothing was drawn there */
++    if (!IsRectEmpty(&buffer->exclude))
++    {
++        saved = SaveDC(hdc);
++        ExcludeClipRect(hdc, buffer->exclude.left, buffer->exclude.top, buffer->exclude.right, buffer->exclude.bottom);
++    }
++    /* With a blend function the buffer is alpha blended onto the target. */
++    if (buffer->blend)
++        ret = GdiAlphaBlend(hdc, buffer->rect.left, buffer->rect.top, width, height,
++                            buffer->memorydc, buffer->rect.left, buffer->rect.top, width, height,
++                            buffer->blendfunc);
++    else
++        ret = BitBlt(hdc, buffer->rect.left, buffer->rect.top, width, height,
++                     buffer->memorydc, buffer->rect.left, buffer->rect.top, SRCCOPY);
++    if (!ret) WARN("drawing the buffer failed\n");
++    if (saved) RestoreDC(hdc, saved);
++}
++
+ /***********************************************************************
+  *      EndBufferedPaint                                   (UXTHEME.@)
+  */
+@@ -155,35 +203,85 @@ HRESULT WINAPI EndBufferedPaint(HPAINTBUFFER bufferhandle, BOOL update)
+         return E_INVALIDARG;
  
      if (update)
-     {
+-    {
 -        if (!BitBlt(buffer->targetdc, buffer->rect.left, buffer->rect.top,
 -                buffer->rect.right - buffer->rect.left, buffer->rect.bottom - buffer->rect.top,
 -                buffer->memorydc, buffer->rect.left, buffer->rect.top, SRCCOPY))
 -        {
 -            WARN("BitBlt() failed\n");
 -        }
-+        int width = buffer->rect.right - buffer->rect.left, height = buffer->rect.bottom - buffer->rect.top;
-+        BOOL ret;
-+
-+        /* With a blend function the buffer is alpha blended onto the target. */
-+        if (buffer->blend)
-+            ret = GdiAlphaBlend(buffer->targetdc, buffer->rect.left, buffer->rect.top, width, height,
-+                                buffer->memorydc, buffer->rect.left, buffer->rect.top, width, height,
-+                                buffer->blendfunc);
-+        else
-+            ret = BitBlt(buffer->targetdc, buffer->rect.left, buffer->rect.top, width, height,
-+                         buffer->memorydc, buffer->rect.left, buffer->rect.top, SRCCOPY);
-+        if (!ret) WARN("drawing the buffer failed\n");
-     }
+-    }
++        draw_paintbuffer(buffer, buffer->targetdc);
  
      free_paintbuffer(buffer);
      return S_OK;
@@ -150,7 +189,7 @@ index 7003d3d..59e7244 100644
 +
 +    TRACE("(%p %s)\n", hBufferedPaint, wine_dbgstr_rect(prc));
 +
-+    if (!buffer) return E_INVALIDARG;
++    if (!buffer) return E_FAIL;
 +    if (!get_buffer_area(buffer, prc, &area)) return S_OK;
 +
 +    if (!buffer->bits || buffer->format == BPBF_TOPDOWNMONODIB)
@@ -196,7 +235,7 @@ index 7003d3d..59e7244 100644
  
  /***********************************************************************
 diff --git a/dlls/uxtheme/clock.c b/dlls/uxtheme/clock.c
-index 5646972..f9d4468 100644
+index 57ec448..2de062f 100644
 --- a/dlls/uxtheme/clock.c
 +++ b/dlls/uxtheme/clock.c
 @@ -130,7 +130,7 @@ void UXTHEME_InstallExternalClock(HWND hwnd, const WCHAR *app, const WCHAR *clas
@@ -209,7 +248,7 @@ index 5646972..f9d4468 100644
          !GetClassNameW(hwnd, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayClockWClass") ||
          !GetClassNameW(parent, name, ARRAY_SIZE(name)) || lstrcmpW(name, L"TrayNotifyWnd") ||
 diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
-index b93f0a5..5ba632a 100644
+index 2254681..00aeec2 100644
 --- a/dlls/uxtheme/draw.c
 +++ b/dlls/uxtheme/draw.c
 @@ -108,7 +108,9 @@ static BOOL external_shell_taskbar_background(HWND hwnd, HDC dc, const RECT *cli

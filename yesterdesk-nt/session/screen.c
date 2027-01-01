@@ -11,6 +11,12 @@
  *    watched with inotify; the wineserver writes it within half a minute of a
  *    change).
  *  - The screen saver is the .scr the user chose, run with /s as Windows runs it.
+ *    As on Windows, the active window is asked first (WM_SYSCOMMAND, SC_SCREENSAVE;
+ *    session/linux-desktop.c --saver): a program refuses by not passing that to
+ *    DefWindowProc. Not asked: a Linux window, a hung program, a locked screen, and
+ *    since Windows Vista one whose password protection a policy demands.
+ *    A program that sends it itself starts the screen saver ("saver" in
+ *    IPC/lock-request, Wine patch dlls-external-screen-saver-question).
  *  - Power Options' scheme (HKCU\Control Panel\PowerCfg, Wine patch dlls-power-options-to-linux)
  *    says when the monitor goes off (DPMS, which the X server then does) and
  *    when the system goes to standby or hibernates (systemd, through logind,
@@ -142,6 +148,20 @@ static bool parse_int(const char *text, long *out)
     if (ok)
         *out = value;
     return ok;
+}
+
+#define POLICY_KEY "Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop"
+
+/* Whether a policy demands the screen saver's password */
+static bool secure_by_policy(const char *prefix)
+{
+    char *hive = g_build_filename(prefix, "user.reg", NULL);
+    GPtrArray *keys = reg_read(hive, POLICY_KEY, false);
+    g_free(hive);
+    const char *secure = string_value(keys, POLICY_KEY, "ScreenSaverIsSecure");
+    bool result = secure && !strcmp(secure, "1");
+    reg_keys_free(keys);
+    return result;
 }
 
 SaverSettings screen_settings(const char *prefix)
@@ -463,7 +483,7 @@ static bool too_often(GArray *times, guint restarts)
 
 struct Screen {
     char *prefix, *ipc, *logs;
-    char **env, **saver_command, **idle_command, **lock_command, **logind_command, **agent_command;
+    char **env, **saver_command, **windows_half, **idle_command, **lock_command, **logind_command, **agent_command;
     int dpms, batteries;
     bool win7;
     Helper *idle, *logind, *lock, *standby, *agent;
@@ -471,6 +491,10 @@ struct Screen {
     GArray *standby_restarts, *agent_restarts, *idle_restarts;
     bool agent_hidden;      /* told to hide its prompt */
     Proc *saver;            /* the screen saver's process */
+    Proc *asker;            /* asks the active window whether it may start */
+    bool came_back;         /* input came while it asks */
+    Proc *teller;           /* tells Windows programs that the screen is locked or unlocked */
+    bool told_locked;       /* what they know */
     int watch;              /* inotify, -1 without */
     int watch_prefix, watch_ipc;
     int uevents;            /* the kernel's uevents (netlink), -1 without */
@@ -501,6 +525,7 @@ Screen *screen_new(const ScreenConfig *c)
     s->logs = g_strdup(c->logs);
     s->env = strv_copy(c->env);
     s->saver_command = strv_copy(c->saver_command);
+    s->windows_half = strv_copy(c->windows_half);
     s->idle_command = strv_copy(c->idle_command);
     s->lock_command = strv_copy(c->lock_command);
     s->logind_command = strv_copy(c->logind_command);
@@ -534,6 +559,7 @@ static void say(const char *message)
 static void start_idle(Screen *s);
 static void start_agent(Screen *s);
 static void start_standby(Screen *s);
+static void start_saver(Screen *s);
 static void apply_settings(Screen *s);
 static void request_lock(Screen *s);
 static void switch_user(Screen *s);
@@ -542,6 +568,7 @@ static void handle_lock(Screen *s);
 static void handle_standby(Screen *s);
 static void handle_idle(Screen *s);
 static void handle_agent(Screen *s);
+static void tell_programs(Screen *s);
 
 /* The kernel's uevents (as udev gets them), or -1. Each says what changed in
  * which subsystem; they come when a device does, not on a timer. */
@@ -661,6 +688,14 @@ bool screen_processes(Screen *s, GPtrArray *procs)
         g_ptr_array_add(procs, s->saver);
         ended = ended || proc_poll(s->saver);
     }
+    if (s->asker) {
+        g_ptr_array_add(procs, s->asker);
+        ended = ended || proc_poll(s->asker);
+    }
+    if (s->teller) {
+        g_ptr_array_add(procs, s->teller);
+        ended = ended || proc_poll(s->teller);
+    }
     return ended;
 }
 
@@ -706,8 +741,12 @@ void screen_handle(Screen *s)
          * locked first, then the display manager's logon screen. */
         if (text && g_str_has_prefix(text, "switch"))
             s->switch_wanted = true;
+        bool saver = text && g_str_has_prefix(text, "saver");
         g_free(text);
-        request_lock(s);
+        if (saver)
+            start_saver(s);
+        else
+            request_lock(s);
         if (s->switch_wanted && s->lock && s->lock_ready)
             switch_user(s);
     }
@@ -733,6 +772,15 @@ void screen_handle(Screen *s)
         proc_free(s->sleeper);
         s->sleeper = NULL;
     }
+    if (s->asker && proc_poll(s->asker)) {
+        bool refused = s->asker->status == 0;
+        proc_free(s->asker);
+        s->asker = NULL;
+        if (!refused && !s->came_back)
+            start_saver(s);
+        else if (refused && s->idle)
+            helper_send(s->idle, "again"); /* the film may have ended by then */
+    }
     if (s->saver && proc_poll(s->saver)) {
         proc_free(s->saver);
         s->saver = NULL;
@@ -748,6 +796,7 @@ void screen_handle(Screen *s)
     /* Last, when it is known what the screen shows now. */
     if (s->agent)
         handle_agent(s);
+    tell_programs(s);
 }
 
 /* SIGTERM, then SIGKILL after three seconds (screen.py's halting). */
@@ -786,8 +835,10 @@ void screen_close(Screen *s, void (*halt)(Proc **procs, int count))
     helper_free(s->standby);
     helper_free(s->agent);
     proc_free(s->saver);
+    proc_free(s->asker);
+    proc_free(s->teller);
     s->idle = s->logind = s->lock = s->standby = s->agent = NULL;
-    s->saver = NULL;
+    s->saver = s->asker = s->teller = NULL;
     if (s->watch >= 0) {
         close(s->watch);
         s->watch = -1;
@@ -809,6 +860,7 @@ void screen_free(Screen *s)
     g_free(s->logs);
     g_strfreev(s->env);
     g_strfreev(s->saver_command);
+    g_strfreev(s->windows_half);
     g_strfreev(s->idle_command);
     g_strfreev(s->lock_command);
     g_strfreev(s->logind_command);
@@ -938,12 +990,41 @@ static void start_saver(Screen *s)
     saver_settings_clear(&current);
 }
 
+/* The user is idle, with the X window ACTIVE in front. */
+static void ask_saver(Screen *s, const char *active)
+{
+    if (s->saver || s->asker)
+        return;
+    if (!s->windows_half || s->lock || (s->win7 && secure_by_policy(s->prefix))) {
+        start_saver(s);
+        return;
+    }
+    SaverSettings current = screen_settings(s->prefix);
+    if (current.timeout) {
+        char *log = log_path(s, "screensaver.log");
+        char **command = g_strdupv(s->windows_half);
+        strv_append(&command, "--saver");
+        strv_append(&command, current.secure ? "1" : "0");
+        strv_append(&command, active);
+        SpawnOptions o = { .log = log, .new_session = true, .env = s->env };
+        s->came_back = false;
+        s->asker = proc_spawn(command, &o);
+        g_strfreev(command);
+        g_free(log);
+        if (!s->asker)
+            start_saver(s);
+    }
+    saver_settings_clear(&current);
+}
+
 static void handle_idle(Screen *s)
 {
     char **lines = helper_lines(s->idle);
     for (char **l = lines; *l; l++) {
-        if (!strcmp(*l, "idle"))
-            start_saver(s);
+        if (!strcmp(*l, "idle") || g_str_has_prefix(*l, "idle "))
+            ask_saver(s, (*l)[4] ? *l + 5 : "0");
+        else if (!strcmp(*l, "active"))
+            s->came_back = true;
         else if (!strcmp(*l, "sleep") && s->have_power && s->power.sleep)
             power_sleep(s, s->power.action);
     }
@@ -1213,6 +1294,28 @@ static void locked(Screen *s)
     s->suspending = false;
 }
 
+/* WM_WTSSESSION_CHANGE, when the screen was locked or unlocked. One at a time, so
+ * that they come in order. */
+static void tell_programs(Screen *s)
+{
+    if (s->teller && proc_poll(s->teller)) {
+        proc_free(s->teller);
+        s->teller = NULL;
+    }
+    bool is_locked = s->lock && (s->lock_ready || s->told_locked);
+    if (s->teller || !s->windows_half || is_locked == s->told_locked)
+        return;
+    s->told_locked = is_locked;
+    char **command = g_strdupv(s->windows_half);
+    strv_append(&command, "--session");
+    strv_append(&command, is_locked ? "lock" : "unlock");
+    char *log = log_path(s, "lock.log");
+    SpawnOptions o = { .log = log, .new_session = true, .env = s->env };
+    s->teller = proc_spawn(command, &o);
+    g_free(log);
+    g_strfreev(command);
+}
+
 /* For tests/screen_guard.py ------------------------------------------------ */
 
 int screen_test_fds(Screen *s, int *fds, int size)
@@ -1233,6 +1336,10 @@ int screen_test_pid(Screen *s, const char *which)
         return h->proc->pid;
     if (!strcmp(which, "saver") && s->saver)
         return s->saver->pid;
+    if (!strcmp(which, "asker") && s->asker)
+        return s->asker->pid;
+    if (!strcmp(which, "teller") && s->teller)
+        return s->teller->pid;
     return 0;
 }
 

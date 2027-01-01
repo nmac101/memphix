@@ -1,0 +1,353 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] comctl32: Buttons and drop-down lists fade between states in Windows 7's look
+
+Purpose: Windows 7's buttons, check boxes, radio buttons, split buttons,
+command links and drop-down lists fade when the mouse enters or leaves, when
+they are pressed and released, and when they are disabled.
+Windows behavior: the style gives the durations (GetThemeTransitionDuration:
+a push button 225 ms to hot, 1000 ms back, 150 ms to pressed), and the
+controls use BeginBufferedAnimation.
+Wine before: the states changed at once. The default button pulsed with a
+timer of its own, also with animations off, and so did the progress bar's
+glow, whose timer also ran while the bar was hidden.
+Change: the button keeps the state it painted last and fades to the new one
+for the style's duration, and so does a themed drop-down list. The pulse
+of the default button is two such fades; its own timer is gone. Fades,
+pulse and glow follow SPI_GETCLIENTAREAANIMATION and SPI_GETUIEFFECTS, and
+the glow's timer stops while the bar is not visible.
+Evidence: tests/button-fade.c: normal to hot goes over 9 colours (efefef to
+e1f3fc), no WM_PAINT at rest, hot or hidden; 4 seconds of pulse take about
+10 ms of processor time (before 10 to 20 ms).
+Limits: edit borders, scroll bars, toolbars, tabs and headers do not fade.
+Scope: comctl32 6 with YESTERDESK_NT_SHELL=win7.
+---
+ dlls/comctl32/comctl32.h  |   2 ++
+ dlls/comctl32/commctrl.c  |  10 ++++++
+ dlls/comctl32/progress.c  |   4 ++-
+ dlls/comctl32_v6/button.c | 114 ++++++++++++++++++++++++++++++++++++++++--------------------------
+ dlls/comctl32_v6/combo.c  |  57 ++++++++++++++++++++++++++-------
+ 5 files changed, 129 insertions(+), 58 deletions(-)
+
+diff --git a/dlls/comctl32/comctl32.h b/dlls/comctl32/comctl32.h
+index e41d6d2..3a63440 100644
+--- a/dlls/comctl32/comctl32.h
++++ b/dlls/comctl32/comctl32.h
+@@ -161,6 +161,7 @@ typedef struct
+    INT            droppedWidth;   /* not used unless set explicitly */
+    INT            item_height;
+    INT            visibleItems;
++   int            painted_state; /* Windows 7's drop-down list: the state that shows or that a fade leads to, or 0 */
+    BOOL           text_height_set; /* external shell alias: CB_SETITEMHEIGHT(-1) was used */
+ } HEADCOMBO, *LPHEADCOMBO;
+ 
+@@ -263,6 +264,7 @@ extern BOOL COMCTL32_IsExternalAlias(void);
+ #endif
+ extern BOOL COMCTL32_IsWin7Shell(void);
+ extern BOOL COMCTL32_IsXPShell(void);
++extern BOOL COMCTL32_AnimationsEnabled(void);
+ extern void ANIMATE_Register(void);
+ extern void COMBOEX_Register(void);
+ extern void DATETIME_Register(void);
+diff --git a/dlls/comctl32/commctrl.c b/dlls/comctl32/commctrl.c
+index bada6c1..b73e139 100644
+--- a/dlls/comctl32/commctrl.c
++++ b/dlls/comctl32/commctrl.c
+@@ -186,6 +186,16 @@ BOOL COMCTL32_IsXPShell(void)
+     return xp;
+ }
+ 
++/* the user's "Animate controls and elements inside windows" */
++BOOL COMCTL32_AnimationsEnabled(void)
++{
++    BOOL enabled = TRUE, effects = TRUE;
++
++    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0);
++    SystemParametersInfoW(SPI_GETUIEFFECTS, 0, &effects, 0);
++    return enabled && effects;
++}
++
+ #if __WINE_COMCTL32_VERSION == 6
+ /* For the opted-in external XP shell, whose native comctl32 runs without its
+  * SxS activation context: register Wine's themed version of a user control as
+diff --git a/dlls/comctl32/progress.c b/dlls/comctl32/progress.c
+index 84dde27..51571f3 100644
+--- a/dlls/comctl32/progress.c
++++ b/dlls/comctl32/progress.c
+@@ -464,6 +464,7 @@ static void PROGRESS_DrawGlow (PROGRESS_INFO *infoPtr, HDC hdc, const RECT *rect
+     int x;
+ 
+     if (FAILED(GetThemePartSize (theme, hdc, PP_MOVEOVERLAY, 0, NULL, TS_TRUE, &size)) || size.cx <= 0) return;
++    if (!COMCTL32_AnimationsEnabled ()) return;
+     if (!infoPtr->GlowStart)
+     {
+         infoPtr->GlowStart = GetTickCount () | 1;
+@@ -814,7 +815,8 @@ static LRESULT WINAPI ProgressWindowProc(HWND hwnd, UINT message,
+             PROGRESS_UpdateMarquee (infoPtr);
+         else if (wParam == ID_GLOW_TIMER)
+         {
+-            if (infoPtr->CurVal <= infoPtr->MinVal || (GetWindowLongW (hwnd, GWL_STYLE) & PBS_MARQUEE))
++            if (infoPtr->CurVal <= infoPtr->MinVal || (GetWindowLongW (hwnd, GWL_STYLE) & PBS_MARQUEE) ||
++                !IsWindowVisible (hwnd) || !COMCTL32_AnimationsEnabled ())
+             {
+                 KillTimer (hwnd, ID_GLOW_TIMER);
+                 infoPtr->GlowStart = 0;
+diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
+index 4350372..47e3da0 100644
+--- a/dlls/comctl32_v6/button.c
++++ b/dlls/comctl32_v6/button.c
+@@ -96,10 +96,9 @@ typedef struct _BUTTON_INFO
+         HANDLE  image; /* Duplicated handle used for drawing. */
+     } u;
+     BOOL             start_button; /* the external taskbar's Start button (YesterDeskNtStartButton) */
+-    DWORD            pulse_start; /* Windows 7's default button: when it began to pulse, or 0 */
++    int              painted_state; /* Windows 7: the themed state that shows or that a fade leads to, or 0 */
+ } BUTTON_INFO;
+ 
+-#define PULSE_TIMER  0x7701
+ #define PULSE_PERIOD 2000
+ 
+ static UINT BUTTON_CalcLayoutRects( const BUTTON_INFO *infoPtr, HDC hdc, RECT *labelRc, RECT *imageRc, RECT *textRc );
+@@ -173,7 +172,7 @@ static const pfPaint btnPaintFunc[MAX_BTN_TYPE] =
+ typedef void (*pfThemedPaint)( HTHEME theme, const BUTTON_INFO *infoPtr, HDC hdc, int drawState, UINT dtflags, BOOL focused);
+ 
+ static void PB_ThemedPaint( HTHEME theme, const BUTTON_INFO *infoPtr, HDC hdc, int drawState, UINT dtflags, BOOL focused);
+-static BOOL win7_pulse(const BUTTON_INFO *infoPtr, int state);
++static void paint_with_fade(HTHEME theme, BUTTON_INFO *infoPtr, LONG style, HDC hdc, int state, UINT dtflags);
+ static void CB_ThemedPaint( HTHEME theme, const BUTTON_INFO *infoPtr, HDC hdc, int drawState, UINT dtflags, BOOL focused);
+ static void GB_ThemedPaint( HTHEME theme, const BUTTON_INFO *infoPtr, HDC hdc, int drawState, UINT dtflags, BOOL focused);
+ static void SB_ThemedPaint( HTHEME theme, const BUTTON_INFO *infoPtr, HDC hdc, int drawState, UINT dtflags, BOOL focused);
+@@ -536,16 +535,6 @@ static LRESULT CALLBACK BUTTON_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, L
+         return DefWindowProcW(hWnd, uMsg, wParam, lParam);
+     }
+ 
+-    case WM_TIMER:
+-        if (wParam != PULSE_TIMER) return DefWindowProcW(hWnd, uMsg, wParam, lParam);
+-        if (!win7_pulse(infoPtr, get_draw_state(infoPtr)))
+-        {
+-            KillTimer(hWnd, PULSE_TIMER);
+-            infoPtr->pulse_start = 0;
+-        }
+-        InvalidateRect(hWnd, NULL, FALSE);
+-        return 0;
+-
+     case WM_NCDESTROY:
+         SetWindowLongPtrW( hWnd, 0, 0 );
+         if (infoPtr->image_type == IMAGE_BITMAP)
+@@ -628,13 +617,10 @@ static LRESULT CALLBACK BUTTON_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, L
+             int drawState = get_draw_state(infoPtr);
+             UINT dtflags = BUTTON_BStoDT(style, GetWindowLongW(hWnd, GWL_EXSTYLE));
+ 
+-            if (!infoPtr->pulse_start && (btn_type == BS_PUSHBUTTON || btn_type == BS_DEFPUSHBUTTON) &&
+-                win7_pulse(infoPtr, drawState))
+-            {
+-                infoPtr->pulse_start = GetTickCount() | 1;
+-                SetTimer(hWnd, PULSE_TIMER, 30, NULL);
+-            }
+-            btnThemedPaintFunc[btn_type](theme, infoPtr, hdc, drawState, dtflags, infoPtr->state & BST_FOCUS);
++            if (!wParam && COMCTL32_IsWin7Shell())
++                paint_with_fade(theme, infoPtr, style, hdc, drawState, dtflags);
++            else
++                btnThemedPaintFunc[btn_type](theme, infoPtr, hdc, drawState, dtflags, infoPtr->state & BST_FOCUS);
+         }
+         else if (btnPaintFunc[btn_type])
+         {
+@@ -2969,16 +2955,72 @@ cleanup:
+  * PULSE_PERIOD milliseconds. */
+ static BOOL win7_pulse(const BUTTON_INFO *infoPtr, int state)
+ {
+-    return state == PBS_DEFAULTED && COMCTL32_IsWin7Shell() && IsWindowEnabled(infoPtr->hwnd) &&
+-           GetActiveWindow() == GetAncestor(infoPtr->hwnd, GA_ROOT);
++    return state == PBS_DEFAULTED && IsWindowEnabled(infoPtr->hwnd) &&
++           GetActiveWindow() == GetAncestor(infoPtr->hwnd, GA_ROOT) &&
++           COMCTL32_AnimationsEnabled();
+ }
+ 
+-static BYTE pulse_alpha(const BUTTON_INFO *infoPtr)
++/* Windows 7's buttons fade from one state to the next, for as long as the style says. */
++static void paint_with_fade(HTHEME theme, BUTTON_INFO *infoPtr, LONG style, HDC hdc, int state, UINT dtflags)
+ {
+-    DWORD phase = (GetTickCount() - infoPtr->pulse_start) % PULSE_PERIOD;
++    BP_ANIMATIONPARAMS params = { sizeof(params), 0, BPAS_LINEAR, 0 };
++    BOOL focused = infoPtr->state & BST_FOCUS;
++    UINT type = get_button_type(style);
++    int from = infoPtr->painted_state, part = BP_PUSHBUTTON;
++    HANIMATIONBUFFER animation = NULL;
++    HDC from_dc, to_dc;
++    RECT rect;
++
++    if (BufferedPaintRenderAnimation(infoPtr->hwnd, hdc)) return;
++
++    if (!(style & BS_PUSHLIKE))
++    {
++        switch (type)
++        {
++        case BS_CHECKBOX:
++        case BS_AUTOCHECKBOX:
++        case BS_3STATE:
++        case BS_AUTO3STATE:      part = BP_CHECKBOX; break;
++        case BS_RADIOBUTTON:
++        case BS_AUTORADIOBUTTON: part = BP_RADIOBUTTON; break;
++        case BS_GROUPBOX:        part = BP_GROUPBOX; break;
++        case BS_COMMANDLINK:
++        case BS_DEFCOMMANDLINK:  part = BP_COMMANDLINK; break;
++        }
++    }
++    /* the end of each half of the pulse brings a WM_PAINT, which starts the other */
++    if ((type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON) && (!from || from == PBS_DEFAULTED) &&
++        win7_pulse(infoPtr, state))
++    {
++        from = PBS_DEFAULTED;
++        state = PBS_DEFAULTED_ANIMATING;
++    }
+ 
+-    if (phase >= PULSE_PERIOD / 2) phase = PULSE_PERIOD - phase;
+-    return phase * 255 / (PULSE_PERIOD / 2);
++    if (from && from != state)
++    {
++        if (part == BP_PUSHBUTTON && from == PBS_DEFAULTED_ANIMATING && state == PBS_DEFAULTED)
++            params.dwDuration = PULSE_PERIOD / 2; /* the style says 0 */
++        else
++            GetThemeTransitionDuration(theme, part, from, state, TMT_TRANSITIONDURATIONS, &params.dwDuration);
++    }
++    infoPtr->painted_state = state;
++
++    if (params.dwDuration)
++    {
++        GetClientRect(infoPtr->hwnd, &rect);
++        animation = BeginBufferedAnimation(infoPtr->hwnd, hdc, &rect, BPBF_COMPATIBLEBITMAP, NULL, &params, &from_dc, &to_dc);
++    }
++    if (animation)
++    {
++        if (from_dc) btnThemedPaintFunc[type](theme, infoPtr, from_dc, from, dtflags, focused);
++        btnThemedPaintFunc[type](theme, infoPtr, to_dc, state, dtflags, focused);
++        EndBufferedAnimation(animation, TRUE);
++    }
++    else
++    {
++        BufferedPaintStopAllAnimations(infoPtr->hwnd);
++        btnThemedPaintFunc[type](theme, infoPtr, hdc, state, dtflags, focused);
++    }
+ }
+ 
+ static void PB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, int state, UINT dtFlags, BOOL focused)
+@@ -3017,25 +3059,7 @@ static void PB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, in
+             FillRect(hDC, &bgRect, brush ? brush : GetSysColorBrush(COLOR_BTNFACE));
+         }
+     }
+-    if (infoPtr->pulse_start && win7_pulse(infoPtr, state) && pulse_alpha(infoPtr))
+-    {
+-        /* the animating look over the background, blended over the defaulted one */
+-        int width = bgRect.right - bgRect.left, height = bgRect.bottom - bgRect.top;
+-        BLENDFUNCTION blend = { AC_SRC_OVER, 0, pulse_alpha(infoPtr), 0 };
+-        HDC mem = CreateCompatibleDC(hDC);
+-        HBITMAP bitmap = CreateCompatibleBitmap(hDC, width, height), old = SelectObject(mem, bitmap);
+-        RECT rect = { 0, 0, width, height };
+-
+-        BitBlt(mem, 0, 0, width, height, hDC, bgRect.left, bgRect.top, SRCCOPY);
+-        DrawThemeBackground(theme, mem, BP_PUSHBUTTON, PBS_DEFAULTED_ANIMATING, &rect, NULL);
+-        DrawThemeBackground(theme, hDC, BP_PUSHBUTTON, state, &bgRect, NULL);
+-        GdiAlphaBlend(hDC, bgRect.left, bgRect.top, width, height, mem, 0, 0, width, height, blend);
+-        SelectObject(mem, old);
+-        DeleteObject(bitmap);
+-        DeleteDC(mem);
+-    }
+-    else
+-        DrawThemeBackground(theme, hDC, BP_PUSHBUTTON, state, &bgRect, NULL);
++    DrawThemeBackground(theme, hDC, BP_PUSHBUTTON, state, &bgRect, NULL);
+ 
+     if (cdrf & CDRF_NOTIFYPOSTERASE)
+     {
+diff --git a/dlls/comctl32_v6/combo.c b/dlls/comctl32_v6/combo.c
+index 18bf7af..6f09607 100644
+--- a/dlls/comctl32_v6/combo.c
++++ b/dlls/comctl32_v6/combo.c
+@@ -795,21 +795,20 @@ static void CBPaintBorder(const HEADCOMBO *lphc, HDC hdc)
+   DrawEdge(hdc, &clientRect, EDGE_SUNKEN, BF_RECT);
+ }
+ 
+-static void COMBO_ThemedPaintDropList(HTHEME theme, HEADCOMBO *lphc, HDC hdc)
++static int drop_list_state(const HEADCOMBO *lphc)
+ {
+-    int state, id, size;
++    if (!IsWindowEnabled(lphc->self)) return CBRO_DISABLED;
++    if (lphc->wState & (CBF_BUTTONDOWN | CBF_DROPPED)) return CBRO_PRESSED;
++    return lphc->wState & CBF_HOT ? CBRO_HOT : CBRO_NORMAL;
++}
++
++static void COMBO_ThemedPaintDropList(HTHEME theme, HEADCOMBO *lphc, HDC hdc, int state)
++{
++    int id, size;
+     WCHAR *text = NULL;
+     RECT client, rect;
+     HFONT old_font = 0;
+ 
+-    if (!IsWindowEnabled(lphc->self))
+-        state = CBRO_DISABLED;
+-    else if (lphc->wState & (CBF_BUTTONDOWN | CBF_DROPPED))
+-        state = CBRO_PRESSED;
+-    else if (lphc->wState & CBF_HOT)
+-        state = CBRO_HOT;
+-    else
+-        state = CBRO_NORMAL;
+     GetClientRect(lphc->self, &client);
+     if (IsThemeBackgroundPartiallyTransparent(theme, CP_READONLY, state))
+         DrawThemeParentBackground(lphc->self, hdc, &client);
+@@ -844,6 +843,38 @@ static void COMBO_ThemedPaintDropList(HTHEME theme, HEADCOMBO *lphc, HDC hdc)
+         DrawFocusRect(hdc, &rect);
+ }
+ 
++/* Windows 7's drop-down lists fade from one state to the next, as its buttons do. */
++static void paint_drop_list_with_fade(HTHEME theme, HEADCOMBO *lphc, HDC hdc)
++{
++    BP_ANIMATIONPARAMS params = { sizeof(params), 0, BPAS_LINEAR, 0 };
++    int from = lphc->painted_state, state = drop_list_state(lphc);
++    HANIMATIONBUFFER animation = NULL;
++    HDC from_dc, to_dc;
++    RECT rect;
++
++    if (BufferedPaintRenderAnimation(lphc->self, hdc)) return;
++
++    lphc->painted_state = state;
++    if (from && from != state &&
++        SUCCEEDED(GetThemeTransitionDuration(theme, CP_READONLY, from, state, TMT_TRANSITIONDURATIONS, &params.dwDuration)) &&
++        params.dwDuration)
++    {
++        GetClientRect(lphc->self, &rect);
++        animation = BeginBufferedAnimation(lphc->self, hdc, &rect, BPBF_COMPATIBLEBITMAP, NULL, &params, &from_dc, &to_dc);
++    }
++    if (animation)
++    {
++        if (from_dc) COMBO_ThemedPaintDropList(theme, lphc, from_dc, from);
++        COMBO_ThemedPaintDropList(theme, lphc, to_dc, state);
++        EndBufferedAnimation(animation, TRUE);
++    }
++    else
++    {
++        BufferedPaintStopAllAnimations(lphc->self);
++        COMBO_ThemedPaintDropList(theme, lphc, hdc, state);
++    }
++}
++
+ static LRESULT COMBO_ThemedPaint(HTHEME theme, HEADCOMBO *lphc, HDC hdc)
+ {
+     int button_state;
+@@ -851,7 +882,7 @@ static LRESULT COMBO_ThemedPaint(HTHEME theme, HEADCOMBO *lphc, HDC hdc)
+ 
+     if (is_themed_drop_list(lphc, theme))
+     {
+-        COMBO_ThemedPaintDropList(theme, lphc, hdc);
++        COMBO_ThemedPaintDropList(theme, lphc, hdc, drop_list_state(lphc));
+         return 0;
+     }
+ 
+@@ -1806,7 +1837,9 @@ static LRESULT CALLBACK COMBO_WindowProc( HWND hwnd, UINT message, WPARAM wParam
+         {
+             HTHEME theme = GetWindowTheme(hwnd);
+ 
+-            if (theme)
++            if (!wParam && COMCTL32_IsWin7Shell() && is_themed_drop_list(lphc, theme))
++                paint_drop_list_with_fade(theme, lphc, hdc);
++            else if (theme)
+                 ret = COMBO_ThemedPaint(theme, lphc, hdc);
+             else
+                 ret = COMBO_Paint(lphc, hdc);

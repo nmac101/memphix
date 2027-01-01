@@ -1,0 +1,134 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] user32, winex11: A program can refuse the session's screen saver, and start it
+
+Purpose: a film, a game or a presentation that does not want the screen saver
+does not get it, and a program that starts it gets the session's.
+Windows behavior: before the screen saver the active window gets
+WM_SYSCOMMAND with SC_SCREENSAVE (and SCF_ISSECURE with a password). A program
+that does not pass it to DefWindowProc prevents the screen saver; DefWindowProc
+starts it. Programs send the message themselves to start it, too.
+Wine before: DefWindowProc ran "xdg-screensaver activate" on the desktop
+window's thread, which is not the session's screen saver, and the session never
+asked.
+Change: session/linux-desktop.c --saver puts a property on the active window
+and sends the message. DefWindowProc takes the property away: that is the
+program's agreement, and the session starts the screen saver. Without the
+property a program wants the screen saver, and DefWindowProc asks the session
+for it with the file that LockWorkStation uses. What writes that file is now a
+function of its own for both.
+Evidence: learn.microsoft.com, Handling Screen Savers; WM_SYSCOMMAND.
+tests/saver-question.sh with tests/saver-refusal.c (32 and 64 bit): all 8
+checks pass; 2 failed before (an agreement was not told from a refusal, and a
+program could not start the screen saver).
+Scope: the external shells.
+---
+ dlls/user32/nonclient.c    |  6 +++++-
+ dlls/user32/user_main.c    | 39 ++++++++++++++++++++-------------------
+ dlls/user32/user_private.h |  2 ++
+ dlls/winex11.drv/window.c  |  4 +++-
+ 4 files changed, 30 insertions(+), 21 deletions(-)
+
+diff --git a/dlls/user32/nonclient.c b/dlls/user32/nonclient.c
+--- a/dlls/user32/nonclient.c
++++ b/dlls/user32/nonclient.c
+@@ -132,7 +132,7 @@ LRESULT NC_HandleSysCommand( HWND hwnd, WPARAM wParam, LPARAM lParam )
+ {
+     UINT command = wParam & 0xfff0;
+     RECT from, to;
+-    BOOL animate = min_max_animation( hwnd, command, &from, &to );
++    BOOL animate = min_max_animation( hwnd, command, &from, &to ), ret;
+ 
+     /* As on XP: the caption flies to the taskbar once the window is gone,
+      * and from where it was before the window appears again. */
+@@ -152,6 +152,10 @@ LRESULT NC_HandleSysCommand( HWND hwnd, WPARAM wParam, LPARAM lParam )
+         break;
+ 
+     case SC_SCREENSAVE:
++        /* The session's question whether the window lets the screen saver start (session/linux-desktop.c):
++         * it does, as the message came here. SC_ABOUTWINE has the number of SC_SCREENSAVE | SCF_ISSECURE. */
++        if (RemovePropW( hwnd, L"YesterDeskNtSaver" )) break;
++        if (request_from_session( "saver\n", &ret )) break;
+         if (wParam == SC_ABOUTWINE)
+         {
+             HMODULE hmodule = LoadLibraryA( "shell32.dll" );
+diff --git a/dlls/user32/user_main.c b/dlls/user32/user_main.c
+--- a/dlls/user32/user_main.c
++++ b/dlls/user32/user_main.c
+@@ -364,31 +364,32 @@ BOOL WINAPI ExitWindowsEx( UINT flags, DWORD reason )
+     return TRUE;
+ }
+ 
++/* Ask an external shell session, which locks the screen and starts the screen
++ * saver itself, for TEXT. FALSE in *RET: that failed. Returns FALSE without
++ * such a session. */
++BOOL request_from_session( const char *text, BOOL *ret )
++{
++    WCHAR path[MAX_PATH];
++    HANDLE file;
++    DWORD written;
++
++    if (GetEnvironmentVariableW( L"YESTERDESK_NT_LOCK_REQUEST", path, MAX_PATH ) - 1 >= MAX_PATH - 1) return FALSE;
++    file = CreateFileW( path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
++    *ret = file != INVALID_HANDLE_VALUE && WriteFile( file, text, strlen(text), &written, NULL );
++    if (!*ret) ERR( "cannot record %s in %s\n", debugstr_a(text), debugstr_w(path) );
++    if (file != INVALID_HANDLE_VALUE) CloseHandle( file );
++    return TRUE;
++}
++
+ /***********************************************************************
+  *		LockWorkStation (USER32.@)
+  */
+ BOOL WINAPI LockWorkStation(void)
+ {
+-    WCHAR path[MAX_PATH];
++    BOOL ret;
+ 
+-    /* An external shell session locks the screen itself. As on Windows, the
+-     * call only asks for it and does not wait for the screen to be locked. */
+-    if (GetEnvironmentVariableW( L"YESTERDESK_NT_LOCK_REQUEST", path, MAX_PATH ) - 1 < MAX_PATH - 1)
+-    {
+-        HANDLE file = CreateFileW( path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS,
+-                                   FILE_ATTRIBUTE_NORMAL, NULL );
+-        DWORD written;
+-        BOOL ret;
+-
+-        if (file == INVALID_HANDLE_VALUE)
+-        {
+-            ERR( "cannot record lock request in %s\n", debugstr_w(path) );
+-            return FALSE;
+-        }
+-        ret = WriteFile( file, "lock\n", 5, &written, NULL );
+-        CloseHandle( file );
+-        return ret;
+-    }
++    /* As on Windows, the call only asks for it and does not wait for the screen to be locked. */
++    if (request_from_session( "lock\n", &ret )) return ret;
+ 
+     TRACE(": stub\n");
+     SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+diff --git a/dlls/user32/user_private.h b/dlls/user32/user_private.h
+--- a/dlls/user32/user_private.h
++++ b/dlls/user32/user_private.h
+@@ -45,6 +45,8 @@ struct wm_char_mapping_data
+ 
+ extern HMODULE user32_module;
+ 
++extern BOOL request_from_session( const char *text, BOOL *ret );
++
+ extern NTSTATUS post_dde_message( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, DWORD dest_tid );
+ extern BOOL unpack_dde_message( HWND hwnd, UINT message, WPARAM *wparam, LPARAM *lparam,
+                                 const void *buffer, size_t size );
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -4253,7 +4253,9 @@ LRESULT X11DRV_SysCommand( HWND hwnd, WPARAM wparam, LPARAM lparam, const POINT
+ 
+     if (!(data = get_win_data( hwnd )))
+     {
+-        if (wparam == SC_SCREENSAVE && hwnd == NtUserGetDesktopWindow()) return start_screensaver();
++        /* an external shell session starts its own (user32) */
++        if (wparam == SC_SCREENSAVE && hwnd == NtUserGetDesktopWindow() && !getenv( "YESTERDESK_NT_LOCK_REQUEST" ))
++            return start_screensaver();
+         return -1;
+     }
+     if (!data->whole_window || !data->managed || data->desired_state.wm_state == WithdrawnState) goto failed;

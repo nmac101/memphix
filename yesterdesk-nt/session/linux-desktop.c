@@ -6,7 +6,13 @@
  *                                   or the list of what to share of the screen;
  *                                   also the files of sounds
  *   linux-desktop.exe --key NAME    what a key of the keyboard is for
- *   linux-desktop.exe --power NAME  suspend, resume or status: WM_POWERBROADCAST
+ *   linux-desktop.exe --power NAME  suspend, resume or status: WM_POWERBROADCAST; with
+ *                                   status also the power settings that windows follow
+ *   linux-desktop.exe --session NAME
+ *                                   lock or unlock: WM_WTSSESSION_CHANGE
+ *   linux-desktop.exe --saver SECURE XID
+ *                                   whether the program in front lets the screen saver
+ *                                   start (session/screen.c): 1 yes, 0 no, as exit code
  *
  * The dialogs are those of comdlg32, shell32 and user32, so each version of Windows
  * shows its own. What to show comes on the standard input until its end, as UTF-8
@@ -426,6 +432,66 @@ static int key(const WCHAR *name)
     return 0;
 }
 
+/* EnumWindows leaves out the message-only windows, with which many programs listen. */
+static void each_window(WNDENUMPROC what, LPARAM param)
+{
+    HWND window = NULL, next;
+
+    EnumWindows(what, param);
+    for (; (next = FindWindowExW(HWND_MESSAGE, window, NULL, NULL)); window = next) what(next, param);
+}
+
+/* A value that windows follow with RegisterPowerSettingNotification (Wine patch
+ * user32-win32u-power-setting-notifications): each has the last one, and 1, as a property. */
+struct setting
+{
+    const WCHAR *property;
+    struct { GUID setting; DWORD size, value; } change; /* POWERBROADCAST_SETTING */
+};
+
+static BOOL CALLBACK tell_setting(HWND hwnd, LPARAM param)
+{
+    struct setting *setting = (struct setting *)param;
+    DWORD_PTR last = (DWORD_PTR)GetPropW(hwnd, setting->property), now = (DWORD_PTR)setting->change.value + 1, result;
+
+    if (last && last != now && SetPropW(hwnd, setting->property, (HANDLE)now))
+        SendMessageTimeoutW(hwnd, WM_POWERBROADCAST, 0x8013 /* PBT_POWERSETTINGCHANGE */, (LPARAM)&setting->change,
+                            SMTO_ABORTIFHUNG, 1000, &result);
+    return TRUE;
+}
+
+static void settings(void)
+{
+    struct setting source = {L"YesterDeskNtPowerSource",
+        {{0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}}, sizeof(DWORD), 0}};
+    struct setting percentage = {L"YesterDeskNtBatteryPercentage",
+        {{0xa7ad8041, 0xb45a, 0x4cae, {0x87, 0xa3, 0xee, 0xcb, 0xb4, 0x68, 0xa9, 0xe1}}, sizeof(DWORD), 0}};
+    SYSTEM_POWER_STATUS status;
+
+    if (!GetSystemPowerStatus(&status)) return;
+    source.change.value = status.ACLineStatus == 0;
+    each_window(tell_setting, (LPARAM)&source);
+    percentage.change.value = status.BatteryLifePercent;
+    if (status.BatteryLifePercent <= 100) each_window(tell_setting, (LPARAM)&percentage);
+}
+
+/* A window that asked for it with WTSRegisterSessionNotification (Wine patch
+ * wtsapi32-session-notifications) */
+static BOOL CALLBACK tell_session(HWND hwnd, LPARAM event)
+{
+    DWORD session = 0;
+
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
+    if (GetPropW(hwnd, L"YesterDeskNtSessionNotify")) PostMessageW(hwnd, WM_WTSSESSION_CHANGE, (WPARAM)event, session);
+    return TRUE;
+}
+
+static int session(const WCHAR *name)
+{
+    each_window(tell_session, wcscmp(name, L"lock") ? WTS_SESSION_UNLOCK : WTS_SESSION_LOCK);
+    return 0;
+}
+
 static int power(const WCHAR *name)
 {
     static const struct { const WCHAR *name; WPARAM event; } events[] = {
@@ -437,7 +503,30 @@ static int power(const WCHAR *name)
     for (i = 0; i < ARRAYSIZE(events); i++)
         if (!wcscmp(name, events[i].name))
             SendMessageTimeoutW(HWND_BROADCAST, WM_POWERBROADCAST, events[i].event, 0, SMTO_ABORTIFHUNG, 1000, &result);
+    if (!wcscmp(name, L"status")) settings();
     return 0;
+}
+
+/* As Windows asks the active window before a screen saver: WM_SYSCOMMAND with
+ * SC_SCREENSAVE, which a program refuses by not passing it to DefWindowProc. That
+ * takes the property away (Wine patch dlls-external-screen-saver-question), as the
+ * answer of the message says nothing. A Linux window in front (XID, the active X
+ * window) has no say, nor has a hung program. */
+static int saver(const WCHAR *arguments)
+{
+    static const WCHAR asked[] = L"YesterDeskNtSaver";
+    WCHAR *end;
+    BOOL secure = wcstoul(arguments, &end, 10) != 0;
+    struct owner linux_window = {wcstoul(end, NULL, 10), NULL};
+    HWND window = GetForegroundWindow();
+    DWORD_PTR result;
+    BOOL answered;
+
+    if (linux_window.window) EnumWindows(find_owner, (LPARAM)&linux_window);
+    if (linux_window.found || !window || !IsWindowEnabled(window) || !SetPropW(window, asked, (HANDLE)1)) return 1;
+    /* SCF_ISSECURE is 1. */
+    answered = SendMessageTimeoutW(window, WM_SYSCOMMAND, SC_SCREENSAVE | secure, 0, SMTO_ABORTIFHUNG, 2000, &result) != 0;
+    return !RemovePropW(window, asked) || !answered;
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int show)
@@ -446,5 +535,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int sho
     if (!wcscmp(line, L"--dialog")) return dialog(instance);
     if (!wcsncmp(line, L"--key ", 6)) return key(line + 6);
     if (!wcsncmp(line, L"--power ", 8)) return power(line + 8);
+    if (!wcsncmp(line, L"--saver ", 8)) return saver(line + 8);
+    if (!wcsncmp(line, L"--session ", 10)) return session(line + 10);
     return 2;
 }

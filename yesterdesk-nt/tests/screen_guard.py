@@ -135,7 +135,7 @@ class Guard(unittest.TestCase):
                              f'"ScreenSaveTimeOut"="{timeout}"\n"ScreenSaverIsSecure"="{secure}"\n' + power)
         temporary.replace(target)
 
-    def start(self, lock=True, logind=False, standby=False, agent=None, win7=False, power_supply=None):
+    def start(self, lock=True, logind=False, standby=False, agent=None, win7=False, power_supply=None, ask=False):
         if agent:
             (self.root / 'fake/agent.mode').write_text(agent)
         self.guard = screen.Screen(
@@ -144,7 +144,7 @@ class Guard(unittest.TestCase):
             lock_command=self.fake('lock') if lock else None,
             logind_command=self.fake('logind') if logind else None, dpms=0, standby=standby,
             agent_command=[sys.executable, str(self.root / 'agent.py'), str(self.root / 'fake')] if agent else None,
-            win7=win7, power_supply=power_supply)
+            win7=win7, power_supply=power_supply, windows_half=self.fake('asker') if ask else None)
         self.guard.start()
         if agent and not agent.startswith('exit'):
             self.pump(lambda: self.read('agent.args'))
@@ -176,9 +176,9 @@ class Guard(unittest.TestCase):
         temporary.write_text(''.join(line + '\n' for line in lines))
         temporary.replace(self.root / 'fake' / f'{role}.ctl')
 
-    def request(self):
+    def request(self, word='lock'):
         temporary = self.root / 'ipc/lock-request.tmp'
-        temporary.write_text('lock\n')
+        temporary.write_text(word + '\n')
         temporary.replace(self.root / 'ipc/lock-request')
 
     @property
@@ -215,6 +215,75 @@ class Guard(unittest.TestCase):
         self.assertEqual(len(self.read('saver.args')), 1)
         self.tell('idle', 'say active', 'say idle')
         self.pump(lambda: len(self.read('saver.args')) == 2)
+
+    def test_active_window_is_asked(self):
+        self.start(ask=True)
+        self.tell('idle', 'say idle')
+        self.pump(lambda: self.read('asker.args') == ['--saver 0 0'])
+        self.settle()
+        self.assertEqual(self.read('saver.args'), [])
+        self.tell('asker', 'exit 0')                    # refused
+        self.pump(lambda: self.read('idle.in')[-1] == 'again')
+        self.assertEqual(self.read('saver.args'), [])
+        self.registry(secure='1')
+        self.tell('idle', 'say active', 'say idle')
+        self.pump(lambda: self.read('asker.args') == ['--saver 0 0', '--saver 1 0'])
+        self.assertFalse(self.locked)
+        self.tell('asker', 'exit 1')                    # may start
+        self.pump(lambda: self.read('saver.args') and self.locked)
+        self.tell('saver', 'exit 0')
+        self.pump(lambda: self.guard.saver is None)
+        self.tell('idle', 'say active', 'say idle')     # locked: nobody to ask
+        self.pump(lambda: len(self.read('saver.args')) == 2)
+        self.assertEqual(len(self.read('asker.args')), 2)
+
+    def test_input_while_the_window_is_asked(self):
+        self.start(ask=True)
+        self.tell('idle', 'say idle')
+        self.pump(lambda: self.read('asker.args'))
+        self.tell('idle', 'say active')
+        self.settle()
+        self.tell('asker', 'exit 1')
+        self.pump(lambda: self.guard.asker is None)
+        self.settle()
+        self.assertEqual(self.read('saver.args'), [])
+
+    def test_programs_hear_of_the_lock(self):
+        self.start(ask=True)
+        self.request()
+        self.pump(lambda: self.locked)
+        self.settle()
+        self.assertEqual(self.read('asker.args'), [])   # not before the lock screen is up
+        self.tell('lock', 'say locked')
+        self.pump(lambda: self.read('asker.args') == ['--session lock'])
+        self.tell('lock', 'exit 0')                     # one at a time, so in order
+        self.pump(lambda: not self.locked)
+        self.settle()
+        self.assertEqual(len(self.read('asker.args')), 1)
+        self.tell('asker', 'exit 0')
+        self.pump(lambda: self.read('asker.args') == ['--session lock', '--session unlock'])
+
+    def test_policy_does_not_ask(self):
+        # Windows Vista and later: "regardless of what an application does"; XP asks.
+        for win7 in (False, True):
+            with self.subTest(win7=win7):
+                self.registry(secure='1')
+                with open(self.root / 'prefix/user.reg', 'a') as f:
+                    f.write('\n[Software\\\\Policies\\\\Microsoft\\\\Windows\\\\Control Panel\\\\Desktop] 1\n'
+                            '"ScreenSaverIsSecure"="1"\n')
+                self.start(ask=True, win7=win7)
+                self.tell('idle', 'say idle')
+                self.pump(lambda: self.read('saver.args' if win7 else 'asker.args'))
+                self.assertEqual(bool(self.read('asker.args')), not win7)
+                self.guard.close()
+                (self.root / 'fake/asker.args').unlink(missing_ok=True)
+
+    def test_program_starts_the_saver(self):
+        self.start()
+        self.request('saver')
+        self.pump(lambda: self.read('saver.args'))
+        self.assertFalse(self.locked)
+        self.assertEqual(self.read('lock.args'), [])
 
     def test_win7_saver(self):
         # Windows 7's Screen Saver Settings write the same values as XP's

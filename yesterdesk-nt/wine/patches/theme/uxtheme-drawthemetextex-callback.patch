@@ -1,32 +1,116 @@
 From: Codex <codex@localhost>
-Subject: [PATCH] uxtheme: DrawThemeTextEx's DTT_CALLBACK and DTT_COMPOSITED
+Subject: [PATCH] uxtheme: DrawThemeTextEx's DTT_CALLBACK, DTT_COMPOSITED and DTT_COLORPROP
 
 Purpose: show the prompt of the Windows 7 Start menu's search box.
 Windows behavior: with DTT_CALLBACK, DrawThemeTextEx calls the caller's
 pfnDrawTextCallback (with lParam) instead of DrawText; with
-DTT_COMPOSITED, the text is drawn opaque on a surface with alpha, such
-as a buffered paint's. Windows 7's DirectUI draws the search box's
+DTT_COMPOSITED, the text is drawn with antialiased alpha on a surface with
+alpha, such as a buffered paint's; DTT_COLORPROP's theme colour goes before
+crText. Windows 7's DirectUI draws the search box's
 "Search programs and files" prompt with both, and an empty string.
-Wine before: both flags were ignored, so the prompt was never drawn;
+Wine before: the flags were ignored, so the prompt was never drawn;
 also the external shell's text shadow read options when it was NULL.
-Change: call the callback; with DTT_COMPOSITED on a 32-bit DIB, make
-the pixels the text changed opaque; check options for NULL.
+Change: call the callback; with DTT_COMPOSITED, draw the text through a
+layer that has its coverage as alpha (the one of the soft text shadow,
+without the blur). What a callback draws on a 32-bit DIB has no known
+coverage: the pixels it changed become opaque. Check options for NULL.
 Evidence: the Start menu shows the prompt as on Windows 7.
+tests/composited-text.c: black text on a cleared buffer is there (making
+only changed pixels opaque lost it: black on black changes nothing), and
+the edges of letters have alpha instead of a dark fringe.
 Scope: callers that pass these flags.
 ---
- dlls/uxtheme/draw.c | 68 ++++++++++++++++++++++++++++++++++++++++++++++++++---
- 1 file changed, 65 insertions(+), 3 deletions(-)
+ dlls/uxtheme/draw.c | 118 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 101 insertions(+), 17 deletions(-)
 
 diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
-index 0848d60..cf559e9 100644
+index 10d5185..10a169a 100644
 --- a/dlls/uxtheme/draw.c
 +++ b/dlls/uxtheme/draw.c
-@@ -2099,6 +2099,65 @@ static void draw_continuous_shadow(HDC hdc, LPCWSTR text, int count, DWORD flags
-     if (shadow_dc) DeleteDC(shadow_dc);
+@@ -2037,26 +2037,30 @@ HRESULT WINAPI DrawThemeText(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
+     return DrawThemeTextEx(hTheme, hdc, iPartId, iStateId, pszText, iCharCount, flags, &rt, &opts);
  }
  
+-/* A soft text shadow (TST_CONTINUOUS), as on the Luna Start panel's user
+- * name. Fitted to the reference XP pixels: the text coverage blurred with a
++/* Draws text through a layer that has the text's coverage as its alpha
++ * (DTT_COMPOSITED), or, with BLUR, a soft text shadow (TST_CONTINUOUS), as on
++ * the Luna Start panel's user name. Fitted to the reference XP pixels: the text coverage blurred with a
+  * 5x5 tent kernel, centred one pixel before the theme's shadow offset, and
+  * blended in the shadow colour at 94% opacity. */
+-static void draw_continuous_shadow(HDC hdc, LPCWSTR text, int count, DWORD flags, const RECT *rect,
+-                                   POINT offset, COLORREF color)
++static BOOL draw_text_layer(HDC hdc, LPCWSTR text, int count, DWORD flags, const RECT *rect,
++                            POINT offset, COLORREF color, BOOL blur)
+ {
+     static const int weights[5] = {1, 2, 3, 2, 1};
+     const int margin = 2;
+     BITMAPINFO info = {{sizeof(info.bmiHeader)}};
+     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+-    int width = rect->right - rect->left + 2 * margin, height = rect->bottom - rect->top + 2 * margin;
+     DWORD *mask, *shadow;
+     HBITMAP mask_bitmap, shadow_bitmap;
+     HDC mask_dc, shadow_dc;
+-    RECT local;
+-    int x, y, i, j;
++    RECT local, box = *rect, clip;
++    int x, y, i, j, width, height;
++    BOOL ret = FALSE;
+ 
++    if (!blur && (flags & DT_NOCLIP) && GetClipBox(hdc, &clip) > NULLREGION) UnionRect(&box, &box, &clip);
++    width = box.right - box.left + 2 * margin;
++    height = box.bottom - box.top + 2 * margin;
+     if (width <= 2 * margin || height <= 2 * margin || width > 4096 || height > 4096 ||
+-        GetMapMode(hdc) != MM_TEXT) return;
++        GetMapMode(hdc) != MM_TEXT || GetGraphicsMode(hdc) != GM_COMPATIBLE || GetLayout(hdc)) return FALSE;
+     info.bmiHeader.biWidth = width;
+     info.bmiHeader.biHeight = -height;
+     info.bmiHeader.biPlanes = 1;
+@@ -2072,23 +2076,29 @@ static void draw_continuous_shadow(HDC hdc, LPCWSTR text, int count, DWORD flags
+         memset(mask, 0, width * height * 4);
+         SetBkMode(mask_dc, TRANSPARENT);
+         SetTextColor(mask_dc, RGB(255, 255, 255));
+-        SetRect(&local, margin, margin, width - margin, height - margin);
++        local = *rect;
++        OffsetRect(&local, margin - box.left, margin - box.top);
+         DrawTextW(mask_dc, text, count, &local, flags);
+         GdiFlush();
+         for (y = 0; y < height; y++)
+             for (x = 0; x < width; x++)
+             {
+                 unsigned int sum = 0, alpha;
+-                for (j = -2; j <= 2; j++)
++                if (!blur)
++                {
++                    DWORD pixel = mask[y * width + x];
++                    alpha = (GetRValue(pixel) + GetGValue(pixel) + GetBValue(pixel)) / 3;
++                }
++                for (j = -2; blur && j <= 2; j++)
+                     for (i = -2; i <= 2; i++)
+                         if (y + j >= 0 && y + j < height && x + i >= 0 && x + i < width)
+                             sum += (mask[(y + j) * width + x + i] & 0xff) * weights[i + 2] * weights[j + 2];
+-                alpha = sum / 81 * 240 / 255;
++                if (blur) alpha = sum / 81 * 240 / 255;
+                 shadow[y * width + x] = alpha << 24 | (GetRValue(color) * alpha / 255) << 16 |
+                                         (GetGValue(color) * alpha / 255) << 8 | GetBValue(color) * alpha / 255;
+             }
+-        GdiAlphaBlend(hdc, rect->left - margin + offset.x - 1, rect->top - margin + offset.y - 1, width, height,
+-                      shadow_dc, 0, 0, width, height, blend);
++        ret = GdiAlphaBlend(hdc, box.left - margin + offset.x, box.top - margin + offset.y, width, height,
++                            shadow_dc, 0, 0, width, height, blend);
+         SelectObject(mask_dc, old_font);
+         SelectObject(mask_dc, old_mask);
+         SelectObject(shadow_dc, old_shadow);
+@@ -2097,6 +2107,70 @@ static void draw_continuous_shadow(HDC hdc, LPCWSTR text, int count, DWORD flags
+     if (shadow_bitmap) DeleteObject(shadow_bitmap);
+     if (mask_dc) DeleteDC(mask_dc);
+     if (shadow_dc) DeleteDC(shadow_dc);
++    return ret;
++}
++
 +/* DTT_COMPOSITED: text on a surface with alpha (a buffered paint's), which
-+ * GDI's text leaves transparent: the pixels the text changed become opaque.
++ * GDI's text leaves transparent. What a callback draws has no known coverage:
++ * the pixels it changed become opaque.
 + * DTT_CALLBACK: the caller's callback draws instead of DrawText (Windows 7's
 + * DirectUI draws the Start menu's search prompt so). */
 +static void draw_text_or_callback(HDC hdc, const WCHAR *text, int count, DWORD flags, RECT *rect,
@@ -51,7 +135,10 @@ index 0848d60..cf559e9 100644
 +    RECT area = *rect;
 +    DWORD *before;
 +    int x, y, width, height;
++    POINT offset = {0, 0};
 +
++    if (!((options->dwFlags & DTT_CALLBACK) && options->pfnDrawTextCallback) &&
++        draw_text_layer(hdc, text, count, flags, rect, offset, GetTextColor(hdc), FALSE)) return;
 +    if (GetObjectW(GetCurrentObject(hdc, OBJ_BITMAP), sizeof(dib), &dib) != sizeof(dib) ||
 +        dib.dsBm.bmBitsPixel != 32 || !dib.dsBm.bmBits)
 +    {
@@ -82,21 +169,29 @@ index 0848d60..cf559e9 100644
 +            if ((row[x] & 0xffffff) != (before[y * width + x] & 0xffffff)) row[x] |= 0xff000000;
 +    }
 +    free(before);
-+}
-+
+ }
+ 
  /***********************************************************************
-  *      DrawThemeTextEx                                     (UXTHEME.@)
-  */
-@@ -2121,7 +2180,7 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+@@ -2121,7 +2195,7 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
          return E_HANDLE;
  
      if(options) {
 -        if(options->dwFlags & ~(DTT_TEXTCOLOR | DTT_FONTPROP))
-+        if(options->dwFlags & ~(DTT_TEXTCOLOR | DTT_FONTPROP | DTT_CALLBACK | DTT_COMPOSITED))
++        if(options->dwFlags & ~(DTT_TEXTCOLOR | DTT_FONTPROP | DTT_COLORPROP | DTT_CALLBACK | DTT_COMPOSITED))
              FIXME("unsupported flags 0x%08lx\n", options->dwFlags);
          if(options->dwFlags & DTT_FONTPROP)
              fontProp = options->iFontPropId;
-@@ -2148,7 +2207,7 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+@@ -2134,6 +2208,9 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+             textColor = GetTextColor(hdc);
+     }
+ 
++    if(options && (options->dwFlags & DTT_COLORPROP))
++        GetThemeColor(hTheme, iPartId, iStateId, options->iColorPropId, &textColor);
++
+     hr = GetThemeFont(hTheme, hdc, iPartId, iStateId, fontProp, &logfont);
+     if(SUCCEEDED(hr)) {
+         hFont = CreateFontIndirectW(&logfont);
+@@ -2148,7 +2225,7 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
      oldBkMode = SetBkMode(hdc, TRANSPARENT);
      if (yesterdesk_nt_external_shell() &&
          !(flags & (DT_CALCRECT | DT_MODIFYSTRING)) &&
@@ -105,9 +200,16 @@ index 0848d60..cf559e9 100644
      {
          int shadow_type = TST_NONE;
          POINT offset;
-@@ -2171,7 +2230,10 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+@@ -2169,9 +2246,16 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+         else if (shadow_type == TST_CONTINUOUS &&
+                  SUCCEEDED(GetThemePosition(hTheme, iPartId, iStateId, TMT_TEXTSHADOWOFFSET, &offset)) &&
                   SUCCEEDED(GetThemeColor(hTheme, iPartId, iStateId, TMT_TEXTSHADOWCOLOR, &shadow_color)))
-             draw_continuous_shadow(hdc, pszText, iCharCount, flags, rect, offset, shadow_color);
+-            draw_continuous_shadow(hdc, pszText, iCharCount, flags, rect, offset, shadow_color);
++        {
++            offset.x--;
++            offset.y--;
++            draw_text_layer(hdc, pszText, iCharCount, flags, rect, offset, shadow_color, TRUE);
++        }
      }
 -    DrawTextW(hdc, pszText, iCharCount, rect, flags);
 +    if (options && (options->dwFlags & DTT_COMPOSITED) && !(flags & DT_CALCRECT))

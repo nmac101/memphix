@@ -8,10 +8,18 @@ moved itself down by the height of a glass title bar, which left an empty
 band below the title bar.
 Change: DwmIsCompositionEnabled gives FALSE to every program that does not
 declare support for Windows 8.1 or later, where composition is always on;
-those keep Wine's answer.
+those keep Wine's answer. For the same programs DwmExtendFrameIntoClientArea,
+DwmEnableBlurBehindWindow, DwmSetWindowAttribute and DwmRegisterThumbnail
+give DWM_E_COMPOSITIONDISABLED, as Windows 7 does without composition: after
+S_OK a program paints its frame black for the glass.
+Evidence: tests/dwm-basic.c.
 Scope: YESTERDESK_NT_SHELL=win7.
 ---
+ dlls/dwmapi/dwmapi_main.c | 34 +++++++++++++++++++---------------
+ 1 file changed, 19 insertions(+), 15 deletions(-)
+
 diff --git a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
+index d540f27..9741c2d 100644
 --- a/dlls/dwmapi/dwmapi_main.c
 +++ b/dlls/dwmapi/dwmapi_main.c
 @@ -33,23 +33,24 @@
@@ -51,7 +59,7 @@ diff --git a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
  }
  
  /**********************************************************************
-@@ -65,7 +66,7 @@
+@@ -65,7 +66,7 @@ HRESULT WINAPI DwmIsCompositionEnabled(BOOL *enabled)
          return E_INVALIDARG;
  
      *enabled = FALSE;
@@ -60,3 +68,38 @@ diff --git a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
          return S_OK;
      version.dwOSVersionInfoSize = sizeof(version);
      if (!RtlGetVersion(&version))
+@@ -91,6 +92,8 @@ HRESULT WINAPI DwmExtendFrameIntoClientArea(HWND hwnd, const MARGINS* margins)
+ {
+     FIXME("(%p, %p) stub\n", hwnd, margins);
+ 
++    /* a program that sees success paints its frame black, for the glass */
++    if (win7_basic_process()) return DWM_E_COMPOSITIONDISABLED;
+     return S_OK;
+ }
+ 
+@@ -125,6 +128,7 @@ HRESULT WINAPI DwmSetWindowAttribute(HWND hwnd, DWORD attributenum, LPCVOID attr
+ 
+     if (!once++) FIXME("(%p, %lx, %p, %lx) stub\n", hwnd, attributenum, attribute, size);
+ 
++    if (win7_basic_process()) return DWM_E_COMPOSITIONDISABLED;
+     return S_OK;
+ }
+ 
+@@ -185,7 +189,7 @@ HRESULT WINAPI DwmEnableBlurBehindWindow(HWND hWnd, const DWM_BLURBEHIND *pBlurB
+ {
+     FIXME("%p %p\n", hWnd, pBlurBuf);
+ 
+-    return E_NOTIMPL;
++    return win7_basic_process() ? DWM_E_COMPOSITIONDISABLED : E_NOTIMPL;
+ }
+ 
+ /**********************************************************************
+@@ -254,7 +258,7 @@ HRESULT WINAPI DwmRegisterThumbnail(HWND dest, HWND src, PHTHUMBNAIL thumbnail_i
+ {
+     FIXME("(%p %p %p) stub\n", dest, src, thumbnail_id);
+ 
+-    return E_NOTIMPL;
++    return win7_basic_process() ? DWM_E_COMPOSITIONDISABLED : E_NOTIMPL;
+ }
+ 
+ static int get_display_frequency(void)

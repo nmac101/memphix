@@ -16,20 +16,23 @@ Change: declare the SDC_* flags. For a supplied configuration, each active
 path's source mode (size, position, depth, rotation and the path's refresh
 rate when the new size has it) is tested with CDS_TEST; with SDC_APPLY they
 are set with CDS_NORESET (and CDS_UPDATEREGISTRY for SDC_SAVE_TO_DATABASE)
-and applied together. The settings hook (dlls-screen-resolution-to-linux)
+and applied together. Flags and arguments that the documentation excludes
+give ERROR_INVALID_PARAMETER (neither or both of SDC_APPLY and SDC_VALIDATE,
+no or two sources of the configuration, arrays with a topology flag, ...);
+all gave success. The settings hook (dlls-screen-resolution-to-linux)
 passes a saved mode on to the Linux display settings.
 Scope: every shell (only a supplied configuration is handled; other
 requests stay a stub).
 ---
- dlls/user32/sysparams.c | 99 ++++++++++++++++++++++++++++++++++++++++++++++++-
- include/wingdi.h        | 18 +++++++++
- 2 files changed, 115 insertions(+), 2 deletions(-)
+ dlls/user32/sysparams.c | 113 +++++++++++++++++++++++++++++++++++++++++++++-
+ include/wingdi.h        |  18 ++++++++
+ 2 files changed, 129 insertions(+), 2 deletions(-)
 
 diff --git a/dlls/user32/sysparams.c b/dlls/user32/sysparams.c
-index 0bef83c..8e99a2c 100644
+index 0bef83c..27bfa58 100644
 --- a/dlls/user32/sysparams.c
 +++ b/dlls/user32/sysparams.c
-@@ -1109,16 +1109,111 @@ LONG WINAPI DisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet
+@@ -1109,16 +1109,125 @@ LONG WINAPI DisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet
      return RtlNtStatusToDosError( STATUS_NOT_IMPLEMENTED );
  }
  
@@ -106,6 +109,7 @@ index 0bef83c..8e99a2c 100644
 -    FIXME("path_info_count %u, path_info %p, mode_info_count %u, mode_info %p, flags %#x stub.\n",
 +    WCHAR device[CCHDEVICENAME];
 +    DEVMODEW devmode;
++    BOOL supplied = !!(flags & SDC_USE_SUPPLIED_DISPLAY_CONFIG);
 +    DWORD cds;
 +    UINT32 i;
 +    LONG ret;
@@ -114,7 +118,20 @@ index 0bef83c..8e99a2c 100644
              path_info_count, path_info, mode_info_count, mode_info, flags);
  
 -    return ERROR_SUCCESS;
-+    if (!(flags & SDC_USE_SUPPLIED_DISPLAY_CONFIG) || !path_info || !mode_info)
++    /* the documented combinations; SDC_USE_DATABASE_CURRENT is the four topologies of the database */
++    if (!(flags & SDC_APPLY) == !(flags & SDC_VALIDATE) ||
++        supplied == !!(flags & (SDC_USE_DATABASE_CURRENT | SDC_TOPOLOGY_SUPPLIED)) ||
++        ((flags & SDC_NO_OPTIMIZATION) && !(flags & SDC_APPLY)) ||
++        ((flags & SDC_SAVE_TO_DATABASE) && !supplied) ||
++        ((flags & SDC_PATH_PERSIST_IF_REQUIRED) && (supplied || (flags & SDC_TOPOLOGY_SUPPLIED))) ||
++        ((flags & SDC_FORCE_MODE_ENUMERATION) && !(supplied && (flags & SDC_APPLY))) ||
++        ((flags & SDC_ALLOW_PATH_ORDER_CHANGES) && !(flags & SDC_TOPOLOGY_SUPPLIED)) ||
++        ((supplied || (flags & SDC_TOPOLOGY_SUPPLIED)) ? !path_info_count || !path_info
++                                                       : path_info_count || path_info) ||
++        (supplied ? mode_info_count && !mode_info : mode_info_count || mode_info))
++        return ERROR_INVALID_PARAMETER;
++
++    if (!supplied)
 +    {
 +        FIXME("flags %#x not supported, nothing set.\n", flags);
 +        return ERROR_SUCCESS;

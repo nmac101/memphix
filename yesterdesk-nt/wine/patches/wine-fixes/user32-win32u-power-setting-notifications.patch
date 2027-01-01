@@ -1,0 +1,266 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] user32, win32u: RegisterPowerSettingNotification
+
+Purpose: programs and Windows 7's own parts that follow the power source, the
+battery's charge, the display or the power plan get their values.
+Windows behavior: the window gets WM_POWERBROADCAST with
+PBT_POWERSETTINGCHANGE and a POWERBROADCAST_SETTING, with the present value
+right after the registration and again when it changes.
+Wine before: the function returned a made-up handle and no message came. The
+structure could not be sent to another process.
+Change: the first message comes from a thread of the program's pool, with a
+time limit. It has GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING
+(with a battery), GUID_POWERSCHEME_PERSONALITY from the active plan, and "on"
+for GUID_MONITOR_POWER_ON, GUID_CONSOLE_DISPLAY_STATE and
+GUID_SESSION_DISPLAY_STATUS. A property of the window keeps the last value of
+the first two; session/linux-desktop.c --power status, which the session runs
+when Linux reports a change, compares it and sends the new one. win32u passes
+the structure between processes as it does for WM_DEVICECHANGE.
+Limit: changes of the plan and the display's going off are not told. Services
+and PowerSettingRegisterNotification are as before. Other settings are
+registered without a value.
+Evidence: learn.microsoft.com, RegisterPowerSettingNotification,
+POWERBROADCAST_SETTING and Power Setting GUIDs. tests/power-notify.c (32 and 64
+bit, with wtsapi32-session-notifications): all 13 checks pass, 7 failed before.
+tests/power-notify.sh with a made-up battery: the values at first and after the
+plug is pulled; nothing came before.
+Scope: all programs; the changes in the external shells' sessions.
+---
+ dlls/user32/misc.c    | 133 ++++++++++++++++++++++++++++++++++++++++++++++--
+ dlls/win32u/message.c |  22 +++++++-
+ include/winuser.h     |   8 +++
+ 3 files changed, 159 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/user32/misc.c b/dlls/user32/misc.c
+--- a/dlls/user32/misc.c
++++ b/dlls/user32/misc.c
+@@ -463,13 +463,129 @@ BOOL WINAPI UserHandleGrantAccess(HANDLE handle, HANDLE job, BOOL grant)
+     return TRUE;
+ }
+ 
++static const GUID GUID_ACDC_POWER_SOURCE = {0x5d3e9a59,0xe9d5,0x4b00,{0xa6,0xbd,0xff,0x34,0xff,0x51,0x65,0x48}};
++static const GUID GUID_BATTERY_PERCENTAGE_REMAINING = {0xa7ad8041,0xb45a,0x4cae,{0x87,0xa3,0xee,0xcb,0xb4,0x68,0xa9,0xe1}};
++static const GUID GUID_MONITOR_POWER_ON = {0x02731015,0x4510,0x4526,{0x99,0xe6,0xe5,0xa1,0x7e,0xbd,0x1a,0xea}};
++static const GUID GUID_CONSOLE_DISPLAY_STATE = {0x6fe69556,0x704a,0x47a0,{0x8f,0x24,0xc2,0x8d,0x93,0x6f,0xda,0x47}};
++static const GUID GUID_SESSION_DISPLAY_STATUS = {0x2b84c20e,0xad23,0x4ddf,{0x93,0xdb,0x05,0xff,0xbd,0x7e,0xfc,0xa5}};
++static const GUID GUID_POWERSCHEME_PERSONALITY = {0x245d8541,0x3943,0x4422,{0xb0,0x25,0x13,0xa7,0x84,0xf6,0x79,0xb7}};
++static const GUID GUID_TYPICAL_POWER_SAVINGS = {0x381b4222,0xf694,0x41f0,{0x96,0x85,0xff,0x5b,0xb2,0x60,0xdf,0x2e}};
++
++struct power_notify
++{
++    HWND hwnd;
++    const WCHAR *prop;
++};
++
++struct power_setting
++{
++    HWND hwnd;
++    union
++    {
++        POWERBROADCAST_SETTING setting;
++        char buffer[offsetof( POWERBROADCAST_SETTING, Data[sizeof(GUID)] )];
++    };
++};
++
++/* The personality of the active plan: Windows' three plans have the GUIDs of their personalities. */
++static GUID get_power_personality(void)
++{
++    static const WCHAR *const personalities[] = { L"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
++                                                  L"a1841308-3541-4fab-bc81-f71556f20b4a" };
++    GUID guid = GUID_TYPICAL_POWER_SAVINGS;
++    WCHAR value[40], braced[40];
++    DWORD size = sizeof(value);
++    UNICODE_STRING str;
++    unsigned int i;
++
++    if (RegGetValueW( HKEY_LOCAL_MACHINE, L"System\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes",
++                      L"ActivePowerScheme", RRF_RT_REG_SZ, NULL, value, &size )) return guid;
++    for (i = 0; i < ARRAY_SIZE(personalities); i++)
++    {
++        if (wcsicmp( value, personalities[i] )) continue;
++        swprintf( braced, ARRAY_SIZE(braced), L"{%s}", value );
++        RtlInitUnicodeString( &str, braced );
++        RtlGUIDFromString( &str, &guid );
++    }
++    return guid;
++}
++
++static void CALLBACK send_power_setting( TP_CALLBACK_INSTANCE *instance, void *arg )
++{
++    struct power_setting *data = arg;
++
++    SendMessageTimeoutW( data->hwnd, WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, (LPARAM)&data->setting,
++                         SMTO_NORMAL, 30000, NULL );
++    free( data );
++}
++
+ /**********************************************************************
+  * RegisterPowerSettingNotification [USER32.@]
+  */
+ HPOWERNOTIFY WINAPI RegisterPowerSettingNotification(HANDLE recipient, const GUID *guid, DWORD flags)
+ {
+-    FIXME("(%p,%s,%lx): stub\n", recipient, debugstr_guid(guid), flags);
+-    return (HPOWERNOTIFY)0xdeadbeef;
++    struct power_notify *notify;
++    struct power_setting *data;
++    SYSTEM_POWER_STATUS power;
++    DWORD value = 1, size = sizeof(value);
++    GUID personality;
++    BOOL known = TRUE;
++
++    TRACE( "(%p,%s,%lx)\n", recipient, debugstr_guid(guid), flags );
++
++    if (flags & DEVICE_NOTIFY_SERVICE_HANDLE)
++    {
++        FIXME( "services are not told\n" );
++        return (HPOWERNOTIFY)0xdeadbeef;
++    }
++    if (!guid || !IsWindow( recipient ))
++    {
++        SetLastError( guid ? ERROR_INVALID_WINDOW_HANDLE : ERROR_INVALID_PARAMETER );
++        return NULL;
++    }
++    if (!(notify = calloc( 1, sizeof(*notify) )) || !(data = calloc( 1, sizeof(*data) )))
++    {
++        free( notify );
++        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++        return NULL;
++    }
++    notify->hwnd = recipient;
++    if (IsEqualGUID( guid, &GUID_ACDC_POWER_SOURCE ))
++    {
++        notify->prop = L"YesterDeskNtPowerSource";
++        GetSystemPowerStatus( &power );
++        value = power.ACLineStatus == AC_LINE_OFFLINE;  /* PoDc */
++    }
++    else if (IsEqualGUID( guid, &GUID_BATTERY_PERCENTAGE_REMAINING ))
++    {
++        notify->prop = L"YesterDeskNtBatteryPercentage";
++        GetSystemPowerStatus( &power );
++        value = power.BatteryLifePercent;
++        known = value != BATTERY_PERCENTAGE_UNKNOWN;
++    }
++    else if (IsEqualGUID( guid, &GUID_POWERSCHEME_PERSONALITY ))
++    {
++        personality = get_power_personality();
++        size = sizeof(personality);
++    }
++    else if (!IsEqualGUID( guid, &GUID_MONITOR_POWER_ON ) && !IsEqualGUID( guid, &GUID_CONSOLE_DISPLAY_STATE ) &&
++             !IsEqualGUID( guid, &GUID_SESSION_DISPLAY_STATUS ))
++    {
++        FIXME( "%s is not known\n", debugstr_guid(guid) );
++        known = FALSE;
++    }
++    /* A yesterdesk-nt session tells the windows that have this when the value, here one more, is another
++     * (session/linux-desktop.c).
++     * shortcut: a second registration of a window for the same setting ends with the first, count when one does */
++    if (notify->prop) SetPropW( recipient, notify->prop, (HANDLE)(ULONG_PTR)(value + 1) );
++
++    /* the value of now comes right away, but not within this call */
++    data->hwnd = recipient;
++    data->setting.PowerSetting = *guid;
++    data->setting.DataLength = size;
++    memcpy( data->setting.Data, size == sizeof(value) ? (void *)&value : &personality, size );
++    if (!known || !TrySubmitThreadpoolCallback( send_power_setting, data, NULL )) free( data );
++    return notify;
+ }
+ 
+ /**********************************************************************
+@@ -477,7 +593,18 @@ HPOWERNOTIFY WINAPI RegisterPowerSettingNotification(HANDLE recipient, const GUI
+  */
+ BOOL WINAPI UnregisterPowerSettingNotification(HPOWERNOTIFY handle)
+ {
+-    FIXME("(%p): stub\n", handle);
++    struct power_notify *notify = handle;
++
++    TRACE( "(%p)\n", handle );
++
++    if (handle == (HPOWERNOTIFY)0xdeadbeef) return TRUE;  /* a service */
++    if (!notify)
++    {
++        SetLastError( ERROR_INVALID_HANDLE );
++        return FALSE;
++    }
++    if (notify->prop) RemovePropW( notify->hwnd, notify->prop );
++    free( notify );
+     return TRUE;
+ }
+ 
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -386,7 +386,7 @@ static const unsigned int message_pointer_flags[] =
+     /* 0x1e0 - 0x1ff */
+     0,
+     /* 0x200 - 0x21f */
+-    SET(WM_NEXTMENU) | SET(WM_SIZING) | SET(WM_MOVING) | SET(WM_DEVICECHANGE),
++    SET(WM_NEXTMENU) | SET(WM_SIZING) | SET(WM_MOVING) | SET(WM_DEVICECHANGE) | SET(WM_POWERBROADCAST),
+     /* 0x220 - 0x23f */
+     SET(WM_MDICREATE) | SET(WM_MDIGETACTIVE) | SET(WM_DROPOBJECT) |
+     SET(WM_QUERYDROPOBJECT) | SET(WM_DRAGLOOP) | SET(WM_DRAGSELECT) | SET(WM_DRAGMOVE),
+@@ -411,6 +411,7 @@ static inline BOOL is_pointer_message( UINT message, WPARAM wparam )
+ {
+     if (message >= 8*sizeof(message_pointer_flags)) return FALSE;
+     if (message == WM_DEVICECHANGE && !(wparam & 0x8000)) return FALSE;
++    if (message == WM_POWERBROADCAST && wparam != PBT_POWERSETTINGCHANGE) return FALSE;
+     return (message_pointer_flags[message / 32] & SET(message)) != 0;
+ }
+ 
+@@ -936,6 +937,11 @@ static BOOL unpack_message( HWND hwnd, UINT message, WPARAM *wparam, LPARAM *lpa
+         if (!(*wparam & 0x8000)) return TRUE;
+         minsize = sizeof(DEV_BROADCAST_HDR);
+         break;
++    case WM_POWERBROADCAST:
++        if (*wparam != PBT_POWERSETTINGCHANGE) return TRUE;
++        if (size < offsetof( POWERBROADCAST_SETTING, Data )) return FALSE;
++        minsize = offsetof( POWERBROADCAST_SETTING, Data[((POWERBROADCAST_SETTING *)ps)->DataLength] );
++        break;
+     case WM_NOTIFY:
+         /* WM_NOTIFY cannot be sent across processes (MSDN) */
+         return FALSE;
+@@ -1281,6 +1287,13 @@ static size_t pack_message( HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
+         if ((wparam & 0x8000) && header) push_data( data, header, header->dbch_size );
+         return 0;
+     }
++    case WM_POWERBROADCAST:
++    {
++        POWERBROADCAST_SETTING *setting = (POWERBROADCAST_SETTING *)lparam;
++        if (wparam == PBT_POWERSETTINGCHANGE && setting)
++            push_data( data, setting, offsetof( POWERBROADCAST_SETTING, Data[setting->DataLength] ) );
++        return 0;
++    }
+     case WM_WINE_KEYBOARD_LL_HOOK:
+     {
+         struct hook_extra_info *h_extra = (struct hook_extra_info *)lparam;
+@@ -1835,6 +1848,13 @@ size_t user_message_size( HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+             size = header->dbch_size;
+         }
+         break;
++    case WM_POWERBROADCAST:
++        if (wparam == PBT_POWERSETTINGCHANGE && lparam)
++        {
++            const POWERBROADCAST_SETTING *setting = lparam_ptr;
++            size = offsetof( POWERBROADCAST_SETTING, Data[setting->DataLength] );
++        }
++        break;
+     }
+ 
+     return *reply_size = size;
+diff --git a/include/winuser.h b/include/winuser.h
+--- a/include/winuser.h
++++ b/include/winuser.h
+@@ -1088,6 +1088,14 @@ WINUSERAPI BOOL     WINAPI SetSysColors(INT,const INT*,const COLORREF*);
+ #define PBT_APMPOWERSTATUSCHANGE  0x000A
+ #define PBT_APMOEMEVENT           0x000B
+ #define PBT_APMRESUMEAUTOMATIC    0x0012
++#define PBT_POWERSETTINGCHANGE    0x8013
++
++typedef struct
++{
++    GUID  PowerSetting;
++    DWORD DataLength;
++    UCHAR Data[1];
++} POWERBROADCAST_SETTING, *PPOWERBROADCAST_SETTING;
+ 
+ #define PBTF_APMRESUMEFROMFAILURE       0x00000001
+ 

@@ -17,22 +17,29 @@ and hands the procedure the open handle in adwInfo[0] with a NULL name, the
 way the procedure already takes a handle from an application; MMIO_EXIST
 looks the file up with GetFileAttributesW. Custom and installed IO
 procedures still get the ANSI name, and mmioOpenA is unchanged. mmioOpenW
-traces its Unicode name.
+traces its Unicode name. MMIO_PARSE and MMIO_EXIST write the full name into
+mmioOpenW's buffer too, which stayed as it was, and never more than the 128
+characters that the buffer is documented to have: MMIO_PARSE of a longer one
+fails with MMIOERR_OUTOFMEMORY. MMIO_EXIST of a missing file gives
+MMIOERR_FILENOTFOUND. MMIO_DELETE deletes the file; it opened it.
 Evidence: a probe that writes three small WAV files to the temporary folder
 and reads the RIFF header through mmioOpenW. Before, code page 1252: ASCII
 and e-acute names open, the Chinese name fails (buffered, unbuffered,
 relative, MMIO_EXIST 0), PlaySoundW of it stops at the open; code page 932:
 the e-acute name fails too. After, both code pages: all open and read
 "RIFF....WAVE", MMIO_EXIST 1, a missing file still fails. Wine's mmio test
-built against this winmm: 367 tests, 0 failures.
+built against this winmm: 367 tests, 0 failures, and
+its 8 todo_wine of MMIO_PARSE and MMIO_EXIST (results of Windows) pass.
 Scope: mmioOpenW with a file name and the default (DOS) IO procedure, in
 every program; names the ANSI code page can hold open the same file as
 before.
 ---
- dlls/winmm/mmio.c | 48
- 1 file changed, 40 insertions(+), 8 deletions(-)
+ dlls/winmm/mmio.c       | 68 ++++++++++++++++++++++++++++++++++++++++-------
+ dlls/winmm/tests/mmio.c | 16 +++++------
+ 2 files changed, 66 insertions(+), 18 deletions(-)
 
 diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
+index 78ad7da..97c4b6a 100644
 --- a/dlls/winmm/mmio.c
 +++ b/dlls/winmm/mmio.c
 @@ -52,10 +52,11 @@ WINE_DEFAULT_DEBUG_CHANNEL(mmio);
@@ -48,7 +55,7 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
  
      if (mode & OF_CREATE)
      {
-@@ -84,6 +85,17 @@ static HANDLE create_file_OF( LPCSTR pat
+@@ -84,6 +85,17 @@ static HANDLE create_file_OF( LPCSTR path, INT mode )
      default:                  sharing = FILE_SHARE_READ | FILE_SHARE_WRITE; break;
      }
  
@@ -66,7 +73,7 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
      if (mode & OF_CREATE)
          return CreateFileA( path, access, sharing, NULL, creation, FILE_ATTRIBUTE_NORMAL, 0 );
  
-@@ -122,7 +134,7 @@ static LRESULT CALLBACK mmioDosIOProc(LP
+@@ -122,7 +134,7 @@ static LRESULT CALLBACK mmioDosIOProc(LPMMIOINFO lpmmioinfo, UINT uMessage,
  	    if (szFileName) {
  		HANDLE file;
  
@@ -75,38 +82,65 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
  		if (file != INVALID_HANDLE_VALUE)
  		    lpmmioinfo->adwInfo[0] = HandleToLong(file);
  		else
-@@ -631,7 +643,7 @@ static MMRESULT MMIO_SetBuffer(WINE_MMIO
+@@ -631,7 +643,7 @@ static MMRESULT MMIO_SetBuffer(WINE_MMIO* wm, void* pchBuffer, LONG cchBuffer,
  /**************************************************************************
   * 			MMIO_Open       			[internal]
   */
 -static HMMIO MMIO_Open(LPSTR szFileName, MMIOINFO* refmminfo, DWORD dwOpenFlags, BOOL is_unicode)
-+static HMMIO MMIO_Open(LPSTR szFileName, LPCWSTR szFileNameW, MMIOINFO* refmminfo, DWORD dwOpenFlags, BOOL is_unicode)
++static HMMIO MMIO_Open(LPSTR szFileName, LPWSTR szFileNameW, MMIOINFO* refmminfo, DWORD dwOpenFlags, BOOL is_unicode)
  {
      LPWINE_MMIO		wm;
      MMIOINFO    	mmioinfo;
-@@ -647,12 +659,20 @@ static HMMIO MMIO_Open(LPSTR szFileName,
+@@ -647,14 +659,31 @@ static HMMIO MMIO_Open(LPSTR szFileName, MMIOINFO* refmminfo, DWORD dwOpenFlags,
  
      if (dwOpenFlags & (MMIO_PARSE|MMIO_EXIST)) {
  	char	buffer[MAX_PATH];
 +	WCHAR	bufferW[MAX_PATH];
++	DWORD	len;
  
  	if (!szFileName)
  	    return (HMMIO)FALSE;
- 	if (GetFullPathNameA(szFileName, sizeof(buffer), buffer, NULL) >= sizeof(buffer))
+-	if (GetFullPathNameA(szFileName, sizeof(buffer), buffer, NULL) >= sizeof(buffer))
++	/* mmioOpenW: by the Unicode name, and the caller's buffer gets the full one */
++	len = szFileNameW ? GetFullPathNameW(szFileNameW, ARRAY_SIZE(bufferW), bufferW, NULL)
++			  : GetFullPathNameA(szFileName, sizeof(buffer), buffer, NULL);
++	if (!len || len >= MAX_PATH)
  	    return (HMMIO)FALSE;
 -	if ((dwOpenFlags & MMIO_EXIST) && (GetFileAttributesA(buffer) == INVALID_FILE_ATTRIBUTES))
-+	if (szFileNameW) {
-+	    /* mmioOpenW: the file is looked for by its Unicode name */
-+	    if ((dwOpenFlags & MMIO_EXIST) &&
-+		(GetFullPathNameW(szFileNameW, ARRAY_SIZE(bufferW), bufferW, NULL) >= ARRAY_SIZE(bufferW) ||
-+		 GetFileAttributesW(bufferW) == INVALID_FILE_ATTRIBUTES))
-+		return (HMMIO)FALSE;
-+	}
-+	else if ((dwOpenFlags & MMIO_EXIST) && (GetFileAttributesA(buffer) == INVALID_FILE_ATTRIBUTES))
++	if ((dwOpenFlags & MMIO_EXIST) &&
++	    (szFileNameW ? GetFileAttributesW(bufferW) : GetFileAttributesA(buffer)) == INVALID_FILE_ATTRIBUTES) {
++	    refmminfo->wErrorRet = MMIOERR_FILENOTFOUND;
  	    return (HMMIO)FALSE;
- 	strcpy(szFileName, buffer);
+-	strcpy(szFileName, buffer);
++	}
++	/* the caller's buffer is documented to hold 128 characters */
++	if (len < 128) {
++	    if (szFileNameW) wcscpy(szFileNameW, bufferW);
++	    else strcpy(szFileName, buffer);
++	}
++	else if (!(dwOpenFlags & MMIO_EXIST)) {
++	    if (szFileNameW) lstrcpynW(szFileNameW, bufferW, 128);
++	    refmminfo->wErrorRet = MMIOERR_OUTOFMEMORY;
++	    return (HMMIO)FALSE;
++	}
  	return (HMMIO)TRUE;
-@@ -710,8 +730,18 @@ static HMMIO MMIO_Open(LPSTR szFileName,
+     }
+ 
+@@ -691,6 +720,13 @@ static HMMIO MMIO_Open(LPSTR szFileName, MMIOINFO* refmminfo, DWORD dwOpenFlags,
+ 	wm->bTmpIOProc = TRUE;
+     }
+ 
++    if ((dwOpenFlags & MMIO_DELETE) && szFileName && wm->ioProc->pIOProc == (LPMMIOPROC)mmioDosIOProc)
++    {
++	BOOL deleted = szFileNameW ? DeleteFileW(szFileNameW) : DeleteFileA(szFileName);
++	MMIO_Destroy(wm);
++	return (HMMIO)(LONG_PTR)deleted;
++    }
++
+     wm->ioProc->count++;
+     wm->info.dwFlags = dwOpenFlags;
+     wm->info.pIOProc = wm->ioProc->pIOProc;
+@@ -710,8 +746,18 @@ static HMMIO MMIO_Open(LPSTR szFileName, MMIOINFO* refmminfo, DWORD dwOpenFlags,
      memcpy( wm->info.adwInfo, refmminfo->adwInfo, sizeof(wm->info.adwInfo) );
  
      /* call IO proc to actually open file */
@@ -127,7 +161,7 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
  
      /* update offsets and grab file size, when possible */
      if (wm->info.fccIOProc == FOURCC_DOS && (send_message(wm->ioProc, &wm->info, MMIOM_SEEK, 0, SEEK_CUR, FALSE)) != -1) {
-@@ -742,6 +772,8 @@ HMMIO WINAPI mmioOpenW(LPWSTR szFileName
+@@ -742,6 +788,8 @@ HMMIO WINAPI mmioOpenW(LPWSTR szFileName, MMIOINFO* lpmmioinfo,
      HMMIO 	ret;
      LPSTR	szFn = NULL;
  
@@ -136,7 +170,7 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
      if (szFileName)
      {
          INT     len = WideCharToMultiByte( CP_ACP, 0, szFileName, -1, NULL, 0, NULL, NULL );
-@@ -751,7 +783,7 @@ HMMIO WINAPI mmioOpenW(LPWSTR szFileName
+@@ -751,7 +799,7 @@ HMMIO WINAPI mmioOpenW(LPWSTR szFileName, MMIOINFO* lpmmioinfo,
          WideCharToMultiByte( CP_ACP, 0, szFileName, -1, szFn, len, NULL, NULL );
      }
  
@@ -145,7 +179,7 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
  
      free(szFn);
      return ret;
-@@ -763,7 +795,7 @@ HMMIO WINAPI mmioOpenW(LPWSTR szFileName
+@@ -763,7 +811,7 @@ HMMIO WINAPI mmioOpenW(LPWSTR szFileName, MMIOINFO* lpmmioinfo,
  HMMIO WINAPI mmioOpenA(LPSTR szFileName, MMIOINFO* lpmmioinfo,
  		       DWORD dwOpenFlags)
  {
@@ -154,3 +188,50 @@ diff --git a/dlls/winmm/mmio.c b/dlls/winmm/mmio.c
  }
  
  /**************************************************************************
+diff --git a/dlls/winmm/tests/mmio.c b/dlls/winmm/tests/mmio.c
+index df4de55..136fee6 100644
+--- a/dlls/winmm/tests/mmio.c
++++ b/dlls/winmm/tests/mmio.c
+@@ -534,20 +534,20 @@ static void test_mmioOpen_create(void)
+     wcscpy(buffer, long_filename);
+     info.wErrorRet = 0xdead;
+     hmmio = mmioOpenW(buffer, &info, MMIO_PARSE);
+-    todo_wine ok(hmmio == (HMMIO)FALSE, "failed to parse file name, error %#x\n", info.wErrorRet);
+-    todo_wine ok(info.wErrorRet == MMIOERR_OUTOFMEMORY, "got error %#x\n", info.wErrorRet);
++    ok(hmmio == (HMMIO)FALSE, "failed to parse file name, error %#x\n", info.wErrorRet);
++    ok(info.wErrorRet == MMIOERR_OUTOFMEMORY, "got error %#x\n", info.wErrorRet);
+     wcscpy(expect, temp_dir);
+     wcscat(expect, long_filename);
+     expect[127] = 0;
+-    todo_wine ok(!wcscmp(buffer, expect), "expected %s, got %s\n", debugstr_w(expect), debugstr_w(buffer));
++    ok(!wcscmp(buffer, expect), "expected %s, got %s\n", debugstr_w(expect), debugstr_w(buffer));
+ 
+     WideCharToMultiByte(CP_ACP, 0, long_filename, -1, bufferA, sizeof(bufferA), NULL, NULL);
+     info.wErrorRet = 0xdead;
+     hmmio = mmioOpenA(bufferA, &info, MMIO_PARSE);
+-    todo_wine ok(hmmio == (HMMIO)FALSE, "failed to parse file name, error %#x\n", info.wErrorRet);
+-    todo_wine ok(info.wErrorRet == MMIOERR_OUTOFMEMORY, "got error %#x\n", info.wErrorRet);
++    ok(hmmio == (HMMIO)FALSE, "failed to parse file name, error %#x\n", info.wErrorRet);
++    ok(info.wErrorRet == MMIOERR_OUTOFMEMORY, "got error %#x\n", info.wErrorRet);
+     WideCharToMultiByte(CP_ACP, 0, long_filename, -1, expectA, sizeof(expectA), NULL, NULL);
+-    todo_wine ok(!strcmp(bufferA, expectA), "expected %s, got %s\n", debugstr_a(expectA), debugstr_a(bufferA));
++    ok(!strcmp(bufferA, expectA), "expected %s, got %s\n", debugstr_a(expectA), debugstr_a(bufferA));
+ 
+     wcscpy(buffer, L"test_mmio_path");
+     hmmio = mmioOpenW(buffer, &info, MMIO_WRITE);
+@@ -559,13 +559,13 @@ static void test_mmioOpen_create(void)
+     ok(hmmio == (HMMIO)TRUE, "failed to parse file name, error %#x\n", info.wErrorRet);
+     wcscpy(expect, temp_dir);
+     wcscat(expect, L"test_mmio_path");
+-    todo_wine ok(!wcscmp(buffer, expect), "expected %s, got %s\n", debugstr_w(expect), debugstr_w(buffer));
++    ok(!wcscmp(buffer, expect), "expected %s, got %s\n", debugstr_w(expect), debugstr_w(buffer));
+ 
+     wcscpy(buffer, L"test_mmio_path");
+     info.wErrorRet = 0xdead;
+     hmmio = mmioOpenW(buffer, &info, MMIO_EXIST);
+     ok(hmmio == (HMMIO)FALSE, "file should exist\n");
+-    todo_wine ok(info.wErrorRet == MMIOERR_FILENOTFOUND, "got error %#x\n", info.wErrorRet);
++    ok(info.wErrorRet == MMIOERR_FILENOTFOUND, "got error %#x\n", info.wErrorRet);
+ 
+     ret = DeleteFileA("test_mmio_path");
+     ok(!ret, "expected failure\n");

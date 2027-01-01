@@ -25,11 +25,15 @@ rpcrt4. The print queue cache crashed reading the PRINTER_NOTIFY_INFO that
 FindNextPrinterChangeNotification left NULL, and found no printers in
 it.
 Change:
-- kernelbase: boundary descriptors and private namespaces (a directory named
-  by the alias in BaseNamedObjects, so "alias\name" resolves in it).
+- kernelbase, kernel32: boundary descriptors and private namespaces (a
+  directory in BaseNamedObjects named by the alias and the boundary with its
+  SIDs; "alias\name" resolves in it in the processes that made or opened the
+  namespace, until they close it), with their ANSI functions.
 - setupapi, cfgmgr32: the root device node, every present device its child;
   the root's properties; devices without a container in the computer's;
-  device node status; class keys and class properties; the property keys
+  device node status (CR_NO_SUCH_DEVNODE once the device is removed;
+  CM_Locate_DevNode finds any device of the registry, not only those that
+  the process has listed); class keys and class properties; the property keys
   of a device node and of an interface; CM_Get_Parent_Ex,
   CM_Get_Device_ID_ExA/W and CM_Get_Device_ID_Size_Ex.
 - combase, ole32: CoSetProxyBlanket accepts the blanket (calls between
@@ -58,25 +62,27 @@ namespaces, refresh of printer notifications).
 ---
  dlls/cfgmgr32/cfgmgr32.spec     |  19 +-
  dlls/cfgmgr32/main.c            |  52 +++++
- dlls/combase/combase.c          |  37 ++++
+ dlls/combase/combase.c          |  37 +++
  dlls/combase/combase.spec       |   4 +-
  dlls/combase/marshal.c          |   6 +-
- dlls/kernel32/kernel32.spec     |  10 +-
+ dlls/kernel32/kernel32.spec     |  14 +-
+ dlls/kernel32/kernel_main.c     |  40 +++-
  dlls/kernelbase/kernelbase.spec |  10 +-
  dlls/kernelbase/security.c      |   9 -
- dlls/kernelbase/sync.c          | 112 +++++++++++
+ dlls/kernelbase/sync.c          | 207 ++++++++++++++++-
  dlls/ntdll/misc.c               |   6 +
  dlls/ntdll/ntdll.spec           |   2 +-
  dlls/ole32/ole32.spec           |   2 +
- dlls/rpcrt4/ndr_marshall.c      | 156 +++++++++++++++
- dlls/setupapi/devinst.c         | 431 +++++++++++++++++++++++++++++++++++++++-
+ dlls/rpcrt4/ndr_marshall.c      | 156 +++++++++++++
+ dlls/setupapi/devinst.c         | 460 ++++++++++++++++++++++++++++++++++++--
  dlls/setupapi/setupapi.spec     |  16 +-
- dlls/setupapi/stubs.c           |  81 --------
- dlls/winspool.drv/info.c        | 264 +++++++++++++++++++++++-
+ dlls/setupapi/stubs.c           |  81 -------
+ dlls/winspool.drv/info.c        | 264 +++++++++++++++++++++-
  include/ndrtypes.h              |   1 +
  include/objbase.h               |   2 +
+ include/winbase.h               |   4 +
  include/winspool.h              |   2 +
- 20 files changed, 1093 insertions(+), 129 deletions(-)
+ 22 files changed, 1249 insertions(+), 145 deletions(-)
 
 diff --git a/dlls/cfgmgr32/cfgmgr32.spec b/dlls/cfgmgr32/cfgmgr32.spec
 index 6a36446..f698c8d 100644
@@ -207,7 +213,7 @@ index 8ae08e7..c9ee8d8 100644
                                     ULONG buf_size, void *buf )
  {
 diff --git a/dlls/combase/combase.c b/dlls/combase/combase.c
-index 5dfaeb0..e957f31 100644
+index b4872be..7f756db 100644
 --- a/dlls/combase/combase.c
 +++ b/dlls/combase/combase.c
 @@ -3242,6 +3242,31 @@ ULONG WINAPI CoReleaseServerProcess(void)
@@ -284,7 +290,7 @@ index 9018b01..85c4e1d 100644
  @ stdcall CoEnableCallCancellation(ptr)
  @ stdcall CoFileTimeNow(ptr)
 diff --git a/dlls/combase/marshal.c b/dlls/combase/marshal.c
-index c5c63c2..5a70381 100644
+index b8b0f9e..aae98fc 100644
 --- a/dlls/combase/marshal.c
 +++ b/dlls/combase/marshal.c
 @@ -1422,10 +1422,12 @@ static HRESULT WINAPI ProxyCliSec_SetBlanket(IClientSecurity *iface,
@@ -303,7 +309,7 @@ index c5c63c2..5a70381 100644
  
  static HRESULT WINAPI ProxyCliSec_CopyProxy(IClientSecurity *iface,
 diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
-index 5aef9ff..503950f 100644
+index 58f5f83..bbc0348 100644
 --- a/dlls/kernel32/kernel32.spec
 +++ b/dlls/kernel32/kernel32.spec
 @@ -145,7 +145,7 @@
@@ -324,11 +330,13 @@ index 5aef9ff..503950f 100644
  @ stdcall CloseProfileUserMapping()
  @ stdcall -import ClosePseudoConsole(ptr)
  @ stub CloseSystemHandle
-@@ -314,7 +314,7 @@
+@@ -313,8 +313,8 @@
+ @ stdcall -import CreateNamedPipeW(wstr long long long long long long ptr)
  # @ stub CreateNlsSecurityDescriptor
  @ stdcall -import CreatePipe(ptr ptr ptr long)
- # @ stub CreatePrivateNamespaceA
+-# @ stub CreatePrivateNamespaceA
 -# @ stub CreatePrivateNamespaceW
++@ stdcall CreatePrivateNamespaceA(ptr ptr str)
 +@ stdcall -import CreatePrivateNamespaceW(ptr ptr wstr)
  @ stdcall -import CreateProcessA(str str ptr ptr long long ptr str ptr ptr)
  @ stdcall -import CreateProcessAsUserA(long str str ptr ptr long long ptr str ptr ptr)
@@ -342,15 +350,71 @@ index 5aef9ff..503950f 100644
  @ stdcall DeleteCriticalSection(ptr) NTDLL.RtlDeleteCriticalSection
  @ stdcall -import DeleteFiber(ptr)
  @ stdcall -import DeleteFileA(str)
-@@ -1157,7 +1157,7 @@
+@@ -1156,8 +1156,8 @@
+ @ stdcall OpenJobObjectW(long long wstr)
  @ stdcall OpenMutexA(long long str)
  @ stdcall -import OpenMutexW(long long wstr)
- # @ stub OpenPrivateNamespaceA
+-# @ stub OpenPrivateNamespaceA
 -# @ stub OpenPrivateNamespaceW
++@ stdcall OpenPrivateNamespaceA(ptr str)
 +@ stdcall -import OpenPrivateNamespaceW(ptr wstr)
  @ stdcall -import OpenProcess(long long long)
  @ stdcall -import OpenProcessToken(long long ptr)
  @ stdcall OpenProfileUserMapping()
+diff --git a/dlls/kernel32/kernel_main.c b/dlls/kernel32/kernel_main.c
+index edf54e8..c0760dc 100644
+--- a/dlls/kernel32/kernel_main.c
++++ b/dlls/kernel32/kernel_main.c
+@@ -215,11 +215,47 @@ BOOL WINAPI GetSystemRegistryQuota(PDWORD pdwQuotaAllowed, PDWORD pdwQuotaUsed)
+     return TRUE;
+ }
+ 
++static WCHAR *heap_strdupAtoW( const char *str )
++{
++    INT len = MultiByteToWideChar( CP_ACP, 0, str, -1, NULL, 0 );
++    WCHAR *ret = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) );
++
++    if (ret) MultiByteToWideChar( CP_ACP, 0, str, -1, ret, len );
++    return ret;
++}
++
+ /******************************************************************************
+  *          CreateBoundaryDescriptorA    (KERNEL32.@)
+  */
+ HANDLE WINAPI CreateBoundaryDescriptorA(LPCSTR name, ULONG flags)
+ {
+-    FIXME("%s, %#lx - stub\n", debugstr_a(name), flags);
+-    return NULL;
++    WCHAR *nameW = name ? heap_strdupAtoW( name ) : NULL;
++    HANDLE ret = CreateBoundaryDescriptorW( nameW, flags );
++
++    HeapFree( GetProcessHeap(), 0, nameW );
++    return ret;
++}
++
++/***********************************************************************
++ *          CreatePrivateNamespaceA    (KERNEL32.@)
++ */
++HANDLE WINAPI CreatePrivateNamespaceA( SECURITY_ATTRIBUTES *sa, void *boundary, const char *alias )
++{
++    WCHAR *aliasW = alias ? heap_strdupAtoW( alias ) : NULL;
++    HANDLE ret = CreatePrivateNamespaceW( sa, boundary, aliasW );
++
++    HeapFree( GetProcessHeap(), 0, aliasW );
++    return ret;
++}
++
++/***********************************************************************
++ *          OpenPrivateNamespaceA    (KERNEL32.@)
++ */
++HANDLE WINAPI OpenPrivateNamespaceA( void *boundary, const char *alias )
++{
++    WCHAR *aliasW = alias ? heap_strdupAtoW( alias ) : NULL;
++    HANDLE ret = OpenPrivateNamespaceW( boundary, aliasW );
++
++    HeapFree( GetProcessHeap(), 0, aliasW );
++    return ret;
+ }
 diff --git a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
 index 8b48cd2..404af0e 100644
 --- a/dlls/kernelbase/kernelbase.spec
@@ -421,21 +485,90 @@ index d2d3eff..1f9dcfb 100644
   * CreatePrivateObjectSecurity    (kernelbase.@)
   */
 diff --git a/dlls/kernelbase/sync.c b/dlls/kernelbase/sync.c
-index 3948f7e..ad99066 100644
+index 3948f7e..26509bf 100644
 --- a/dlls/kernelbase/sync.c
 +++ b/dlls/kernelbase/sync.c
-@@ -121,6 +121,118 @@ static BOOL get_open_object_attributes( OBJECT_ATTRIBUTES *attr, UNICODE_STRING
+@@ -36,6 +36,7 @@
+ #include "kernelbase.h"
+ #include "wine/asm.h"
+ #include "wine/exception.h"
++#include "wine/list.h"
+ #include "wine/debug.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(sync);
+@@ -87,6 +88,37 @@ NTSTATUS WINAPI BaseGetNamedObjectDirectory( HANDLE *dir )
+     return status;
+ }
+ 
++struct private_namespace
++{
++    struct list entry;
++    HANDLE dir;
++    WCHAR alias[1];
++};
++
++static struct list private_namespaces = LIST_INIT( private_namespaces );
++static RTL_SRWLOCK private_namespaces_lock = RTL_SRWLOCK_INIT;
++
++/* The directory that a named object is in, and its name there: this process's
++ * private namespace for "ALIAS\\NAME", else the session's BaseNamedObjects. */
++static const WCHAR *get_object_directory( const WCHAR *name, HANDLE *dir )
++{
++    struct private_namespace *ns;
++    const WCHAR *end;
++
++    BaseGetNamedObjectDirectory( dir );
++    if (!(end = wcschr( name, '\\' ))) return name;
++    RtlAcquireSRWLockShared( &private_namespaces_lock );
++    LIST_FOR_EACH_ENTRY( ns, &private_namespaces, struct private_namespace, entry )
++    {
++        if (wcsncmp( name, ns->alias, end - name ) || ns->alias[end - name]) continue;
++        *dir = ns->dir;
++        name = end + 1;
++        break;
++    }
++    RtlReleaseSRWLockShared( &private_namespaces_lock );
++    return name;
++}
++
+ static void get_create_object_attributes( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nameW,
+                                           SECURITY_ATTRIBUTES *sa, const WCHAR *name )
+ {
+@@ -98,9 +130,8 @@ static void get_create_object_attributes( OBJECT_ATTRIBUTES *attr, UNICODE_STRIN
+     attr->SecurityQualityOfService = NULL;
+     if (name)
+     {
+-        RtlInitUnicodeString( nameW, name );
++        RtlInitUnicodeString( nameW, get_object_directory( name, &attr->RootDirectory ));
+         attr->ObjectName = nameW;
+-        BaseGetNamedObjectDirectory( &attr->RootDirectory );
+     }
+ }
+ 
+@@ -114,13 +145,181 @@ static BOOL get_open_object_attributes( OBJECT_ATTRIBUTES *attr, UNICODE_STRING
+         SetLastError( ERROR_INVALID_PARAMETER );
+         return FALSE;
+     }
+-    RtlInitUnicodeString( nameW, name );
+-    BaseGetNamedObjectDirectory( &dir );
++    RtlInitUnicodeString( nameW, get_object_directory( name, &dir ));
+     InitializeObjectAttributes( attr, nameW, inherit ? OBJ_INHERIT : 0, dir, NULL );
+     return TRUE;
  }
  
  
 +/***********************************************************************
 + * Private namespaces
 + *
-+ * A boundary descriptor keeps its name only: Wine has no isolation for the
-+ * SIDs to add. A private namespace is the directory ALIAS in the session's
-+ * BaseNamedObjects, so that "ALIAS\name" of a named object is found in it,
-+ * as Windows resolves it for the process that holds the namespace. Processes
-+ * that share a namespace share its alias too: the same program on both sides.
++ * A namespace is known by its name and its boundary: the directory
++ * "NAME|BOUNDARY|SID..." in the session's BaseNamedObjects. In the processes
++ * that created or opened it, "NAME\object" is an object in that directory. A
++ * boundary descriptor is that text from BOUNDARY on. Who may open a namespace
++ * is up to its security descriptor; whether its creator is within the boundary
++ * is not checked.
++ * shortcut: PRIVATE_NAMESPACE_FLAG_DESTROY is a plain close, the directory
++ * lives until its last object is closed; upgrade if a program makes the
++ * namespace again while it still holds objects of it.
 + */
 +
 +/***********************************************************************
@@ -443,7 +576,7 @@ index 3948f7e..ad99066 100644
 + */
 +HANDLE WINAPI CreateBoundaryDescriptorW( LPCWSTR name, ULONG flags )
 +{
-+    WCHAR *boundary;
++    WCHAR *boundary, *p;
 +
 +    TRACE( "%s %#lx\n", debugstr_w(name), flags );
 +    if (!name)
@@ -457,6 +590,7 @@ index 3948f7e..ad99066 100644
 +        return NULL;
 +    }
 +    lstrcpyW( boundary, name );
++    for (p = boundary; *p; p++) if (*p == '\\') *p = '/';  /* not a path */
 +    return boundary;
 +}
 +
@@ -466,13 +600,28 @@ index 3948f7e..ad99066 100644
 + */
 +BOOL WINAPI AddSIDToBoundaryDescriptor( HANDLE *boundary, PSID sid )
 +{
++    UNICODE_STRING str;
++    WCHAR *data;
++    DWORD len;
++
 +    TRACE( "%p %p\n", boundary, sid );
 +    if (!boundary || !*boundary || !sid || !RtlValidSid( sid ))
 +    {
 +        SetLastError( ERROR_INVALID_PARAMETER );
 +        return FALSE;
 +    }
-+    return TRUE;
++    if (!set_ntstatus( RtlConvertSidToUnicodeString( &str, sid, TRUE ))) return FALSE;
++    len = lstrlenW( *boundary );
++    if ((data = HeapReAlloc( GetProcessHeap(), 0, *boundary, (len + 2) * sizeof(WCHAR) + str.Length )))
++    {
++        data[len++] = '|';
++        memcpy( data + len, str.Buffer, str.Length );
++        data[len + str.Length / sizeof(WCHAR)] = 0;
++        *boundary = data;
++    }
++    else SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++    RtlFreeUnicodeString( &str );
++    return data != NULL;
 +}
 +
 +
@@ -490,22 +639,48 @@ index 3948f7e..ad99066 100644
 +{
 +    OBJECT_ATTRIBUTES attr;
 +    UNICODE_STRING nameW;
++    struct private_namespace *ns;
 +    HANDLE dir, ret = NULL;
 +    NTSTATUS status;
++    WCHAR *name;
++    DWORD len;
 +
-+    if (!boundary || !alias || !*alias)
++    if (!boundary || !alias || !*alias || wcschr( alias, '\\' ))
 +    {
 +        SetLastError( ERROR_INVALID_PARAMETER );
 +        return NULL;
 +    }
-+    RtlInitUnicodeString( &nameW, alias );
++    len = lstrlenW( alias );
++    ns = HeapAlloc( GetProcessHeap(), 0, FIELD_OFFSET( struct private_namespace, alias[len + 1] ));
++    name = HeapAlloc( GetProcessHeap(), 0, (len + lstrlenW( boundary ) + 2) * sizeof(WCHAR) );
++    if (!ns || !name)
++    {
++        HeapFree( GetProcessHeap(), 0, ns );
++        HeapFree( GetProcessHeap(), 0, name );
++        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++        return NULL;
++    }
++    lstrcpyW( ns->alias, alias );
++    lstrcpyW( name, alias );
++    name[len] = '|';
++    lstrcpyW( name + len + 1, boundary );
++    RtlInitUnicodeString( &nameW, name );
 +    BaseGetNamedObjectDirectory( &dir );
 +    InitializeObjectAttributes( &attr, &nameW, (sa && sa->bInheritHandle) ? OBJ_INHERIT : 0, dir,
 +                                sa ? sa->lpSecurityDescriptor : NULL );
 +    if (create) status = NtCreateDirectoryObject( &ret, DIRECTORY_ALL_ACCESS, &attr );
 +    else status = NtOpenDirectoryObject( &ret, DIRECTORY_ALL_ACCESS, &attr );
++    HeapFree( GetProcessHeap(), 0, name );
 +    /* An existing one is opened with OpenPrivateNamespace (ERROR_ALREADY_EXISTS). */
-+    if (!set_ntstatus( status )) return NULL;
++    if (!set_ntstatus( status ))
++    {
++        HeapFree( GetProcessHeap(), 0, ns );
++        return NULL;
++    }
++    ns->dir = ret;
++    RtlAcquireSRWLockExclusive( &private_namespaces_lock );
++    list_add_head( &private_namespaces, &ns->entry );
++    RtlReleaseSRWLockExclusive( &private_namespaces_lock );
 +    return ret;
 +}
 +
@@ -535,7 +710,18 @@ index 3948f7e..ad99066 100644
 + */
 +BOOLEAN WINAPI ClosePrivateNamespace( HANDLE handle, ULONG flags )
 +{
++    struct private_namespace *ns;
++
 +    TRACE( "%p %#lx\n", handle, flags );
++    RtlAcquireSRWLockExclusive( &private_namespaces_lock );
++    LIST_FOR_EACH_ENTRY( ns, &private_namespaces, struct private_namespace, entry )
++    {
++        if (ns->dir != handle) continue;
++        list_remove( &ns->entry );
++        HeapFree( GetProcessHeap(), 0, ns );
++        break;
++    }
++    RtlReleaseSRWLockExclusive( &private_namespaces_lock );
 +    return set_ntstatus( NtClose( handle ));
 +}
 +
@@ -561,7 +747,7 @@ index 976cfc0..b32ce22 100644
  {
      TRACE("(%lu, %p)\n", event, unknown);
 diff --git a/dlls/ntdll/ntdll.spec b/dlls/ntdll/ntdll.spec
-index 518683c..5aa6754 100644
+index 72be95e..2a5c941 100644
 --- a/dlls/ntdll/ntdll.spec
 +++ b/dlls/ntdll/ntdll.spec
 @@ -1200,7 +1200,7 @@
@@ -762,7 +948,7 @@ index 7b49e0e..ff9333d 100644
    case FC_DEREFERENCE:
      ptr = *(LPVOID*)((char *)ptr + ofs);
 diff --git a/dlls/setupapi/devinst.c b/dlls/setupapi/devinst.c
-index a5aae1e..d062646 100644
+index f1f0dbf..6f0d54f 100644
 --- a/dlls/setupapi/devinst.c
 +++ b/dlls/setupapi/devinst.c
 @@ -245,6 +245,9 @@ static inline void copy_device_iface_data(SP_DEVICE_INTERFACE_DATA *data,
@@ -775,7 +961,32 @@ index a5aae1e..d062646 100644
  
  static DEVINST get_devinst_for_device_id(const WCHAR *id)
  {
-@@ -4588,6 +4591,30 @@ CONFIGRET WINAPI CM_Get_Device_ID_Size(ULONG *len, DEVINST devnode, ULONG flags)
+@@ -284,6 +287,24 @@ static DEVINST alloc_devinst_for_device_id(const WCHAR *id)
+     return ret;
+ }
+ 
++/* Whether the device is in the registry, and not only created there without
++ * SetupDiRegisterDeviceInfo ("Phantom"). */
++static BOOL device_is_registered(const WCHAR *id)
++{
++    WCHAR path[MAX_PATH];
++    const WCHAR *p;
++    BOOL ret;
++    HKEY key;
++
++    /* ENUMERATOR\DEVICE\INSTANCE, not a key above it */
++    if (!(p = wcschr(id, '\\')) || !wcschr(p + 1, '\\')) return FALSE;
++    if (swprintf(path, ARRAY_SIZE(path), L"System\\CurrentControlSet\\Enum\\%s", id) < 0) return FALSE;
++    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key)) return FALSE;
++    ret = !!RegQueryValueExW(key, L"Phantom", NULL, NULL, NULL, NULL);
++    RegCloseKey(key);
++    return ret;
++}
++
+ static void SETUPDI_GuidToString(const GUID *guid, LPWSTR guidStr)
+ {
+     swprintf(guidStr, 39, L"{%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}",
+@@ -4588,6 +4609,30 @@ CONFIGRET WINAPI CM_Get_Device_ID_Size(ULONG *len, DEVINST devnode, ULONG flags)
      return CR_SUCCESS;
  }
  
@@ -806,7 +1017,7 @@ index a5aae1e..d062646 100644
  /***********************************************************************
   *      CM_Locate_DevNodeA (SETUPAPI.@)
   */
-@@ -4620,10 +4647,7 @@ CONFIGRET WINAPI CM_Locate_DevNode_ExA(DEVINST *devinst, DEVINSTID_A device_id,
+@@ -4620,10 +4665,7 @@ CONFIGRET WINAPI CM_Locate_DevNode_ExA(DEVINST *devinst, DEVINSTID_A device_id,
      TRACE("%p %s %#lx %p.\n", devinst, debugstr_a(device_id), flags, machine);
  
      if (!device_id)
@@ -818,7 +1029,16 @@ index a5aae1e..d062646 100644
  
      slen = strlen(device_id) + 1;
      if (!(device_idw = malloc(slen * sizeof(*device_idw))))
-@@ -4654,10 +4678,10 @@ CONFIGRET WINAPI CM_Locate_DevNode_ExW(DEVINST *devinst, DEVINSTID_W device_id,
+@@ -4640,8 +4682,6 @@ CONFIGRET WINAPI CM_Locate_DevNode_ExA(DEVINST *devinst, DEVINSTID_A device_id,
+  */
+ CONFIGRET WINAPI CM_Locate_DevNode_ExW(DEVINST *devinst, DEVINSTID_W device_id, ULONG flags, HMACHINE machine)
+ {
+-    DEVINST ret;
+-
+     TRACE("%p %s %#lx %p.\n", devinst, debugstr_w(device_id), flags, machine);
+ 
+     if (!devinst)
+@@ -4654,19 +4694,15 @@ CONFIGRET WINAPI CM_Locate_DevNode_ExW(DEVINST *devinst, DEVINSTID_W device_id,
      if (flags)
          FIXME("flags %#lx are not supported.\n", flags);
  
@@ -827,12 +1047,23 @@ index a5aae1e..d062646 100644
      {
 -        FIXME("NULL device_id unsupported.\n");
 -        return CR_CALL_NOT_IMPLEMENTED;
+-    }
+-
+-    if ((ret = get_devinst_for_device_id(device_id)) < devinst_table_size && devinst_table[ret])
+-    {
+-        *devinst = ret;
 +        *devinst = alloc_devinst_for_device_id(root_device_id);
-+        return CR_SUCCESS;
+         return CR_SUCCESS;
      }
  
-     if ((ret = get_devinst_for_device_id(device_id)) < devinst_table_size && devinst_table[ret])
-@@ -4746,6 +4770,105 @@ static CONFIGRET get_device_id_list(const WCHAR *filter, WCHAR *buffer, ULONG *l
+-    return CR_NO_SUCH_DEVNODE;
++    if (!device_is_registered(device_id)) return CR_NO_SUCH_DEVNODE;
++    *devinst = alloc_devinst_for_device_id(device_id);
++    return CR_SUCCESS;
+ }
+ 
+ static CONFIGRET get_device_id_list(const WCHAR *filter, WCHAR *buffer, ULONG *len, ULONG flags)
+@@ -4746,6 +4782,105 @@ static CONFIGRET get_device_id_list(const WCHAR *filter, WCHAR *buffer, ULONG *l
      return CR_SUCCESS;
  }
  
@@ -938,7 +1169,7 @@ index a5aae1e..d062646 100644
  /***********************************************************************
   *             CM_Get_Device_ID_List_ExW  (SETUPAPI.@)
   */
-@@ -5340,8 +5463,21 @@ static DWORD get_device_property( struct device *device, HDEVINFO devinfo, PSP_D
+@@ -5340,8 +5475,21 @@ static DWORD get_device_property( struct device *device, HDEVINFO devinfo, PSP_D
              *req_size = size;
      }
      else if (IsEqualDevPropKey( *prop_key, DEVPKEY_Device_ContainerId ))
@@ -960,7 +1191,7 @@ index a5aae1e..d062646 100644
      else
          ret = get_device_reg_property( device->key, prop_key, prop_type, buf, buf_size, req_size, flags );
      return ret;
-@@ -5370,6 +5506,125 @@ BOOL WINAPI SetupDiGetDevicePropertyW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_
+@@ -5370,6 +5518,126 @@ BOOL WINAPI SetupDiGetDevicePropertyW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_
      return !ls;
  }
  
@@ -977,6 +1208,7 @@ index a5aae1e..d062646 100644
 +    if (!status || !problem) return CR_INVALID_POINTER;
 +    *status = *problem = 0;
 +    if (devnode >= devinst_table_size || !devinst_table[devnode]) return CR_INVALID_DEVNODE;
++    if (!is_root_devinst(devnode) && !device_is_registered(devinst_table[devnode])) return CR_NO_SUCH_DEVNODE;
 +    *status = DN_DRIVER_LOADED | DN_STARTED | DN_NT_ENUMERATOR | DN_NT_DRIVER;
 +    if (is_root_devinst(devnode)) *status |= DN_ROOT_ENUMERATED;
 +    else *status |= DN_DISABLEABLE;
@@ -1086,7 +1318,7 @@ index a5aae1e..d062646 100644
  /***********************************************************************
   *              CM_Get_DevNode_Property_ExW (SETUPAPI.@)
   */
-@@ -5381,8 +5636,8 @@ CONFIGRET WINAPI CM_Get_DevNode_Property_ExW(DEVINST devnode, const DEVPROPKEY *
+@@ -5381,8 +5649,8 @@ CONFIGRET WINAPI CM_Get_DevNode_Property_ExW(DEVINST devnode, const DEVPROPKEY *
      struct device *device;
      LSTATUS ls;
  
@@ -1097,7 +1329,7 @@ index a5aae1e..d062646 100644
  
      if (machine)
          return CR_MACHINE_UNAVAILABLE;
-@@ -5390,6 +5645,9 @@ CONFIGRET WINAPI CM_Get_DevNode_Property_ExW(DEVINST devnode, const DEVPROPKEY *
+@@ -5390,6 +5658,9 @@ CONFIGRET WINAPI CM_Get_DevNode_Property_ExW(DEVINST devnode, const DEVPROPKEY *
      if (!prop_buff_size)
          return CR_INVALID_POINTER;
  
@@ -1107,7 +1339,7 @@ index a5aae1e..d062646 100644
      if (!(device = get_devnode_device(devnode, &set, &data)))
          return CR_NO_SUCH_DEVINST;
  
-@@ -5423,6 +5681,161 @@ CONFIGRET WINAPI CM_Get_DevNode_PropertyW(DEVINST dev, const DEVPROPKEY *key, DE
+@@ -5423,6 +5694,161 @@ CONFIGRET WINAPI CM_Get_DevNode_PropertyW(DEVINST dev, const DEVPROPKEY *key, DE
      return CM_Get_DevNode_Property_ExW(dev, key, type, buf, len, flags, NULL);
  }
  
@@ -1325,7 +1557,7 @@ index 0d470a8..9042458 100644
  @ stub CM_Open_DevNode_Key_Ex
  @ stub CM_Query_And_Remove_SubTreeA
 diff --git a/dlls/setupapi/stubs.c b/dlls/setupapi/stubs.c
-index fc72cef..613c011 100644
+index ea8b2bf..47a0a43 100644
 --- a/dlls/setupapi/stubs.c
 +++ b/dlls/setupapi/stubs.c
 @@ -94,57 +94,6 @@ CONFIGRET WINAPI CM_Open_DevNode_Key(
@@ -1431,10 +1663,10 @@ index fc72cef..613c011 100644
  {
      FIXME("0x%08lx 0x%08lx: stub\n", dnDevInst, ulFlags);
 diff --git a/dlls/winspool.drv/info.c b/dlls/winspool.drv/info.c
-index 1c344d9..e5cfc54 100644
+index d4b5745..3f956e0 100644
 --- a/dlls/winspool.drv/info.c
 +++ b/dlls/winspool.drv/info.c
-@@ -6208,6 +6208,58 @@ DWORD WINAPI GetPrinterDataExA(HANDLE hPrinter, LPCSTR pKeyName,
+@@ -6349,6 +6349,58 @@ DWORD WINAPI GetPrinterDataExA(HANDLE hPrinter, LPCSTR pKeyName,
      return ret;
  }
  
@@ -1493,7 +1725,7 @@ index 1c344d9..e5cfc54 100644
  /******************************************************************************
   *		GetPrinterDataExW   (WINSPOOL.@)
   */
-@@ -6230,6 +6282,13 @@ DWORD WINAPI GetPrinterDataExW(HANDLE hPrinter, LPCWSTR pKeyName,
+@@ -6371,6 +6423,13 @@ DWORD WINAPI GetPrinterDataExW(HANDLE hPrinter, LPCWSTR pKeyName,
  
      TRACE("printer->name: %s\n", debugstr_w(printer->name));
  
@@ -1507,7 +1739,7 @@ index 1c344d9..e5cfc54 100644
      if (printer->name)
      {
          ret = RegOpenKeyW( printers_key, printer->name, &hkeyPrinter);
-@@ -7813,6 +7872,8 @@ struct change_notification
+@@ -7954,6 +8013,8 @@ struct change_notification
      DWORD filter;
      DWORD changed;
      WCHAR *name;    /* the printer's, NULL for the print server */
@@ -1516,7 +1748,7 @@ index 1c344d9..e5cfc54 100644
  };
  
  struct change_worker
-@@ -8021,6 +8082,7 @@ BOOL WINAPI FindClosePrinterChangeNotification( HANDLE hChange )
+@@ -8162,6 +8223,7 @@ BOOL WINAPI FindClosePrinterChangeNotification( HANDLE hChange )
          return FALSE;
      }
      CloseHandle( notification->event );
@@ -1524,7 +1756,7 @@ index 1c344d9..e5cfc54 100644
      free( notification->name );
      free( notification );
      return TRUE;
-@@ -8062,6 +8124,24 @@ HANDLE WINAPI FindFirstPrinterChangeNotification( HANDLE hPrinter,
+@@ -8203,6 +8265,24 @@ HANDLE WINAPI FindFirstPrinterChangeNotification( HANDLE hPrinter,
          return INVALID_HANDLE_VALUE;
      }
      notification->filter = fdwFlags;
@@ -1549,7 +1781,7 @@ index 1c344d9..e5cfc54 100644
  
      if ((notification->event = CreateEventW( NULL, TRUE, FALSE, NULL )))
      {
-@@ -8085,6 +8165,155 @@ HANDLE WINAPI FindFirstPrinterChangeNotification( HANDLE hPrinter,
+@@ -8226,6 +8306,155 @@ HANDLE WINAPI FindFirstPrinterChangeNotification( HANDLE hPrinter,
      return event;
  }
  
@@ -1705,7 +1937,7 @@ index 1c344d9..e5cfc54 100644
  /*****************************************************************************
   *          FindNextPrinterChangeNotification [WINSPOOL.@]
   *
-@@ -8094,18 +8323,46 @@ BOOL WINAPI FindNextPrinterChangeNotification( HANDLE hChange, PDWORD pdwChange,
+@@ -8235,18 +8464,46 @@ BOOL WINAPI FindNextPrinterChangeNotification( HANDLE hChange, PDWORD pdwChange,
  {
      struct change_notification *notification;
  
@@ -1753,7 +1985,7 @@ index 1c344d9..e5cfc54 100644
      if (!notification) SetLastError( ERROR_INVALID_HANDLE );
      return notification != NULL;
  }
-@@ -8116,8 +8373,9 @@ BOOL WINAPI FindNextPrinterChangeNotification( HANDLE hChange, PDWORD pdwChange,
+@@ -8257,8 +8514,9 @@ BOOL WINAPI FindNextPrinterChangeNotification( HANDLE hChange, PDWORD pdwChange,
   */
  BOOL WINAPI FreePrinterNotifyInfo( PPRINTER_NOTIFY_INFO pPrinterNotifyInfo )
  {
@@ -1795,6 +2027,21 @@ index 7f7763e..116e78a 100644
  WINOLE32API HRESULT WINAPI CoDisableCallCancellation(void *reserved);
  WINOLE32API HRESULT WINAPI CoEnableCallCancellation(void *reserved);
  
+diff --git a/include/winbase.h b/include/winbase.h
+index 0213b40..07f626d 100644
+--- a/include/winbase.h
++++ b/include/winbase.h
+@@ -1577,6 +1577,10 @@ WINBASEAPI HANDLE      WINAPI CreateActCtxW(PCACTCTXW);
+ WINBASEAPI HANDLE      WINAPI CreateBoundaryDescriptorA(LPCSTR,ULONG);
+                            /* CreateBoundaryDescriptorW is in namespaceapi.h */
+ #define                       CreateBoundaryDescriptor WINELIB_NAME_AW(CreateBoundaryDescriptor)
++WINBASEAPI HANDLE      WINAPI CreatePrivateNamespaceA(LPSECURITY_ATTRIBUTES,LPVOID,LPCSTR);
++#define                       CreatePrivateNamespace WINELIB_NAME_AW(CreatePrivateNamespace)
++WINBASEAPI HANDLE      WINAPI OpenPrivateNamespaceA(LPVOID,LPCSTR);
++#define                       OpenPrivateNamespace WINELIB_NAME_AW(OpenPrivateNamespace)
+ WINBASEAPI BOOL        WINAPI CreateDirectoryA(LPCSTR,LPSECURITY_ATTRIBUTES);
+ WINBASEAPI BOOL        WINAPI CreateDirectoryW(LPCWSTR,LPSECURITY_ATTRIBUTES);
+ #define                       CreateDirectory WINELIB_NAME_AW(CreateDirectory)
 diff --git a/include/winspool.h b/include/winspool.h
 index ef39104..f1eb865 100644
 --- a/include/winspool.h

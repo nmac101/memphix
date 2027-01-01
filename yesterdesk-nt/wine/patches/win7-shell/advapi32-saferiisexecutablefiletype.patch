@@ -9,12 +9,14 @@ Srp\GP\CodeIdentifiers ExecutableTypes, else Windows' defaults).
 Wine before: missing; Windows 7's ShellExecute called it and the process
 ended (the shell's Run box opening H:\plain.txt ended the shell).
 Change: implement it with the policy's list, else Windows' default list.
+As documented, from_shell_execute leaves .exe files out.
 Evidence: Windows 7's Run box opens H:\plain.txt in Notepad.
+tests/saferi-file-type.c.
 Scope: a new export.
 ---
  dlls/advapi32/advapi32.spec |  2 +-
- dlls/advapi32/security.c    | 28 ++++++++++++++++++++++++++++
- 2 files changed, 29 insertions(+), 1 deletion(-)
+ dlls/advapi32/security.c    | 29 +++++++++++++++++++++++++++++
+ 2 files changed, 30 insertions(+), 1 deletion(-)
 
 diff --git a/dlls/advapi32/advapi32.spec b/dlls/advapi32/advapi32.spec
 index 4a9db82..d8b67d6 100644
@@ -30,10 +32,10 @@ index 4a9db82..d8b67d6 100644
  # @ stub SaferiRecordEventLogEntry
  # @ stub SaferiReplaceProcessThreadTokens
 diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
-index d9a8b68..b6dca4b 100644
+index d9a8b68..e46f34e 100644
 --- a/dlls/advapi32/security.c
 +++ b/dlls/advapi32/security.c
-@@ -3120,6 +3120,34 @@ BOOL WINAPI SaferComputeTokenFromLevel(SAFER_LEVEL_HANDLE handle, HANDLE token,
+@@ -3120,6 +3120,35 @@ BOOL WINAPI SaferComputeTokenFromLevel(SAFER_LEVEL_HANDLE handle, HANDLE token,
      return TRUE;
  }
  
@@ -43,7 +45,7 @@ index d9a8b68..b6dca4b 100644
 + * Whether PATH names a file of a type that runs code (Windows 7's
 + * ShellExecute asks before it runs a file). The types are those of the
 + * software restriction policies' ExecutableTypes when the registry has
-+ * them, else Windows' default list.
++ * them, else Windows' default list. SHELL_EXECUTE leaves .exe files out.
 + */
 +BOOL WINAPI SaferiIsExecutableFileType(const WCHAR *path, BOOLEAN shell_execute)
 +{
@@ -57,6 +59,7 @@ index d9a8b68..b6dca4b 100644
 +    TRACE("(%s, %d)\n", debugstr_w(path), shell_execute);
 +    if (!path || !(ext = wcsrchr(path, '.')) || wcschr(ext, '\\')) return FALSE;
 +    ext++;
++    if (shell_execute && !wcsicmp(ext, L"exe")) return FALSE;
 +    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"System\\CurrentControlSet\\Control\\Srp\\GP\\CodeIdentifiers",
 +                     L"ExecutableTypes", RRF_RT_REG_MULTI_SZ, NULL, types, &size))
 +        memcpy(types, defaults, sizeof(defaults));

@@ -12,12 +12,13 @@ ConvertIpv4MaskToLength.
 Change: these functions; the persistent store is the adapters' registry
 settings (Tcpip\Parameters\Interfaces, which reach NetworkManager through
 Wine patch setupapi-win7-network-components's adapters), the active one the
-system's tables.
+system's tables. InitializeIpForwardEntry sets Publish and an illegal site
+prefix length, as documented.
 Scope: callers of these functions.
 ---
  dlls/iphlpapi/iphlpapi.spec   |  26 +--
- dlls/iphlpapi/iphlpapi_main.c | 425 ++++++++++++++++++++++++++++++++++++++++++
- 2 files changed, 438 insertions(+), 13 deletions(-)
+ dlls/iphlpapi/iphlpapi_main.c | 427 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 440 insertions(+), 13 deletions(-)
 
 diff --git a/dlls/iphlpapi/iphlpapi.spec b/dlls/iphlpapi/iphlpapi.spec
 index 81aeecd..eab36ee 100644
@@ -89,10 +90,10 @@ index 81aeecd..eab36ee 100644
  #@ stub InternalSetIpNetEntry2
  @ stub InternalSetIpStats
 diff --git a/dlls/iphlpapi/iphlpapi_main.c b/dlls/iphlpapi/iphlpapi_main.c
-index 09c3936..88f86d7 100644
+index e008502..a09d95b 100644
 --- a/dlls/iphlpapi/iphlpapi_main.c
 +++ b/dlls/iphlpapi/iphlpapi_main.c
-@@ -5335,3 +5335,428 @@ DWORD WINAPI SetCurrentThreadCompartmentId( NET_IF_COMPARTMENT_ID id )
+@@ -5335,3 +5335,430 @@ DWORD WINAPI SetCurrentThreadCompartmentId( NET_IF_COMPARTMENT_ID id )
      FIXME( "(%x): stub\n", id );
      return ERROR_SUCCESS;
  }
@@ -124,7 +125,8 @@ index 09c3936..88f86d7 100644
 +    row->ValidLifetime = row->PreferredLifetime = ~0u;
 +    row->Metric = ~0u;
 +    row->Protocol = MIB_IPPROTO_NETMGMT;
-+    row->Loopback = row->AutoconfigureAddress = row->Immortal = TRUE;
++    row->SitePrefixLength = 255;
++    row->Loopback = row->AutoconfigureAddress = row->Publish = row->Immortal = TRUE;
 +}
 +
 +/******************************************************************
@@ -321,7 +323,8 @@ index 09c3936..88f86d7 100644
 +                row->NextHop.Ipv4.sin_addr = gateways[j];
 +                row->Metric = j < nmetrics ? metrics[j] : 0;
 +                row->Origin = NlroManual;
-+                row->Loopback = row->AutoconfigureAddress = FALSE;
++                row->SitePrefixLength = 0;
++                row->Loopback = row->AutoconfigureAddress = row->Publish = FALSE;
 +            }
 +            RegCloseKey( iface.key );
 +        }

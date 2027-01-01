@@ -1,0 +1,440 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] server, kernel32: PowerCreateRequest, PowerSetRequest and PowerClearRequest
+
+Purpose: programs for Windows 7 and later (browsers, players, backup and
+download programs) keep the system or the display awake.
+Windows behavior: PowerCreateRequest gives a handle. PowerSetRequest counts up
+for a type of request, PowerClearRequest down, and the request lasts while the
+count is above zero and the handle is open. PowerRequestDisplayRequired keeps
+the display on, PowerRequestSystemRequired the system. Types other than those
+of the enumeration and clearing what is not set fail.
+Wine before: PowerCreateRequest returned a made-up handle, the other two
+returned TRUE, and nothing happened.
+Change: a power request is an object of wineserver. It uses the counters, the
+message and the property of dlls-thread-execution-state. Closing the last
+handle, also by the end of the process, ends what it holds.
+PowerRequestExecutionRequired is as PowerRequestSystemRequired, which is what
+Windows does without modern standby. The away mode is counted and holds
+nothing. The reason is not kept: nothing shows it.
+Evidence: learn.microsoft.com, PowerCreateRequest, PowerSetRequest and
+PowerClearRequest. tests/power-request.c (32 and 64 bit): all 10 checks pass, 6
+failed before; tests/awake-state.sh with it: all 6 pass.
+Scope: all programs.
+---
+ dlls/kernel32/powermgnt.c      |  44 +++++++++++++---
+ include/wine/server_protocol.h |  36 ++++++++++++-
+ include/winnt.h                |   3 +-
+ server/protocol.def            |  15 ++++++
+ server/request_handlers.h      |  11 ++++
+ server/request_trace.h         |  22 ++++++++
+ server/thread.c                | 111 ++++++++++++++++++++++++++++++++++++---
+ 7 files changed, 225 insertions(+), 17 deletions(-)
+
+diff --git a/dlls/kernel32/powermgnt.c b/dlls/kernel32/powermgnt.c
+--- a/dlls/kernel32/powermgnt.c
++++ b/dlls/kernel32/powermgnt.c
+@@ -26,6 +26,7 @@
+ #include "winternl.h"
+ #include "kernel_private.h"
+ #include "wine/debug.h"
++#include "wine/server.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(powermgnt);
+ 
+@@ -149,9 +150,38 @@ EXECUTION_STATE WINAPI SetThreadExecutionState(EXECUTION_STATE flags)
+  */
+ HANDLE WINAPI PowerCreateRequest(REASON_CONTEXT *context)
+ {
+-    FIXME("(%p): stub\n", context);
++    HANDLE handle = INVALID_HANDLE_VALUE;
++    NTSTATUS status;
++
++    TRACE( "(%p)\n", context );
+ 
+-    return CreateEventW(NULL, TRUE, FALSE, NULL);
++    if (!context || context->Version != POWER_REQUEST_CONTEXT_VERSION)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return INVALID_HANDLE_VALUE;
++    }
++    SERVER_START_REQ( create_power_request )
++    {
++        if (!(status = wine_server_call( req ))) handle = wine_server_ptr_handle( reply->handle );
++    }
++    SERVER_END_REQ;
++    set_ntstatus( status );
++    return handle;
++}
++
++static BOOL set_power_request( HANDLE request, POWER_REQUEST_TYPE type, BOOL clear )
++{
++    NTSTATUS status;
++
++    SERVER_START_REQ( set_power_request )
++    {
++        req->handle = wine_server_obj_handle( request );
++        req->type   = type;
++        req->clear  = clear;
++        status = wine_server_call( req );
++    }
++    SERVER_END_REQ;
++    return set_ntstatus( status );
+ }
+ 
+ /***********************************************************************
+@@ -159,9 +189,8 @@ HANDLE WINAPI PowerCreateRequest(REASON_CONTEXT *context)
+  */
+ BOOL WINAPI PowerSetRequest(HANDLE request, POWER_REQUEST_TYPE type)
+ {
+-    FIXME("(%p, %u): stub\n", request, type);
+-
+-    return TRUE;
++    TRACE( "(%p, %u)\n", request, type );
++    return set_power_request( request, type, FALSE );
+ }
+ 
+ /***********************************************************************
+@@ -169,7 +198,6 @@ BOOL WINAPI PowerSetRequest(HANDLE request, POWER_REQUEST_TYPE type)
+  */
+ BOOL WINAPI PowerClearRequest(HANDLE request, POWER_REQUEST_TYPE type)
+ {
+-    FIXME("(%p, %u): stub\n", request, type);
+-
+-    return TRUE;
++    TRACE( "(%p, %u)\n", request, type );
++    return set_power_request( request, type, TRUE );
+ }
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -1465,6 +1465,34 @@ struct set_thread_execution_state_reply
+ 
+ 
+ 
++struct create_power_request_request
++{
++    struct request_header __header;
++    char __pad_12[4];
++};
++struct create_power_request_reply
++{
++    struct reply_header __header;
++    obj_handle_t handle;
++    char __pad_12[4];
++};
++
++
++
++struct set_power_request_request
++{
++    struct request_header __header;
++    obj_handle_t handle;
++    int          type;
++    int          clear;
++};
++struct set_power_request_reply
++{
++    struct reply_header __header;
++};
++
++
++
+ struct suspend_thread_request
+ {
+     struct request_header __header;
+@@ -6269,6 +6297,8 @@ enum request
+     REQ_get_thread_times,
+     REQ_set_thread_info,
+     REQ_set_thread_execution_state,
++    REQ_create_power_request,
++    REQ_set_power_request,
+     REQ_suspend_thread,
+     REQ_resume_thread,
+     REQ_queue_apc,
+@@ -6586,6 +6616,8 @@ union generic_request
+     struct get_thread_times_request get_thread_times_request;
+     struct set_thread_info_request set_thread_info_request;
+     struct set_thread_execution_state_request set_thread_execution_state_request;
++    struct create_power_request_request create_power_request_request;
++    struct set_power_request_request set_power_request_request;
+     struct suspend_thread_request suspend_thread_request;
+     struct resume_thread_request resume_thread_request;
+     struct queue_apc_request queue_apc_request;
+@@ -6901,6 +6933,8 @@ union generic_reply
+     struct get_thread_times_reply get_thread_times_reply;
+     struct set_thread_info_reply set_thread_info_reply;
+     struct set_thread_execution_state_reply set_thread_execution_state_reply;
++    struct create_power_request_reply create_power_request_reply;
++    struct set_power_request_reply set_power_request_reply;
+     struct suspend_thread_reply suspend_thread_reply;
+     struct resume_thread_reply resume_thread_reply;
+     struct queue_apc_reply queue_apc_reply;
+@@ -7194,6 +7228,6 @@ union generic_reply
+     struct get_shared_icon_reply get_shared_icon_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 943
++#define SERVER_PROTOCOL_VERSION 944
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/include/winnt.h b/include/winnt.h
+--- a/include/winnt.h
++++ b/include/winnt.h
+@@ -5847,7 +5847,8 @@ typedef enum _POWER_REQUEST_TYPE
+ {
+     PowerRequestDisplayRequired,
+     PowerRequestSystemRequired,
+-    PowerRequestAwayModeRequired
++    PowerRequestAwayModeRequired,
++    PowerRequestExecutionRequired
+ } POWER_REQUEST_TYPE, *PPOWER_REQUEST_TYPE;
+ 
+ #define POWER_REQUEST_CONTEXT_VERSION           0
+diff --git a/server/protocol.def b/server/protocol.def
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1363,6 +1363,21 @@ typedef volatile struct
+ @END
+ 
+ 
++/* Create a power request (PowerCreateRequest) */
++@REQ(create_power_request)
++@REPLY
++    obj_handle_t handle;       /* handle to the request */
++@END
++
++
++/* Count what a power request keeps awake */
++@REQ(set_power_request)
++    obj_handle_t handle;       /* handle to the request */
++    int          type;         /* POWER_REQUEST_TYPE */
++    int          clear;        /* one less instead of one more */
++@END
++
++
+ /* Suspend a thread */
+ @REQ(suspend_thread)
+     obj_handle_t handle;       /* thread handle */
+diff --git a/server/request_handlers.h b/server/request_handlers.h
+--- a/server/request_handlers.h
++++ b/server/request_handlers.h
+@@ -26,6 +26,8 @@ DECL_HANDLER(get_thread_info);
+ DECL_HANDLER(get_thread_times);
+ DECL_HANDLER(set_thread_info);
+ DECL_HANDLER(set_thread_execution_state);
++DECL_HANDLER(create_power_request);
++DECL_HANDLER(set_power_request);
+ DECL_HANDLER(suspend_thread);
+ DECL_HANDLER(resume_thread);
+ DECL_HANDLER(queue_apc);
+@@ -340,6 +342,8 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+     (req_handler)req_get_thread_times,
+     (req_handler)req_set_thread_info,
+     (req_handler)req_set_thread_execution_state,
++    (req_handler)req_create_power_request,
++    (req_handler)req_set_power_request,
+     (req_handler)req_suspend_thread,
+     (req_handler)req_resume_thread,
+     (req_handler)req_queue_apc,
+@@ -836,6 +840,13 @@ C_ASSERT( offsetof(struct set_thread_execution_state_request, state) == 12 );
+ C_ASSERT( sizeof(struct set_thread_execution_state_request) == 16 );
+ C_ASSERT( offsetof(struct set_thread_execution_state_reply, old_state) == 8 );
+ C_ASSERT( sizeof(struct set_thread_execution_state_reply) == 16 );
++C_ASSERT( sizeof(struct create_power_request_request) == 16 );
++C_ASSERT( offsetof(struct create_power_request_reply, handle) == 8 );
++C_ASSERT( sizeof(struct create_power_request_reply) == 16 );
++C_ASSERT( offsetof(struct set_power_request_request, handle) == 12 );
++C_ASSERT( offsetof(struct set_power_request_request, type) == 16 );
++C_ASSERT( offsetof(struct set_power_request_request, clear) == 20 );
++C_ASSERT( sizeof(struct set_power_request_request) == 24 );
+ C_ASSERT( offsetof(struct suspend_thread_request, handle) == 12 );
+ C_ASSERT( sizeof(struct suspend_thread_request) == 16 );
+ C_ASSERT( offsetof(struct suspend_thread_reply, count) == 8 );
+diff --git a/server/request_trace.h b/server/request_trace.h
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -329,6 +329,22 @@ static void dump_set_thread_execution_state_reply( const struct set_thread_execu
+     fprintf( stderr, " old_state=%08x", req->old_state );
+ }
+ 
++static void dump_create_power_request_request( const struct create_power_request_request *req )
++{
++}
++
++static void dump_create_power_request_reply( const struct create_power_request_reply *req )
++{
++    fprintf( stderr, " handle=%04x", req->handle );
++}
++
++static void dump_set_power_request_request( const struct set_power_request_request *req )
++{
++    fprintf( stderr, " handle=%04x", req->handle );
++    fprintf( stderr, ", type=%d", req->type );
++    fprintf( stderr, ", clear=%d", req->clear );
++}
++
+ static void dump_suspend_thread_request( const struct suspend_thread_request *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
+@@ -3580,6 +3596,8 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_thread_times_request,
+     (dump_func)dump_set_thread_info_request,
+     (dump_func)dump_set_thread_execution_state_request,
++    (dump_func)dump_create_power_request_request,
++    (dump_func)dump_set_power_request_request,
+     (dump_func)dump_suspend_thread_request,
+     (dump_func)dump_resume_thread_request,
+     (dump_func)dump_queue_apc_request,
+@@ -3894,6 +3912,8 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_thread_times_reply,
+     NULL,
+     (dump_func)dump_set_thread_execution_state_reply,
++    (dump_func)dump_create_power_request_reply,
++    NULL,
+     (dump_func)dump_suspend_thread_reply,
+     (dump_func)dump_resume_thread_reply,
+     (dump_func)dump_queue_apc_reply,
+@@ -4208,6 +4228,8 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+     "get_thread_times",
+     "set_thread_info",
+     "set_thread_execution_state",
++    "create_power_request",
++    "set_power_request",
+     "suspend_thread",
+     "resume_thread",
+     "queue_apc",
+diff --git a/server/thread.c b/server/thread.c
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -632,6 +632,17 @@ static void keep_awake( void *private )
+     awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
+ }
+ 
++static void update_awake_timeout(void)
++{
++    if ((awake_system || awake_display) && !awake_timeout)
++        awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
++    else if (!awake_system && !awake_display && awake_timeout)
++    {
++        remove_timeout_user( awake_timeout );
++        awake_timeout = NULL;
++    }
++}
++
+ static void set_execution_state( struct thread *thread, unsigned int state )
+ {
+     unsigned int old_state = thread->execution_state;
+@@ -642,13 +653,67 @@ static void set_execution_state( struct thread *thread, unsigned int state )
+     /* the time begins when a state is set, and again when it ends */
+     state = (state | old_state) & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+     if (state) notify_awake( state );
+-    if ((awake_system || awake_display) && !awake_timeout)
+-        awake_timeout = add_timeout_user( awake_interval, keep_awake, NULL );
+-    else if (!awake_system && !awake_display && awake_timeout)
+-    {
+-        remove_timeout_user( awake_timeout );
+-        awake_timeout = NULL;
+-    }
++    update_awake_timeout();
++}
++
++/* what PowerCreateRequest gives: it lasts until its last handle is closed */
++struct power_request
++{
++    struct object obj;
++    unsigned int  counts[PowerRequestExecutionRequired + 1];
++};
++
++static void power_request_dump( struct object *obj, int verbose );
++static void power_request_destroy( struct object *obj );
++
++static const struct object_ops power_request_ops =
++{
++    sizeof(struct power_request), /* size */
++    &no_type,                     /* type */
++    power_request_dump,           /* dump */
++    no_add_queue,                 /* add_queue */
++    NULL,                         /* remove_queue */
++    NULL,                         /* signaled */
++    NULL,                         /* satisfied */
++    no_signal,                    /* signal */
++    no_get_fd,                    /* get_fd */
++    default_get_sync,             /* get_sync */
++    default_map_access,           /* map_access */
++    default_get_sd,               /* get_sd */
++    default_set_sd,               /* set_sd */
++    no_get_full_name,             /* get_full_name */
++    no_lookup_name,               /* lookup_name */
++    no_link_name,                 /* link_name */
++    NULL,                         /* unlink_name */
++    no_open_file,                 /* open_file */
++    no_kernel_obj_list,           /* get_kernel_obj_list */
++    no_close_handle,              /* close_handle */
++    power_request_destroy         /* destroy */
++};
++
++static void power_request_dump( struct object *obj, int verbose )
++{
++    struct power_request *request = (struct power_request *)obj;
++    fprintf( stderr, "Power request display=%u system=%u\n", request->counts[PowerRequestDisplayRequired],
++             request->counts[PowerRequestSystemRequired] );
++}
++
++static void hold_power_request( int type, int count )
++{
++    if (type == PowerRequestAwayModeRequired) return;  /* there is no away mode */
++    if (type == PowerRequestDisplayRequired) awake_display += count;
++    else awake_system += count;
++    notify_awake( type == PowerRequestDisplayRequired ? ES_DISPLAY_REQUIRED : ES_SYSTEM_REQUIRED );
++    update_awake_timeout();
++}
++
++static void power_request_destroy( struct object *obj )
++{
++    struct power_request *request = (struct power_request *)obj;
++    int i;
++
++    for (i = 0; i < ARRAY_SIZE(request->counts); i++)
++        if (request->counts[i]) hold_power_request( i, -1 );
+ }
+ 
+ /* cleanup everything that is no longer needed by a dead thread */
+@@ -1961,6 +2026,38 @@ DECL_HANDLER(set_thread_execution_state)
+     else if (req->state & (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)) notify_awake( req->state );
+ }
+ 
++/* create a power request */
++DECL_HANDLER(create_power_request)
++{
++    struct power_request *request;
++
++    if (!(request = alloc_object( &power_request_ops ))) return;
++    memset( request->counts, 0, sizeof(request->counts) );
++    reply->handle = alloc_handle( current->process, request, GENERIC_ALL, 0 );
++    release_object( request );
++}
++
++/* count what a power request keeps awake */
++DECL_HANDLER(set_power_request)
++{
++    struct power_request *request;
++
++    if (req->type < 0 || req->type > PowerRequestExecutionRequired)
++    {
++        set_error( STATUS_INVALID_PARAMETER );
++        return;
++    }
++    if (!(request = (struct power_request *)get_handle_obj( current->process, req->handle, 0, &power_request_ops )))
++        return;
++    if (!req->clear)
++    {
++        if (!request->counts[req->type]++) hold_power_request( req->type, 1 );
++    }
++    else if (!request->counts[req->type]) set_error( STATUS_INVALID_PARAMETER );
++    else if (!--request->counts[req->type]) hold_power_request( req->type, -1 );
++    release_object( request );
++}
++
+ /* suspend a thread */
+ DECL_HANDLER(suspend_thread)
+ {

@@ -28,7 +28,11 @@ connect the drive named, or all of HKCU\Network without prompting for the
 ones that fail. The user name given is remembered. A remembered drive whose
 provider answers WN_NOT_CONNECTED is forgotten when asked to. WNetGetUniversalName
 builds the universal name, the share and the remaining path from the drive's
-connection (mountmgr). WNetGetConnection3W says whether a drive is connected
+connection (mountmgr). A letter that is not connected gives
+ERROR_CONNECTION_UNAVAIL if it is remembered, else ERROR_NOT_CONNECTED, and
+what is no drive ERROR_BAD_DEVICE, in WNetGetConnection and
+WNetGetUniversalName. WNetGetConnectionA returns remote names over 260
+characters, for which it gave an empty or wrong string. WNetGetConnection3W says whether a drive is connected
 (its root can be reached) or disconnected. WNetRestoreConnection2W restores as
 WNetRestoreConnectionW does, without a window if asked to. A drive that
 cannot be reconnected for a window is reported in a message, as Windows does
@@ -40,8 +44,8 @@ Scope: all programs.
  dlls/mpr/mpr.rc   |   2 +
  dlls/mpr/mpr.spec |   2 +
  dlls/mpr/mprres.h |   2 +
- dlls/mpr/wnet.c   | 417 ++++++++++++++++++++++++++++++++++++++++++++----------
- 4 files changed, 350 insertions(+), 73 deletions(-)
+ dlls/mpr/wnet.c   | 435 +++++++++++++++++++++++++++++++++++++++++++---------
+ 4 files changed, 365 insertions(+), 76 deletions(-)
 
 diff --git a/dlls/mpr/mpr.rc b/dlls/mpr/mpr.rc
 index a517a77..1abc402 100644
@@ -90,7 +94,7 @@ index 5c42e56..d85b603 100644
  #define IDD_PROXYDLG     0x400
  
 diff --git a/dlls/mpr/wnet.c b/dlls/mpr/wnet.c
-index 7c5b576..f01eb82 100644
+index 7c5b576..02f4f4f 100644
 --- a/dlls/mpr/wnet.c
 +++ b/dlls/mpr/wnet.c
 @@ -21,6 +21,7 @@
@@ -330,7 +334,51 @@ index 7c5b576..f01eb82 100644
  }
  
  /**************************************************************************
-@@ -2498,6 +2653,54 @@ DWORD WINAPI WNetGetConnectionW( LPCWSTR lpLocalName,
+@@ -2371,9 +2526,11 @@ DWORD WINAPI WNetGetConnectionA( LPCSTR lpLocalName,
+                          &wideRemoteSize);
+                         if (ret == WN_SUCCESS)
+                         {
++                            len = WideCharToMultiByte(CP_ACP, 0, wideRemote,
++                             -1, NULL, 0, NULL, NULL);
+                             if (len <= *lpBufferSize)
+                             {
+-                                WideCharToMultiByte(CP_ACP, 0, wideRemoteStatic,
++                                WideCharToMultiByte(CP_ACP, 0, wideRemote,
+                                  -1, lpRemoteName, *lpBufferSize, NULL, NULL);
+                                 ret = WN_SUCCESS;
+                             }
+@@ -2449,6 +2606,12 @@ static DWORD get_drive_connection( WCHAR letter, LPWSTR remote, LPDWORD size )
+     return ret;
+ }
+ 
++/* What a drive letter that is not connected answers. */
++static DWORD unconnected_error( WCHAR letter )
++{
++    return is_remembered( letter ) ? ERROR_CONNECTION_UNAVAIL : WN_NOT_CONNECTED;
++}
++
+ /**************************************************************************
+  * WNetGetConnectionW [MPR.@]
+  *
+@@ -2472,7 +2635,7 @@ DWORD WINAPI WNetGetConnectionW( LPCWSTR lpLocalName,
+         ret = WN_BAD_LOCALNAME;
+     else
+     {
+-        if (lpLocalName[1] == ':')
++        if (iswalpha(lpLocalName[0]) && lpLocalName[1] == ':')
+         {
+             switch(GetDriveTypeW(lpLocalName))
+             {
+@@ -2486,7 +2649,7 @@ DWORD WINAPI WNetGetConnectionW( LPCWSTR lpLocalName,
+                 ret = WN_NOT_CONNECTED;
+                 break;
+             default:
+-                ret = WN_BAD_LOCALNAME;
++                ret = unconnected_error( lpLocalName[0] );
+             }
+         }
+         else
+@@ -2498,6 +2661,54 @@ DWORD WINAPI WNetGetConnectionW( LPCWSTR lpLocalName,
      return ret;
  }
  
@@ -385,7 +433,7 @@ index 7c5b576..f01eb82 100644
  /**************************************************************************
   * WNetSetConnectionA [MPR.@]
   */
-@@ -2522,97 +2725,165 @@ DWORD WINAPI WNetSetConnectionW( LPCWSTR lpName, DWORD dwProperty,
+@@ -2522,97 +2733,169 @@ DWORD WINAPI WNetSetConnectionW( LPCWSTR lpName, DWORD dwProperty,
      return WN_NO_NETWORK;
  }
  
@@ -396,13 +444,17 @@ index 7c5b576..f01eb82 100644
 +{
 +    WCHAR root[4] = {0}, *share;
 +    DWORD size = MAX_PATH, ret;
++    UINT type;
 +
 +    if (!path || !iswalpha(path[0]) || path[1] != ':')
-+        return WN_NOT_CONNECTED;
++        return WN_BAD_LOCALNAME;
 +    root[0] = path[0];
 +    root[1] = ':';
 +    root[2] = '\\';
-+    if (GetDriveTypeW(root) != DRIVE_REMOTE)
++    type = GetDriveTypeW(root);
++    if (type == DRIVE_NO_ROOT_DIR || type == DRIVE_UNKNOWN)
++        return unconnected_error(path[0]);
++    if (type != DRIVE_REMOTE)
 +        return WN_NOT_CONNECTED;
 +
 +    if (!(share = malloc(size * sizeof(WCHAR))))

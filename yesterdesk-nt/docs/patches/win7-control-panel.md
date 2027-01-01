@@ -53,6 +53,14 @@ cfgmgr32, combase, kernelbase, ntdll, ole32, rpcrt4, setupapi, winspool: support
 
 Evidence: the properties of the root and of devices were confirmed on the reference machine. This was fixed during the check of the import.
 
+- A private namespace is known by its name and its boundary, with the boundary's SIDs. Two namespaces with the same name and other boundaries are separate.
+- `NAME\object` works only in a process that created or opened the namespace, and only until the process closes it.
+- `CreateBoundaryDescriptorA`, `CreatePrivateNamespaceA` and `OpenPrivateNamespaceA` exist.
+- Limit: a closed namespace lives until its last object is closed, also with `PRIVATE_NAMESPACE_FLAG_DESTROY`.
+- Limit: the creator of a namespace is not checked against the boundary's SIDs.
+- `CM_Get_DevNode_Status` gives `CR_NO_SUCH_DEVNODE` for a removed device.
+- `CM_Locate_DevNode` finds every device of the registry. Before, it found only the devices that the process had already listed.
+
 ## `user32-win7-calculate-popup-position`
 
 Scope: all
@@ -346,6 +354,9 @@ setupapi, cfgmgr32, newdev, advapi32, shell32: shows the Linux mouse and keyboar
 
 Before: the list was empty, and the properties stopped at an unimplemented function.
 
+- `SetupDiLoadClassIcon` accepts a NULL `LargeIcon` and gives the index of the mini-icon.
+- `SetupDiGetClassBitmapIndex` gives the documented index of the class. For another class it gives 18 and `ERROR_NO_DEVICE_ICON`.
+
 ## `dtpb-unhandled-parent`
 
 Scope: Windows 7 shell
@@ -353,6 +364,8 @@ Scope: Windows 7 shell
 user32, uxtheme, comctl32: in Windows 7, `DrawThemeParentBackground` returns S_FALSE only when the parent leaves both WM_ERASEBKGND and WM_PRINTCLIENT to DefWindowProc. Themed check boxes and radio buttons paint with the WM_CTLCOLORSTATIC brush only in that case (measured on Windows 7). A new hook from DefWindowProc to uxtheme makes the decision.
 
 Before: the controls always painted with the brush, and gray bands appeared on the plan rows of Power Options.
+
+For every program, DrawThemeParentBackgroundEx uses the same answer for its flags. Without flags, S_OK means that the parent handled WM_PRINTCLIENT. DTPB_USEERASEBKGND also accepts a parent that painted on WM_ERASEBKGND. DTPB_USECTLCOLORSTATIC fills with the parent's brush or COLOR_BTNFACE only when the parent did not paint. DTPB_WINDOWDC takes the origin of the DC as the window's. Before, the brush covered what the parent had painted (`tests/parent-background-ex.c`).
 
 ## `shell32-win7-control-rundll-fields`
 
@@ -647,6 +660,8 @@ Scope: Windows 7 shell (when a provider exists)
 advapi32: in the Windows 7 shell, `LogonUserW` for a local account is checked with the account provider. An empty password gives `ERROR_ACCOUNT_RESTRICTION`, and a wrong password gives `ERROR_LOGON_FAILURE`. "User Accounts" tries an empty password to see whether the account has a password.
 
 Before: the function was a stub that always succeeded, and every account appeared to have no password.
+
+`LogonUserA` passes the domain. Before, it passed the user's name as the domain.
 
 ## `ole32-win7-elevation-moniker`
 

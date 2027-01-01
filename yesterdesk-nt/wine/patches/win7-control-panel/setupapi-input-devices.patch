@@ -48,7 +48,10 @@ DiShowUpdateDevice, DiRollbackDriver and InstallDevInst fail (no driver
 to update or roll back to); WmiOpenBlock fails with
 ERROR_WMI_GUID_NOT_FOUND. A class without IconPath takes its Icon, -id,
 from the shell's own setupapi.dll named by HKLM\Software\Wine\Setupapi
-ClassIcons (prefix/ places it).
+ClassIcons (prefix/ places it). SetupDiLoadClassIcon takes a NULL LargeIcon
+and gives the mini-icon's index, as SetupDiGetClassBitmapIndex does: the
+documented table of SetupDiDrawMiniIcon, 18 and ERROR_NO_DEVICE_ICON for a
+class that it does not have.
 Scope: the devices in the XP, ReactOS, Windows 7 and Windows 2000 shells
 only; the functions everywhere.
 ---
@@ -58,19 +61,19 @@ only; the functions everywhere.
  dlls/newdev/main.c               |  47 +++
  dlls/newdev/newdev.spec          |   6 +-
  dlls/setupapi/Makefile.in        |   1 +
- dlls/setupapi/devinst.c          | 728 +++++++++++++++++++++++++++++++++++++--
- dlls/setupapi/inputdevs.c        | 639 ++++++++++++++++++++++++++++++++++
+ dlls/setupapi/devinst.c          | 728 +++++++++++++++++++++++++++++++++++--
+ dlls/setupapi/inputdevs.c        | 639 ++++++++++++++++++++++++++++++++
  dlls/setupapi/misc.c             |   4 +-
  dlls/setupapi/parser.c           |  18 +-
  dlls/setupapi/setupapi.spec      |  55 +--
  dlls/setupapi/setupapi_private.h |   4 +
- dlls/setupapi/stubs.c            | 191 +++++++---
+ dlls/setupapi/stubs.c            | 227 +++++++++---
  dlls/shell32/shell32.spec        |   1 +
  dlls/shell32/shellord.c          |  21 ++
- include/cfgmgr32.h               |  40 +++
+ include/cfgmgr32.h               |  40 ++
  include/newdev.h                 |   2 +
  include/setupapi.h               |   9 +
- 18 files changed, 1727 insertions(+), 117 deletions(-)
+ 18 files changed, 1755 insertions(+), 125 deletions(-)
  create mode 100644 dlls/setupapi/inputdevs.c
 
 diff --git a/dlls/advapi32/advapi32.spec b/dlls/advapi32/advapi32.spec
@@ -312,7 +315,7 @@ index 88830a5..ccc908e 100644
  	misc.c \
  	netadapters.c \
 diff --git a/dlls/setupapi/devinst.c b/dlls/setupapi/devinst.c
-index d062646..1219368 100644
+index 6f0d54f..9f11ebe 100644
 --- a/dlls/setupapi/devinst.c
 +++ b/dlls/setupapi/devinst.c
 @@ -89,6 +89,8 @@ struct DeviceInfoSet
@@ -333,7 +336,7 @@ index d062646..1219368 100644
  };
  
  struct device_iface
-@@ -824,6 +828,7 @@ static void delete_device(struct device *device)
+@@ -842,6 +846,7 @@ static void delete_device(struct device *device)
      RegCloseKey(device->key);
      free(device->instanceId);
      free(device->drivers);
@@ -341,7 +344,7 @@ index d062646..1219368 100644
  
      LIST_FOR_EACH_ENTRY_SAFE(iface, next, &device->interfaces,
              struct device_iface, entry)
-@@ -1517,7 +1522,7 @@ SetupDiCreateDeviceInfoListExW(const GUID *ClassGuid,
+@@ -1535,7 +1540,7 @@ SetupDiCreateDeviceInfoListExW(const GUID *ClassGuid,
          return INVALID_HANDLE_VALUE;
      }
  
@@ -350,7 +353,7 @@ index d062646..1219368 100644
      if (!list)
      {
          SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-@@ -2186,6 +2191,28 @@ BOOL WINAPI SetupDiGetClassDescriptionExW(
+@@ -2204,6 +2209,28 @@ BOOL WINAPI SetupDiGetClassDescriptionExW(
  	return FALSE;
      }
  
@@ -379,7 +382,7 @@ index d062646..1219368 100644
      dwLength = ClassDescriptionSize * sizeof(WCHAR);
      ls = RegQueryValueExW(hKey, NULL, NULL, NULL, (BYTE *)ClassDescription, &dwLength);
      RegCloseKey(hKey);
-@@ -2652,6 +2679,7 @@ HDEVINFO WINAPI SetupDiGetClassDevsExW(const GUID *class, PCWSTR enumstr, HWND p
+@@ -2670,6 +2697,7 @@ HDEVINFO WINAPI SetupDiGetClassDevsExW(const GUID *class, PCWSTR enumstr, HWND p
          else
          {
              yesterdesk_nt_net_adapters(class);
@@ -387,7 +390,7 @@ index d062646..1219368 100644
              SETUPDI_EnumerateDevices(set, class, enumstr, flags);
          }
      }
-@@ -2987,6 +3015,7 @@ BOOL WINAPI SetupDiDestroyDeviceInfoList(HDEVINFO devinfo)
+@@ -3005,6 +3033,7 @@ BOOL WINAPI SetupDiDestroyDeviceInfoList(HDEVINFO devinfo)
      {
          delete_device(device);
      }
@@ -395,7 +398,7 @@ index d062646..1219368 100644
      free(set);
  
      SetLastError(ERROR_SUCCESS);
-@@ -4112,31 +4141,58 @@ HKEY WINAPI SetupDiOpenDeviceInterfaceRegKey(HDEVINFO devinfo, PSP_DEVICE_INTERF
+@@ -4130,31 +4159,58 @@ HKEY WINAPI SetupDiOpenDeviceInterfaceRegKey(HDEVINFO devinfo, PSP_DEVICE_INTERF
  }
  
  /***********************************************************************
@@ -472,7 +475,7 @@ index d062646..1219368 100644
  }
  
  static BOOL call_coinstallers(WCHAR *list, DI_FUNCTION function, HDEVINFO devinfo, SP_DEVINFO_DATA *device_data)
-@@ -4861,6 +4917,434 @@ CONFIGRET WINAPI CM_Get_Parent_Ex(DEVINST *parent, DEVINST devnode, ULONG flags,
+@@ -4873,6 +4929,434 @@ CONFIGRET WINAPI CM_Get_Parent_Ex(DEVINST *parent, DEVINST devnode, ULONG flags,
      return CR_SUCCESS;
  }
  
@@ -907,7 +910,7 @@ index d062646..1219368 100644
  /***********************************************************************
   *             CM_Get_Parent  (SETUPAPI.@)
   */
-@@ -5368,6 +5852,69 @@ out:
+@@ -5380,6 +5864,69 @@ out:
      return retval;
  }
  
@@ -977,7 +980,7 @@ index d062646..1219368 100644
  BOOL WINAPI SetupDiGetDevicePropertyKeys( HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
                                            DEVPROPKEY *prop_keys, DWORD prop_keys_len,
                                            DWORD *required_prop_keys, DWORD flags )
-@@ -5392,11 +5939,31 @@ BOOL WINAPI SetupDiGetDevicePropertyKeys( HDEVINFO devinfo, PSP_DEVINFO_DATA dev
+@@ -5404,11 +5951,31 @@ BOOL WINAPI SetupDiGetDevicePropertyKeys( HDEVINFO devinfo, PSP_DEVINFO_DATA dev
      device = get_device( devinfo, device_data );
      if (!device)
          return FALSE;
@@ -1010,7 +1013,7 @@ index d062646..1219368 100644
  static DWORD get_device_property( struct device *device, HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
                                    const DEVPROPKEY *prop_key, DEVPROPTYPE *prop_type, BYTE *buf, DWORD buf_size,
                                    DWORD *req_size, DWORD flags )
-@@ -5450,6 +6017,27 @@ static DWORD get_device_property( struct device *device, HDEVINFO devinfo, PSP_D
+@@ -5462,6 +6029,27 @@ static DWORD get_device_property( struct device *device, HDEVINFO devinfo, PSP_D
          else
              ret = ERROR_NOT_FOUND;
      }
@@ -1038,7 +1041,7 @@ index d062646..1219368 100644
      else if (IsEqualDevPropKey( *prop_key, DEVPKEY_Device_InstanceId ))
      {
          DWORD size = (wcslen( device->instanceId ) + 1) * sizeof( WCHAR );
-@@ -5501,6 +6089,7 @@ BOOL WINAPI SetupDiGetDevicePropertyW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_
+@@ -5513,6 +6101,7 @@ BOOL WINAPI SetupDiGetDevicePropertyW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_
  
      ls = get_device_property(device, devinfo, device_data, prop_key, prop_type, prop_buff, prop_buff_size,
                               required_size, flags);
@@ -1046,8 +1049,8 @@ index d062646..1219368 100644
  
      SetLastError(ls);
      return !ls;
-@@ -5521,7 +6110,7 @@ CONFIGRET WINAPI CM_Get_DevNode_Status_Ex(ULONG *status, ULONG *problem, DEVINST
-     if (devnode >= devinst_table_size || !devinst_table[devnode]) return CR_INVALID_DEVNODE;
+@@ -5534,7 +6123,7 @@ CONFIGRET WINAPI CM_Get_DevNode_Status_Ex(ULONG *status, ULONG *problem, DEVINST
+     if (!is_root_devinst(devnode) && !device_is_registered(devinst_table[devnode])) return CR_NO_SUCH_DEVNODE;
      *status = DN_DRIVER_LOADED | DN_STARTED | DN_NT_ENUMERATOR | DN_NT_DRIVER;
      if (is_root_devinst(devnode)) *status |= DN_ROOT_ENUMERATED;
 -    else *status |= DN_DISABLEABLE;
@@ -1055,7 +1058,7 @@ index d062646..1219368 100644
      return CR_SUCCESS;
  }
  
-@@ -6295,6 +6884,68 @@ BOOL WINAPI SetupDiGetSelectedDriverW(HDEVINFO devinfo, SP_DEVINFO_DATA *device_
+@@ -6308,6 +6897,68 @@ BOOL WINAPI SetupDiGetSelectedDriverW(HDEVINFO devinfo, SP_DEVINFO_DATA *device_
      return copy_driver_data(driver_data, device->selected_driver);
  }
  
@@ -1124,7 +1127,7 @@ index d062646..1219368 100644
  /***********************************************************************
   *              SetupDiGetSelectedDriverA (SETUPAPI.@)
   */
-@@ -7761,19 +8412,40 @@ BOOL WINAPI SetupDiGetDeviceInfoListClass(HDEVINFO devinfo, GUID *class_guid)
+@@ -7774,19 +8425,40 @@ BOOL WINAPI SetupDiGetDeviceInfoListClass(HDEVINFO devinfo, GUID *class_guid)
  
  /***********************************************************************
   *		SetupDiGetClassInstallParamsW  (SETUPAPI.@)
@@ -1174,7 +1177,7 @@ index d062646..1219368 100644
  /***********************************************************************
 diff --git a/dlls/setupapi/inputdevs.c b/dlls/setupapi/inputdevs.c
 new file mode 100644
-index 0000000..b9c4579
+index 0000000..2d6dc81
 --- /dev/null
 +++ b/dlls/setupapi/inputdevs.c
 @@ -0,0 +1,639 @@
@@ -1818,7 +1821,7 @@ index 0000000..b9c4579
 +    return !RegGetValueW( HKEY_LOCAL_MACHINE, path, MARK, RRF_RT_REG_SZ, NULL, NULL, NULL );
 +}
 diff --git a/dlls/setupapi/misc.c b/dlls/setupapi/misc.c
-index 978d09f..aaa759d 100644
+index c47dbbe..ca43786 100644
 --- a/dlls/setupapi/misc.c
 +++ b/dlls/setupapi/misc.c
 @@ -1611,6 +1611,7 @@ static BOOL load_module_string( const WCHAR *spec, WCHAR *text, DWORD size )
@@ -2016,7 +2019,7 @@ index 2d2f7d9..777aa98 100644
 +@ stdcall -arch=win64 pSetupInfGetDigitalSignatureInfo(ptr ptr ptr ptr)
 +@ stdcall -arch=win64 pSetupInfIsInbox(ptr)
 diff --git a/dlls/setupapi/setupapi_private.h b/dlls/setupapi/setupapi_private.h
-index d35c1b3..d974da5 100644
+index 6f4e3ca..11e5e9e 100644
 --- a/dlls/setupapi/setupapi_private.h
 +++ b/dlls/setupapi/setupapi_private.h
 @@ -103,6 +103,10 @@ extern OSVERSIONINFOW OsVersionInfo;
@@ -2031,10 +2034,18 @@ index d35c1b3..d974da5 100644
  extern BOOL create_fake_dll( const WCHAR *name, const WCHAR *source );
  extern void cleanup_fake_dlls(void);
 diff --git a/dlls/setupapi/stubs.c b/dlls/setupapi/stubs.c
-index 613c011..eeb5819 100644
+index 47a0a43..4deef5f 100644
 --- a/dlls/setupapi/stubs.c
 +++ b/dlls/setupapi/stubs.c
-@@ -82,18 +82,6 @@ CONFIGRET WINAPI CM_Disconnect_Machine(HMACHINE handle)
+@@ -29,6 +29,7 @@
+ #include "winreg.h"
+ #include "cfgmgr32.h"
+ #include "setupapi.h"
++#include "devguid.h"
+ #include "winnls.h"
+ #include "winternl.h"
+ #include "commctrl.h"
+@@ -82,18 +83,6 @@ CONFIGRET WINAPI CM_Disconnect_Machine(HMACHINE handle)
  
  }
  
@@ -2053,7 +2064,7 @@ index 613c011..eeb5819 100644
  /***********************************************************************
   *		SetupInitializeFileLogW(SETUPAPI.@)
   */
-@@ -193,10 +181,11 @@ BOOL WINAPI SetupSetSourceListW(DWORD flags, PCWSTR *list, UINT count)
+@@ -193,10 +182,11 @@ BOOL WINAPI SetupSetSourceListW(DWORD flags, PCWSTR *list, UINT count)
      return FALSE;
  }
  
@@ -2069,7 +2080,7 @@ index 613c011..eeb5819 100644
  #define CLASS_KEY L"System\\CurrentControlSet\\Control\\Class"
  
  struct class_images
-@@ -221,7 +210,26 @@ static HICON load_class_icon( const GUID *class, int size )
+@@ -221,7 +211,26 @@ static HICON load_class_icon( const GUID *class, int size )
      memset( path, 0, sizeof(path) );
      if (RegGetValueW( key, name, L"IconPath", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_MULTI_SZ | RRF_NOEXPAND,
                        NULL, path, &len ))
@@ -2096,7 +2107,7 @@ index 613c011..eeb5819 100644
      RegCloseKey( key );
      if (!(comma = wcsrchr( path, ',' ))) return NULL;
      *comma = 0;
-@@ -235,18 +243,13 @@ static HICON load_class_icon( const GUID *class, int size )
+@@ -235,18 +244,13 @@ static HICON load_class_icon( const GUID *class, int size )
      return icon;
  }
  
@@ -2116,7 +2127,7 @@ index 613c011..eeb5819 100644
      {
          ImageList_Destroy( ClassListImageData->ImageList );
          free( (void *)ClassListImageData->Reserved );
-@@ -270,11 +273,6 @@ BOOL WINAPI SetupDiGetClassImageList(PSP_CLASSIMAGELIST_DATA ClassImageListData)
+@@ -270,11 +274,6 @@ BOOL WINAPI SetupDiGetClassImageList(PSP_CLASSIMAGELIST_DATA ClassImageListData)
      GUID guid;
  
      TRACE("(%p)\n", ClassImageListData);
@@ -2128,7 +2139,7 @@ index 613c011..eeb5819 100644
      if (!ClassImageListData || ClassImageListData->cbSize != sizeof(*ClassImageListData))
      {
          SetLastError( ERROR_INVALID_USER_BUFFER );
-@@ -317,11 +315,6 @@ BOOL WINAPI SetupDiGetClassImageIndex(PSP_CLASSIMAGELIST_DATA ClassImageListData
+@@ -317,11 +316,6 @@ BOOL WINAPI SetupDiGetClassImageIndex(PSP_CLASSIMAGELIST_DATA ClassImageListData
      unsigned int i;
  
      TRACE("%p %s %p\n", ClassImageListData, debugstr_guid(class), index);
@@ -2140,7 +2151,7 @@ index 613c011..eeb5819 100644
      if (!ClassImageListData || !(images = (struct class_images *)ClassImageListData->Reserved) || !class || !index)
      {
          SetLastError( ERROR_INVALID_PARAMETER );
-@@ -368,16 +361,6 @@ CONFIGRET WINAPI CM_Get_DevNode_Registry_Property_ExA(DEVINST dev, ULONG prop, P
+@@ -368,16 +362,6 @@ CONFIGRET WINAPI CM_Get_DevNode_Registry_Property_ExA(DEVINST dev, ULONG prop, P
      return CR_FAILURE;
  }
  
@@ -2157,19 +2168,54 @@ index 613c011..eeb5819 100644
  /***********************************************************************
   *      CM_Get_DevNode_Registry_PropertyA (SETUPAPI.@)
   */
-@@ -550,7 +533,7 @@ BOOL WINAPI SetupDiGetClassBitmapIndex(const GUID *ClassGuid, PINT MiniIconIndex
+@@ -539,9 +523,32 @@ INT WINAPI SetupDiDrawMiniIcon(HDC hdc, RECT rc, INT MiniIconIndex, DWORD Flags)
+  */
+ BOOL WINAPI SetupDiGetClassBitmapIndex(const GUID *ClassGuid, PINT MiniIconIndex)
+ {
+-    FIXME("(%s, %p) stub\n", debugstr_guid(ClassGuid), MiniIconIndex);
++    /* the indexes documented for SetupDiDrawMiniIcon */
++    static const struct { const GUID *class; int index; } icons[] =
++    {
++        { &GUID_DEVCLASS_COMPUTER, 0 }, { &GUID_DEVCLASS_SYSTEM, 0 }, { &GUID_DEVCLASS_DISPLAY, 2 },
++        { &GUID_DEVCLASS_MONITOR, 2 }, { &GUID_DEVCLASS_NET, 3 }, { &GUID_DEVCLASS_MOUSE, 5 },
++        { &GUID_DEVCLASS_KEYBOARD, 6 }, { &GUID_DEVCLASS_MEDIA, 8 }, { &GUID_DEVCLASS_FDC, 9 },
++        { &GUID_DEVCLASS_HDC, 9 }, { &GUID_DEVCLASS_PORTS, 10 }, { &GUID_DEVCLASS_PRINTER, 14 },
++        { &GUID_DEVCLASS_NETTRANS, 15 }, { &GUID_DEVCLASS_NETCLIENT, 16 }, { &GUID_DEVCLASS_NETSERVICE, 17 },
++    };
++    unsigned int i;
+ 
+-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
++    TRACE("%s, %p\n", debugstr_guid(ClassGuid), MiniIconIndex);
++
++    if (!MiniIconIndex)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++    for (i = 0; ClassGuid && i < ARRAY_SIZE(icons); i++)
++    {
++        if (!IsEqualGUID( ClassGuid, icons[i].class )) continue;
++        *MiniIconIndex = icons[i].index;
++        return TRUE;
++    }
++    *MiniIconIndex = 18;  /* unknown */
++    SetLastError( ERROR_NO_DEVICE_ICON );
+     return FALSE;
+ }
+ 
+@@ -550,16 +557,134 @@ BOOL WINAPI SetupDiGetClassBitmapIndex(const GUID *ClassGuid, PINT MiniIconIndex
   */
  BOOL WINAPI SetupDiLoadClassIcon(const GUID *ClassGuid, HICON *LargeIcon, PINT MiniIconIndex)
  {
 -    if (!win7_shell() || !ClassGuid || !LargeIcon || MiniIconIndex)
-+    if (!ClassGuid || !LargeIcon || MiniIconIndex)
-     {
-         FIXME(": stub %s, %p, %p\n", debugstr_guid(ClassGuid), LargeIcon, MiniIconIndex);
-         SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-@@ -562,6 +545,128 @@ BOOL WINAPI SetupDiLoadClassIcon(const GUID *ClassGuid, HICON *LargeIcon, PINT M
-     return *LargeIcon != NULL;
- }
- 
++    TRACE("%s, %p, %p\n", debugstr_guid(ClassGuid), LargeIcon, MiniIconIndex);
++    if (MiniIconIndex) SetupDiGetClassBitmapIndex( ClassGuid, MiniIconIndex );
++    if (!LargeIcon) return TRUE;
++    if (!ClassGuid || !(*LargeIcon = load_class_icon( ClassGuid, GetSystemMetrics( SM_CXICON ) )))
++        *LargeIcon = LoadImageW( NULL, (const WCHAR *)IDI_APPLICATION, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED );
++    return *LargeIcon != NULL;
++}
++
 +/***********************************************************************
 + *              SetupDiGetClassImageListExW  (SETUPAPI.@)
 + */
@@ -2177,10 +2223,16 @@ index 613c011..eeb5819 100644
 +{
 +    TRACE("(%p, %s, %p)\n", data, debugstr_w(machine), reserved);
 +    if (machine && *machine)
-+    {
+     {
+-        FIXME(": stub %s, %p, %p\n", debugstr_guid(ClassGuid), LargeIcon, MiniIconIndex);
+-        SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
 +        SetLastError( ERROR_INVALID_COMPUTERNAME );
-+        return FALSE;
-+    }
+         return FALSE;
+     }
+-    TRACE("%s, %p\n", debugstr_guid(ClassGuid), LargeIcon);
+-    if (!(*LargeIcon = load_class_icon( ClassGuid, GetSystemMetrics( SM_CXICON ) )))
+-        *LargeIcon = LoadImageW( NULL, (const WCHAR *)IDI_APPLICATION, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED );
+-    return *LargeIcon != NULL;
 +    return SetupDiGetClassImageList( data );
 +}
 +
@@ -2290,11 +2342,9 @@ index 613c011..eeb5819 100644
 +    if (!(*icon = load_class_icon( &device_data->ClassGuid, cx ? cx : GetSystemMetrics( SM_CXICON ) )))
 +        *icon = CopyIcon( LoadImageW( NULL, (const WCHAR *)IDI_APPLICATION, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED ) );
 +    return *icon != NULL;
-+}
-+
+ }
+ 
  /***********************************************************************
-  *              SetupDiSetSelectedDevice  (SETUPAPI.@)
-  */
 diff --git a/dlls/shell32/shell32.spec b/dlls/shell32/shell32.spec
 index 70eb242..1cb9b60 100644
 --- a/dlls/shell32/shell32.spec

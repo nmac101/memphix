@@ -582,3 +582,11 @@ window/winex11-unmanaged-config-request.patch
 taskmgr/ntdll-external-idle-process.patch
 wine-fixes/win32u-mouse-leave-hit-transparent.patch
 theme/uxtheme-v4-class-before-base.patch
+theme/uxtheme-buffered-animations.patch
+win7-shell/comctl32-win7-fades.patch
+wine-fixes/win32u-popup-menu-exclude.patch
+shell-base/dlls-external-screen-saver-question.patch
+wine-fixes/dlls-power-requests.patch
+wine-fixes/wtsapi32-session-notifications.patch
+wine-fixes/user32-win32u-power-setting-notifications.patch
+wine-fixes/powrprof-platform-role.patch

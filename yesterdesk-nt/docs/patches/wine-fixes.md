@@ -328,6 +328,8 @@ user32: implements `SetDisplayConfig` for a supplied configuration (`SDC_USE_SUP
 - The patch also adds the `SDC_*` constants.
 - Before: the function was a stub that did nothing, and "適用" (Apply) in the Windows 7 "画面の解像度" (Screen Resolution) changed nothing.
 
+Flags and arguments that the documentation excludes give `ERROR_INVALID_PARAMETER`. Before, they gave success.
+
 ## `ntdll-rtl-registry-user`
 
 Scope: all
@@ -1159,18 +1161,17 @@ Before: only 1 pixel above, below, left and right of the text was added, so the 
 
 ## `dlls-thread-execution-state`
 
-Scope: all
+Scope: all; what the X11 driver tells the session: external-shell sessions
 
-wineserver, ntdll, kernel32: a program that calls `SetThreadExecutionState` with `ES_SYSTEM_REQUIRED` or `ES_DISPLAY_REQUIRED` holds off the screen saver, the monitor's power saving and Power Options' standby.
+wineserver, ntdll, kernel32, winex11: a program that calls `SetThreadExecutionState` with `ES_SYSTEM_REQUIRED` keeps Power Options' standby away, with `ES_DISPLAY_REQUIRED` the monitor's power saving. Neither keeps the screen saver away, as on Windows ("This function does not stop the screen saver from executing"). Programs refuse that with `dlls-external-screen-saver-question`.
 
 - Each thread has its own state, and the function returns the one before. `ES_USER_PRESENT`, and `ES_AWAYMODE_REQUIRED` without `ES_CONTINUOUS`, fail.
-- The desktop window gets the message that dinput sends for a joystick (`XResetScreenSaver`), so `session/idle-watch.c` needs no change.
-- With `ES_CONTINUOUS`, wineserver repeats the message every 30 seconds until the state is cleared or the thread ends. It has no timer when no thread holds a state.
-- X has one idle time, so `ES_SYSTEM_REQUIRED` alone also keeps the display on, which Windows does not do.
+- In the session, the driver writes what is held to the root window's property `_YESTERDESK_NT_AWAKE` (a window of the holder, the `ES_` flags held, those asked for once). `session/idle-watch.c` follows it and owns the selection `_YESTERDESK_NT_IDLE_WATCH` while it runs. If the holder's window goes, nothing is held.
+- Without that selection the driver calls `XResetScreenSaver`, which holds off the screen saver too: X has one idle time. For this, wineserver repeats the message every 30 seconds while something is held. It has no timer when nothing is.
 
-Before: the value was only stored, one for the whole process, and the screen saver came in the middle of a film.
+Before: the value was only stored, one for the whole process, and the monitor went off in the middle of a film.
 
-Evidence: `tests/execution-state.c`, `tests/x-idle.c`.
+Evidence: `tests/execution-state.c`, `tests/awake-state.sh`, `tests/idle_watch.py`.
 
 ## `ntdll-processor-current-speed`
 
@@ -1193,3 +1194,62 @@ Windows: "If the mouse is not over the specified window or area, a leave notific
 Before: after the pointer moved from a Windows 7 taskbar item to the empty part of the taskbar, the item stayed lit and its tip stayed open, also after the pointer had left the taskbar.
 
 Evidence: `+win,+message` traces, and pictures of the taskbar after five ways to leave an item.
+
+## `win32u-popup-menu-exclude`
+
+Scope: all
+
+win32u: a menu opened with TrackPopupMenuEx does not cover the rectangle of TPMPARAMS when there is room beside it. The rules are those measured for CalculatePopupWindowPosition.
+
+Before: the menu of a toolbar button near the bottom of the screen covered the button.
+
+Evidence: `tests/popup-exclude.c`.
+
+## `dlls-power-requests`
+
+Scope: all
+
+wineserver, kernel32: `PowerCreateRequest`, `PowerSetRequest` and `PowerClearRequest` keep the system or the display awake, through what `dlls-thread-execution-state` has.
+
+- A request is counted for each type and ends with its last handle, also when the program is killed.
+- `PowerRequestExecutionRequired` is as `PowerRequestSystemRequired`. The away mode holds nothing.
+
+Before: all three reported success and did nothing.
+
+Evidence: `tests/power-request.c`, `tests/awake-state.sh`.
+
+## `wtsapi32-session-notifications`
+
+Scope: all; the message: external-shell sessions
+
+wtsapi32: windows registered with `WTSRegisterSessionNotification` get `WM_WTSSESSION_CHANGE` when the screen is locked and unlocked.
+
+- The registrations are counted in the window's property `YesterDeskNtSessionNotify`. `session/screen.c` runs `linux-desktop.exe --session lock` (or `unlock`), which posts the message to the windows that have it.
+- The other events do not come.
+
+Before: registering succeeded, and no message came.
+
+Evidence: `tests/power-notify.c`, `tests/power-notify.sh`.
+
+## `user32-win32u-power-setting-notifications`
+
+Scope: all; changes: external-shell sessions
+
+user32, win32u: windows registered with `RegisterPowerSettingNotification` get `PBT_POWERSETTINGCHANGE` with the value of now, and again when it changes.
+
+- Known are the power source, the battery's percentage, the power plan's personality and the display (always on). Only the first two are followed: a property of the window has the last value, and `linux-desktop.exe --power status` sends the new one.
+- Not told: a change of the plan, the display's going off, services, `PowerSettingRegisterNotification`.
+
+Before: no message came, and the structure could not go from one process to another.
+
+Evidence: `tests/power-notify.c`, `tests/power-notify.sh`.
+
+## `powrprof-platform-role`
+
+Scope: all
+
+powrprof: `PowerDeterminePlatformRole` is the ACPI profile of `/sys/firmware/acpi/pm_profile`; without it, mobile with a battery and desktop without one.
+
+Before: always desktop.
+
+Evidence: `tests/power-notify.c` (`role`).

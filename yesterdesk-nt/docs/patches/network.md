@@ -13,6 +13,10 @@ mpr: reconnects remembered network drives and answers UNC (Universal Naming Conv
 
 It also passes `CONNECT_INTERACTIVE` connections to the network provider.
 
+- `WNetGetConnection` and `WNetGetUniversalName` give `ERROR_CONNECTION_UNAVAIL` for a remembered drive that is not connected.
+- They give `ERROR_NOT_CONNECTED` for a free drive letter, and `ERROR_BAD_DEVICE` for a name that is not a drive.
+- `WNetGetConnectionA` also returns remote names of more than 260 characters.
+
 Source: LunaticOS 0171
 
 ## `mpr-external-connect-dialogs`
@@ -77,6 +81,8 @@ With it, the state of "ネットワーク ユーザーによるファイルの�
 
 Before: the function was a stub.
 
+`GetEffectiveRightsFromAclA` gives the same answer as `GetEffectiveRightsFromAclW`. Before, it gave every trustee every right.
+
 Source: LunaticOS 0178
 
 ## `netapi32-local-accounts`
@@ -128,6 +134,8 @@ Scope: every program (no opt-in)
 advapi32: adds `GetInheritanceSourceW` and `FreeInheritedFromArray`.
 
 Before: the "共有" (Sharing) tab could not open for a folder that only its owner can open.
+
+A folder also inherits the entries for files only. Their generation gap is the number of folders up, and not -1.
 
 Source: LunaticOS 0183
 
@@ -292,6 +300,8 @@ iphlpapi: provides the `Internal*` functions that Windows 7's tcpipcfg.dll uses,
 - The saved settings are the adapter's TCP/IP settings in the registry. `setupapi-win7-network-components` passes them to NetworkManager.
 
 Before: opening the TCP/IP properties stopped.
+
+`InitializeIpForwardEntry` sets `Publish` to TRUE and `SitePrefixLength` to an illegal value, as documented.
 
 ## `dnsapi-dhcpcsvc-mswsock-win7-apply`
 

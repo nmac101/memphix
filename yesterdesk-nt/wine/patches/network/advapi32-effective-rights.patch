@@ -11,19 +11,43 @@ trustee.
 Wine before: a stub that returned 1, an error, so a share that visitors may
 change read as one they may not, and saving it would have taken the right away.
 Change: the entries for the trustee's SID and for Everyone count, in order; a
-missing list gives everything. Membership of other groups is not looked up.
+missing list gives everything. GetEffectiveRightsFromAclA, a stub that gave
+every trustee every right, converts a trustee's name and does the same.
+Membership of other groups is not looked up.
 Evidence: tests/netshare.c, and XP's Sharing tab on the bench.
 Scope: all programs.
 ---
- dlls/advapi32/security.c | 54 ++++++++++++++++++++++++++++++++++++++++++++++--
- 1 file changed, 52 insertions(+), 2 deletions(-)
+ dlls/advapi32/security.c | 73 ++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 68 insertions(+), 5 deletions(-)
 
 diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
-index 3cde335..8f4c1fd 100644
+index 3cde335..a4bfd48 100644
 --- a/dlls/advapi32/security.c
 +++ b/dlls/advapi32/security.c
-@@ -272,12 +272,62 @@ GetEffectiveRightsFromAclA( PACL pacl, PTRUSTEEA pTrustee, PACCESS_MASK pAccessR
-     return 0;
+@@ -266,18 +266,81 @@ BOOL ADVAPI_GetComputerSid(PSID sid)
+ DWORD WINAPI
+ GetEffectiveRightsFromAclA( PACL pacl, PTRUSTEEA pTrustee, PACCESS_MASK pAccessRights )
+ {
+-    FIXME("%p %p %p - stub\n", pacl, pTrustee, pAccessRights);
++    TRUSTEEW trustee;
++    WCHAR *name = NULL;
++    DWORD ret;
+ 
+-    *pAccessRights = STANDARD_RIGHTS_ALL | SPECIFIC_RIGHTS_ALL;
+-    return 0;
++    TRACE("%p %p %p\n", pacl, pTrustee, pAccessRights);
++
++    if (!pTrustee) return ERROR_INVALID_PARAMETER;
++    /* the same layout; only a name is text */
++    memcpy( &trustee, pTrustee, sizeof(trustee) );
++    if (trustee.TrusteeForm == TRUSTEE_IS_NAME)
++    {
++        if (pTrustee->ptstrName && !(name = strdupAW( pTrustee->ptstrName ))) return ERROR_NOT_ENOUGH_MEMORY;
++        trustee.ptstrName = name;
++    }
++    ret = GetEffectiveRightsFromAclW( pacl, &trustee, pAccessRights );
++    free( name );
++    return ret;
  }
  
 +/******************************************************************************

@@ -12,16 +12,18 @@ Change: in the Windows 7 shell, a local account's password (no domain,
 AccountProviderLogonUser (session/account.c checks it with PAM, for the
 session's user); its error is returned, and on success the token is the
 process's own, as the stub's was. get_account_provider_proc is shared from
-security.c.
+security.c. LogonUserA passed the user's name as the domain, so a domain was
+never the computer's: it passes the domain.
 Scope: Windows 7 shell only (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7), with
 an account provider.
 ---
- dlls/advapi32/advapi.c        |   25 +++++++++++++++++++++++++
- dlls/advapi32/advapi32_misc.h |    3 +++
- dlls/advapi32/security.c      |    3 +--
- 3 files changed, 29 insertions(+), 2 deletions(-)
+ dlls/advapi32/advapi.c        | 27 ++++++++++++++++++++++++++-
+ dlls/advapi32/advapi32_misc.h |  3 +++
+ dlls/advapi32/security.c      |  3 +--
+ 3 files changed, 30 insertions(+), 3 deletions(-)
 
 diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
+index b896d17..b143a85 100644
 --- a/dlls/advapi32/advapi.c
 +++ b/dlls/advapi32/advapi.c
 @@ -35,6 +35,7 @@
@@ -32,6 +34,15 @@ diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
  
  #include "advapi32_misc.h"
  
+@@ -247,7 +248,7 @@ BOOL WINAPI LogonUserA( LPCSTR lpszUsername, LPCSTR lpszDomain, LPCSTR lpszPassw
+           debugstr_a(lpszDomain), lpszPassword, dwLogonType, dwLogonProvider, phToken);
+ 
+     if (lpszUsername && !(usernameW = strdupAW( lpszUsername ))) return FALSE;
+-    if (lpszDomain && !(domainW = strdupAW( lpszUsername ))) goto done;
++    if (lpszDomain && !(domainW = strdupAW( lpszDomain ))) goto done;
+     if (lpszPassword && !(passwordW = strdupAW( lpszPassword ))) goto done;
+ 
+     ret = LogonUserW( usernameW, domainW, passwordW, dwLogonType, dwLogonProvider, phToken );
 @@ -262,6 +263,30 @@ done:
  BOOL WINAPI LogonUserW( LPCWSTR lpszUsername, LPCWSTR lpszDomain, LPCWSTR lpszPassword,
                          DWORD dwLogonType, DWORD dwLogonProvider, PHANDLE phToken )
@@ -64,6 +75,7 @@ diff --git a/dlls/advapi32/advapi.c b/dlls/advapi32/advapi.c
            debugstr_w(lpszDomain), lpszPassword, dwLogonType, dwLogonProvider, phToken);
  
 diff --git a/dlls/advapi32/advapi32_misc.h b/dlls/advapi32/advapi32_misc.h
+index 0da4a27..0999a9e 100644
 --- a/dlls/advapi32/advapi32_misc.h
 +++ b/dlls/advapi32/advapi32_misc.h
 @@ -45,4 +45,7 @@ static inline WCHAR *strdupAW( const char *src )
@@ -75,6 +87,7 @@ diff --git a/dlls/advapi32/advapi32_misc.h b/dlls/advapi32/advapi32_misc.h
 +
  #endif /* __WINE_ADVAPI32MISC_H */
 diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
+index af895ef..771a53d 100644
 --- a/dlls/advapi32/security.c
 +++ b/dlls/advapi32/security.c
 @@ -46,7 +46,6 @@
@@ -85,7 +98,7 @@ diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
  
  static DWORD trustee_to_sid(DWORD nDestinationSidLength, PSID pDestinationSid, PTRUSTEEW pTrustee);
  
-@@ -1181,7 +1180,7 @@ LookupAccountNameA(
+@@ -1194,7 +1193,7 @@ LookupAccountNameA(
   * netapi32-local-accounts). Only asked for the accounts that nothing else names: in the XP
   * shell's processes, the DLL that AccountProvider of HKLM\Software\yesterdesk-nt
   * names. */

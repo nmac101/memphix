@@ -1,0 +1,409 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] uxtheme: Buffered animations
+
+Purpose: let Windows 7's programs and controls fade between two states.
+Windows behavior: BeginBufferedAnimation gives a buffer for the first and
+one for the final state; EndBufferedAnimation shows the first and starts
+the animation; the system then sends WM_PAINT for each frame, in which the
+program calls BufferedPaintRenderAnimation, which paints the frame and
+returns TRUE. Without a duration only the final state is asked for (*phdcFrom
+is NULL). BufferedPaintStopAllAnimations ends those of a window.
+Wine before: stubs; BeginBufferedAnimation failed.
+Change: implement them. An animation belongs to its window and has a timer of
+30 ms there; each tick makes one WM_PAINT of its rectangle. A WM_PAINT for
+another reason is left to the program, which starts a new animation or ends
+it. At the end the program paints the final state itself, and the timer and
+the buffers are gone: nothing runs while nothing fades. When animations are
+off (SPI_GETCLIENTAREAANIMATION, SPI_GETUIEFFECTS) only the final state is
+asked for. BPAS_CUBIC and BPAS_SINE start and end slowly; their exact curves
+are not documented.
+Evidence: tests/buffered-animation.c: a fade of 400 ms from black to white
+over 13 frames (19 38 57 ... 230 249), then one ordinary WM_PAINT, then none;
+no frames with animations off; no GDI objects left.
+Limits: a fade that is turned around half way starts from the full state
+that the program draws as the first one.
+Scope: every program.
+---
+ dlls/uxtheme/buffer.c     | 286 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++------
+ dlls/uxtheme/main.c       |   1 +
+ dlls/uxtheme/uxthemedll.h |   1 +
+ 3 files changed, 262 insertions(+), 26 deletions(-)
+
+diff --git a/dlls/uxtheme/buffer.c b/dlls/uxtheme/buffer.c
+index 9970146..378b551 100644
+--- a/dlls/uxtheme/buffer.c
++++ b/dlls/uxtheme/buffer.c
+@@ -21,6 +21,7 @@
+ 
+ #include <stdlib.h>
+ #include <stdarg.h>
++#include <math.h>
+ 
+ #include "windef.h"
+ #include "winbase.h"
+@@ -28,11 +29,15 @@
+ #include "wingdi.h"
+ #include "vfwmsgs.h"
+ #include "uxtheme.h"
++#include "uxthemedll.h"
+ 
++#include "wine/list.h"
+ #include "wine/debug.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(uxtheme);
+ 
++#define ANIMATION_INTERVAL 30
++
+ struct paintbuffer
+ {
+     HDC targetdc;
+@@ -58,24 +63,6 @@ static struct paintbuffer *get_buffer_obj(HPAINTBUFFER handle)
+     return handle;
+ }
+ 
+-/***********************************************************************
+- *      BufferedPaintInit                                  (UXTHEME.@)
+- */
+-HRESULT WINAPI BufferedPaintInit(VOID)
+-{
+-    FIXME("Stub ()\n");
+-    return S_OK;
+-}
+-
+-/***********************************************************************
+- *      BufferedPaintUnInit                                (UXTHEME.@)
+- */
+-HRESULT WINAPI BufferedPaintUnInit(VOID)
+-{
+-    FIXME("Stub ()\n");
+-    return S_OK;
+-}
+-
+ /***********************************************************************
+  *      BeginBufferedPaint                                 (UXTHEME.@)
+  */
+@@ -348,6 +335,169 @@ HRESULT WINAPI GetBufferedPaintTargetRect(HPAINTBUFFER bufferhandle, RECT *rect)
+     return S_OK;
+ }
+ 
++/* A cross-fade that a window shows. */
++struct animation
++{
++    struct list entry;
++    HWND hwnd;
++    RECT client;                /* its place in the window */
++    struct paintbuffer *from;   /* NULL: no fade, only the final state */
++    struct paintbuffer *to;
++    struct paintbuffer *frame;
++    BP_ANIMATIONSTYLE style;
++    DWORD duration;
++    DWORD start;
++    BOOL tick;                  /* the WM_PAINT that is on its way is for the next frame */
++};
++
++static struct list animations = LIST_INIT(animations);
++
++static CRITICAL_SECTION animations_cs;
++static CRITICAL_SECTION_DEBUG animations_cs_debug =
++{
++    0, 0, &animations_cs,
++    { &animations_cs_debug.ProcessLocksList, &animations_cs_debug.ProcessLocksList },
++    0, 0, { (DWORD_PTR)(__FILE__ ": animations_cs") }
++};
++static CRITICAL_SECTION animations_cs = { &animations_cs_debug, -1, 0, 0, 0, 0 };
++
++static void free_animation(struct animation *animation)
++{
++    if (animation->from) free_paintbuffer(animation->from);
++    if (animation->frame) free_paintbuffer(animation->frame);
++    free_paintbuffer(animation->to);
++    free(animation);
++}
++
++/* Ends the animations of a window that touch rect (NULL for all), and those of windows that are gone. */
++static void stop_animations(HWND hwnd, const RECT *rect)
++{
++    struct animation *animation, *next;
++    RECT both;
++
++    EnterCriticalSection(&animations_cs);
++    LIST_FOR_EACH_ENTRY_SAFE(animation, next, &animations, struct animation, entry)
++    {
++        if (IsWindow(animation->hwnd))
++        {
++            if (animation->hwnd != hwnd || (rect && !IntersectRect(&both, rect, &animation->client))) continue;
++            KillTimer(hwnd, (UINT_PTR)animation);
++        }
++        list_remove(&animation->entry);
++        free_animation(animation);
++    }
++    LeaveCriticalSection(&animations_cs);
++}
++
++/* before the DLL with the timers' function goes away */
++void UXTHEME_UninitAnimations(void)
++{
++    struct animation *animation, *next;
++
++    LIST_FOR_EACH_ENTRY_SAFE(animation, next, &animations, struct animation, entry)
++    {
++        KillTimer(animation->hwnd, (UINT_PTR)animation);
++        list_remove(&animation->entry);
++        free_animation(animation);
++    }
++}
++
++/* how much of the final state shows, 0 to 255 */
++static BYTE animation_alpha(const struct animation *animation)
++{
++    DWORD elapsed = GetTickCount() - animation->start;
++    double x;
++
++    if (elapsed >= animation->duration) return 255;
++    x = (double)elapsed / animation->duration;
++    /* The curves of these two are not documented; both start and end slowly. */
++    if (animation->style == BPAS_CUBIC) x = x * x * (3 - 2 * x);
++    else if (animation->style == BPAS_SINE) x = (1 - cos(x * M_PI)) / 2;
++    return x * 255 + 0.5;
++}
++
++static struct animation *find_animation(UINT_PTR id)
++{
++    struct animation *animation;
++
++    LIST_FOR_EACH_ENTRY(animation, &animations, struct animation, entry)
++        if ((UINT_PTR)animation == id) return animation;
++    return NULL;
++}
++
++static void CALLBACK animation_timer(HWND hwnd, UINT msg, UINT_PTR id, DWORD time)
++{
++    struct animation *animation;
++    BOOL finished = FALSE, tick = FALSE;
++    RECT rect;
++
++    EnterCriticalSection(&animations_cs);
++    if ((animation = find_animation(id)))
++    {
++        rect = animation->client;
++        finished = GetTickCount() - animation->start >= animation->duration;
++        /* A WM_PAINT that is due anyway is the program's: its state may have changed. */
++        if (!finished) tick = animation->tick = !GetUpdateRect(hwnd, NULL, FALSE);
++        else
++        {
++            list_remove(&animation->entry);
++            free_animation(animation);
++        }
++    }
++    LeaveCriticalSection(&animations_cs);
++
++    if (!animation || finished) KillTimer(hwnd, id);
++    /* The program itself paints the final state, as it is by now. */
++    if (finished) InvalidateRect(hwnd, &rect, FALSE);
++    if (!tick) return;
++
++    RedrawWindow(hwnd, &rect, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
++    EnterCriticalSection(&animations_cs);
++    if ((animation = find_animation(id))) animation->tick = FALSE;
++    LeaveCriticalSection(&animations_cs);
++}
++
++/* Puts the buffer onto what the target shows now: a frame that is blended onto the target
++ * would be blended onto the frame before it. */
++static BOOL flatten_paintbuffer(struct paintbuffer *buffer, HDC target)
++{
++    HPAINTBUFFER handle;
++    struct paintbuffer *flat;
++
++    if (!(handle = BeginBufferedPaint(target, &buffer->rect, BPBF_COMPATIBLEBITMAP, NULL, NULL))) return FALSE;
++    flat = get_buffer_obj(handle);
++    BitBlt(flat->memorydc, flat->rect.left, flat->rect.top, flat->rect.right - flat->rect.left,
++           flat->rect.bottom - flat->rect.top, target, flat->rect.left, flat->rect.top, SRCCOPY);
++    draw_paintbuffer(buffer, flat->memorydc);
++    flat->exclude = buffer->exclude;
++    DeleteObject(buffer->bitmap);
++    DeleteDC(buffer->memorydc);
++    *buffer = *flat;
++    free(flat);
++    return TRUE;
++}
++
++/***********************************************************************
++ *      BufferedPaintInit                                  (UXTHEME.@)
++ *
++ * There is nothing to prepare: the buffers are made when they are needed.
++ */
++HRESULT WINAPI BufferedPaintInit(VOID)
++{
++    TRACE("()\n");
++    return S_OK;
++}
++
++/***********************************************************************
++ *      BufferedPaintUnInit                                (UXTHEME.@)
++ */
++HRESULT WINAPI BufferedPaintUnInit(VOID)
++{
++    TRACE("()\n");
++    stop_animations(NULL, NULL);
++    return S_OK;
++}
++
+ /***********************************************************************
+  *      BeginBufferedAnimation                             (UXTHEME.@)
+  */
+@@ -356,10 +506,37 @@ HANIMATIONBUFFER WINAPI BeginBufferedAnimation(HWND hwnd, HDC hdcTarget, const R
+                                                BP_ANIMATIONPARAMS *pAnimationParams, HDC *phdcFrom,
+                                                HDC *phdcTo)
+ {
+-    FIXME("Stub (%p %p %p %u %p %p %p %p)\n", hwnd, hdcTarget, rcTarget, dwFormat,
++    struct animation *animation;
++    BOOL enabled = TRUE, effects = TRUE;
++
++    TRACE("(%p %p %s %u %p %p %p %p)\n", hwnd, hdcTarget, wine_dbgstr_rect(rcTarget), dwFormat,
+           pPaintParams, pAnimationParams, phdcFrom, phdcTo);
+ 
+-    return NULL;
++    if (phdcFrom) *phdcFrom = NULL;
++    if (phdcTo) *phdcTo = NULL;
++    if (!pAnimationParams || !IsWindow(hwnd)) return NULL;
++    if (!(animation = calloc(1, sizeof(*animation)))) return NULL;
++    if (!(animation->to = BeginBufferedPaint(hdcTarget, rcTarget, dwFormat, pPaintParams, phdcTo)))
++    {
++        free(animation);
++        return NULL;
++    }
++    animation->hwnd = hwnd;
++    animation->style = pAnimationParams->style;
++    animation->duration = pAnimationParams->dwDuration;
++    animation->client = *rcTarget;
++    if (GetObjectType(hdcTarget) == OBJ_DC && !(GetLayout(hdcTarget) & LAYOUT_RTL))
++        LPtoDP(hdcTarget, (POINT *)&animation->client, 2);
++
++    if (animation->duration && animation->style != BPAS_NONE)
++    {
++        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0);
++        SystemParametersInfoW(SPI_GETUIEFFECTS, 0, &effects, 0);
++        if (enabled && effects &&
++            (animation->frame = BeginBufferedPaint(hdcTarget, rcTarget, BPBF_COMPATIBLEBITMAP, NULL, NULL)))
++            animation->from = BeginBufferedPaint(hdcTarget, rcTarget, dwFormat, pPaintParams, phdcFrom);
++    }
++    return animation;
+ }
+ 
+ /***********************************************************************
+@@ -367,9 +544,30 @@ HANIMATIONBUFFER WINAPI BeginBufferedAnimation(HWND hwnd, HDC hdcTarget, const R
+  */
+ BOOL WINAPI BufferedPaintRenderAnimation(HWND hwnd, HDC hdcTarget)
+ {
+-    FIXME("Stub (%p %p)\n", hwnd, hdcTarget);
++    struct animation *animation;
++    BOOL ret = FALSE;
+ 
+-    return FALSE;
++    TRACE("(%p %p)\n", hwnd, hdcTarget);
++
++    EnterCriticalSection(&animations_cs);
++    LIST_FOR_EACH_ENTRY(animation, &animations, struct animation, entry)
++    {
++        struct paintbuffer *frame = animation->frame;
++        BLENDFUNCTION blend = { AC_SRC_OVER, 0, 0, 0 };
++        int x = frame->rect.left, y = frame->rect.top;
++        int width = frame->rect.right - x, height = frame->rect.bottom - y;
++
++        if (animation->hwnd != hwnd || !animation->tick) continue;
++        animation->tick = FALSE;
++        blend.SourceConstantAlpha = animation_alpha(animation);
++        BitBlt(frame->memorydc, x, y, width, height, animation->from->memorydc, x, y, SRCCOPY);
++        GdiAlphaBlend(frame->memorydc, x, y, width, height, animation->to->memorydc, x, y, width, height, blend);
++        draw_paintbuffer(frame, hdcTarget);
++        ret = TRUE;
++        break;
++    }
++    LeaveCriticalSection(&animations_cs);
++    return ret;
+ }
+ 
+ /***********************************************************************
+@@ -377,9 +575,10 @@ BOOL WINAPI BufferedPaintRenderAnimation(HWND hwnd, HDC hdcTarget)
+  */
+ HRESULT WINAPI BufferedPaintStopAllAnimations(HWND hwnd)
+ {
+-    FIXME("Stub (%p)\n", hwnd);
++    TRACE("(%p)\n", hwnd);
+ 
+-    return E_NOTIMPL;
++    stop_animations(hwnd, NULL);
++    return S_OK;
+ }
+ 
+ /***********************************************************************
+@@ -387,7 +586,42 @@ HRESULT WINAPI BufferedPaintStopAllAnimations(HWND hwnd)
+  */
+ HRESULT WINAPI EndBufferedAnimation(HANIMATIONBUFFER hbpAnimation, BOOL fUpdateTarget)
+ {
+-    FIXME("Stub (%p %u)\n", hbpAnimation, fUpdateTarget);
++    struct animation *animation = hbpAnimation;
++    HDC target;
++
++    TRACE("(%p %u)\n", hbpAnimation, fUpdateTarget);
+ 
+-    return E_NOTIMPL;
++    if (!animation) return E_INVALIDARG;
++    if (!fUpdateTarget)
++    {
++        free_animation(animation);
++        return S_OK;
++    }
++
++    target = animation->to->targetdc;
++    stop_animations(animation->hwnd, &animation->client);
++    if (!animation->from || (animation->to->blend && (!flatten_paintbuffer(animation->from, target) ||
++                                                      !flatten_paintbuffer(animation->to, target))))
++    {
++        draw_paintbuffer(animation->to, target);
++        free_animation(animation);
++        return S_OK;
++    }
++    animation->frame->exclude = animation->to->exclude;
++    draw_paintbuffer(animation->from, target);
++    animation->start = GetTickCount();
++
++    EnterCriticalSection(&animations_cs);
++    if (SetTimer(animation->hwnd, (UINT_PTR)animation, ANIMATION_INTERVAL, animation_timer))
++    {
++        list_add_tail(&animations, &animation->entry);
++        animation = NULL;
++    }
++    LeaveCriticalSection(&animations_cs);
++    if (animation)
++    {
++        draw_paintbuffer(animation->to, target);
++        free_animation(animation);
++    }
++    return S_OK;
+ }
+diff --git a/dlls/uxtheme/main.c b/dlls/uxtheme/main.c
+index b8f238a..c38d227 100644
+--- a/dlls/uxtheme/main.c
++++ b/dlls/uxtheme/main.c
+@@ -42,6 +42,7 @@ BOOL WINAPI DllMain(HINSTANCE hInstDLL, DWORD fdwReason, void *reserved)
+             break;
+         case DLL_PROCESS_DETACH:
+             if (reserved) break;
++            UXTHEME_UninitAnimations();
+             UXTHEME_UninitSystem();
+             if (parent_background_tls != TLS_OUT_OF_INDEXES) TlsFree(parent_background_tls);
+             break;
+diff --git a/dlls/uxtheme/uxthemedll.h b/dlls/uxtheme/uxthemedll.h
+index 8913a67..4d30709 100644
+--- a/dlls/uxtheme/uxthemedll.h
++++ b/dlls/uxtheme/uxthemedll.h
+@@ -107,6 +107,7 @@ BOOL WINAPI ThemeHooksRemove(void);
+ extern void UXTHEME_InitSystem(HINSTANCE hInst);
+ extern HRESULT UXTHEME_SetActiveTheme(PTHEME_FILE tf);
+ extern void UXTHEME_UninitSystem(void);
++extern void UXTHEME_UninitAnimations(void);
+ 
+ extern struct user_api_hook user_api;
+ LRESULT WINAPI UXTHEME_DefDlgProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL unicode);

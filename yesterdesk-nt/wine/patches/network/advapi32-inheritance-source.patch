@@ -12,13 +12,17 @@ Wine before: GetInheritanceSourceW and FreeInheritedFromArray were missing, and
 calling the first ended Explorer.
 Change: both exist. For a file's or folder's DACL, the folders above are read
 in turn for an entry of the same type, trustee and rights that is theirs and is
-passed on. Other object types and the SACL give ERROR_CALL_NOT_IMPLEMENTED.
-Evidence: tests/inherit-source.c, and XP's Sharing tab on the bench.
+passed on; for a folder that includes the entries for files only, which it
+keeps for the files in it. Other object types
+and the SACL give ERROR_CALL_NOT_IMPLEMENTED.
+Evidence: tests/inherit-source.c, XP's Sharing tab on the bench, and a
+test of a folder that inherits a files-only entry: its generation gap
+was -1, now 1.
 Scope: all programs.
 ---
  dlls/advapi32/advapi32.spec |   4 +-
- dlls/advapi32/security.c    | 136 ++++++++++++++++++++++++++++++++++++++++++++
- 2 files changed, 138 insertions(+), 2 deletions(-)
+ dlls/advapi32/security.c    | 137 ++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 139 insertions(+), 2 deletions(-)
 
 diff --git a/dlls/advapi32/advapi32.spec b/dlls/advapi32/advapi32.spec
 index 9cc720a..3a2a9ba 100644
@@ -43,10 +47,10 @@ index 9cc720a..3a2a9ba 100644
  @ stdcall -import GetLengthSid(ptr)
  # @ stub GetLocalManagedApplicationData
 diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
-index 5f3b7b3..d33ce24 100644
+index 5b9d243..7d1ffa8 100644
 --- a/dlls/advapi32/security.c
 +++ b/dlls/advapi32/security.c
-@@ -3314,6 +3314,142 @@ DWORD WINAPI TreeResetNamedSecurityInfoW( LPWSTR pObjectName,
+@@ -3327,6 +3327,143 @@ DWORD WINAPI TreeResetNamedSecurityInfoW( LPWSTR pObjectName,
      return ERROR_SUCCESS;
  }
  
@@ -129,7 +133,8 @@ index 5f3b7b3..d33ce24 100644
 +                                    BOOL container, GUID **guids, DWORD guid_count, ACL *acl,
 +                                    void *functions, GENERIC_MAPPING *mapping, INHERITED_FROMW *result )
 +{
-+    BYTE inherit = container ? CONTAINER_INHERIT_ACE : OBJECT_INHERIT_ACE;
++    /* a folder also keeps the entries for files only, for the files in it */
++    BYTE inherit = OBJECT_INHERIT_ACE | (container ? CONTAINER_INHERIT_ACE : 0);
 +    ACCESS_ALLOWED_ACE *ace;
 +    DWORD i, len, ret = ERROR_SUCCESS;
 +    WCHAR *full, *path;

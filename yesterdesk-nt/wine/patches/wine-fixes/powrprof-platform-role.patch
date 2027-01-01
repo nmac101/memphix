@@ -1,0 +1,84 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] powrprof: PowerDeterminePlatformRole tells a laptop
+
+Purpose: programs that treat laptops in another way do so.
+Windows behavior: the role is the preferred profile of the ACPI table FADT;
+without it, mobile with a battery and desktop without one. The older function
+and version 1 know no slate: that is mobile.
+Wine before: always desktop.
+Change: Linux has the profile in /sys/firmware/acpi/pm_profile, with the same
+numbers.
+Evidence: learn.microsoft.com, PowerDeterminePlatformRoleEx.
+tests/power-notify.c role (32 and 64 bit) with made-up files: 2 for the
+profiles 2 and 8 and for a battery without a profile; 1 before.
+Scope: all programs.
+---
+ dlls/powrprof/powrprof.c | 26 ++++++++++++++++++++++----
+ include/powrprof.h       |  1 +
+ include/winnt.h          |  3 +++
+ 3 files changed, 26 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/powrprof/powrprof.c b/dlls/powrprof/powrprof.c
+--- a/dlls/powrprof/powrprof.c
++++ b/dlls/powrprof/powrprof.c
+@@ -474,14 +474,32 @@ BOOLEAN WINAPI WritePwrScheme(PUINT puiID, LPWSTR lpszName, LPWSTR lpszDescripti
+ 
+ POWER_PLATFORM_ROLE WINAPI PowerDeterminePlatformRole(void)
+ {
+-   FIXME("stub\n");
+-   return PlatformRoleDesktop;
++   return PowerDeterminePlatformRoleEx(POWER_PLATFORM_ROLE_V1);
+ }
+ 
+ POWER_PLATFORM_ROLE WINAPI PowerDeterminePlatformRoleEx(ULONG version)
+ {
+-    FIXME("%lu stub.\n", version);
+-    return PlatformRoleDesktop;
++    /* the ACPI table's preferred profile, whose numbers are those of POWER_PLATFORM_ROLE */
++    HANDLE file = CreateFileW(L"\\\\?\\unix\\sys\\firmware\\acpi\\pm_profile", GENERIC_READ,
++                              FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
++    SYSTEM_POWER_STATUS status;
++    char text[8] = "";
++    DWORD size;
++    int role;
++
++    TRACE("%lu\n", version);
++
++    if (file != INVALID_HANDLE_VALUE)
++    {
++        if (!ReadFile(file, text, sizeof(text) - 1, &size, NULL)) text[0] = 0;
++        CloseHandle(file);
++    }
++    role = atoi(text);
++    if (role == PlatformRoleSlate && version < POWER_PLATFORM_ROLE_V2) return PlatformRoleMobile;
++    if (role > PlatformRoleUnspecified && role <= PlatformRoleSlate) return role;
++    /* without it, as documented: mobile with a battery */
++    return GetSystemPowerStatus(&status) && status.BatteryLifePercent != BATTERY_PERCENTAGE_UNKNOWN
++           ? PlatformRoleMobile : PlatformRoleDesktop;
+ }
+ 
+ DWORD WINAPI PowerRegisterSuspendResumeNotification(DWORD flags, HANDLE recipient, PHPOWERNOTIFY handle)
+diff --git a/include/powrprof.h b/include/powrprof.h
+--- a/include/powrprof.h
++++ b/include/powrprof.h
+@@ -204,6 +204,7 @@ BOOLEAN WINAPI WritePwrScheme(PUINT, LPWSTR, LPWSTR, PPOWER_POLICY);
+ 
+ /* Power scheme */
+ POWER_PLATFORM_ROLE WINAPI PowerDeterminePlatformRole(void);
++POWER_PLATFORM_ROLE WINAPI PowerDeterminePlatformRoleEx(ULONG);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/include/winnt.h b/include/winnt.h
+--- a/include/winnt.h
++++ b/include/winnt.h
+@@ -5630,6 +5630,9 @@ typedef enum _POWER_ACTION {
+ } POWER_ACTION,
+ *PPOWER_ACTION;
+ 
++#define POWER_PLATFORM_ROLE_V1 1
++#define POWER_PLATFORM_ROLE_V2 2
++
+ typedef enum _POWER_PLATFORM_ROLE {
+     PlatformRoleUnspecified,
+     PlatformRoleDesktop,

@@ -223,8 +223,14 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - The test is skipped if there are no ASSETS.
 - `tests/extraction_integration.py [ASSETS]`: extracts from an installed Windows directory with `w4w extract` (skipped if there is no ASSETS).
 - Win32 programs that show what Windows programs see of the Linux kernel (compile with mingw, run in a prefix):
-  - `tests/execution-state.c` with `tests/x-idle.c`: SetThreadExecutionState and X's idle time.
+  - `tests/execution-state.c` with `tests/x-idle.c`: SetThreadExecutionState and X's idle time. `tests/awake-state.sh WINE PROGRAM IDLE_WATCH X_IDLE` checks what the session hears, with `tests/execution-state.c` or `tests/power-request.c` as the program.
+  - `tests/saver-question.sh WINE SAVER_REFUSAL LINUX_DESKTOP` with `tests/saver-refusal.c`: programs that refuse, allow and start the screen saver.
+  - `tests/power-notify.sh WINE POWER_NOTIFY LINUX_DESKTOP SUPPLY` with `tests/power-notify.c`: power settings and the lock. SUPPLY is mounted over `/sys/class/power_supply` in a container.
   - `tests/sleep-request.c`: SetSystemPowerState and NtInitiatePowerAction, with a script in place of the settings helper (`YESTERDESK_NT_SETTINGS`). Do not run it with the real helper: the computer goes to sleep.
+  - `tests/system-functions/`: network drives, security, private namespaces, devices, displays and multimedia files against Microsoft's documentation. `build.sh OUT` builds them in the build container, and `run.sh OUT` runs them in a test prefix.
+  - `tests/buffered-animation.c`, `button-fade.c`, `transition-durations.c`, `composited-text.c`, `parent-background-ex.c`, `dwm-basic.c`: fades, text and backgrounds of themes.
+  - `tests/popup-exclude.c`: menus keep off the rectangle that the program names.
+  - `tests/duration-format.c`, `saferi-file-type.c`: the documented examples of GetDurationFormat and SaferiIsExecutableFileType.
   - `tests/processor-speed.c`, `tests/io-counters.c`, `tests/task-manager-priority.c` with `tests/linux-threads.c`: the processor's speed, I/O counters, and priority and affinity of Linux processes.
   - `tests/serial-ports.c` with `tests/uevent.py`: ports that come and go (in a container with its own network namespace).
   - `tests/linux-devices.c`: the devices of Device Manager. `tests/accessibility.c`: StickyKeys, FilterKeys, MouseKeys and ToggleKeys.
@@ -234,7 +240,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - `tests/wifi_connect.py` tests connecting and disconnecting wireless networks from the notification area of XP and Windows 2000 (`settings wifi-connect` and so on), with a fake nmcli.
   - `shell-verbs` is the right-click menu items of the ReactOS and Windows 7 shells.
   - The tests run without Wine or root, with fake commands and a constructed prefix.
-  - `tests/idle_watch.py BINARY` tests `session/idle-watch.c` on Xvfb. `tests/tray_host.py`, `tests/tray_takeover.py` and `tests/notifications.py` run inside `dbus-run-session`.
+  - `tests/idle_watch.py BINARY [DPMS_STAND_IN]` tests `session/idle-watch.c` on Xvfb, which has no DPMS: `tests/dpms-stand-in.c` takes its place. `tests/tray_host.py`, `tests/tray_takeover.py` and `tests/notifications.py` run inside `dbus-run-session`.
   - The tests of the C programs (`removable`, `network-places`, `netdrive-watch`, `polkit-agent`, `logind-watch`, `brightness`, `linux-apps-watch`, `iso-mount`, `shell-verbs`, `network-shortcuts`, `smb-connect`, `smb-share`, `account`, `yesterdesk-nt-account`, `account-setup`, `samba-setup`) run the programs built in `.local/bridge` against stand-ins for UDisks2, Avahi, polkitd, logind and others on a private D-Bus.
 - `tests/disc_audio.py`: tests the music of CD images (`disc-audio` and `disc-data` of `../yesterdesk-shared/disc`).
   - The test covers .cue and .nrg, the TOC (table of contents) of discs with data and of audio-only discs, playback, position, pause, volume, raw sectors, eject and .cda.

@@ -119,6 +119,16 @@ Other behavior:
 
 Source: LunaticOS 0152
 
+## `winex11-external-fading-popup-background`
+
+Scope: external-shell sessions
+
+winex11: a popup that fades in (a layered window) shows the screen until it has painted. This extends the X background rule of `win32u-external-hold-unpainted-surface` to layered popups.
+
+Before: tips of the Windows 7 taskbar appeared as a black box for one frame.
+
+Evidence: the tips were filmed at each change in a fresh Windows 7 session. Before, the tips of the Start button and of Show Desktop were black at their first appearance, and the tip of the volume icon was black each time.
+
 ## `win32u-external-shell-wallpaper-change`
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)

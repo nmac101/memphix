@@ -1,0 +1,25 @@
+Subject: [PATCH] winex11: A popup that fades in shows the screen until it has painted
+
+Purpose: Windows 7's tips appear without a black box first.
+Wine before: a popup that fades in is a layered window.
+win32u-external-hold-unpainted-surface left those out, so their X window had a
+black background, which showed until the first image came.
+Change: a layered popup that shows has no X background either.
+Evidence: Windows 7 SP1 x64 explorer.exe, tips of the taskbar filmed at each
+change in a fresh session: the Start button's and Show Desktop's were black at
+their first appearance, the volume icon's at each one; none is now.
+Scope: external shell opt-in only.
+---
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -3642,8 +3642,7 @@
+     /* yesterdesk-nt: until a popup just shown has painted (win32u holds its surface
+      * back), the screen shows through it rather than an X background of black:
+      * XP's Show Desktop covers the screen with such a window, which flashed. */
+-    if ((NtUserGetWindowLongW( hwnd, GWL_STYLE ) & WS_POPUP) &&
+-        !(NtUserGetWindowLongW( hwnd, GWL_EXSTYLE ) & WS_EX_LAYERED) && (swp_flags & SWP_SHOWWINDOW))
++    if ((NtUserGetWindowLongW( hwnd, GWL_STYLE ) & WS_POPUP) && (swp_flags & SWP_SHOWWINDOW))
+         data->show_through = yesterdesk_nt_external_shell();
+ 
+     ret = !!data->whole_window; /* use default surface if we don't have a window */

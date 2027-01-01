@@ -10,7 +10,7 @@ which runs the real shell of each on Wine; the fork in the submodule `win4wine` 
 Each version has an entry of its own on the login screen: Windows 98, Windows 2000, Windows XP,
 Windows 7 and ReactOS. None knows of the others. To change, log off and choose another.
 
-The first time, its Setup comes before the desktop. It asks for an ISO file, except for ReactOS,
+The first time, its Setup comes before the desktop, on the same text screen as that of Windows 98. It asks for an ISO file, except for ReactOS,
 which it downloads. Nothing of Microsoft's is in the package.
 
 The login screen of Memphix has no list to choose from yet; LightDM and others do
@@ -28,7 +28,7 @@ One takes up to 3 GB of the home folder.
 ## How it works
 
 - The entries are `/usr/share/xsessions/memphix*.desktop`. Those of the other versions start
-  `memphix-nt VERSION`, which runs Setup when this user does not have that version, and then the desktop.
+  `memphix-nt VERSION`, which shows Setup (`tools/host_setup_dos_linux.h`) when this user does not have that version, and then the desktop.
   `/opt/memphix/usr/share/memphix/memphix-nt --install win2k FILE.iso` does it without the screen of Setup.
 - Each user has them apart: programs and Windows files in `~/.local/share/win4wine`, settings in
   `~/.config/win4wine`, logs in `~/.local/state/win4wine` (`install.log` is that of the installation).

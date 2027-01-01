@@ -32,7 +32,7 @@ the ISO of Windows 98 SE (also inside a ZIP or 7z), or a folder or ZIP with an
 installed Windows 98, then type the product key and the folder for drive C:.
 An ISO needs cabextract and nasm: Windows' own Setup engine installs it inside
 Memphix, with a gauge and the files it copies. It has to be the CD that came with a
-PC (OEM). The monitor is in 720x400, if it has this mode, and in its usual one again
+PC (OEM). The monitor is in 720x400, if it has this mode (else 640x480; the picture is never enlarged), and in its usual one again
 afterwards. Keys that do nothing beep: from the PC speaker, which `install.sh` lets the
 user at the computer sound, or else from the sound card. Sticks and disks have to be
 mounted already. F3 leaves Setup and ends the session.

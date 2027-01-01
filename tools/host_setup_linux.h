@@ -104,18 +104,15 @@ struct Progress
     virtual bool Stopped() = 0;
 };
 constexpr int Cancelled = -1;
-// Runs tools/linux_setup.py to its end: its exit code, 3 for a refused key.
-inline int Install(const std::string &from, const std::string &to, std::string &secret, Progress &progress)
+// Runs an installer to its end: its exit code. It reads the secret, if that is not empty.
+inline int Run(std::vector<std::string> args, std::string &secret, Progress &progress)
 {
-    const std::string mode = std::filesystem::is_directory(from) ? "import" : "auto";
-    std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup"};
     std::vector<char *> command; for (auto &argument : args) command.push_back(argument.data()); command.push_back(nullptr);
     GPid pid = 0; int input = -1, output = -1, errors = -1; GError *error = nullptr;
     if (!g_spawn_async_with_pipes(nullptr, command.data(), nullptr, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr,
         &pid, &input, &output, &errors, &error))
     { progress.Output(std::string("setup: ERROR: Could not start setup: ") + error->message + "\n"); g_error_free(error); return 1; }
-    secret += '\n';
-    if (mode == "auto")
+    if (!secret.empty())
     {
         struct sigaction ignore = {}, previous = {};
         ignore.sa_handler = SIG_IGN; sigemptyset(&ignore.sa_mask);
@@ -143,6 +140,13 @@ inline int Install(const std::string &from, const std::string &to, std::string &
     drain(); close(output); close(errors);
     g_spawn_close_pid(pid);
     return cancelled ? Cancelled : WIFEXITED(result) ? WEXITSTATUS(result) : 1;
+}
+// Runs tools/linux_setup.py: 3 for a refused key.
+inline int Install(const std::string &from, const std::string &to, std::string &secret, Progress &progress)
+{
+    const bool folder = std::filesystem::is_directory(from);
+    if (folder) secret.clear(); else secret += '\n';
+    return Run({"python3", "-u", Script(), folder ? "import" : "auto", from, "--target", to, "--work", DataDirectory() + "/setup"}, secret, progress);
 }
 inline bool Form(std::string &chosen)
 {

@@ -2,7 +2,8 @@
 // The setup of the desktop session (docs/DESKTOP-SESSION.md): the questions of
 // host_setup_linux.h on a full screen in the text mode of DOS, 80 columns by 25
 // lines, as the first half of Windows 98's own Setup looks. The monitor is in
-// the mode of that time, 720x400, where it has it.
+// the mode of that time, 720x400, where it has it; nothing is ever enlarged.
+// Other versions of Windows (memphix/memphix-nt) have the same screen.
 #pragma once
 #include "host_setup_linux.h"
 #include "memphix/vga_font.h"
@@ -30,14 +31,15 @@ class DosScreen final : public Progress
     SDL_AudioDeviceID speaker = 0;
     int pc_speaker = -1; guint silence = 0; // its input device, and the timer that ends the tone
     MonitorMode monitor;
+    const std::string product, disc; // disc: what another version than Windows 98 needs
 
 public:
     std::string error; // the last one of the installer
 
-    DosScreen()
+    explicit DosScreen(const std::string &product = "Windows 98", const std::string &disc = "") : product(product), disc(disc)
     {
         window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-        gtk_window_set_title(GTK_WINDOW(window), "Windows 98 Setup");
+        gtk_window_set_title(GTK_WINDOW(window), (product + " Setup").c_str());
         gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
         area = gtk_drawing_area_new();
         gtk_container_add(GTK_CONTAINER(window), area);
@@ -125,9 +127,7 @@ private:
         static constexpr unsigned colors[16] = {0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
                                                 0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
         const double w = gtk_widget_get_allocated_width(area), h = gtk_widget_get_allocated_height(area);
-        // In a mode of that time all of it, as its monitors did; 640 dots have letters of eight.
-        const bool exact = (w == 720 && h == 400) || (w == 640 && h == 480);
-        const int dots = exact && w == 640 ? 8 : 9;
+        const int dots = w < Wide ? 8 : 9; // 640 dots have letters of eight
         cairo_surface_flush(surface);
         unsigned char *bytes = cairo_image_surface_get_data(surface);
         const int stride = cairo_image_surface_get_stride(surface);
@@ -149,17 +149,9 @@ private:
                 for (int x = 0; x < dots; ++x)
                     reinterpret_cast<unsigned *>(bytes + (cursor_line * 16 + y) * stride)[cursor_column * dots + x] = colors[cells[cursor_line][cursor_column].color & 15];
         cairo_surface_mark_dirty(surface);
-        // The letters have the shape of a 4 by 3 monitor; the colors go on to the edges of a wider one.
-        const double wide = exact ? w : std::min(w, h * 4 / 3), high = exact ? h : wide * 3 / 4;
-        for (int line = 0; line < Lines; ++line)
-        {
-            const unsigned color = colors[cells[line][0].color >> 4];
-            cairo_set_source_rgb(to, (color >> 16) / 255.0, (color >> 8 & 255) / 255.0, (color & 255) / 255.0);
-            const double top = line ? (h - high) + high * line / Lines : 0;
-            cairo_rectangle(to, 0, std::floor(top), w, h - std::floor(top)); cairo_fill(to);
-        }
-        cairo_translate(to, (w - wide) / 2, (h - high));
-        cairo_scale(to, wide / (dots * Columns), high / High);
+        cairo_set_source_rgb(to, 0, 0, 0); cairo_paint(to);
+        cairo_translate(to, std::floor((w - dots * Columns) / 2), std::floor((h - High) / 2));
+        cairo_rectangle(to, 0, 0, dots * Columns, High); cairo_clip(to);
         cairo_set_source_surface(to, surface, 0, 0);
         cairo_paint(to);
     }
@@ -201,8 +193,9 @@ private:
     {
         for (auto &line : cells) for (Cell &cell : line) cell = {};
         cursor_line = -1;
-        Put(1, 1, "Microsoft Windows 98 Setup");
-        std::string rule; for (int i = 0; i < 27; ++i) rule += "═";
+        const std::string title = (product[0] == 'W' ? "Microsoft " : "") + product + " Setup";
+        Put(1, 1, title);
+        std::string rule; for (size_t i = 0; i <= title.size(); ++i) rule += "═";
         Put(2, 0, rule);
         Put(24, 0, std::string(Columns, ' '), Bar);
         Put(24, 2, bar, Bar);
@@ -227,8 +220,8 @@ private:
     bool Leave()
     {
         Page("F3=Exit  ENTER=Continue Setup");
-        int line = Paragraph(4, "Windows 98 is not set up on this computer yet.", Bright);
-        line = Paragraph(line, "If you exit now you return to the login screen. Setup starts again the next time you choose Memphix.");
+        int line = Paragraph(4, product + " is not set up on this computer yet.", Bright);
+        line = Paragraph(line, "If you exit now you return to the login screen. Setup starts again the next time you choose " + product + ".");
         Put(line, 5, "• To continue Setup, press ENTER."); Put(line + 2, 5, "• To exit Setup, press F3.");
         while (true)
         {
@@ -248,13 +241,18 @@ public:
         {
             Page("ENTER=Continue  F3=Exit");
             int line = Paragraph(4, "Welcome to Setup.", Bright);
-            line = Paragraph(line, "The Setup program prepares Windows 98 to run as the desktop of this computer.");
+            line = Paragraph(line, "The Setup program prepares " + product + " to run as the desktop of this computer.");
+            if (product == "Windows 98")
+            {
             line = Paragraph(line, "You need one of these:");
             Put(line, 7, "• a CD image of Windows 98 Second Edition (ISO) and its product key,");
             Put(line + 1, 7, "• a ZIP or 7z archive with that image, or");
             Put(line + 2, 7, "• a folder or ZIP archive with an installed Windows 98.");
-            Put(line + 5, 5, "• To set up Windows 98 now, press ENTER.");
-            Put(line + 7, 5, "• To quit Setup without installing Windows 98, press F3.");
+            line += 5;
+            }
+            else line = Paragraph(line, disc.empty() ? "Setup downloads it from the Internet." : "You need a CD or DVD image (ISO) of " + disc + ".") + 1;
+            Put(line, 5, "• To set up " + product + " now, press ENTER.");
+            Put(line + 2, 5, "• To quit Setup without installing " + product + ", press F3.");
             const auto key = Key();
             if (Enter(key)) return Answer::Next;
             if (key.keyval != GDK_KEY_F3) Beep();
@@ -271,7 +269,7 @@ public:
         while (true)
         {
             std::vector<Row> rows;
-            if (Valid(at.string())) rows.push_back({"<Use the Windows 98 in this folder>", at, true, true});
+            if (disc.empty() && Valid(at.string())) rows.push_back({"<Use the Windows 98 in this folder>", at, true, true});
             if (at.has_relative_path()) rows.push_back({"..", at.parent_path(), true, false});
             const size_t fixed = rows.size();
             std::error_code problem;
@@ -283,7 +281,7 @@ public:
                 const bool folder = entry->is_directory(unknown);
                 gchar *lower = g_ascii_strdown(entry->path().extension().c_str(), -1);
                 const std::string kind = lower; g_free(lower);
-                if (folder || kind == ".iso" || kind == ".zip" || kind == ".7z") rows.push_back({name, entry->path(), folder, false});
+                if (folder || kind == ".iso" || (disc.empty() && (kind == ".zip" || kind == ".7z"))) rows.push_back({name, entry->path(), folder, false});
             }
             std::sort(rows.begin() + long(fixed), rows.end(), [](const Row &a, const Row &b)
                 { return a.folder != b.folder ? a.folder : strcasecmp(a.text.c_str(), b.text.c_str()) < 0; });
@@ -292,7 +290,7 @@ public:
             while (true)
             {
                 Page("ENTER=Select  ESC=Back  F3=Exit   ↑↓=Move   F2=Home   F4=Drives");
-                Paragraph(4, "Choose the CD image, the archive or the folder with Windows 98.", Bright);
+                Paragraph(4, disc.empty() ? "Choose the CD image, the archive or the folder with Windows 98." : "Choose the ISO file of " + disc + ".", Bright);
                 Put(6, 5, "Folder: " + Fit(at.string(), 62));
                 Frame(Top - 1, 4, Top + Rows, 75);
                 const int last = int(rows.size()) - 1;
@@ -308,7 +306,7 @@ public:
                 }
                 if (first) Put(Top, 75, "↑"); if (first + Rows <= last) Put(Top + Rows - 1, 75, "↓");
                 if (problem) Put(22, 5, "This folder cannot be read.", Warn);
-                else if (last < 1) Put(22, 5, "There is no folder, ISO, ZIP or 7z file here.");
+                else if (last < 1) Put(22, 5, disc.empty() ? "There is no folder, ISO, ZIP or 7z file here." : "There is no folder or ISO file here.");
                 const auto key = Key();
                 if (key.keyval == GDK_KEY_Up) --selected;
                 else if (key.keyval == GDK_KEY_Down) ++selected;
@@ -430,7 +428,7 @@ public:
         if (asking)
         {
             Page("F3=Exit  ENTER=Continue Setup");
-            const int line = Paragraph(4, "Windows 98 is being set up.", Bright);
+            const int line = Paragraph(4, product + " is being set up.", Bright);
             Paragraph(line, "If you exit now, what was installed so far is removed. To exit, press F3. To continue, press ENTER.");
         }
         else
@@ -438,7 +436,7 @@ public:
             // As the text mode of Windows NT shows it: no keys in the bar, but what it copies.
             Page("");
             int line = Paragraph(4, "Please wait while Setup copies files to your hard disk.");
-            line = Paragraph(line, "This takes a few minutes, on an old computer longer. Windows starts when Setup is complete. To exit Setup, press F3.");
+            line = Paragraph(line, "This takes a few minutes, on an old computer longer. " + product + " starts when Setup is complete. To exit Setup, press F3.");
             Frame(12, 9, 19, 70);
             Put(13, 11, "Setup is copying files...");
             Put(15, percent < 10 ? 39 : 38, std::to_string(percent) + "%");
@@ -542,6 +540,34 @@ inline bool DosForm(std::string &chosen)
         if (answer == Answer::Exit) return false;
         page += answer == Answer::Next ? 1 : -1;
         if (page == 2 && std::filesystem::is_directory(from) && answer == Answer::Back) page = 1;
+    }
+}
+// Another version, whose installer is a command that takes the ISO file last.
+inline int OtherForm(const std::string &product, const std::string &disc, std::vector<std::string> installer)
+{
+    setenv("GDK_BACKEND", "x11", 1); gdk_set_allowed_backends("x11");
+    if (!LinuxGtk::Init()) { fprintf(stderr, "Setup requires a graphical desktop.\n"); return 1; }
+    using Answer = DosScreen::Answer;
+    DosScreen screen(product, disc);
+    std::filesystem::path at = g_get_home_dir();
+    if (const char *downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD); downloads && std::filesystem::is_directory(downloads)) at = downloads;
+    std::string from, none;
+    while (true)
+    {
+        if (screen.Welcome() == Answer::Exit) return 1;
+        Answer answer = disc.empty() ? Answer::Next : screen.Choose(at, from);
+        while (answer == Answer::Next)
+        {
+            auto command = installer;
+            if (!from.empty()) command.push_back(from);
+            screen.Begin();
+            const int result = Run(command, none, screen);
+            if (!result) return 0;
+            if (result == Cancelled) return 1;
+            answer = screen.Failed(screen.error.empty() ? "The installer stopped without a message." : screen.error);
+            if (answer == Answer::Next && !disc.empty()) answer = screen.Choose(at, from);
+        }
+        if (answer == Answer::Exit) return 1;
     }
 }
 }

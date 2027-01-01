@@ -198,6 +198,7 @@ SDL_Rect FullscreenArea(SDL_Window *window)
 
 int main(int argc, char **argv)
 {
+    if (argc > 5 && !strcmp(argv[1], "--setup-of")) return LinuxSetup::OtherForm(argv[2], argv[3], {argv + 4, argv + argc});
     LinuxHost::UseSettingsMachine(argc, argv);
     if (!LinuxSetup::FirstRun(argc, argv)) return 1;
     LinuxHost::Options options;

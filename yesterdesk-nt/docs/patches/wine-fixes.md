@@ -1263,3 +1263,13 @@ win32u: in a `DeferWindowPos` batch, a window that is not topmost and goes after
 Before: with Task Manager open, every window was topmost after Show Desktop was pressed twice, because Explorer restores the windows in such a batch. New windows then opened behind them.
 
 Evidence: the calls of Explorer in a `+win` trace, and `tests/defer-topmost.c`. Not compared with a real Windows.
+
+## `shell32-app-paths-quoted`
+
+Scope: every program (no opt-in)
+
+shell32: a value of `App Paths` may have quotes and variables (`REG_EXPAND_SZ`). The variables are expanded and the quotes are taken off.
+
+Before: a Wine program could not start `wordpad`, because XP's `WORDPAD.INF` writes `"%ProgramFiles%\Windows NT\...\WORDPAD.EXE"`.
+
+Evidence: `tests/app-path.c`, and `wordpad` in an XP session.

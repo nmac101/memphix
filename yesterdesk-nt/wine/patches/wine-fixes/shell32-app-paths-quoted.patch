@@ -1,0 +1,25 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] shell32: App Paths may be quoted and have variables
+
+Purpose: a Wine program that starts "wordpad" starts XP's WordPad.
+Windows behavior: XP's WORDPAD.INF writes the value as REG_EXPAND_SZ with
+quotes: "%ProgramFiles%\Windows NT\...\WORDPAD.EXE".
+Wine before: the value was taken as it is, and no such file was found.
+Change: the value is expanded and its quotes are taken off.
+Evidence: tests/app-path.c; "wordpad" in an XP session.
+Scope: all programs.
+---
+diff --git a/dlls/shell32/shlexec.c b/dlls/shell32/shlexec.c
+--- a/dlls/shell32/shlexec.c
++++ b/dlls/shell32/shlexec.c
+@@ -481,8 +481,9 @@
+         goto end;
+ 
+     len = MAX_PATH*sizeof(WCHAR);
+-    res = RegQueryValueW(hkApp, NULL, lpResult, &len);
++    res = RegGetValueW(hkApp, NULL, NULL, RRF_RT_REG_SZ, NULL, lpResult, (DWORD *)&len);  /* expanded */
+     if (res) goto end;
++    PathUnquoteSpacesW(lpResult);
+     found = TRUE;
+ 
+     if (env)

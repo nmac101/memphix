@@ -591,3 +591,4 @@ wine-fixes/wtsapi32-session-notifications.patch
 wine-fixes/user32-win32u-power-setting-notifications.patch
 wine-fixes/powrprof-platform-role.patch
 wine-fixes/win32u-defer-not-topmost.patch
+wine-fixes/shell32-app-paths-quoted.patch

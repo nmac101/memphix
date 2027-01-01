@@ -622,7 +622,9 @@ func LinksInput(items []*Item) string {
 // Registry are the .reg texts of the components' AddReg, by INF and root.
 func Registry(infs map[string]*Inf, user string) []string {
 	extra := map[string]string{"10": `C:\windows`, "11": `C:\windows\system32`, "16422": `C:\Program Files`,
-		"53": `C:\users\` + user, "18": `C:\windows\help`}
+		"53": `C:\users\` + user, "18": `C:\windows\help`,
+		// WORDPAD.INF's %24%\%PROGRAMF%: the folder has its English name here in every language.
+		"PROGRAMF": "Program Files"}
 	var texts []string
 	for _, c := range Components {
 		inf, ok := infs[c.INF]

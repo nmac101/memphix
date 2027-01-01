@@ -229,6 +229,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - `tests/sleep-request.c`: SetSystemPowerState and NtInitiatePowerAction, with a script in place of the settings helper (`YESTERDESK_NT_SETTINGS`). Do not run it with the real helper: the computer goes to sleep.
   - `tests/system-functions/`: network drives, security, private namespaces, devices, displays and multimedia files against Microsoft's documentation. `build.sh OUT` builds them in the build container, and `run.sh OUT` runs them in a test prefix.
   - `tests/buffered-animation.c`, `button-fade.c`, `transition-durations.c`, `composited-text.c`, `parent-background-ex.c`, `dwm-basic.c`: fades, text and backgrounds of themes.
+  - `tests/app-path.c`: a program of `App Paths` starts when its value has quotes and a variable.
   - `tests/defer-topmost.c`: a batch of window moves makes no window topmost.
   - `tests/popup-exclude.c`: menus keep off the rectangle that the program names.
   - `tests/duration-format.c`, `saferi-file-type.c`: the documented examples of GetDurationFormat and SaferiIsExecutableFileType.

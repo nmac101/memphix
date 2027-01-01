@@ -304,7 +304,8 @@ func underPrefix(lower string, prefixes []string, emptyMatches bool) bool {
 // REG_EXPAND_SZ, 0x10001 REG_DWORD; [Strings] are expanded, %SystemRoot%
 // and the like are left for REG_EXPAND_SZ. An empty prefix takes every key.
 func HiveEntries(text, root string, prefixes []string, o Options) string {
-	strs := map[string]string{}
+	// The directory IDs: what stays as %24% in a value opens nothing.
+	strs := map[string]string{"10": `C:\windows`, "11": `C:\windows\system32`, "17": `C:\windows\inf`, "24": "C:", "25": `C:\windows`}
 	section := ""
 	for _, raw := range pystr.SplitLines(text) {
 		line := pystr.Strip(raw)

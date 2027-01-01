@@ -3,6 +3,7 @@ package xpcomponents
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -27,5 +28,20 @@ func TestTemplatesInTheFolderOnDisk(t *testing.T) {
 	want := filepath.Join(prefix, "dosdevices/c:/users/me/AppData/Roaming/Microsoft/Windows/Templates")
 	if got := Templates(prefix, "me"); got != want {
 		t.Errorf("Templates = %s, want %s", got, want)
+	}
+}
+
+// A Portuguese WORDPAD.INF: .rtf files open in the folder that is there.
+func TestRegistryFolders(t *testing.T) {
+	c := Components[0]
+	text := "[" + c.Names[0] + "]\nAddReg=reg\n[reg]\n" +
+		`HKCR,rtffile\shell\open\command,,,"""%24%\%PROGRAMF%\%ACCESSOR%\WORDPAD.EXE"" ""%%1"""` +
+		"\n" + `HKLM,Soft,Stub,,"%17%\unregmp2.exe %25%"` +
+		"\n[Strings]\nPROGRAMF=\"Programas\"\nACCESSOR=\"Windows NT\"\n"
+	out := strings.Join(Registry(map[string]*Inf{c.INF: NewInf(text)}, "u"), "")
+	for _, want := range []string{`C:\\Program Files\\Windows NT\\WORDPAD.EXE`, `C:\\windows\\inf\\unregmp2.exe C:\\windows`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %s in %s", want, out)
+		}
 	}
 }

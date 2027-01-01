@@ -285,7 +285,7 @@ public:
             }
             std::sort(rows.begin() + long(fixed), rows.end(), [](const Row &a, const Row &b)
                 { return a.folder != b.folder ? a.folder : strcasecmp(a.text.c_str(), b.text.c_str()) < 0; });
-            int selected = 0;
+            int selected = 0, first = 0; // first: the row at the top of the list
             for (size_t i = 0; i < rows.size(); ++i) if (rows[i].text == from) selected = int(i);
             while (true)
             {
@@ -295,7 +295,7 @@ public:
                 Frame(Top - 1, 4, Top + Rows, 75);
                 const int last = int(rows.size()) - 1;
                 selected = std::clamp(selected, 0, std::max(last, 0));
-                const int first = std::max(0, selected - Rows + 1);
+                first = std::clamp(first, std::max(0, selected - Rows + 1), selected);
                 for (int i = 0; i < Rows && first + i <= last; ++i)
                 {
                     const Row &row = rows[size_t(first + i)];

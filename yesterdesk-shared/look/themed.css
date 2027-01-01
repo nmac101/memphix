@@ -197,7 +197,7 @@ menuitem radio:checked:disabled, modelbutton radio:checked:disabled { @part(MENU
 menuitem:hover > arrow, modelbutton:hover > arrow, modelbutton:selected > arrow { -gtk-icon-source: url("right.png"); } /* if MENU-14 */
 menu separator, popover separator { min-height: 6px; margin: 0 2px 0 30px; @part(MENU-15-1); } /* if MENU-14 */
 tooltip, tooltip.background { border-color: @windowframe; }
-tooltip, tooltip.background { border: none; padding: 2px 5px; @part(TOOLTIP-1-1); }
+tooltip, tooltip.background { border: none; padding: 2px 5px; @part(TOOLTIP-1-1); } /* if TOOLTIP-1 */
 tooltip, tooltip * { @text(TOOLTIP-1-1); }
 
 statusbar, .statusbar { @part(STATUS-0-1); }

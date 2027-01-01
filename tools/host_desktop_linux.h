@@ -527,6 +527,34 @@ class Desktop final : public HostDevices::Desktop
         if (loose == id) loose = 0;
         List();
     }
+    // Windows' own picture of the screen is grey where a Linux window is. A screen
+    // saver that plays with the picture of the desktop gets the windows too.
+    void Photograph()
+    {
+        const Quiet quiet(display);
+        const unsigned to = User::GetDC(0);
+        for (const auto &[id, c] : clients)
+        {
+            const auto *pane = c.shown && c.proxy ? windows.Find(c.proxy) : nullptr;
+            if (!pane) continue;
+            const int x = c.x - area.x, y = c.y - area.y;
+            const Gdi::RECT inside = LinuxWindows::Common({x, y, x + c.w, y + c.h}, {0, 0, area.w, area.h});
+            if (LinuxWindows::Empty(inside)) continue;
+            const int w = inside.right - inside.left, h = inside.bottom - inside.top;
+            XImage *image = XGetImage(display, c.frame, c.in_x + inside.left - x, c.in_y + inside.top - y, unsigned(w), unsigned(h), AllPlanes, ZPixmap);
+            if (!image) continue;
+            if (image->bits_per_pixel == 32)
+            {
+                const unsigned from = Gdi::CreateSurfaceDC({reinterpret_cast<unsigned char *>(image->data), w, h, image->bytes_per_line, 32});
+                for (const auto &each : pane->visible)
+                    if (const auto r = LinuxWindows::Common(each, inside); !LinuxWindows::Empty(r))
+                        Gdi::BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, from, r.left - inside.left, r.top - inside.top, 0x00cc0020);
+                Gdi::DeleteDC(from);
+            }
+            XDestroyImage(image);
+        }
+        User::ReleaseDC(0, to);
+    }
     // SHELL32 dims the screen for "Shut Down Windows" with a window that has a
     // picture of it, grey where a Linux window is: that gets a picture too,
     // every other dot black as the rest.
@@ -1949,6 +1977,8 @@ private:
             const std::string out = made ? made : text; g_free(made); return out;
         };
         windows.Before = [this](const std::string &name, unsigned long window) { if (name == "FakeDesktopWClass") Dim(window); };
+        static Desktop *self; self = this;
+        User::SetHostScreenCovered([] { self->Photograph(); });
         windows.Start(display, shell, canvas_id);
         if (LinuxGtk::bar_window) windows.above = gdk_x11_window_get_xid(gtk_widget_get_window(LinuxGtk::bar_window));
         Area(Screen());

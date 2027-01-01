@@ -51,6 +51,25 @@ while True:
     if C.cast(event, C.POINTER(C.c_int))[0] == 2:
         open(sys.argv[1], 'a').write(codes.get(C.cast(event, C.POINTER(C.c_uint))[21], '?'))
 '''
+# Covers the screen and shows what was there, as some screen savers do.
+SAVER = '''
+typedef unsigned U; typedef void *H;
+#define I(r) __declspec(dllimport) r __stdcall
+I(H) CreateWindowExA(U, const char *, const char *, U, int, int, int, int, H, H, H, H); I(H) GetDC(H); I(int) ShowWindow(H, int);
+I(int) GetSystemMetrics(int); I(void) Sleep(U); I(void) ExitProcess(U);
+I(H) CreateCompatibleDC(H); I(H) CreateCompatibleBitmap(H, int, int); I(H) SelectObject(H, H); I(int) BitBlt(H, int, int, int, int, H, int, int, U);
+void mainCRTStartup(void)
+{
+    int w = GetSystemMetrics(0), h = GetSystemMetrics(1), i;
+    H window = CreateWindowExA(8, "STATIC", "memphix-saver", 0x80000000, 0, 0, w, h, 0, 0, 0, 0);
+    H screen = GetDC(0), copy = CreateCompatibleDC(screen);
+    SelectObject(copy, CreateCompatibleBitmap(screen, w, h));
+    BitBlt(copy, 0, 0, w, h, screen, 0, 0, 0xcc0020);
+    ShowWindow(window, 5);
+    for (i = 0; i < 70; ++i) BitBlt(GetDC(window), 0, 0, w, h, copy, 0, 0, 0xcc0020), Sleep(100);
+    ExitProcess(0);
+}
+'''
 # The size of the picture on the clipboard.
 PICTURE = '''import gi
 gi.require_version('Gtk', '3.0')
@@ -158,16 +177,21 @@ void mainCRTStartup(void) { unsigned p = 0; GetWindowThreadProcessId(FindWindowA
 '''
 
 
-def build_killer(home, exe):
-    """A program of Windows that ends Explorer."""
-    (home / 'k.c').write_text(KILLER)
-    (home / 'USER32.def').write_text('LIBRARY USER32.DLL\nEXPORTS\nFindWindowA@8\nGetWindowThreadProcessId@8\n')
-    (home / 'KERNEL32.def').write_text('LIBRARY KERNEL32.DLL\nEXPORTS\nOpenProcess@12\nTerminateProcess@8\nExitProcess@4\n')
-    for dll in ('USER32', 'KERNEL32'):
+def build_program(home, exe, source, **functions):
+    """A small program of Windows, with the functions it takes from each DLL."""
+    (home / 'k.c').write_text(source)
+    for dll, names in functions.items():
+        (home / f'{dll}.def').write_text(f'LIBRARY {dll}.DLL\nEXPORTS\n' + '\n'.join(names.split()) + '\n')
         subprocess.run(['llvm-dlltool', '-m', 'i386', '-k', '-d', dll + '.def', '-l', dll + '.lib'], cwd=home, check=True)
     subprocess.run(['clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding', '-c', 'k.c', '-o', 'k.obj'], cwd=home, check=True)
     subprocess.run(['lld-link', '/entry:mainCRTStartup', '/subsystem:windows,4.0', '/osversion:4.0', '/nodefaultlib', '/machine:x86', f'/out:{exe}',
-                    'k.obj', 'USER32.lib', 'KERNEL32.lib'], cwd=home, check=True)
+                    'k.obj', *(dll + '.lib' for dll in functions)], cwd=home, check=True)
+
+
+def build_killer(home, exe):
+    """A program of Windows that ends Explorer."""
+    build_program(home, exe, KILLER, USER32='FindWindowA@8 GetWindowThreadProcessId@8',
+                  KERNEL32='OpenProcess@12 TerminateProcess@8 ExitProcess@4')
 
 
 def run(home, machines):
@@ -677,6 +701,27 @@ def run(home, machines):
         assert at(int(height) - 10) == at(300), 'the taskbar is over a full-screen program'
         whole.terminate()
         whole.wait()
+        # A screen saver that plays with the picture of the desktop has the Linux
+        # windows in it.
+        if shutil.which('lld-link'):
+            plain = subprocess.Popen(['xterm', '-T', 'memphix-plain', '-bg', '#204060', '-geometry', '40x12+300+200'], env=env, stderr=log)
+            until('a window of one colour', lambda: window('memphix-plain'))
+            time.sleep(1)
+            lies = output('xwininfo', '-id', window('memphix-plain'))
+            x, y = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', lies)[1]) + 150 for axis in 'XY')
+            build_program(home, home / 'm/Windows98/SAVER.EXE', SAVER, KERNEL32='Sleep@4 ExitProcess@4',
+                          USER32='CreateWindowExA@48 GetDC@4 GetSystemMetrics@4 ShowWindow@8',
+                          GDI32='CreateCompatibleDC@4 CreateCompatibleBitmap@12 SelectObject@8 BitBlt@36')
+            run_box()
+            output('xdotool', 'type', r'C:\SAVER.EXE')
+            key('Return')
+            until('the saver', lambda: window('memphix-saver') or 'memphix-saver' in output('xwininfo', '-root', '-tree'))
+            time.sleep(2)
+            output('import', '-window', 'root', str(home / 'saver.png'))
+            assert output('convert', str(home / 'saver.png'), '-format', f'%[hex:p{{{x},{y}}}]', 'info:').startswith('204060'), 'the saver has an empty box for a Linux window'
+            until('the saver ends', lambda: 'memphix-saver' not in output('xwininfo', '-root', '-tree'))
+            plain.terminate()
+            plain.wait()
         # The middle button pastes nothing, but the program still gets the click.
         middle = subprocess.Popen([sys.executable, '-c', MIDDLE, home / 'middle'], env=env, stderr=log)
         until('the window to click', lambda: window('memphix-middle'))

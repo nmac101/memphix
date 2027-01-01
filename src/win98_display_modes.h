@@ -208,10 +208,11 @@ inline void Publish(const Surface &s, unsigned char *out, int width, int height,
         }
         if (s.depth == 16 && same_width)
         {
+            const bool keeps = s.full && s.full_written; // asked once a row, not for each pixel
             for (int x = 0; x < width; ++x)
             {
                 const U v = U(source[x * 2]) | (U(source[x * 2 + 1]) << 8);
-                const U pixel = KeepsFull(s, x, sy, v) ? FullPixel(s, x, sy) : sixteen[v];
+                const U pixel = keeps && KeepsFull(s, x, sy, v) ? FullPixel(s, x, sy) : sixteen[v];
                 row[x * 4] = pixel & 255;
                 row[x * 4 + 1] = (pixel >> 8) & 255;
                 row[x * 4 + 2] = (pixel >> 16) & 255;

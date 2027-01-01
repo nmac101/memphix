@@ -2923,6 +2923,8 @@ bool AdoptEdit(HWND h,const char *title)
     else if (style & 1u) w.edit->SetAlignment(TextEdit::AlignCenter);
     dirty=true;return true;
 }
+static void (*host_screen_covered)() = nullptr;
+void SetHostScreenCovered(void (*covered)()) { host_screen_covered = covered; }
 HWND CreateWindow(const char *name, const char *title, unsigned style, int x, int y, int width, int height, HWND parent, unsigned menu, unsigned parameter, unsigned thread,unsigned instance)
 {
     create_window_error = 1400;
@@ -3048,6 +3050,8 @@ HWND CreateWindow(const char *name, const char *title, unsigned style, int x, in
             }
         }
         w.x = place_x; w.y = place_y; w.width = place_width; w.height = place_height;
+        if (host_screen_covered && !w.parent && w.x <= settings.monitor[0] && w.y <= settings.monitor[1] &&
+            w.x + w.width >= settings.monitor[2] && w.y + w.height >= settings.monitor[3]) host_screen_covered();
         if (!(style&0xc0000000u)) {
             if(w.width<int(settings.Word(0x322)))w.width=settings.Word(0x322);
             if(w.height<int(settings.Word(0x324)))w.height=settings.Word(0x324);

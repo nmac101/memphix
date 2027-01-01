@@ -213,7 +213,9 @@ loses little.
 - **Picture.** The desktop is drawn by the processor straight into its X window,
   without OpenGL, which on older graphics cards held pictures back after a change
   of the monitor's mode. The monitor takes the mode Windows asks for: that of a
-  full screen saver, game or MS-DOS program, and back. A Linux program that
+  full screen saver, game or MS-DOS program, and back. Before a window over
+  the whole screen is made, the Linux windows are put into Windows' own picture of
+  the screen, for savers that play with it (`Photograph`). A Linux program that
   has the whole screen may choose a mode too: Windows keeps its resolution
   behind it, and the program keeps the keyboard. While a window is dragged,
   the wallpaper and the windows below come from a kept copy of what was covered

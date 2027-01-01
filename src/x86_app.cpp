@@ -4769,6 +4769,7 @@ Application::State Application::Pump(unsigned slices, bool yield_on_frame)
     // for its software mixer.
     if (DsoundVxdMixing()) DsoundVxdServe();
     unsigned remaining = slices ? slices : 1;
+    const unsigned long long round_start = TurnNow();
     for (unsigned attempt = 0; attempt < 256 && remaining; ++attempt)
     {
         Files::ServiceCachePages();
@@ -4795,6 +4796,14 @@ Application::State Application::Pump(unsigned slices, bool yield_on_frame)
             return state;
         if (yield_on_frame && paced_frame_serial != frame_at_entry)
             return state;
+        // A program that draws and looks for a message without pause takes
+        // hundreds of short turns. Together they get the time of one long one,
+        // or a slow computer shows few of its pictures.
+        if (TurnNow() - round_start >= TurnMicroseconds)
+        {
+            state = Running;
+            return state;
+        }
         // NEO98_TEST_SEND_YIELDS=1, for the tests of an order a busy machine
         // brings about: the round of a process ends where one of its threads
         // starts to wait for the answer of another thread of its own, and

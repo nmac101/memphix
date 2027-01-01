@@ -1,0 +1,110 @@
+From: nmac101 <34165961+nmac101@users.noreply.github.com>
+Subject: [PATCH] win32u: let the user limit the frames a second that programs show
+
+HKCU\Software\Wine\X11 Driver, "FrameLimit": a number, or "monitor" for the
+rate of the monitor. It counts for OpenGL, and so for Direct3D, and for
+Vulkan, and in a running program within a second. Without the value nothing
+changes.
+---
+--- a/dlls/win32u/opengl.c	2027-01-01 16:06:00.453449171 +0000
++++ b/dlls/win32u/opengl.c	2027-01-01 16:07:50.104742249 +0000
+@@ -24,8 +24,10 @@
+ #include "config.h"
+ 
+ #include <assert.h>
++#include <errno.h>
+ #include <pthread.h>
+ #include <dlfcn.h>
++#include <time.h>
+ 
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+@@ -2288,6 +2290,60 @@
+     return TRUE;
+ }
+ 
++/* The most frames a second that the user lets programs show: HKCU\\Software\\Wine\\X11 Driver,
++ * "FrameLimit", a number or "monitor" for the monitor's rate. Read again every second, so that a
++ * change counts in a running game. */
++void limit_frames(void)
++{
++    static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
++    static LONGLONG next, next_read;
++    static unsigned int rate;
++    const LONGLONG second = 1000000000;
++    struct timespec ts;
++    LONGLONG now;
++
++    clock_gettime( CLOCK_MONOTONIC, &ts );
++    now = ts.tv_sec * second + ts.tv_nsec;
++
++    pthread_mutex_lock( &mutex );
++    if (now >= next_read)
++    {
++        char buffer[FIELD_OFFSET( KEY_VALUE_PARTIAL_INFORMATION, Data[32 * sizeof(WCHAR)] )];
++        KEY_VALUE_PARTIAL_INFORMATION *info = (void *)buffer;
++        const WCHAR *value = (const WCHAR *)info->Data;
++        HKEY key = reg_open_hkcu_key( "Software\\Wine\\X11 Driver" );
++        DEVMODEW mode = {.dmSize = sizeof(mode)};
++
++        rate = 0;
++        if (key && query_reg_ascii_value( key, "FrameLimit", info, sizeof(buffer) ) && info->Type == REG_SZ)
++        {
++            if (value[0] == 'm')
++            {
++                NtUserEnumDisplaySettings( NULL, ENUM_CURRENT_SETTINGS, &mode, 0 );
++                rate = mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 60;
++            }
++            else for (ULONG i = 0; i < info->DataLength / sizeof(WCHAR) && i < 4 && value[i] >= '0' && value[i] <= '9'; i++)
++                rate = rate * 10 + value[i] - '0';
++        }
++        if (key) NtClose( key );
++        next_read = now + second;
++    }
++    if (!rate) next = 0;
++    else
++    {
++        /* after a pause the count starts anew, it does not catch up */
++        if (next + second / rate < now) next = now;
++        now = next;
++        next += second / rate;
++    }
++    pthread_mutex_unlock( &mutex );
++
++    if (!rate) return;
++    ts.tv_sec = now / second;
++    ts.tv_nsec = now % second;
++    while (clock_nanosleep( CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL ) == EINTR) {}
++}
++
+ static BOOL win32u_wglSwapBuffers( HDC hdc )
+ {
+     struct wgl_context *context = NtCurrentTeb()->glContext;
+@@ -2308,6 +2364,7 @@
+     if (context) opengl_drawable_add_ref( (draw = context->draw) );
+     else if (!(draw = get_window_current_drawable( hwnd ))) return FALSE;
+ 
++    limit_frames();
+     opengl_drawable_flush( draw, interval, 0 );
+     ret = opengl_drawable_swap( draw );
+     opengl_drawable_release( draw );
+--- a/dlls/win32u/vulkan.c	2027-01-01 16:06:00.453488261 +0000
++++ b/dlls/win32u/vulkan.c	2027-01-01 16:06:00.460865654 +0000
+@@ -1952,6 +1952,7 @@
+         client_surface_update( surface->client );
+     }
+ 
++    limit_frames();
+     res = device->p_vkQueuePresentKHR( queue->host.queue, present_info );
+ 
+     for (uint32_t i = 0; i < present_info->swapchainCount; i++)
+--- a/dlls/win32u/win32u_private.h	2027-01-01 16:06:00.453527732 +0000
++++ b/dlls/win32u/win32u_private.h	2027-01-01 16:06:18.183101417 +0000
+@@ -470,4 +470,7 @@
+     return !IsRectEmpty( dst );
+ }
+ 
++/* opengl.c */
++extern void limit_frames(void);
++
+ #endif /* __WINE_WIN32U_PRIVATE */

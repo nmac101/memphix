@@ -562,3 +562,4 @@ wine-fixes/comctl32-listview-header-hit-test.patch
 wine-fixes/comctl32-repaint-focus-timers.patch
 wine-fixes/comctl32-v6-listbox-typed-prefix.patch
 wine-fixes/comdlg32-printdlg-freed-printer.patch
+display/win32u-frame-limit.patch

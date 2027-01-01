@@ -249,6 +249,7 @@ bridge（WM と proxy）との連携、X11 での表示、日本語入力、複�
 | `win32u-external-maximized-on-one-monitor` | win32u: 最大化した窓の枠の外側を、その窓のあるモニターの端で切る（Vista 以降の Windows と同じ。本物の XP と 2000 では隣に見えていた）。前はモニターが 2 台のとき、隣のモニターに 8 ピクセルほど見えていた（Linux の窓の枠も） | 外部シェル、モニター 2 台以上 |
 | `win32u-external-host-modes-saved` | win32u: Linux 側（`xrandr`、Linux の画面の設定、モニターの抜き差し）で変わったモードを、レジストリの保存された設定にも書く。Windows 2000 のタスクバーは保存されたモードへの変更にだけついていく（本物も同じ。ゲームなどの一時的な変更では動かない）ので、前は Linux 側で解像度を変えると元の位置に残った。画面を元に戻すゲーム（`ChangeDisplaySettings(NULL)`）も、前はセッションの始めの解像度に戻していた。プログラム自身の変更から 3 秒以内の知らせは数えない | 外部シェル |
 | `winex11-win32u-flush-direct-drawing` | win32u, winex11: 窓のサーフェスを持たない窓（Direct3D、OpenGL、WPF など）に GDI で描いたものを、プログラムが待ちに入るときに X サーバーへ送る。送る前の描画が残り、タイトル バーが描きかけになっていた。`tests/direct-drawing.c` で確かめた（LunaticOS L0013） | なし |
+| `win32u-frame-limit` | win32u: プログラムが 1 秒に表示するフレーム数の上限。`HKCU\Software\Wine\X11 Driver` の `FrameLimit`（数、または画面の周波数の `monitor`）を 1 秒ごとに読む。OpenGL（Direct3D も）と Vulkan に効く。値がなければ何も変わらない。通知領域の YesterDesk のアイコンが設定する。`tests/frame-limit.c` で確かめた | なし |
 
 ### `window`: ウィンドウの配置と動き
 

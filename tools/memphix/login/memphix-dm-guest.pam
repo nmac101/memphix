@@ -1,5 +1,5 @@
 #%PAM-1.0
-# Who closes the logon of Windows. Only memphix-dm uses it, and only for memphix-guest.
+# Who closes the logon of Windows. Only memphix-dm uses it, and only for the user guest.
 auth      requisite pam_nologin.so
 auth      required pam_permit.so
 

@@ -2,6 +2,6 @@
 // What a guest of the login screen does must not outlive the session: saved
 // networks and programs that run on.
 polkit.addRule(function (action, subject) {
-    if (subject.user == "memphix-guest" && (action.id.indexOf("org.freedesktop.NetworkManager.settings.") == 0 || action.id.indexOf("linger") >= 0))
+    if (subject.user == "guest" && (action.id.indexOf("org.freedesktop.NetworkManager.settings.") == 0 || action.id.indexOf("linger") >= 0))
         return polkit.Result.NO;
 });

@@ -11,11 +11,12 @@ import configparser, ctypes, fcntl, json, os, pwd, secrets, shlex, shutil, signa
 from pathlib import Path
 
 USER = 'memphix-dm'  # Windows has no rights here: it only knows what was typed
-GUEST = 'memphix-guest'  # who closes the logon without a password
+GUEST = 'guest'  # who closes the logon without a password
 HERE = Path(__file__).resolve().parent
 RUN, STATE = Path('/run/memphix-dm'), Path('/var/lib/memphix-dm')
 SESSIONS = Path('/usr/share/xsessions')
 APP = HERE.parents[2]  # /opt/memphix/usr
+NEW_USER = STATE / 'guest'  # what Windows sets up for a new user, which every guest starts with
 KEPT = STATE / 'kept/windows'  # for root alone: nobody can change the Windows that will see passwords
 CHOSEN, LINK = Path('/etc/X11/default-display-manager'), Path('/etc/systemd/system/display-manager.service')
 PATH = '/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games'
@@ -172,7 +173,7 @@ def cookie(file, display, value, **options):
 
 # --- The X server ---
 class Server:
-    def __init__(self, command):
+    def __init__(self, command, *more):
         """command: another server, for tests, which has no seat and no console."""
         self.vt = '' if command else '7'
         self.auth, self.cookie = RUN / 'server', secrets.token_hex(16)
@@ -181,7 +182,7 @@ class Server:
         cookie(self.auth, ':0', self.cookie)
         ready, tell = os.pipe()
         try:
-            self.process = subprocess.Popen([*(shlex.split(command) if command else ['X', '-seat', 'seat0', 'vt' + self.vt, '-novtswitch']),
+            self.process = subprocess.Popen([*(shlex.split(command) if command else ['X', '-seat', 'seat0', 'vt' + self.vt, '-novtswitch', *more]),
                                              '-displayfd', str(tell), '-auth', str(self.auth), '-nolisten', 'tcp',
                                              '-noreset'],  # else it blanks the monitor after each program that is alone on it
                                             pass_fds=[tell], stdin=subprocess.DEVNULL)
@@ -209,7 +210,7 @@ def receive(window):
     return window.recv(65536).decode(errors='replace').split('\0')
 
 
-def in_child(work):
+def in_child(work, meanwhile=None):
     """Runs it in a process of its own, for PAM, and ends that one when this ends."""
     child = os.fork()
     if not child:
@@ -221,6 +222,7 @@ def in_child(work):
             log('login:', repr(error))
         os._exit(code)
     try:
+        if meanwhile: meanwhile(child)
         return os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
     except BaseException:
         os.kill(child, signal.SIGTERM)
@@ -228,7 +230,7 @@ def in_child(work):
         raise
 
 
-def run_session(server, window, user, password):
+def run_session(server, window, user, password, command=None):
     """In a process of its own, which is the session for PAM. True when there was one.
     The guest has no window to answer any more, and no password."""
     given, said = [password] if window else [], []
@@ -257,7 +259,7 @@ def run_session(server, window, user, password):
                 raise
             pam('chauthtok', 0x20)  # PAM_CHANGE_EXPIRED_AUTHTOK
         person = pwd.getpwnam(pam.user())
-        session, command, desktops = session_of(person)
+        session, chosen, desktops = session_of(person)
         os.initgroups(person.pw_name, person.pw_gid)
         pam('setcred', 2)  # PAM_ESTABLISH_CRED
         for text in ('XDG_SESSION_TYPE=x11', 'XDG_SESSION_CLASS=user', f'XDG_SESSION_DESKTOP={session}', f'DESKTOP_SESSION={session}',
@@ -279,7 +281,7 @@ def run_session(server, window, user, password):
         user_process = os.fork()
         if not user_process:
             try:
-                start(server, person, command, {**LANGUAGE, **pam.environment()})
+                start(server, person, command or chosen, {**LANGUAGE, **pam.environment()})
             except BaseException as error:
                 log('session:', repr(error))
             os._exit(127)
@@ -413,23 +415,27 @@ PRIVATE = ('Application Data', 'Cookies', 'Desktop', 'Favorites', 'History', 'Lo
 SYSTEM_FILES = ('.sys', '.bin', '.bat', '.com')
 
 
-def machine_registry(journal):
-    """The registry (src/registry_persist.cpp) without what is of the user: that is as
-    after Setup again, from USER.DAT."""
-    # shortcut: a Windows that was not installed by Memphix has its old user in
-    # USER.DAT; when somebody with one wants guests.
+def split_registry(journal):
+    """The registry (src/registry_persist.cpp): what is of the computer, and of the user."""
     if journal[8:9] != b'1':
         raise ValueError('not a registry')
-    out, at = [journal[:9]], 9
+    machine, user, at = [journal[:9]], [], 9
     while at < len(journal):
         kind, end = journal[at], at + 1
         for _ in range(2 if kind >= 3 else 1):  # the key, and the value
             end += 2 + int.from_bytes(journal[end:end + 2], 'little')
         if kind == 3:
             end += 8 + int.from_bytes(journal[end + 4:end + 8], 'little')
-        if not journal[at + 3:at + 20].upper().startswith((b'HKEY_USERS', b'HKEY_CURRENT_USER')):
-            out.append(journal[at:end])
+        (user if journal[at + 3:at + 20].upper().startswith((b'HKEY_USERS', b'HKEY_CURRENT_USER')) else machine).append(journal[at:end])
         at = end
+    return b''.join(machine), b''.join(user)
+
+
+def new_user():
+    """The registry of a user as after Setup: that is in USER.DAT."""
+    # shortcut: a Windows that was not installed by Memphix has its old user in
+    # USER.DAT; when somebody with one wants guests.
+    out = []
     text = lambda value: len(value).to_bytes(2, 'little') + value
     for name, value in ((b'Wallpaper', b'\0'), (b'TileWallpaper', b'0\0')):  # that of Setup is still there
         out.append(b'\3' + text(b'HKEY_USERS\\.Default\\Control Panel\\Desktop') + text(name) + (1).to_bytes(4, 'little') + len(value).to_bytes(4, 'little') + value)
@@ -450,8 +456,12 @@ def guest_computer(account):
         folder.mkdir(mode=0o700)
     subprocess.run(['mount', '--bind', '-o', f'ro,X-mount.idmap=u:{owner.st_uid}:{account.pw_uid}:1 g:{owner.st_gid}:{account.pw_gid}:1', source, lower], check=True)
 
-    registry = machine_registry(source.with_name(source.name + '.registry').read_bytes())
-    (drive / 'Windows98.registry').write_bytes(registry)
+    registry, _ = split_registry(source.with_name(source.name + '.registry').read_bytes())
+    try:
+        user = (NEW_USER / 'registry').read_bytes()
+    except OSError:
+        user = new_user()
+    (drive / 'Windows98.registry').write_bytes(registry + user)
     known = registry.upper()
     del registry
     hidden = [Path('WINDOWS') / name for name in PRIVATE]
@@ -470,6 +480,9 @@ def guest_computer(account):
         if name:
             (upper / folder.parent / name).mkdir()
             os.setxattr(upper / folder.parent / name, 'user.overlay.opaque', b'y')
+
+    if (NEW_USER / 'files').is_dir():
+        subprocess.run(['cp', '-a', f'{NEW_USER}/files/.', upper / 'WINDOWS'], check=True)
 
     for name in ('Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Videos', '.config/neo98', '.config/autostart'):
         (home / name).mkdir(parents=True)
@@ -497,13 +510,21 @@ def forget_guest(account):
         subprocess.run(['crontab', '-r', '-u', GUEST], stderr=subprocess.DEVNULL)
 
 
-def guest_login(server):
+def guest_account():
+    """None when the computer has another user of this name, whose files are none of ours."""
     try:
         account = pwd.getpwnam(GUEST)
-        forget_guest(account)  # of a computer that lost its power
     except KeyError:
+        return None
+    return account if account.pw_dir == str(RUN / 'guest/home') else None
+
+
+def guest_login(server):
+    account = guest_account()
+    if not account:
         return
     try:
+        forget_guest(account)  # of a computer that lost its power
         guest_computer(account)
         in_child(lambda: run_session(server, None, GUEST, None))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -512,10 +533,62 @@ def guest_login(server):
         forget_guest(account)
 
 
+def prepare_guests(command):
+    """Windows sets up some thirty things for a new user, half a minute on an old
+    computer. Once is enough: a session that nobody can touch does it."""
+    account = guest_account()
+    if not account or NEW_USER.exists() or not (STATE / 'windows').exists():
+        return
+    settings, made, top = RUN / 'untouched', STATE / 'guest.new', RUN / 'guest'
+    for folder in (settings, made):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(mode=0o700)
+    for file in Path('/etc/X11/xorg.conf.d').glob('*.conf'):
+        (settings / file.name).symlink_to(file)
+    (settings / 'untouched.conf').write_text('Section "InputClass"\nIdentifier "untouched"\nOption "Ignore" "true"\nEndSection\n')
+
+    def until_ready(session):
+        end = time.monotonic() + 240
+        while time.monotonic() < end and not os.waitid(os.P_PID, session, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+            time.sleep(.5)
+            # The last that Memphix does at a start.
+            log_file = top / 'home/.xsession-errors'
+            if log_file.exists() and b'NEO98 HOST desktop programs=' in log_file.read_bytes():
+                time.sleep(5)
+                break
+        # Windows saves its registry, and the session ends.
+        subprocess.run(['pkill', '-TERM', '-u', GUEST, '-x', 'neo98-host'])
+
+    server = Server(command, '-configdir', str(settings))
+    try:
+        forget_guest(account)
+        guest_computer(account)
+        log('The first start with guests: Windows sets itself up for them.')
+        silent = f'env PULSE_SERVER=/dev/null SDL_AUDIODRIVER=dummy {APP}/share/memphix/memphix-session'
+        if not server.display or in_child(lambda: run_session(server, None, GUEST, None, silent), until_ready):
+            return  # guests are switched off
+        _, user = split_registry((top / 'drive/Windows98.registry').read_bytes())
+        if b'Active Setup' not in user:
+            raise ValueError('Windows has not set up anything')
+        (made / 'registry').write_bytes(user)
+        (made / 'files').mkdir()
+        for entry in (top / 'layer/upper/WINDOWS').iterdir():
+            if entry.name.lower() in map(str.lower, PRIVATE):
+                subprocess.run(['cp', '-a', '--no-preserve=ownership', entry, made / 'files'], check=True)
+        made.rename(NEW_USER)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        log('Guests will wait for Windows each time:', error)
+        NEW_USER.mkdir(mode=0o700)  # not again at every start
+    finally:
+        server.stop()
+        forget_guest(account)
+
+
 def serve(command):
     if os.geteuid():
         sys.exit('memphix-dm: run by memphix-dm.service, as root')
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    prepare_guests(command)
     failures = 0
     while failures < 3:
         begin = time.monotonic()
@@ -583,6 +656,7 @@ def copy_windows():
     shutil.rmtree(KEPT, ignore_errors=True)
     new.rename(KEPT)
     (STATE / 'windows').write_text(str(source.resolve()))  # also that of guests
+    shutil.rmtree(NEW_USER, ignore_errors=True)
 
 
 def enable():

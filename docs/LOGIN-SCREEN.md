@@ -39,7 +39,7 @@ but as a guest: nothing that a guest saves or changes stays after the log off.
 
 **Anyone who can reach the keyboard can be a guest.** To switch guests off:
 
-    sudo usermod --expiredate 1 memphix-guest     (and --expiredate '' to allow them again)
+    sudo usermod --expiredate 1 guest     (and --expiredate '' to allow them again)
 
 Then Cancel only brings the window back. It also does when guests cannot be had: they
 need Linux 6.6 or later and a file system that can show its files to another user
@@ -71,10 +71,14 @@ which has no rights, and passes on only what was typed.
   there is never a desktop without a login.
 - Client for Microsoft Networks asks its drivers `VREDIR` and `IFSMGR` before it shows its
   window; `Application::LogonRedirector` answers that there is a network without servers.
-- A guest is the user `memphix-guest`, without a password. Its home and all its changes
+- A guest is the user `guest`, without a password. Where the computer has a user of this name already there are no guests. Its home and all its changes
   to C: are in memory (`guest_computer` in `memphix-dm`): an overlay over the Windows of the
   user who switched the login screen on, which is only read. Its registry is that
   Windows' without the part of the user.
+- Windows sets up some thirty things for a new user. It does that once, before the first
+  logon after `--enable`, on an X server without keyboard and mouse, and every guest starts
+  with a copy of the result (`/var/lib/memphix-dm/guest`). That first time the desktop
+  appears by itself for up to a minute before the logon.
 - A session writes the setting to `~/.config/memphix/logon` when it starts and ends.
 
 `python3 tools/test_login_screen.py FOLDER` tests all of this with the real package, in

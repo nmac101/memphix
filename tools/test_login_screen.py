@@ -6,6 +6,7 @@ folder with Windows98 and Windows98.registry, which is only read:
   python3 tools/test_login_screen.py FOLDER [CASE...]"""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import re
 import os, pwd, subprocess, sys, time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +62,7 @@ def inside(user, seconds=15):
 
 def outside():
     time.sleep(1.5)
-    for user in ('tester', 'second', 'memphix-guest'):
+    for user in ('tester', 'second', 'guest'):
         assert not run('pgrep', '-u', user, '-f', '^xterm -T'), f'{user} got in'
     assert not run('pgrep', '-i', 'explorer'), 'the desktop runs at the login screen'
 
@@ -85,6 +86,8 @@ def begin(value='', session='xterm -T session'):
     Path('/var/lib/memphix-dm').mkdir(exist_ok=True)
     Path('/var/lib/memphix-dm/last').write_text('tester')
     print(run('memphix-dm', '--enable', env={**os.environ, 'SUDO_USER': 'tester'}))
+    if session:
+        Path('/var/lib/memphix-dm/guest').mkdir()  # only case_guest looks at it
     drop = Path('/etc/systemd/system/memphix-dm.service.d')
     drop.mkdir(parents=True)
     (drop / 'test.conf').write_text('[Service]\nExecStart=\nExecStart=/usr/sbin/memphix-dm --server "Xvfb -screen 0 1024x768x24"\n')
@@ -109,8 +112,8 @@ def case_windows():
     leave('tester')
     window(WINDOWS)
     keys('Escape')  # Cancel is for guests
-    inside('memphix-guest')
-    leave('memphix-guest')
+    inside('guest')
+    leave('guest')
     window(WINDOWS)
     keys('shift+Tab', 'ctrl+a')
     run('xdotool', 'type', 'sekond')
@@ -139,8 +142,8 @@ def case_family():
     leave('tester')
     window(FAMILY)
     keys('Escape')
-    inside('memphix-guest')
-    leave('memphix-guest')
+    inside('guest')
+    leave('guest')
     window(FAMILY)
 
 
@@ -159,8 +162,8 @@ def case_network():
     leave('tester')
     window(NETWORK)
     keys('Escape')
-    inside('memphix-guest')
-    leave('memphix-guest')
+    inside('guest')
+    leave('guest')
     window(NETWORK)
 
 
@@ -233,7 +236,7 @@ def case_computer():
 
 def case_guest():
     """The real session of a guest: sees nothing of the user and leaves nothing."""
-    guest, drive, registry = 'memphix-guest', Path('/home/tester/.memphix/Windows98'), Path('/home/tester/.memphix/Windows98.registry')
+    guest, drive, registry = 'guest', Path('/home/tester/.memphix/Windows98'), Path('/home/tester/.memphix/Windows98.registry')
     private = ['My Documents/letter.txt', 'Plans/plan.txt', 'diary.txt', 'WINDOWS/Desktop/note.txt', 'WINDOWS/Cookies/tester@bank.txt', 'WINDOWS/TESTER.PWL']
     for name in [*private, 'Game/GAME.EXE']:
         (drive / name).parent.mkdir(exist_ok=True)
@@ -249,11 +252,20 @@ def case_guest():
     state = lambda: run('sh', '-c', 'cd /home/tester/.memphix && find . -type f -print0 | sort -z | xargs -0 sha256sum; find . -printf "%p %u %m %T@\n" | sort')
     before = state()
     begin(session='')
+    # Once, before the first logon, Windows sets itself up for guests.
+    ready = Path('/var/lib/memphix-dm/guest')
+    wait('guest prepared', lambda: ready.exists(), 60)
+    assert (ready / 'registry').stat().st_size > 10000 and (ready / 'files').is_dir()
+    assert b'typed by tester' not in (ready / 'registry').read_bytes() and not run('find', str(ready), '-name', '*tester*')
+    wait(WINDOWS, lambda: run('xdotool', 'search', '--onlyvisible', '--name', f'^{WINDOWS}$'))
     window(WINDOWS)
+    asked = time.monotonic()
     keys('Escape')
     wait('desktop of the guest', lambda: run('pgrep', '-u', guest, '-x', 'neo98-host'))
     os.environ['XAUTHORITY'] = '/run/memphix-dm/server'
     window('Guest')  # that nothing is kept
+    print(f'the desktop of the guest: {time.monotonic() - asked:.1f} s')
+    assert 'InstallHinfSection' not in Path('/run/memphix-dm/guest/home/.xsession-errors').read_text(errors='replace'), 'Windows sets itself up again'
     run('import', '-window', 'root', '/tmp/guest.png')
     top = Path('/run/memphix-dm/guest')
     seen = run('sudo', '-u', guest, 'find', str(top / 'drive'), str(top / 'home'))
@@ -314,7 +326,7 @@ def main():
     with ThreadPoolExecutor(6) as pool:
         results = list(pool.map(lambda case: container(case, Path(sys.argv[1]).resolve(), package), cases))
     for case, code, text in results:
-        print(f'{case}: {"passed" if not code else text[-3500:]}')
+        print(f'{case}: {"passed " + " ".join(re.findall("the desktop of.*", text)) if not code else text[-3500:]}')
     sys.exit(any(code for _, code, _ in results))
 
 

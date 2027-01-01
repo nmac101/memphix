@@ -8,7 +8,7 @@ Windows 98 CD.
 
 How it works, how to try it in a window and what it cannot do is in
 [yesterdesk-9x/docs/DESKTOP-SESSION.md](yesterdesk-9x/docs/DESKTOP-SESSION.md). How an AI model or a script drives it is in
-[yesterdesk-9x/docs/AUTOMATION.md](yesterdesk-9x/docs/AUTOMATION.md). Linux programs can show windows of Windows 98 too:
+[yesterdesk-shared/automation/AUTOMATION.md](yesterdesk-shared/automation/AUTOMATION.md). Linux programs can show windows of Windows 98 too:
 [yesterdesk-9x/docs/TOOLKIT.md](yesterdesk-9x/docs/TOOLKIT.md). Windows 2000, XP, 7 and ReactOS can be desktops beside it:
 [yesterdesk-nt/docs/WINDOWS-VERSIONS.md](yesterdesk-nt/docs/WINDOWS-VERSIONS.md).
 

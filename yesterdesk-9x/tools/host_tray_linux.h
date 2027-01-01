@@ -5,7 +5,7 @@
 // session shows it as that of any Linux program, and so do other desktops.
 #pragma once
 #include "host_gtk_linux.h"
-#include "host_robot_linux.h"
+#include "../../yesterdesk-shared/automation/robot.h"
 #include <gio/gio.h>
 namespace LinuxTray
 {

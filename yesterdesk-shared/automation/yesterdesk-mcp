@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""An MCP server that drives a YesterDesk session (docs/AUTOMATION.md).
+"""An MCP server that drives a YesterDesk session (AUTOMATION.md).
 
 Programs of Windows are read and used through the host (host_automation_linux.h),
 those of Linux through AT-SPI, so neither the mouse nor the keyboard moves. It

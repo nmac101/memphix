@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""tools/yesterdesk/yesterdesk-mcp in a session of its own: Notepad, a list box page
+"""yesterdesk-shared/automation/yesterdesk-mcp in a session of its own: Notepad, a list box page
 and a GTK program are driven; the pointer only shows where.
 
   python3 tools/test_automation_host.py FOLDER_WITH_WINDOWS98
@@ -20,6 +20,7 @@ from pathlib import Path
 from png_reader import read_png
 
 ROOT = Path(__file__).resolve().parents[1]
+MCP = ROOT.parent / 'yesterdesk-shared/automation/yesterdesk-mcp'
 GTK = '''
 import gi; gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
@@ -70,7 +71,7 @@ def main(refuse):
             time.sleep(.2)
         env.pop('SSH_CONNECTION', None)
         far = dict(env, SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22')
-        mcp = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=far, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        mcp = subprocess.Popen([MCP], env=far, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
         def ask(method, **params):
             mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}) + '\n')
@@ -127,7 +128,7 @@ def main(refuse):
             # From this computer it works at once, whatever was said to the other one.
             for here in (env, dict(env, SSH_CONNECTION='127.0.0.1 50000 127.0.0.1 22')):
                 line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_session', 'arguments': {}}}) + '\n'
-                said = subprocess.run([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=here, input=line, stdout=subprocess.PIPE, text=True, timeout=30).stdout
+                said = subprocess.run([MCP], env=here, input=line, stdout=subprocess.PIPE, text=True, timeout=30).stdout
                 assert not json.loads(said)['result'].get('isError'), said
             assert 'did not allow' in call('open_session', fails=True), 'the other computer is still refused'
             assert 'open_session first' in call('windows', fails=True)
@@ -369,7 +370,7 @@ def main(refuse):
         # One session at a time, and nothing without one.
         def other(name):
             line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': {}}}) + '\n'
-            return subprocess.run([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
+            return subprocess.run([MCP], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
         robot = lambda: x11('search', '--onlyvisible', '--name', '^YesterDesk robot$')
         told = lambda: x11('search', '--onlyvisible', '--name', 'has finished using this computer')
         sounds = lambda: (home / 'log').read_text(errors='replace').count('NOTIFY.WAV')
@@ -391,7 +392,7 @@ def main(refuse):
         x11('mousemove_relative', '--', 9, 9)
         time.sleep(1.5)
         line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_session', 'arguments': {}}}) + '\n'
-        stranger = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=dict(env, SSH_CONNECTION='192.0.2.77 50000 192.0.2.1 22'), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+        stranger = subprocess.Popen([MCP], env=dict(env, SSH_CONNECTION='192.0.2.77 50000 192.0.2.1 22'), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
         stranger.stdin.write(line)
         stranger.stdin.flush()
         asked_about = lambda: x11('search', '--onlyvisible', '--name', '^Permission Request$')

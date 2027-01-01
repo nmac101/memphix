@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The windows and controls of Windows for programs that drive the session
-// (tools/yesterdesk/yesterdesk-mcp): read from USER, and used with the messages a
+// (yesterdesk-shared/automation/yesterdesk-mcp): read from USER, and used with the messages a
 // program would post, so neither the mouse nor the keyboard moves.
 #pragma once
 #include "host_window_linux.h"

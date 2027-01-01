@@ -3,7 +3,7 @@
 // (host_automation_linux.h) to where it clicks and types, with a robot at its
 // corner meanwhile. The robot is a picture only: clicks go through it.
 #pragma once
-#include "host_hold_linux.h"
+#include "hold.h"
 #include <X11/Xlib.h>
 #include <X11/extensions/shape.h>
 #include <algorithm>

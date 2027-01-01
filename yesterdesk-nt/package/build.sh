@@ -6,7 +6,7 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 downloads=${1:?usage: package/build.sh DOWNLOADS OUT} out=${2:?usage: package/build.sh DOWNLOADS OUT}
-release=v0.22.0 wine=11.0-2
+release=v0.22.0 wine=11.0-3
 mkdir -p "$downloads"
 while read -r sum name; do
     file=$downloads/$name

@@ -51,7 +51,7 @@ patched [Wine](https://www.winehq.org), under the GNU LGPL version 2.1 or later 
 Its setup screen (`package/setup-screen.cpp`) is a program of its own, under the GPL version 2 or later like yesterdesk-9x.
 So are the programs with code of yesterdesk-9x that its sessions start: `linux-desktop`, `linux-environment` and `yd-automation` (`session`), and
 `disc-data`, `yesterdesk-cast`, `message-box` and `yesterdesk-mcp` (`yesterdesk-shared`).
-The source of that Wine is `yesterdesk-nt-wine-11.0-2-source.tar.xz` on [our release page](https://github.com/nmac101/yesterdesk/releases/tag/wine-11.0-2).
+The source of that Wine is `yesterdesk-nt-wine-11.0-3-source.tar.xz` on [our release page](https://github.com/nmac101/yesterdesk/releases/tag/wine-11.0-3).
 Some of its patches are from [LiberNT](https://github.com/LiberNT/LiberNT), to files that are under the LGPL.
 ReactOS (GPL) is not in it: who installs it downloads it from the ReactOS project.
 

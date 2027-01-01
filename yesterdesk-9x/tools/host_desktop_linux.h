@@ -598,6 +598,12 @@ class Desktop final : public HostDevices::Desktop
             c.state = std::move(state);
         }
     }
+    // The dialog that keeps the client from input, which Windows does not know.
+    unsigned Modal(unsigned id) const
+    {
+        for (const auto &[other, c] : clients) if (c.wish.owner == id && c.wish.flags & WM_MODAL && c.proxy && c.shown) return other;
+        return 0;
+    }
     unsigned long told_active = ~0ul;
     void Layout()
     {
@@ -626,6 +632,8 @@ class Desktop final : public HostDevices::Desktop
         unsigned want = !agent && alone != clients.end() && alone->second.shown ? loose : 0;
         if (front && !User::PopupActive() && !User::BarModeActive() && !User::ThreadCapture(User::ForegroundQueue()))
             for (const auto &[id, c] : clients) if (c.proxy == front && c.shown) want = id;
+        // As in Windows, who comes to the front with a dialog open is the dialog.
+        if (const unsigned dialog = want ? Modal(want) : 0) X86::Application::RequestForeground(clients[want = dialog].proxy);
         // A window of Windows has it itself; its keys go on to the canvas.
         const auto *pane = windows.Active() ? windows.Find(front) : nullptr;
         unsigned long active = pane && pane->managed ? pane->window : want;
@@ -861,6 +869,14 @@ private:
                     at->second.full = data[0] == 2 ? !at->second.full : data[0] == 1;
                     if (!at->second.full) Stack(at->second.frame);
                 }
+            }
+            if (const xcb_atom_t modal = wm_atom._NET_WM_STATE_MODAL; about(modal) && at != clients.end())
+            {
+                Client &c = at->second;
+                const bool on = wanted(c.wish.flags & WM_MODAL);
+                c.wish.flags = (c.wish.flags & ~unsigned(WM_MODAL)) | (on ? WM_MODAL : 0);
+                c.other.erase(std::remove(c.other.begin(), c.other.end(), modal), c.other.end());
+                if (on) c.other.push_back(modal);
             }
             if (!proxy) return;
             if (const bool now = User::Style(proxy) & 0x01000000u; about(wm_atom._NET_WM_STATE_MAXIMIZED_VERT) && wanted(now) != now)

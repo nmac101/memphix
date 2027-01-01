@@ -118,6 +118,19 @@ window.show_all()
 Gtk.main()
 '''
 
+# A window with a dialog that waits for an answer, of more height than any screen here.
+MODAL = '''import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk
+owner = Gtk.Window(title='yesterdesk-owner')
+owner.set_default_size(900, 200)
+owner.show_all()
+dialog = Gtk.Dialog(title='yesterdesk-modal', transient_for=owner, modal=True)
+dialog.set_default_size(300, 1500)
+dialog.show_all()
+Gtk.main()
+'''
+
 # Takes the whole screen, and writes down when the keyboard goes.
 WHOLE = '''import sys, gi
 gi.require_version('Gtk', '3.0')
@@ -612,6 +625,23 @@ def run(home, machines):
         waits.kill()
         waits.wait()
         until('it is gone', lambda: not window('It Waits'))
+        # A dialog larger than the screen shrinks, and is in front of its owner also after a click on that.
+        modal = subprocess.Popen([sys.executable, '-c', MODAL], env=env, stderr=log)
+        until('a dialog', lambda: window('yesterdesk-modal'))
+        time.sleep(1)
+        lies = output('xwininfo', '-id', window('yesterdesk-modal'))
+        top, high, left = (int(re.search(rf'{name}: +(-?\d+)', lies)[1]) for name in ('Absolute upper-left Y', 'Height', 'Absolute upper-left X'))
+        assert top > 0 and top + high < 742, lies
+        lies = output('xwininfo', '-id', window('yesterdesk-owner'))
+        x, y = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', lies)[1]) for axis in 'XY')
+        assert x + 30 < left, 'the dialog covers its owner'
+        for down in (30, -10):  # the program's part, and the title bar
+            output('xdotool', 'mousemove', str(x + 20), str(y + down), 'sleep', '.2', 'click', '1', 'sleep', '1')
+            until('the dialog has the keyboard', lambda: output('xdotool', 'getwindowfocus').strip() == str(int(window('yesterdesk-modal'), 16)))
+            assert 'FOCUSED' in output('xprop', '-id', window('yesterdesk-modal'), '_NET_WM_STATE')
+        modal.kill()
+        modal.wait()
+        until('it is gone', lambda: not window('yesterdesk-modal'))
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))

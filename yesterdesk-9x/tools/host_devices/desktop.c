@@ -108,19 +108,29 @@ static void show_window(void)
         p=proxy_for(0);if(!p)return;
         const U style=style_of(),extended=extended_of();
         around(&frame,style,extended,in.flags&AH_DESK_PLAIN);
-        const I wide=frame.right-frame.left,high=frame.bottom-frame.top;
+        const I edges[4]={-frame.left,frame.right-in.w,-frame.top,frame.bottom-in.h},placed=(in.flags&AH_DESK_PLACED)!=0;
         PROXY *over=in.parent?proxy_for(in.parent):0;
-        I x=(I)0x80000000u,y=0;                                                /* CW_USEDEFAULT */
-        if(in.flags&AH_DESK_PLACED){x=in.x;y=in.y;}
-        else if(in.flags&(AH_DESK_DIALOG|AH_DESK_BARE))
+        I place[4]={in.x+edges[0],in.y+edges[2],in.w,in.h};                     /* of the client area */
+        /* A dialog larger than the screen without the taskbar shrinks: GTK's file chooser
+           is, on small ones. A panel without a frame is where its program wants it. */
+        if(in.flags&(AH_DESK_DIALOG|AH_DESK_BARE)&&!(placed&&in.flags&AH_DESK_PLAIN))
         {
-            RECT on={0,0,GetSystemMetrics(0),GetSystemMetrics(1)};if(over&&!IsIconic(over->hwnd))GetWindowRect(over->hwnd,&on);
-            x=(on.left+on.right-wide)/2;y=(on.top+on.bottom-high)/2;if(x<0)x=0;if(y<0)y=0;
+            RECT work,on={0,0,GetSystemMetrics(0),GetSystemMetrics(1)};SystemParametersInfoA(48,0,&work,0); /* SPI_GETWORKAREA */
+            const I area[4]={work.left,work.top,work.right-work.left,work.bottom-work.top};
+            wm_fit(place,edges,area,&in.min_w,!placed);
+            if(!placed)
+            {
+                if(over&&!IsIconic(over->hwnd))GetWindowRect(over->hwnd,&on);
+                place[0]=(on.left+on.right-place[2]-edges[0]-edges[1])/2+edges[0];
+                place[1]=(on.top+on.bottom-place[3]-edges[2]-edges[3])/2+edges[2];
+                wm_fit(place,edges,area,&in.min_w,1);
+            }
         }
+        const I x=placed||in.flags&(AH_DESK_DIALOG|AH_DESK_BARE)?place[0]-edges[0]:(I)0x80000000u; /* CW_USEDEFAULT */
         p->id=in.id;p->plain=in.flags&AH_DESK_PLAIN;for(U i=0;i<8;++i)p->limits[i]=(&in.min_w)[i];
         /* A dialog without a window to belong to belongs to the agent, which keeps it out of the taskbar. */
         making=p;
-        H hwnd=CreateWindowExA(extended,"YesterDeskProxy",in.text,style,x,y,wide,high,over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
+        H hwnd=CreateWindowExA(extended,"YesterDeskProxy",in.text,style,x,place[1]-edges[2],place[2]+edges[0]+edges[1],place[3]+edges[2]+edges[3],over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
         making=0;
         if(!hwnd){memset(p,0,sizeof *p);return;}
         p->hwnd=hwnd;sound_of(hwnd,"Open");

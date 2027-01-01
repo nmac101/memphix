@@ -1073,6 +1073,10 @@ func run(source, output string) {
 	if !extract.IsX86(data) {
 		panic(exit.Fail("Only x86 Windows 2000 media is supported"))
 	}
+	kernel := *x // only read, for the stop screen
+	kernel.staging, kernel.manifest = filepath.Join(x.root, "kernel"), nil
+	kernel.copyOne("ntoskrnl.exe", "", "")
+	media.StopText(filepath.Join(kernel.staging, "ntoskrnl.exe"), filepath.Join(x.staging, "stop.txt"))
 	extract.WriteText(filepath.Join(x.staging, "manifest.json"), extract.Manifest(x.manifest))
 	info := pyjson.NewObject("lang", language, "extract_version", ExtractVersion, "webview_templates", templates,
 		"shortcut_descriptions", shortcutDescriptions(x.staging, language),

@@ -13,6 +13,7 @@ import (
 	"yesterdesk-nt/w4w/internal/argparse"
 	"yesterdesk-nt/w4w/internal/exit"
 	"yesterdesk-nt/w4w/internal/extract"
+	"yesterdesk-nt/w4w/internal/media"
 	"yesterdesk-nt/w4w/internal/notes"
 	"yesterdesk-nt/w4w/internal/pyjson"
 	"yesterdesk-nt/w4w/internal/pypath"
@@ -182,6 +183,8 @@ func run(output, archive string) {
 	for _, f := range all {
 		args = append(args, f.name)
 	}
+	const kernel = "reactos/system32/ntoskrnl.exe" // only read, for the stop screen
+	args = append(args, kernel)
 	_, err = winerun.Run(winerun.Opts{Check: true, Stdout: winerun.Discard}, args...)
 	extract.Must(err)
 	staging := output + ".part"
@@ -199,6 +202,7 @@ func run(output, archive string) {
 		extract.CopyFile(source, dest)
 		manifest = append(manifest, extract.Entry(f.target, ISO+"/"+f.name, extract.FileSHA256(dest)))
 	}
+	media.StopText(filepath.Join(root, "iso", kernel), filepath.Join(staging, "stop.txt"))
 	info := pyjson.NewObject("reactos", Version, "url", URL, "sha256", SHA256, "source", Source, "files", manifest)
 	extract.WriteText(filepath.Join(staging, "manifest.json"), pyjson.DumpsIndent(info, 2)+"\n")
 	extract.Must(os.Rename(staging, output))

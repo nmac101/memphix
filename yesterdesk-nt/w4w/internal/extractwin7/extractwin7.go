@@ -704,6 +704,7 @@ func selectFiles(paths *omap.Map[string, string], langDir, lang string) (*omap.M
 	for _, name := range []string{"winlogon.exe", "wininit.exe"} {
 		s.want("Windows/System32/"+langDir+"/"+name+".mui", "system32/"+langDir+"/"+name+".mui", false)
 	}
+	s.want("Windows/System32/ntoskrnl.exe", "strings/ntoskrnl.exe", false) // for the stop screen
 	s.want("Windows/"+langDir+"/explorer.exe.mui", "shell/"+langDir+"/explorer.exe.mui", true)
 	for _, name := range system32 {
 		s.want("Windows/System32/"+name, "system32/"+name, true)
@@ -1442,6 +1443,9 @@ func run(iso, output string) {
 		if strings.HasPrefix(target, "strings/") {
 			muis.Set(pystr.Lower(pypath.Name(target)), imagePath(source))
 		}
+	}
+	if kernel, ok := muis.Get("ntoskrnl.exe"); ok {
+		media.StopText(kernel, filepath.Join(output, "stop.txt"))
 	}
 	icons := map[string][]int{"shell32.dll": ids}
 	// registry.reg: the 64-bit view; registry-wow64.reg: the 32-bit view

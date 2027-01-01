@@ -788,6 +788,10 @@ func run(source, output string, only []string) {
 	if !IsX86(data) {
 		panic(exit.Fail("Only x86 XP media is supported"))
 	}
+	kernel := *x // only read, for the stop screen
+	kernel.output, kernel.manifest = filepath.Join(x.root, "kernel"), nil
+	kernel.copyOne("ntoskrnl.exe", "")
+	media.StopText(filepath.Join(kernel.output, "ntoskrnl.exe"), filepath.Join(output, "stop.txt"))
 	WriteText(filepath.Join(output, "manifest.json"), Manifest(x.manifest))
 	Must(os.Rename(output, final))
 	fmt.Printf("Extracted %d files (%s) to %s\n", len(x.manifest), language, final)

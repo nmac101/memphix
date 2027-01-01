@@ -14,7 +14,7 @@ The first time, its Setup comes before the desktop, on the same text screen as t
 which it downloads. Nothing of Microsoft's is in the package.
 
 The login screen of YesterDesk has no list to choose from yet; LightDM and others do
-([LOGIN-SCREEN.md](../../yesterdesk-9x/docs/LOGIN-SCREEN.md) tells how to name one in `~/.dmrc`).
+([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md) tells how to name one in `~/.dmrc`).
 
 | Version | What it needs |
 | --- | --- |

@@ -61,16 +61,16 @@ need Linux 6.6 or later and a file system that can show its files to another use
 
 ## How it works
 
-`tools/yesterdesk/login/yesterdesk-dm` runs as root: it starts the X server, asks PAM (service
+`yesterdesk-dm` runs as root: it starts the X server, asks PAM (service
 `yesterdesk-dm`) and starts the session. Windows runs beside it as the user `yesterdesk-dm`,
 which has no rights, and passes on only what was typed.
 
 - `--enable` copies the parts of Windows that the logon needs (about 125 MB) to
   `/var/lib/yesterdesk-dm`, where only root can change them, because they see every
   password. Each login screen gets a layer over it that is thrown away.
-- In that copy `YDESKL.DLL` (`tools/host_devices/logon.c`) stands for `MSPWL32.DLL`, the
+- In that copy `YDESKL.DLL` (`yesterdesk-9x/tools/host_devices/logon.c`) stands for `MSPWL32.DLL`, the
   password list that all three logons check with. It sends the password to
-  `yesterdesk-dm` (`tools/host_logon_linux.h`).
+  `yesterdesk-dm` (`yesterdesk-9x/tools/host_logon_linux.h`).
 - The logon program is the only one that may start there. After it Windows ends, so
   there is never a desktop without a login.
 - Client for Microsoft Networks asks its drivers `VREDIR` and `IFSMGR` before it shows its
@@ -85,5 +85,5 @@ which has no rights, and passes on only what was typed.
   appears by itself for up to a minute before the logon.
 - A session writes the setting to `~/.config/yesterdesk/logon` when it starts and ends.
 
-`python3 tools/test_login_screen.py FOLDER` tests all of this with the real package, in
+`python3 yesterdesk-shared/login/test_login_screen.py FOLDER` tests all of this with the real package, in
 containers.

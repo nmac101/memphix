@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The host as the login screen (docs/LOGIN-SCREEN.md): yesterdesk-dm starts it with
+// The host as the login screen (yesterdesk-shared/login/LOGIN-SCREEN.md): yesterdesk-dm starts it with
 // the names of the users in YESTERDESK_LOGON and one end of a socket. The packets
 // are fields with a zero between them: login USER PASSWORD goes out; done, or
 // fail REASON, comes back.

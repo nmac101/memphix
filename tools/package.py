@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Makes the packages in build/, for Debian 13 and Ubuntu 24.04 or later. Neither needs the other.
+"""Makes the packages in build/, for Debian 13 and Ubuntu 24.04 or later.
 
-    python3 tools/package.py [9x] [nt]
+    python3 tools/package.py [9x] [nt] [login]
 
 9x  Windows 98 as the desktop. First: python3 yesterdesk-9x/neo98.py app --target linux-x64
-nt  Windows 2000, XP, 7 and ReactOS as desktops."""
+nt  Windows 2000, XP, 7 and ReactOS as desktops.
+login  Their login screen. Both others need it, and neither needs the other."""
 from pathlib import Path
 import shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PART_9X, PART_NT = ROOT / 'yesterdesk-9x', ROOT / 'yesterdesk-nt'
+PART_9X, PART_NT, LOGIN = ROOT / 'yesterdesk-9x', ROOT / 'yesterdesk-nt', ROOT / 'yesterdesk-shared/login'
 sys.path.insert(0, str(PART_9X / 'tools'))
 import yesterdesk_qt_style
 
@@ -24,6 +25,7 @@ DEPENDS_NT = ('libsdl2-2.0-0', 'libfreetype6', 'libfontconfig1', 'libgnutls30t64
               'xvfb', 'x11-xkb-utils', 'xinput', 'xterm', 'cabextract', '7zip', 'curl', 'ca-certificates', 'locales')
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'xserver-xorg', 'xserver-xephyr', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'pipewire',
               'lightdm | x-display-manager', 'polkitd', 'pkexec', 'libgl1-mesa-dri', 'libcanberra-gtk3-module', 'libcanberra-pulse')
+DEPENDS_LOGIN = ('x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3')
 # What Setup needs to install Windows from an ISO.
 RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils')
 # Sound and film formats, network drives, printers, and the look of GTK 2 programs.
@@ -39,20 +41,21 @@ UDEV = '''if command -v udevadm >/dev/null && [ -d /run/udev ]; then
 fi
 '''
 
-# The login screen (docs/LOGIN-SCREEN.md) comes with the package, but only
+# The login screen (yesterdesk-shared/login/LOGIN-SCREEN.md) comes with the others, but only
 # yesterdesk-dm --enable puts it in the place of the one that the computer has.
-SCRIPTS_9X = {
-    'postinst': UDEV + '''systemd-sysusers yesterdesk-dm.conf
+SCRIPTS_LOGIN = {
+    'postinst': '''systemd-sysusers yesterdesk-dm.conf
 # The session that LightDM remembers of each user, from when this was Memphix.
 (cd /var/lib/AccountsService/users && sed -i 's/^\\(X\\?Session=\\)memphix/\\1yesterdesk/' *) 2>/dev/null || true
 [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
 ''',
     'prerm': '''[ "$1" != remove ] || /usr/sbin/yesterdesk-dm --disable
 ''',
-    'postrm': UDEV + '''[ ! -d /run/systemd/system ] || systemctl daemon-reload || true
+    'postrm': '''[ ! -d /run/systemd/system ] || systemctl daemon-reload || true
 [ "$1" != purge ] || rm -rf /var/lib/yesterdesk-dm
 ''',
 }
+SCRIPTS_9X = {'postinst': UDEV, 'postrm': UDEV}
 # The shells of English discs need this locale.
 SCRIPTS_NT = {'postrm': UDEV, 'postinst': UDEV + '''locale -a | grep -qix en_US.utf8 || localedef --no-archive -i en_US -f UTF-8 en_US.UTF-8 || true
 '''}
@@ -80,17 +83,27 @@ def files_9x(root):
                            ('usr/share/yesterdesk/59-yesterdesk-keyboard.hwdb', 'usr/lib/udev/hwdb.d/59-yesterdesk-keyboard.hwdb'),
                            ('usr/share/yesterdesk/portal/yesterdesk.portal', 'usr/share/xdg-desktop-portal/portals/yesterdesk.portal'),
                            ('usr/share/yesterdesk/portal/yesterdesk-portals.conf', 'usr/share/xdg-desktop-portal/yesterdesk-portals.conf'),
-                           ('usr/share/yesterdesk/login/yesterdesk-dm.service', 'usr/lib/systemd/system/yesterdesk-dm.service'),
-                           ('usr/share/yesterdesk/login/yesterdesk-dm.sysusers', 'usr/lib/sysusers.d/yesterdesk-dm.conf'),
-                           ('usr/share/yesterdesk/login/yesterdesk-dm.pam', 'etc/pam.d/yesterdesk-dm'),
-                           ('usr/share/yesterdesk/login/yesterdesk-dm-guest.pam', 'etc/pam.d/yesterdesk-dm-guest'),
-                           ('usr/share/yesterdesk/login/yesterdesk-guest.rules', 'usr/share/polkit-1/rules.d/yesterdesk-guest.rules'),
                            ('THIRD_PARTY.md', 'usr/share/doc/yesterdesk-9x/copyright')):
         (root / target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(bundle / source, root / target)
-    for link, target in (('usr/bin/yesterdesk-window', 'yesterdesk-window'), ('usr/sbin/yesterdesk-dm', 'login/yesterdesk-dm')):
-        (root / link).parent.mkdir(parents=True, exist_ok=True)
-        (root / link).symlink_to('/opt/yesterdesk/usr/share/yesterdesk/' + target)
+    (root / 'usr/bin').mkdir()
+    (root / 'usr/bin/yesterdesk-window').symlink_to('/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-window')
+
+
+def files_login(root):
+    top = root / 'opt/yesterdesk-login'
+    top.mkdir(parents=True)
+    shutil.copy2(LOGIN / 'yesterdesk-dm', top)
+    for source, target in ((LOGIN / 'yesterdesk-dm.service', 'usr/lib/systemd/system/yesterdesk-dm.service'),
+                           (LOGIN / 'yesterdesk-dm.sysusers', 'usr/lib/sysusers.d/yesterdesk-dm.conf'),
+                           (LOGIN / 'yesterdesk-dm.pam', 'etc/pam.d/yesterdesk-dm'),
+                           (LOGIN / 'yesterdesk-dm-guest.pam', 'etc/pam.d/yesterdesk-dm-guest'),
+                           (LOGIN / 'yesterdesk-guest.rules', 'usr/share/polkit-1/rules.d/yesterdesk-guest.rules'),
+                           (ROOT / 'THIRD_PARTY.md', 'usr/share/doc/yesterdesk-login/copyright')):
+        (root / target).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, root / target)
+    (root / 'usr/sbin').mkdir()
+    (root / 'usr/sbin/yesterdesk-dm').symlink_to('/opt/yesterdesk-login/yesterdesk-dm')
 
 
 def files_nt(root):
@@ -128,14 +141,18 @@ def files_nt(root):
 
 
 PACKAGES = {
-    '9x': (files_9x, DEPENDS + DEPENDS_9X, RECOMMENDS + RECOMMENDS_9X, SUGGESTS, SCRIPTS_9X,
+    '9x': (files_9x, DEPENDS + DEPENDS_9X + ('yesterdesk-login',), RECOMMENDS + RECOMMENDS_9X, SUGGESTS, SCRIPTS_9X,
            'Windows 98 as the X11 desktop, for Windows and Linux programs\n'
            ' A login session in which the real Windows 98 is the desktop, the taskbar and\n'
            ' the window manager. yesterdesk-nt has other versions of Windows.\n'),
-    'nt': (files_nt, DEPENDS + DEPENDS_NT, RECOMMENDS + RECOMMENDS_NT, ('yesterdesk-9x', *SUGGESTS), SCRIPTS_NT,
+    'nt': (files_nt, DEPENDS + DEPENDS_NT + ('yesterdesk-login',), RECOMMENDS + RECOMMENDS_NT, ('yesterdesk-9x', *SUGGESTS), SCRIPTS_NT,
            'Windows 2000, XP, 7 and ReactOS as the X11 desktop\n'
            ' Login sessions in which the real desktop of each is there for Windows and Linux\n'
            ' programs, on a patched Wine. Based on win4wine. yesterdesk-9x has Windows 98.\n'),
+    'login': (files_login, DEPENDS_LOGIN, ('xserver-xorg',), ('yesterdesk-9x', 'yesterdesk-nt'), SCRIPTS_LOGIN,
+              'Login screen of yesterdesk-9x and yesterdesk-nt\n'
+              ' A display manager with the real logon of each Windows. It does nothing until\n'
+              ' it is switched on with yesterdesk-dm --enable.\n'),
 }
 
 
@@ -152,9 +169,10 @@ def make(part, version):
         settings = ''.join(f'/{file.relative_to(root)}\n' for file in sorted((root / 'etc').rglob('*')) if file.is_file())
         control = root / 'DEBIAN'
         control.mkdir(mode=0o755)
-        # Until January 2027 both were one package, yesterdesk and before that memphix.
+        # Until January 2027 both were one package, yesterdesk and before that memphix, and then the login screen was in yesterdesk-9x.
+        taken = ', yesterdesk-9x (<< 0.2.42+yesterdesk355)' if part == 'login' else ''
         (control / 'control').write_text(
-            f'Package: yesterdesk-{part}\nVersion: {version}\nArchitecture: amd64\nConflicts: yesterdesk, memphix\nReplaces: yesterdesk, memphix\n'
+            f'Package: yesterdesk-{part}\nVersion: {version}\nArchitecture: amd64\nConflicts: yesterdesk, memphix\nReplaces: yesterdesk, memphix{taken}\n{"Breaks: " + taken[2:] + chr(10) if taken else ""}'
             f'Section: x11\nPriority: optional\nMaintainer: nmac101 <34165961+nmac101@users.noreply.github.com>\nInstalled-Size: {size}\n'
             f'Depends: {", ".join(depends)}\nRecommends: {", ".join(recommends)}\nSuggests: {", ".join(suggests)}\n'
             f'Homepage: https://github.com/nmac101/yesterdesk\nDescription: {description}'

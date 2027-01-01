@@ -11,7 +11,7 @@ Build the package (README.md). On Debian 13, Ubuntu 24.04 or later, as a .deb:
 
 ```sh
 python3 tools/package.py 9x        # in the folder above yesterdesk-9x
-sudo apt install ./build/yesterdesk-9x_*_amd64.deb
+sudo apt install ./build/yesterdesk-{9x,login}_*_amd64.deb
 ```
 
 On other systems:
@@ -22,7 +22,7 @@ sudo build/Neo98.AppDir/usr/share/yesterdesk/install.sh --remove   # and away ag
 ```
 
 Choose **Windows 98** as the session on the login screen, or use the one of
-YesterDesk ([LOGIN-SCREEN.md](LOGIN-SCREEN.md)). Without a
+YesterDesk ([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md)). Without a
 drive C: Setup opens first and puts it in `~/.yesterdesk/Windows98`, unless you type
 another folder. One that is already installed stays where it is, also the one of
 Neo98 (`~/.local/share/neo98/Machines/Windows98`). Do not use it in Neo98 and YesterDesk at once.

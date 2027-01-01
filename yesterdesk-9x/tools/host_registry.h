@@ -205,7 +205,7 @@ inline std::string PrimaryLogon(Registry::Store &store)
     return std::string(text, strnlen(text, value->size));
 }
 
-// The login screen (docs/LOGIN-SCREEN.md). users: the names of the users of Linux,
+// The login screen (yesterdesk-shared/login/LOGIN-SCREEN.md). users: the names of the users of Linux,
 // each before a line break; the first is the one chosen. primary: PrimaryLogon of
 // the Windows of that user.
 inline void StartLogonScreen(Registry::Store &store, const char *users, const std::string &primary, bool client)

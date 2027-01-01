@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The login screen of YesterDesk, a display manager (docs/LOGIN-SCREEN.md):
+"""The login screen of YesterDesk, a display manager (LOGIN-SCREEN.md):
 starts the X server and in it Windows 98 with its own logon, asks
 PAM about the password and runs the session of the user.
   yesterdesk-dm --enable    be the login screen of this computer from its next start
@@ -15,7 +15,7 @@ GUEST = 'guest'  # who closes the logon without a password
 HERE = Path(__file__).resolve().parent
 RUN, STATE = Path('/run/yesterdesk-dm'), Path('/var/lib/yesterdesk-dm')
 SESSIONS = Path('/usr/share/xsessions')
-APP = HERE.parents[2]  # /opt/yesterdesk/usr
+APP = Path('/opt/yesterdesk/usr')
 NEW_USER = STATE / 'guest'  # what Windows sets up for a new user, which every guest starts with
 KEPT = STATE / 'kept/windows'  # for root alone: nobody can change the Windows that will see passwords
 CHOSEN, LINK = Path('/etc/X11/default-display-manager'), Path('/etc/systemd/system/display-manager.service')

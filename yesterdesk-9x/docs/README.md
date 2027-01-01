@@ -13,7 +13,7 @@ How the source is laid out is in [../ARCHITECTURE.md](../ARCHITECTURE.md). Words
 - [DESKTOP-SESSION.md](DESKTOP-SESSION.md): The desktop session (how Windows 98 is the desktop and window manager of X11; what works, how to try it in a window)
 - [BUILDING.md](BUILDING.md): Building YesterDesk (building, packaging and running the tests)
 - [KNOWN-GAPS.md](KNOWN-GAPS.md): Known gaps (what Windows 98 does and this does not, one line each)
-- [LOGIN-SCREEN.md](LOGIN-SCREEN.md): Login screen (YesterDesk as the computer's display manager)
+- [LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md): Login screen (YesterDesk as the computer's display manager)
 - [TOOLKIT.md](TOOLKIT.md): Windows for your own programs (Linux programs that show windows made of Windows 98's own controls)
 - [PERFORMANCE.md](PERFORMANCE.md): Performance where a user waits (what was slow, why, and how it is measured)
 

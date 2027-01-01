@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Installs the package yesterdesk-9x in containers with systemd and real accounts, and
-logs in through each logon of Windows 98 (docs/LOGIN-SCREEN.md). Needs podman and a
+"""Installs the packages in containers with systemd and real accounts, and
+logs in through each logon of Windows 98 (LOGIN-SCREEN.md). Needs podman and a
 folder with Windows98 and Windows98.registry, which is only read:
-  python3 tools/test_login_screen.py FOLDER [CASE...]"""
+  python3 yesterdesk-shared/login/test_login_screen.py FOLDER [CASE...]"""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import ctypes, os, pwd, subprocess, sys, time
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'localhost/yesterdesk-login-test'
 CONTAINERFILE = '''FROM debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -255,7 +255,7 @@ def case_computer():
     assert not run('pgrep', '-u', 'yesterdesk-dm') and not run('pgrep', '-x', 'Xvfb') and not Path('/run/yesterdesk-dm/drive').is_mount()
     kept = Path('/var/lib/yesterdesk-dm/kept')
     assert kept.stat().st_mode & 0o77 == 0 and kept.stat().st_uid == 0, 'others can reach the Windows that sees passwords'
-    run('dpkg', '--force-depends', '--purge', 'yesterdesk-9x')
+    run('dpkg', '--force-depends', '--purge', 'yesterdesk-login')
     assert (os.readlink(link), chosen.read_text()) == before, 'LightDM is not back'
     assert not Path('/var/lib/yesterdesk-dm').exists()
 
@@ -318,18 +318,18 @@ def case_guest():
 
 
 # --- Outside ---
-def container(case, folder, package):
+def container(case, folder, packages):
     name = f'yesterdesk-login-{case}-{os.getpid()}'
     try:
         run('podman', 'run', '-d', '--name', name, '--systemd=always', '--privileged', '--network', 'none', '--security-opt', 'label=disable',
-            '-v', f'{ROOT}:/work:ro', '-v', f'{package.parent}:/packages:ro', '-v', f'{folder}:/windows:ro', IMAGE, '/sbin/init', check=True)
+            '-v', f'{ROOT}:/work:ro', '-v', f'{ROOT}/build:/packages:ro', '-v', f'{folder}:/windows:ro', IMAGE, '/sbin/init', check=True)
         for _ in range(60):
             if run('podman', 'exec', name, 'systemctl', 'is-system-running') in ('running', 'degraded'):
                 break
             time.sleep(.3)
-        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends /packages/{package.name} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
+        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends {' '.join(f'/packages/{package.name}' for package in packages)} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
             mkdir /home/tester/.yesterdesk && mount -t tmpfs windows /home/tester/.yesterdesk && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.yesterdesk/ && chown -R tester: /home/tester/.yesterdesk
-            timeout 150 python3 /work/tools/test_login_screen.py --inside {case}
+            timeout 150 python3 /work/yesterdesk-shared/login/test_login_screen.py --inside {case}
             code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/yesterdesk-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
         if case == 'guest':
             run('podman', 'cp', f'{name}:/tmp/guest.png', str(ROOT / 'build/guest.png'))  # to look at
@@ -346,11 +346,11 @@ def main():
         return
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    package = max((ROOT.parent / 'build').glob('yesterdesk-9x_*.deb'), key=lambda path: path.stat().st_mtime)
+    packages = [max((ROOT / 'build').glob(f'yesterdesk-{part}_*.deb'), key=lambda path: path.stat().st_mtime) for part in ('login', '9x')]
     subprocess.run(['podman', 'build', '-q', '-t', IMAGE, '-'], input=CONTAINERFILE, text=True, check=True, stdout=subprocess.DEVNULL)
     cases = sys.argv[2:] or [name[5:] for name in globals() if name.startswith('case_')]
     with ThreadPoolExecutor(6) as pool:
-        results = list(pool.map(lambda case: container(case, Path(sys.argv[1]).resolve(), package), cases))
+        results = list(pool.map(lambda case: container(case, Path(sys.argv[1]).resolve(), packages), cases))
     for case, code, text in results:
         print(f'{case}: {"passed " + " ".join(re.findall("the desktop of.*", text)) if not code else text[-3500:]}')
     sys.exit(any(code for _, code, _ in results))

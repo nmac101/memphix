@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* YDESKL.DLL, which the login screen's own copy of Windows has in place of
-   MSPWL32.DLL, the password lists of Windows (docs/LOGIN-SCREEN.md): the windows
+   MSPWL32.DLL, the password lists of Windows (yesterdesk-shared/login/LOGIN-SCREEN.md): the windows
    that ask for a password stay those of Windows 98, and Linux says whether it is
    right. Exports by the numbers that MSLOCUSR.DLL and MPRSERV.DLL use. */
 #include "guest_win32.h"

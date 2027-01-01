@@ -49,13 +49,13 @@ git clone https://github.com/nmac101/yesterdesk.git
 cd yesterdesk
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
 python3 yesterdesk-9x/neo98.py app --target linux-x64
-python3 tools/package.py            # or only one: tools/package.py 9x
-sudo apt install ./build/yesterdesk-9x_*_amd64.deb      # Windows 98
-sudo apt install ./build/yesterdesk-nt_*_amd64.deb      # the others
+python3 tools/package.py            # or only some: tools/package.py 9x login
+sudo apt install ./build/yesterdesk-{login,9x}_*_amd64.deb      # Windows 98
+sudo apt install ./build/yesterdesk-{login,nt}_*_amd64.deb      # the others
 ```
 
 Then choose **Windows 98** on the login screen (or let YesterDesk be the login screen too:
-[yesterdesk-9x/docs/LOGIN-SCREEN.md](yesterdesk-9x/docs/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
+[yesterdesk-shared/login/LOGIN-SCREEN.md](yesterdesk-shared/login/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
 image and the product key and installs Windows.
 
 [yesterdesk-9x/docs/BUILDING.md](yesterdesk-9x/docs/BUILDING.md) has the details and the tests,

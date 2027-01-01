@@ -286,7 +286,7 @@ unsigned Application::LogonRedirector(const unsigned *a)
         call[4] = sizeof empty;
     }
     else if (function == 0x1180 && call[3] && virtual_memory.Access(call[6], 1, true)) Store(call[6], &none, 1); // who is logged on
-    // Whether it is there, and the logon itself: MEMPHIXL.DLL checks the password after it.
+    // Whether it is there, and the logon itself: YDESKL.DLL checks the password after it.
     else if (function != 0x5f30 && function != 0x5f89 && function != 0x5f55 && function != 0x1181 && function != 0x118e) call[8] = 50;
     Store(a[2], call, sizeof call);
     return 0;

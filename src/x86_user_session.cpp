@@ -371,7 +371,7 @@ unsigned Application::FinishCloseProgramDialog(unsigned answer, unsigned previou
     }
     return 0;
 }
-static constexpr char LinuxWindow[] = "MemphixProxy";
+static constexpr char LinuxWindow[] = "YesterDeskProxy";
 unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message, unsigned wp, unsigned lp)
 {
     const unsigned item_args[] = {hwnd, 3};
@@ -404,12 +404,12 @@ unsigned Application::CloseProgramDialogMessage(unsigned hwnd, unsigned message,
             if (strcmp(name, "Neo98hw")) add(process->process_id, name);
         };
         // Linux programs: each window of theirs is one, by its handle, and the
-        // program of Memphix that shows them (tools/host_devices/desktop.c) is none.
+        // program of YesterDesk that shows them (tools/host_devices/desktop.c) is none.
         for (unsigned i = 0; i < count; ++i)
         {
             char title[260] = {}, klass[64] = {};
             User::GetClassName(windows[i], klass, sizeof klass);
-            if (!strcmp(klass, "MemphixDesktop") && used < Win98SessionArena::HolderCapacity) seen[used++] = User::WindowProcess(windows[i]);
+            if (!strcmp(klass, "YesterDeskDesktop") && used < Win98SessionArena::HolderCapacity) seen[used++] = User::WindowProcess(windows[i]);
             if (strcmp(klass, LinuxWindow) || !User::IsVisible(windows[i]) || !text) continue;
             User::GetWindowText(windows[i], title, sizeof title);
             Store(text, title, strlen(title) + 1);

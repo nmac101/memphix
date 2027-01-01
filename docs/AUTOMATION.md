@@ -1,15 +1,15 @@
 # Driving a session
 
-`memphix-mcp` is an [MCP](https://modelcontextprotocol.io) server: with it an AI
-model, or any MCP client, reads and uses the programs of a running Memphix
+`yesterdesk-mcp` is an [MCP](https://modelcontextprotocol.io) server: with it an AI
+model, or any MCP client, reads and uses the programs of a running YesterDesk
 session. Programs of Windows and Linux work alike. It posts messages to the
 controls instead of moving the mouse.
 
 ```sh
 sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core
-claude mcp add memphix -- /opt/memphix/usr/share/memphix/memphix-mcp
+claude mcp add yesterdesk -- /opt/yesterdesk/usr/share/yesterdesk/yesterdesk-mcp
 # a session on another computer
-claude mcp add memphix -- ssh COMPUTER /opt/memphix/usr/share/memphix/memphix-mcp
+claude mcp add yesterdesk -- ssh COMPUTER /opt/yesterdesk/usr/share/yesterdesk/yesterdesk-mcp
 ```
 
 It finds the session by itself; with several, `DISPLAY` says which. Without the
@@ -51,7 +51,7 @@ works, not even a screenshot. Only one is open at a time: another model gets an
 error until then. A session also ends when its client leaves, or makes no call for
 ten minutes.
 
-- At the start a balloon at the icon of Memphix says for fifteen seconds that a
+- At the start a balloon at the icon of YesterDesk says for fifteen seconds that a
   language model uses the computer.
 - At the end, whichever it is, another says that the computer is free, with
   `NOTIFY.WAV`.
@@ -77,7 +77,7 @@ computer back: the session ends at once, a click on its way is not made, and the
 model's next call tells it to stop and to tell whoever gave it the task. For ten
 minutes after that every new session is asked about, also from this computer, until one is allowed.
 
-While it is used, the icon of Memphix in the tray is a robot with a red dot that
+While it is used, the icon of YesterDesk in the tray is a robot with a red dot that
 flashes, and the mouse pointer has that robot at its corner. They rest when there
 was no call for half a minute. When they rest, the pointer is the user's. It slides to each control that the server
 clicks or types into, those of Linux programs too, and to the very row or icon; a
@@ -100,7 +100,7 @@ the lists of windows, and no click hits the balloon.
 ## Inside
 
 `tools/host_automation_linux.h` answers on the session bus, as
-`io.github.nmac101.Memphix`, from what USER knows. Its method `Permit` asks the user
+`io.github.nmac101.YesterDesk`, from what USER knows. Its method `Permit` asks the user
 and `Do` refuses until that said yes. Rows of lists are asked for by
 `LINUX.EXE`, as only the program that has the control knows them. The bus
 belongs to the user: whoever can use it can already type into the session through

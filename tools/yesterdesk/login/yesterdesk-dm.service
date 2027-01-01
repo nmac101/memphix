@@ -1,0 +1,18 @@
+[Unit]
+Description=Login screen of YesterDesk
+Documentation=https://github.com/nmac101/yesterdesk/blob/main/docs/LOGIN-SCREEN.md
+After=systemd-user-sessions.service plymouth-quit.service
+Conflicts=plymouth-quit.service
+OnFailure=plymouth-quit.service
+
+[Service]
+ExecStart=/usr/sbin/yesterdesk-dm
+Restart=on-failure
+RuntimeDirectory=yesterdesk-dm
+RuntimeDirectoryMode=0711
+StateDirectory=yesterdesk-dm
+# Windows saves its registry before the X server goes.
+KillMode=mixed
+
+[Install]
+Alias=display-manager.service

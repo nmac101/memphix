@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Windows Media Player
+Comment=Plays sound
+Exec=/opt/yesterdesk/AppRun --open-in mplayer2 --open-host %f
+Type=Application
+NoDisplay=true
+MimeType=audio/x-wav;audio/wav;audio/vnd.wave;audio/midi;audio/mpeg;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Font Viewer
+Comment=Shows a font
+Exec=/opt/yesterdesk/AppRun --open-in fontview --open-host %f
+Type=Application
+NoDisplay=true
+MimeType=font/ttf;application/x-font-ttf;

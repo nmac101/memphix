@@ -19,7 +19,7 @@ MACHINES_FOLDER holds Windows98 (default ~/.local/share/neo98/Machines); it is
 only read. Needs Xvfb, xterm, xdotool, wmctrl,
 xprop, xwininfo, import (ImageMagick), GTK 3 for Python and a built neo98-host.
 """
-import memphix_qt_style
+import yesterdesk_qt_style
 import os
 from pathlib import Path
 import pwd
@@ -36,7 +36,7 @@ from win98_folder import JOURNAL_SIGNATURE, journal_walk
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'build/native-app/neo98-host'
-TITLE = 'memphix-test'
+TITLE = 'yesterdesk-test'
 # Takes global shortcuts as programs of Linux do, and writes down those that come.
 KEYS = '''import ctypes as C, sys
 x = C.CDLL('libX11.so.6'); x.XOpenDisplay.restype = C.c_void_p; d = C.c_void_p(x.XOpenDisplay(None)); root = C.c_ulong(x.XDefaultRootWindow(d))
@@ -61,7 +61,7 @@ I(H) CreateCompatibleDC(H); I(H) CreateCompatibleBitmap(H, int, int); I(H) Selec
 void mainCRTStartup(void)
 {
     int w = GetSystemMetrics(0), h = GetSystemMetrics(1), i;
-    H window = CreateWindowExA(8, "STATIC", "memphix-saver", 0x80000000, 0, 0, w, h, 0, 0, 0, 0);
+    H window = CreateWindowExA(8, "STATIC", "yesterdesk-saver", 0x80000000, 0, 0, w, h, 0, 0, 0, 0);
     H screen = GetDC(0), copy = CreateCompatibleDC(screen);
     SelectObject(copy, CreateCompatibleBitmap(screen, w, h));
     BitBlt(copy, 0, 0, w, h, screen, 0, 0, 0xcc0020);
@@ -80,7 +80,7 @@ print(p and (p.get_width(), p.get_height()))
 DRAG = '''import sys, gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf
-window = Gtk.Window(title='memphix-drag')
+window = Gtk.Window(title='yesterdesk-drag')
 box = Gtk.EventBox()
 window.add(box)
 window.set_default_size(160, 80)
@@ -98,7 +98,7 @@ Gtk.main()
 MIDDLE = '''import subprocess, sys, gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
-window = Gtk.Window(title='memphix-middle')
+window = Gtk.Window(title='yesterdesk-middle')
 view = Gtk.TextView()
 window.add(view)
 window.set_default_size(300, 120)
@@ -122,7 +122,7 @@ Gtk.main()
 WHOLE = '''import sys, gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
-window = Gtk.Window(title='memphix-whole')
+window = Gtk.Window(title='yesterdesk-whole')
 window.connect('focus-out-event', lambda *rest: open(sys.argv[1], 'a').write('lost ') and False)
 window.fullscreen()
 window.show_all()
@@ -137,15 +137,15 @@ def main():
     if missing:
         print('desktop session: skipped, missing ' + ', '.join(missing))
         return
-    with tempfile.TemporaryDirectory(prefix='memphix-test-') as folder:
+    with tempfile.TemporaryDirectory(prefix='yesterdesk-test-') as folder:
         ends(Path(folder) / 'ends')
-    with tempfile.TemporaryDirectory(prefix='memphix-test-') as folder:
+    with tempfile.TemporaryDirectory(prefix='yesterdesk-test-') as folder:
         run(Path(folder), machines)
     print('desktop session: ok')
 
 
 def ends(home):
-    """What memphix-session does with the computer, with a stand-in for Windows."""
+    """What yesterdesk-session does with the computer, with a stand-in for Windows."""
     home.mkdir()
     for name, text in (('host', f'echo x >> {home}/starts; [ $(wc -l < {home}/starts) -gt 1 ] && exit 0; exit $CODE'),
                        ('systemctl', f'echo "$@" >> {home}/asked'), ('xsetroot', ':'),
@@ -155,9 +155,9 @@ def ends(home):
     for login, code, asked, starts in ((True, 11, b'reboot\n', 1), (True, 10, b'poweroff\n', 1), (True, 0, b'', 1), (False, 11, b'', 2), (False, 10, b'', 1)):
         for name in ('asked', 'starts'):
             (home / name).unlink(missing_ok=True)
-        subprocess.run([ROOT / 'tools/memphix/memphix-session'] + ['--login'] * login, timeout=20,
+        subprocess.run([ROOT / 'tools/yesterdesk/yesterdesk-session'] + ['--login'] * login, timeout=20,
                        env=dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / 'config'), DISPLAY=':none', DBUS_SESSION_BUS_ADDRESS='none',
-                                MEMPHIX_HOST=str(home / 'host'), CODE=str(code), PATH=f"{home}:{os.environ['PATH']}"))
+                                YESTERDESK_HOST=str(home / 'host'), CODE=str(code), PATH=f"{home}:{os.environ['PATH']}"))
         assert (read(home / 'asked'), len(read(home / 'starts').splitlines())) == (asked, starts), (login, code)
 
 
@@ -209,12 +209,12 @@ def run(home, machines):
     applications = home / 'data/applications'
     applications.mkdir(parents=True)
     (home / 'run').mkdir(mode=0o700)
-    entry = applications / 'memphix-test.desktop'
-    entry.write_text(f'[Desktop Entry]\nType=Application\nName=Memphix Test\nCategories=Audio;\n'
+    entry = applications / 'yesterdesk-test.desktop'
+    entry.write_text(f'[Desktop Entry]\nType=Application\nName=YesterDesk Test\nCategories=Audio;\n'
                      f'Exec=sh -c "env > {home}/environment; exec xterm -T {TITLE}"\n')
     # The programs of Windows as defaults of Linux, as the package installs them.
-    for file in (ROOT / 'tools/memphix/applications').iterdir():
-        (applications / file.name).write_text(file.read_text().replace('/opt/memphix/AppRun', f'{HOST} --drive-c {home}/m/Windows98').replace('/opt/memphix/usr/share', str(ROOT / 'tools')))
+    for file in (ROOT / 'tools/yesterdesk/applications').iterdir():
+        (applications / file.name).write_text(file.read_text().replace('/opt/yesterdesk/AppRun', f'{HOST} --drive-c {home}/m/Windows98').replace('/opt/yesterdesk/usr/share', str(ROOT / 'tools')))
     (home / 'bin').mkdir()
     viewer = home / 'bin/viewer'
     viewer.write_text(f'#!/bin/sh\necho "$1" > {home}/viewed\n')
@@ -241,9 +241,9 @@ def run(home, machines):
                               pass_fds=[writer], stderr=subprocess.DEVNULL)
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
                XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(),
-               MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='dummy', PATH=f"{home / 'bin'}:{os.environ['PATH']}", LIBGL_ALWAYS_SOFTWARE='1')
-    env['MEMPHIX_GTK_MODULE'] = str(home / 'module.so')
-    memphix_qt_style.gtk(env['MEMPHIX_GTK_MODULE'])
+               YESTERDESK_HOST=str(HOST), SDL_AUDIODRIVER='dummy', PATH=f"{home / 'bin'}:{os.environ['PATH']}", LIBGL_ALWAYS_SOFTWARE='1')
+    env['YESTERDESK_GTK_MODULE'] = str(home / 'module.so')
+    yesterdesk_qt_style.gtk(env['YESTERDESK_GTK_MODULE'])
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
     log = open(home / 'log', 'wb')
     for name in ('Papers', 'Downloads', 'config'):
@@ -254,13 +254,13 @@ def run(home, machines):
     # the folder they had then, one that the user has moved and renamed.
     windows = home / 'm/Windows98/WINDOWS'
     def old(program):
-        return struct.pack('<I16xI52xH', 0x4c, 0x20, len(program)) + program.encode() + b'C:\\WINDOWS\\LINUX.EXE C:\\WINDOWS\\MEMPHIX\\00000000.ICO'
-    for file, data in ((windows / 'MEMPHIX/00000000.ICO', b'old'),
-                       (windows / 'Start Menu/Programs/Linux/Multimedia/Memphix Test.lnk', old('memphix-test.desktop')),
-                       (windows / 'Start Menu/Programs/Mine/My Prompt.lnk', old('memphix-terminal.desktop'))):
+        return struct.pack('<I16xI52xH', 0x4c, 0x20, len(program)) + program.encode() + b'C:\\WINDOWS\\LINUX.EXE C:\\WINDOWS\\YDESK98\\00000000.ICO'
+    for file, data in ((windows / 'YDESK98/00000000.ICO', b'old'),
+                       (windows / 'Start Menu/Programs/Linux/Multimedia/YesterDesk Test.lnk', old('yesterdesk-test.desktop')),
+                       (windows / 'Start Menu/Programs/Mine/My Prompt.lnk', old('yesterdesk-terminal.desktop'))):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
-    session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'],
+    session = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-session', '--drive-c', home / 'm/Windows98'],
                                env=env, stdout=log, stderr=log, start_new_session=True)
 
     def output(*command):
@@ -282,9 +282,9 @@ def run(home, machines):
             time.sleep(every)
         sys.stderr.write((home / 'log').read_text(errors='replace')[-3000:])
         # What the screen and the Linux window looked like, for a failure that comes only now and then.
-        picture = Path(tempfile.gettempdir()) / 'memphix-session-failure.png'
+        picture = Path(tempfile.gettempdir()) / 'yesterdesk-session-failure.png'
         subprocess.run(['import', '-window', 'root', str(picture)], env=env)
-        state = subprocess.run(['sh', '-c', 'wmctrl -lG; for w in $(xdotool search --name memphix-test); do xprop -id $w; done'], env=env, capture_output=True, text=True)
+        state = subprocess.run(['sh', '-c', 'wmctrl -lG; for w in $(xdotool search --name yesterdesk-test); do xprop -id $w; done'], env=env, capture_output=True, text=True)
         sys.stderr.write(state.stdout + state.stderr)
         raise AssertionError(f'never: {what} ({picture})')
 
@@ -303,7 +303,7 @@ def run(home, machines):
         return (home / 'log').read_bytes().lower().count(b'welcome.exe')
 
     def link():
-        return any((home / 'm').rglob('Memphix Test.lnk'))
+        return any((home / 'm').rglob('YesterDesk Test.lnk'))
 
     def prop(name):
         return output('xprop', '-id', window(TITLE), name)
@@ -325,8 +325,8 @@ def run(home, machines):
         links = [read(file) for file in (home / 'm/Windows98').rglob('*.lnk')]
         assert any(b'\\LINUX.EXE' in link for link in links) and not any(b'\\MEMPHIX.EXE' in link for link in links)
         # A name of the file for every drawing: Explorer keeps the picture of a name.
-        icons = {file.name for file in (home / 'm/Windows98/WINDOWS/MEMPHIX').glob('*.ICO')}
-        named = {name.decode() for link in links for name in re.findall(rb'MEMPHIX.([0-9A-F]{8}[.]ICO)', link)}
+        icons = {file.name for file in (home / 'm/Windows98/WINDOWS/YDESK98').glob('*.ICO')}
+        named = {name.decode() for link in links for name in re.findall(rb'YDESK98.([0-9A-F]{8}[.]ICO)', link)}
         assert named and named == icons, (named, icons)
         time.sleep(3)
         key('Return')
@@ -335,7 +335,7 @@ def run(home, machines):
         time.sleep(1)
         key('super+r')
         time.sleep(3)
-        output('xdotool', 'type', '--delay', '60', 'linux memphix-test')
+        output('xdotool', 'type', '--delay', '60', 'linux yesterdesk-test')
         key('Return')
         until('the Linux window', lambda: window(TITLE))
         assert 'NEO98_' not in (home / 'environment').read_text()
@@ -419,27 +419,27 @@ def run(home, machines):
         until('its title bar is back', lambda: not prop('_NET_FRAME_EXTENTS').endswith('= 0, 0, 0, 0\n'))
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
-            assert read(home / '.icons/Memphix/cursors' / name)[:4] == b'Xcur', name
+            assert read(home / '.icons/YesterDesk/cursors' / name)[:4] == b'Xcur', name
         # A drag has those of OLE32.DLL, not the arrow.
-        copy, arrow = (read(home / '.icons/Memphix/cursors' / name) for name in ('dnd-copy', 'left_ptr'))
-        assert copy[:4] == b'Xcur' and copy != arrow and copy == read(home / '.icons/Memphix/cursors/copy')
-        assert 'Xcursor.theme:\\tMemphix' in output('xprop', '-root', 'RESOURCE_MANAGER')
+        copy, arrow = (read(home / '.icons/YesterDesk/cursors' / name) for name in ('dnd-copy', 'left_ptr'))
+        assert copy[:4] == b'Xcur' and copy != arrow and copy == read(home / '.icons/YesterDesk/cursors/copy')
+        assert 'Xcursor.theme:\\tYesterDesk' in output('xprop', '-root', 'RESOURCE_MANAGER')
         # And its sounds: those of an event, or silence.
-        sounds = home / 'data/sounds/Memphix/stereo'
+        sounds = home / 'data/sounds/YesterDesk/stereo'
         assert read(sounds / 'dialog-error.wav')[:4] == read(sounds / 'trash-empty.wav')[:4] == b'RIFF'
         assert (sounds / 'window-new.disabled').exists() and (sounds / 'menu-popup.disabled').exists()
         # Its icons too, and the logos of Linux programs beside them.
-        icons = home / 'data/icons/Memphix-Icons'
+        icons = home / 'data/icons/YesterDesk-Icons'
         for name in ('32/folder', '16/edit-copy-symbolic', '22/view-refresh', '32/utilities-terminal'):
             assert read(icons / f'{name}.png')[:4] == b'\x89PNG', name
         assert b'Directories=16,' in read(icons / 'index.theme')
         # And its colours and fonts, also after another scheme is chosen.
         def theme():
-            return [entry.name for entry in (home / '.themes').glob('Memphix-*')]
+            return [entry.name for entry in (home / '.themes').glob('YesterDesk-*')]
         before, = theme()
         # The letters of Windows' own dialogs, for Linux programs too.
-        assert all((home / 'config/memphix/fonts' / name).stat().st_size > 50000 for name in ('sans.ttf', 'sansb.ttf'))
-        assert b'MS Sans Serif' in read(home / 'config/memphix/kdeglobals')
+        assert all((home / 'config/yesterdesk/fonts' / name).stat().st_size > 50000 for name in ('sans.ttf', 'sansb.ttf'))
+        assert b'MS Sans Serif' in read(home / 'config/yesterdesk/kdeglobals')
         assert b'@define-color face #c0c0c0;' in read(home / '.themes' / before / 'gtk-3.0/gtk.css')
         run_box()
         output('xdotool', 'type', 'control desk.cpl,,2')
@@ -449,8 +449,8 @@ def run(home, machines):
         output('xdotool', 'type', 'Rose')
         key('Return')
         until('the theme follows the scheme', lambda: theme() not in ([before], []) and len(theme()) == 1)
-        assert b'BackgroundNormal=192,192,192' not in read(home / 'config/memphix/kdeglobals')
-        assert b'<dir>' in read(home / 'config/memphix/fonts.conf')
+        assert b'BackgroundNormal=192,192,192' not in read(home / 'config/yesterdesk/kdeglobals')
+        assert b'<dir>' in read(home / 'config/yesterdesk/fonts.conf')
         # The user's folders: links to them, a drive for each, and no index files.
         for name in ('Papers', 'Downloads'):
             assert name.encode() in read(home / 'm/Windows98/WINDOWS/Favorites' / f'{name}.lnk'), name
@@ -468,7 +468,7 @@ def run(home, machines):
         output('xdotool', 'type', r'"H:\Papers\a paper.pdf"')
         key('Return')
         until('a PDF opens in the Linux program', lambda: read(home / 'viewed').decode().strip() == str(home / 'Papers/a paper.pdf'))
-        assert (home / 'm/Windows98/WINDOWS/MEMPHIX/Test Viewer.exe').exists(), 'nothing for "Open with"'
+        assert (home / 'm/Windows98/WINDOWS/YDESK98/Test Viewer.exe').exists(), 'nothing for "Open with"'
         # So do links, and a program chosen in Windows is the one of Linux too.
         address = 'http://example.invalid/a?b=c'
         run_box()
@@ -479,9 +479,9 @@ def run(home, machines):
         run_box()
         output('xdotool', 'type', r'regedit /s C:\link.reg')
         key('Return')
-        until('Linux hands links to Windows', lambda: b'x-scheme-handler/http=memphix-windows.desktop' in read(home / 'config/memphix-mimeapps.list'))
+        until('Linux hands links to Windows', lambda: b'x-scheme-handler/http=yesterdesk-windows.desktop' in read(home / 'config/yesterdesk-mimeapps.list'))
         # And a folder and a Windows program from Linux open in Windows.
-        env['XDG_CURRENT_DESKTOP'] = 'Memphix'
+        env['XDG_CURRENT_DESKTOP'] = 'YesterDesk'
         shutil.copy(next((home / 'm/Windows98/WINDOWS').glob('[Cc][Aa][Ll][Cc].[Ee][Xx][Ee]')), home / 'Papers/calc.exe')
         for name, path in ((r'H:\Papers', home / 'Papers'), (r'H:\Papers\calc.exe', home / 'Papers/calc.exe')):
             output('gio', 'open', path)
@@ -553,10 +553,10 @@ def run(home, machines):
         shown = {name: number for number, properties in re.findall(r"\((?:int32 )?(\d+), \{([^}]*)\}", layout) if "'visible': <true>" in properties
                  for name in re.findall(r"'label': <'([^']*)'>", properties)}
         assert '_Restart Windows' in shown and not {'_Quit', '_Edit', 'F_ull screen'} & set(shown), layout
-        tray('/MenuBar', 'com.canonical.dbusmenu.Event', shown['_About Memphix'], 'clicked', '<0>', '0')
-        until('About', lambda: 'About Memphix' in output('wmctrl', '-l'))
-        output('wmctrl', '-c', 'About Memphix')
-        until('it closed', lambda: 'About Memphix' not in output('wmctrl', '-l'))
+        tray('/MenuBar', 'com.canonical.dbusmenu.Event', shown['_About YesterDesk'], 'clicked', '<0>', '0')
+        until('About', lambda: 'About YesterDesk' in output('wmctrl', '-l'))
+        output('wmctrl', '-c', 'About YesterDesk')
+        until('it closed', lambda: 'About YesterDesk' not in output('wmctrl', '-l'))
         # An icon of the older kind, a window of its program, is in the tray and gets the clicks.
         def in_tray(colour):
             strip = subprocess.run(['import', '-window', 'root', '-crop', '240x28+784+740', '+repage', '-depth', '8', 'rgb:-'], env=env, capture_output=True).stdout
@@ -571,7 +571,7 @@ def run(home, machines):
         older.wait()
         until('it left', lambda: not in_tray(b'\xff\0\xff'))
         def dialog(method, options, keys, parent=''):
-            asked = subprocess.Popen(['env', bus, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.impl.portal.desktop.memphix', '--object-path',
+            asked = subprocess.Popen(['env', bus, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.impl.portal.desktop.yesterdesk', '--object-path',
                                       '/org/freedesktop/portal/desktop', '--method', f'org.freedesktop.impl.portal.FileChooser.{method}', '/a', 'app', parent, 'A dialog', options],
                                      env=env, stdout=subprocess.PIPE, text=True)
             time.sleep(4)
@@ -606,8 +606,8 @@ def run(home, machines):
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))
-        assert 'Memphix DOS' in output('env', f'FONTCONFIG_FILE={home}/config/memphix/fonts.conf', 'fc-match', 'Memphix DOS')
-        assert b'ENCODING 227\n' in read(home / 'config/memphix/fonts/dos.bdf'), 'code page 437 alone'
+        assert 'YesterDesk DOS' in output('env', f'FONTCONFIG_FILE={home}/config/yesterdesk/fonts.conf', 'fc-match', 'YesterDesk DOS')
+        assert b'ENCODING 227\n' in read(home / 'config/yesterdesk/fonts/dos.bdf'), 'code page 437 alone'
         until('the terminal has the keys', lambda: 'Linux Prompt' in output('xdotool', 'getwindowfocus', 'getwindowname'))
         output('xdotool', 'type', 'exit')
         key('Return')
@@ -625,7 +625,7 @@ def run(home, machines):
         # Linux programs are among those of Windows, and what the user moved stays there.
         menu = windows / 'Start Menu/Programs'
         sound = menu / 'Accessories/Entertainment'
-        assert (sound / 'Memphix Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
+        assert (sound / 'YesterDesk Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
         assert b'00000000.ICO' not in read(menu / 'Mine/My Prompt.lnk') and not (menu / 'Linux Prompt.lnk').exists(), sorted(menu.rglob('*'))
         key('alt+F4')
         time.sleep(1)
@@ -662,8 +662,8 @@ def run(home, machines):
             until('it is dimmed for Log Off', lambda: sorted(dots()) == [0] * 3 + [255] * 3)
             time.sleep(1)
             key('y')
-            until('a question', lambda: window('Memphix') or window('Paint'))
-            if window('Memphix'):
+            until('a question', lambda: window('YesterDesk') or window('Paint'))
+            if window('YesterDesk'):
                 time.sleep(1)
                 key('y')
             until('the question of Paint, undimmed', lambda: window('Paint') and dots() == b'\xff' * 6)
@@ -718,7 +718,7 @@ def run(home, machines):
         whole = subprocess.Popen([sys.executable, '-c', WHOLE, home / 'whole'], env=env, stderr=log)
 
         def covers(size):
-            found = window('memphix-whole')
+            found = window('yesterdesk-whole')
             return bool(found) and f'{size}+0+0' in output('xwininfo', '-id', found) and output('xdotool', 'getwindowfocus').strip() == str(int(found, 16))
         until('it covers the screen', lambda: covers(f'{width}x{height}'))
         time.sleep(1)
@@ -734,7 +734,7 @@ def run(home, machines):
         assert not (home / 'whole').exists() and read(home / 'log').count(b'display mode') == modes, 'Windows changed its resolution'
         # Nor does the taskbar come over one that was over the taskbar before.
         for change in ('remove,fullscreen', 'add,above', 'add,fullscreen'):
-            output('wmctrl', '-r', 'memphix-whole', '-b', change)
+            output('wmctrl', '-r', 'yesterdesk-whole', '-b', change)
             time.sleep(1)
         until('it covers the screen once more', lambda: covers(f'{width}x{height}'))
 
@@ -746,10 +746,10 @@ def run(home, machines):
         # A screen saver that plays with the picture of the desktop has the Linux
         # windows in it.
         if shutil.which('lld-link'):
-            plain = subprocess.Popen(['xterm', '-T', 'memphix-plain', '-bg', '#204060', '-geometry', '40x12+300+200'], env=env, stderr=log)
-            until('a window of one colour', lambda: window('memphix-plain'))
+            plain = subprocess.Popen(['xterm', '-T', 'yesterdesk-plain', '-bg', '#204060', '-geometry', '40x12+300+200'], env=env, stderr=log)
+            until('a window of one colour', lambda: window('yesterdesk-plain'))
             time.sleep(1)
-            lies = output('xwininfo', '-id', window('memphix-plain'))
+            lies = output('xwininfo', '-id', window('yesterdesk-plain'))
             x, y = (int(re.search(rf'Absolute upper-left {axis}: +(-?\d+)', lies)[1]) + 150 for axis in 'XY')
             build_program(home, home / 'm/Windows98/SAVER.EXE', SAVER, KERNEL32='Sleep@4 ExitProcess@4',
                           USER32='CreateWindowExA@48 GetDC@4 GetSystemMetrics@4 ShowWindow@8',
@@ -757,18 +757,18 @@ def run(home, machines):
             run_box()
             output('xdotool', 'type', r'C:\SAVER.EXE')
             key('Return')
-            until('the saver', lambda: window('memphix-saver') or 'memphix-saver' in output('xwininfo', '-root', '-tree'))
+            until('the saver', lambda: window('yesterdesk-saver') or 'yesterdesk-saver' in output('xwininfo', '-root', '-tree'))
             time.sleep(2)
             output('import', '-window', 'root', str(home / 'saver.png'))
             assert output('convert', str(home / 'saver.png'), '-format', f'%[hex:p{{{x},{y}}}]', 'info:').startswith('204060'), 'the saver has an empty box for a Linux window'
-            until('the saver ends', lambda: 'memphix-saver' not in output('xwininfo', '-root', '-tree'))
+            until('the saver ends', lambda: 'yesterdesk-saver' not in output('xwininfo', '-root', '-tree'))
             plain.terminate()
             plain.wait()
         # The middle button pastes nothing, but the program still gets the click.
         middle = subprocess.Popen([sys.executable, '-c', MIDDLE, home / 'middle'], env=env, stderr=log)
-        until('the window to click', lambda: window('memphix-middle'))
+        until('the window to click', lambda: window('yesterdesk-middle'))
         time.sleep(2)
-        text = output('xwininfo', '-id', window('memphix-middle'))
+        text = output('xwininfo', '-id', window('yesterdesk-middle'))
         x, y = (int(text.split(f'Absolute upper-left {axis}:')[1].split()[0]) for axis in 'XY')
         output('xdotool', 'mousemove', str(x + 80), str(y + 40), 'sleep', '.3', 'click', '2')
         until('the middle click arrives', lambda: read(home / 'middle'))
@@ -778,9 +778,9 @@ def run(home, machines):
         # A file dragged from a Linux program is copied, not opened.
         (home / 'dragged.txt').write_text('x')
         source = subprocess.Popen([sys.executable, '-c', DRAG, home / 'dragged.txt'], env=env, stderr=log)
-        until('the window to drag from', lambda: window('memphix-drag'))
+        until('the window to drag from', lambda: window('yesterdesk-drag'))
         time.sleep(2)
-        text = output('xwininfo', '-id', window('memphix-drag'))
+        text = output('xwininfo', '-id', window('yesterdesk-drag'))
         x, y = (int(text.split(f'Absolute upper-left {axis}:')[1].split()[0]) for axis in 'XY')
         output('xdotool', 'mousemove', str(x + 50), str(y + 40), 'sleep', '.3', 'mousedown', '1')
         for step in range(1, 13):
@@ -797,7 +797,7 @@ def run(home, machines):
         # moved to Programs stays, and one that is there from before goes to its folder.
         (home / 'm/Windows98/MENU.BAT').write_bytes(b'cd "\\WINDOWS\\Start Menu\\Programs"\r\ndel "Test Viewer.lnk"\r\nmove "Accessories\\Entertainment\\Put Back.lnk" .\r\n'
                                                      b'move "Games\\Once Loose.lnk" .\r\nregedit /s C:\\MENU.REG\r\n')
-        (home / 'm/Windows98/MENU.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Memphix\\Start Menu]\r\n"once.desktop"="1"\r\n')
+        (home / 'm/Windows98/MENU.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\YesterDesk\\Start Menu]\r\n"once.desktop"="1"\r\n')
         assert (sound / 'Put Back.lnk').exists() and (menu / 'Games/Once Loose.lnk').exists(), sorted(menu.rglob('*'))
         writes = read(home / 'log').count(b'Registry write name=once.desktop ')
         run_box()
@@ -907,7 +907,7 @@ def run(home, machines):
             key(name)
             time.sleep(2)
         # The question about Linux programs has the dots of Windows behind it too.
-        assert output('xdotool', 'search', '--name', '^Memphix$'), 'no question'
+        assert output('xdotool', 'search', '--name', '^YesterDesk$'), 'no question'
         assert sorted(dots('300+250')) == [0] * 3 + [255] * 3, 'the question is not dimmed'
         # "No" goes on with everything there, the volume icon too.
         key('alt+n')

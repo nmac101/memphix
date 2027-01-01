@@ -40,7 +40,7 @@ start of the computer.
 
 - **Windows file sharing.** Network Neighborhood, `\\server\share`, `net use`
   and shared folders and printers of Windows itself need the Client for
-  Microsoft Networks and NetBIOS, which Memphix does not have. Even with them,
+  Microsoft Networks and NetBIOS, which YesterDesk does not have. Even with them,
   Windows 98 could not talk to most servers of today: it knows only the first
   version of SMB, which Windows and Samba have switched off. Mount the share
   in Linux as described above.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build build/Neo98.AppDir, the program folder of the package (tools/memphix_deb.py), without original Windows files."""
+"""Build build/Neo98.AppDir, the program folder of the package (tools/yesterdesk_deb.py), without original Windows files."""
 import argparse
 import json
 import os
@@ -124,10 +124,10 @@ def package(no_build=False):
 
     for name in SETUP_FILES: shutil.copy2(ROOT / 'tools' / name, scripts / name)
     shutil.copytree(ROOT / 'tools/direct_setup', scripts / 'direct_setup', ignore=shutil.ignore_patterns('__pycache__'))
-    for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL', 'MEMPHIXL.DLL'):
+    for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'YDESKU.DLL', 'YDESKL.DLL'):
         shutil.copy2(ROOT / 'build/host-devices' / name, staging / 'usr/share/neo98' / name)
     # The desktop session (docs/DESKTOP-SESSION.md).
-    shutil.copytree(ROOT / 'tools/memphix', staging / 'usr/share/memphix', ignore=shutil.ignore_patterns('*.cab'))
+    shutil.copytree(ROOT / 'tools/yesterdesk', staging / 'usr/share/yesterdesk', ignore=shutil.ignore_patterns('*.cab'))
     install_soundfont(staging / 'usr/share/neo98')
     launcher = staging / 'AppRun'; launcher.write_text(LAUNCHER); launcher.chmod(0o755)
     shutil.copy2(ROOT / 'COPYING', staging / 'COPYING')

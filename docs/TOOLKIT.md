@@ -1,15 +1,15 @@
 # Windows for your own programs
 
-A Linux program in a Memphix session can show windows made of the controls of
+A Linux program in a YesterDesk session can show windows made of the controls of
 Windows 98 itself: no look-alike, but `BUTTON`, `EDIT`, `LISTBOX` and the rest,
 created by `LINUX.EXE` inside Windows. They follow the colours and fonts of Display
 Properties, have the keyboard of Windows (Tab, Alt and a letter, Enter, Escape) and
-can be read by `memphix-mcp` like any other window. The windows of Memphix itself
+can be read by `yesterdesk-mcp` like any other window. The windows of YesterDesk itself
 are made this way: the frame rate limit, the settings, a COM port, the choice of
 what to share and the question of a language model.
 
 A window is a few lines of text. No library is needed, only the command
-`memphix-window` or a call over D-Bus.
+`yesterdesk-window` or a call over D-Bus.
 
 ```sh
 cat > hello <<'END'
@@ -22,7 +22,7 @@ button OK name=ok default
 button Cancel name=cancel cancel
 end
 END
-memphix-window hello
+yesterdesk-window hello
 ```
 
 It prints what the user does, one `NAME=VALUE` a line, and last the button:
@@ -65,7 +65,7 @@ bytes in a text; characters that the ANSI letters of Windows lack become `?`.
 
 ## Changes while it is open
 
-Lines on the standard input of `memphix-window FILE`:
+Lines on the standard input of `yesterdesk-window FILE`:
 
 ```
 set bar value=40 text="Copying..." enabled=1
@@ -77,8 +77,8 @@ close
 
 ## D-Bus
 
-On the session bus, name and interface `io.github.nmac101.Memphix.Toolkit`, object
-`/io/github/nmac101/Memphix/Toolkit`:
+On the session bus, name and interface `io.github.nmac101.YesterDesk.Toolkit`, object
+`/io/github/nmac101/YesterDesk/Toolkit`:
 
 - `Open(s description) -> (u window)`
 - `Change(u window, s line)`, a `set` or `items` line
@@ -87,7 +87,7 @@ On the session bus, name and interface `io.github.nmac101.Memphix.Toolkit`, obje
   with `closed` the name is the button or empty
 
 The windows of a caller close when it leaves the bus. An error
-(`io.github.nmac101.Memphix.Toolkit.Error`) says which line is wrong.
+(`io.github.nmac101.YesterDesk.Toolkit.Error`) says which line is wrong.
 
 ## What cannot use it
 

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=HTML Help
+Comment=Shows help files
+Exec=/opt/yesterdesk/AppRun --open-in hh --open-host %f
+Type=Application
+NoDisplay=true
+MimeType=application/vnd.ms-htmlhelp;

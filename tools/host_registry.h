@@ -182,13 +182,13 @@ inline void StartDesktopSession(Registry::Store &store, const char *user, const 
     static const char program[] = "C:\\WINDOWS\\welcome.exe";
     const unsigned done = 1;
     unsigned mark = 0;
-    if (!store.Open(store.roots[2], "Software\\Memphix", true, mark, created) && store.Query(mark, "Names", value))
+    if (!store.Open(store.roots[2], "Software\\YesterDesk", true, mark, created) && store.Query(mark, "Names", value))
     {
         RenameDevices(store, store.roots[2]); RenameDevices(store, store.roots[3]);
         store.DeleteKey(store.roots[2], "System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Midi\\Ports\\NEO98 MIDI Synth");
         store.Set(mark, "Names", 4, &done, sizeof done);
     }
-    if (!store.Open(store.roots[2], "Software\\Memphix", true, mark, created) && store.Query(mark, "Welcome", value) &&
+    if (!store.Open(store.roots[2], "Software\\YesterDesk", true, mark, created) && store.Query(mark, "Welcome", value) &&
         !store.Open(store.roots[2], "Software\\Microsoft\\Windows\\CurrentVersion\\Run", true, key, created) &&
         !store.Set(key, "Welcome", 1, program, sizeof program))
         store.Set(mark, "Welcome", 4, &done, sizeof done);

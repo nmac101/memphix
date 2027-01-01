@@ -21,7 +21,7 @@ inline std::string DataDirectory()
 }
 // Where Setup puts a new drive C:. An installed one stays where it is: the
 // settings keep its path (FirstRun).
-inline std::string DefaultMachine() { return HostSettings::Home() + "/.memphix/Windows98"; }
+inline std::string DefaultMachine() { return HostSettings::Home() + "/.yesterdesk/Windows98"; }
 inline bool Valid(const std::string &root)
 {
     for (const char *name : {"WINDOWS/EXPLORER.EXE", "WINDOWS/SYSTEM.DAT", "WINDOWS/USER.DAT", "WINDOWS/FONTS/VGAFIX.FON"})

@@ -25,8 +25,8 @@ inline constexpr Action Actions[] = {
     {XF86XK_Calculator, Program, "C:\\WINDOWS\\CALC.EXE"},
     {XF86XK_Explorer, Program, "C:\\WINDOWS\\EXPLORER.EXE"}, {XF86XK_MyComputer, Program, "C:\\WINDOWS\\EXPLORER.EXE"},
     {XF86XK_AudioMedia, Program, "C:\\Program Files\\Windows Media Player\\MPLAYER2.EXE"},
-    // The Microsoft MultiMedia Keyboard, by tools/memphix/59-memphix-keyboard.hwdb.
-    {XF86XK_Documents, Folder, "MEMPHIX_DOCUMENTS"}, {XF86XK_Launch7, Folder, "MEMPHIX_PICTURES"}, {XF86XK_Launch8, Folder, "MEMPHIX_MUSIC"},
+    // The Microsoft MultiMedia Keyboard, by tools/yesterdesk/59-yesterdesk-keyboard.hwdb.
+    {XF86XK_Documents, Folder, "YESTERDESK_DOCUMENTS"}, {XF86XK_Launch7, Folder, "YESTERDESK_PICTURES"}, {XF86XK_Launch8, Folder, "YESTERDESK_MUSIC"},
     {XF86XK_Messenger, Messenger}, {XF86XK_Launch9, LogOff},
     {XF86XK_Tools, Program, "C:\\Program Files\\Windows Media Player\\MPLAYER2.EXE"},
 };
@@ -89,7 +89,7 @@ inline void Player(GDBusConnection *bus, Kind kind)
 // logind sets the brightness for whoever sits at the computer, without root.
 inline void Brightness(int percent)
 {
-    const char *root = getenv("MEMPHIX_BACKLIGHT");
+    const char *root = getenv("YESTERDESK_BACKLIGHT");
     std::error_code error;
     for (const auto &entry : std::filesystem::directory_iterator(root ? root : "/sys/class/backlight", error))
     {

@@ -6,7 +6,7 @@ card drew it, without reading it back.
 tools/glide_fixture.c draws its patches again and again, under a gamma of the
 card. The screen of an X server of its own and the screenshot of the host, whose
 bytes are read back on demand, have the pictures of a run that copies them all
-(MEMPHIX_NO_SCANOUT). A copy has the 16 bits of the display mode,
+(YESTERDESK_NO_SCANOUT). A copy has the 16 bits of the display mode,
 the card's picture all of its colours: a step of 16 bits is no difference.
 
     build/analysis-venv/bin/python tools/test_glide_direct_host.py [--no-build]
@@ -73,7 +73,7 @@ def main():
     try:
         time.sleep(1)
         shown, shot, screen = run(binary, out, drive, 'direct')
-        copied, copy_shot, copy = run(binary, out, drive, 'copy', MEMPHIX_NO_SCANOUT='1')
+        copied, copy_shot, copy = run(binary, out, drive, 'copy', YESTERDESK_NO_SCANOUT='1')
     finally:
         server.kill()
     colours = len({screen[2][i:i + 3] for i in range(0, len(screen[2]), 3)})

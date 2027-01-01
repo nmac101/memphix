@@ -163,7 +163,7 @@ inline std::string Make(const Strikes &from, bool bold, const std::string &famil
     Writer &name = table["name"];
     const std::string style = bold ? "Bold" : "Regular", full = family + (bold ? " Bold" : "");
     std::string script; for (const char c : full) if (c != ' ') script += c;
-    const std::pair<int, std::string> names[] = {{1, family}, {2, style}, {3, "Memphix " + full}, {4, full}, {5, "Version 1.0"}, {6, script}};
+    const std::pair<int, std::string> names[] = {{1, family}, {2, style}, {3, "YesterDesk " + full}, {4, full}, {5, "Version 1.0"}, {6, script}};
     name.Word(0); name.Word(6); name.Word(6 + 6 * 12);
     int where = 0;
     for (const auto &[id, text] : names) { for (const int v : {3, 1, 0x409, id, int(text.size()) * 2, where}) name.Word(v); where += int(text.size()) * 2; }

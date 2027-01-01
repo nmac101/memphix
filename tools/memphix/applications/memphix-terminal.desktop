@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Linux Prompt
-Comment=Linux commands in a window like the MS-DOS Prompt
-Exec=/opt/memphix/usr/share/memphix/bin/x-terminal-emulator
-Icon=utilities-terminal
-Type=Application
-Categories=System;TerminalEmulator;
-OnlyShowIn=Memphix;

@@ -18,14 +18,14 @@ class PackageTest(unittest.TestCase):
                 path = root / 'tools' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('')
-            for name in ('tools/direct_setup', 'tools/memphix', 'LICENSES'):
+            for name in ('tools/direct_setup', 'tools/yesterdesk', 'LICENSES'):
                 (root / name).mkdir()
             for name in ('COPYING', 'THIRD_PARTY.md',
                          'third_party/dosbox-pure/LICENSE', 'core.so'):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('')
-            for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL'):
+            for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'YDESKU.DLL'):
                 path = root / 'build/host-devices' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'device')

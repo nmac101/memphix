@@ -137,7 +137,7 @@ class Panel
     bool Ask(const std::string &title, const std::string &script, const std::vector<std::string> &arguments)
     {
         if (asking) return false;
-        const char *own = getenv("MEMPHIX_TERMINAL");
+        const char *own = getenv("YESTERDESK_TERMINAL");
         gchar *terminal = g_find_program_in_path(own ? own : "xterm");
         if (!terminal) { fprintf(stderr, "NEO98 desktop: no terminal to ask for the password in\n"); return false; }
         const std::string whole = "root() { if [ \"$(id -u)\" = 0 ]; then \"$@\"; elif command -v sudo >/dev/null 2>&1 && id -nG | grep -qwE 'sudo|wheel|admin'; then sudo -- \"$@\";\n"
@@ -150,7 +150,7 @@ class Panel
         for (const auto &word : words) list.push_back(const_cast<gchar *>(word.c_str()));
         list.push_back(nullptr);
         gchar **variables = g_get_environ();
-        if (const char *path = getenv("MEMPHIX_PATH")) variables = g_environ_setenv(variables, "PATH", path, TRUE);
+        if (const char *path = getenv("YESTERDESK_PATH")) variables = g_environ_setenv(variables, "PATH", path, TRUE);
         GError *error = nullptr;
         bool started = false;
         std::thread([&] { started = g_spawn_async(nullptr, list.data(), variables, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr, &asking, &error); }).join();
@@ -557,7 +557,7 @@ class Panel
         if (!New("sounds", all)) return false;
         namespace fs = std::filesystem;
         std::error_code error;
-        const fs::path theme = fs::path(g_get_user_data_dir()) / "sounds/Memphix";
+        const fs::path theme = fs::path(g_get_user_data_dir()) / "sounds/YesterDesk";
         fs::remove_all(theme, error); fs::create_directories(theme / "stereo", error);
         noise = false;
         for (size_t i = 0; i < files.size(); ++i)
@@ -568,7 +568,7 @@ class Panel
                 if (path.empty()) g_file_set_contents((theme / "stereo" / (name + ".disabled")).c_str(), "", 0, nullptr);
                 else { fs::create_symlink(fs::absolute(path, error), theme / "stereo" / (name + ".wav"), error); noise = true; }
         }
-        g_file_set_contents((theme / "index.theme").c_str(), "[Sound Theme]\nName=Memphix\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n", -1, nullptr);
+        g_file_set_contents((theme / "index.theme").c_str(), "[Sound Theme]\nName=YesterDesk\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n", -1, nullptr);
         return true;
     }
     // GTK 3 plays them with a module, and complains in every program when told
@@ -594,7 +594,7 @@ public:
     void Start(Display *to)
     {
         display = to;
-        const char *folder = getenv("MEMPHIX_CONFIG");
+        const char *folder = getenv("YESTERDESK_CONFIG");
         config = folder ? folder : g_get_user_config_dir();
         // Windows darkens the screen, not the X server; and SDL, which keeps it lit
         // as if someone touched a key twice a minute, must not.
@@ -632,9 +632,9 @@ public:
         const int blink = Number(User, "Control Panel\\Desktop", "CursorBlinkRate", 500);
         numbers = {{"Net/DoubleClickTime", int(User::GetDoubleClickTime())}, {"Net/CursorBlink", blink > 0}, {"Net/CursorBlinkTime", 2 * std::max(100, blink)},
                    {"Net/DndDragThreshold", 4}, {"Net/EnableEventSounds", noise}};
-        strings = {{"Net/SoundThemeName", "Memphix"}};
+        strings = {{"Net/SoundThemeName", "YesterDesk"}};
         static const bool module = Module();
-        static const std::string own = [] { const char *path = getenv("MEMPHIX_GTK_MODULE"); return std::string(path && !::access(path, R_OK) ? path : ""); }();
+        static const std::string own = [] { const char *path = getenv("YESTERDESK_GTK_MODULE"); return std::string(path && !::access(path, R_OK) ? path : ""); }();
         if (module || !own.empty()) strings["Gtk/Modules"] = (module ? "canberra-gtk-module" : "") + std::string(module && !own.empty() ? ":" : "") + own;
         kde = "DoubleClickInterval=" + std::to_string(User::GetDoubleClickTime()) + "\nCursorBlinkRate=" + std::to_string(blink > 0 ? 2 * blink : 0) +
               "\nWheelScrollLines=" + std::to_string(std::max(1, std::min(20, int(User::SystemSettings().wheel_lines)))) + "\n";

@@ -3,10 +3,10 @@
 // host_setup_linux.h on a full screen in the text mode of DOS, 80 columns by 25
 // lines, as the first half of Windows 98's own Setup looks. The monitor is in
 // the mode of that time, 720x400, where it has it; nothing is ever enlarged.
-// Other versions of Windows (memphix/memphix-nt) have the same screen.
+// Other versions of Windows (yesterdesk/yesterdesk-nt) have the same screen.
 #pragma once
 #include "host_setup_linux.h"
-#include "memphix/vga_font.h"
+#include "yesterdesk/vga_font.h"
 #include "host_monitor_mode_linux.h"
 #include <linux/input.h>
 #include <gdk/gdkkeysyms.h>
@@ -89,7 +89,7 @@ private:
         return write(pc_speaker, &event, sizeof event) == ssize_t(sizeof event);
     }
     // From the PC speaker, if there is one and this user may sound it
-    // (memphix/70-memphix-speaker.rules), else the same from the sound card.
+    // (yesterdesk/70-yesterdesk-speaker.rules), else the same from the sound card.
     void Beep()
     {
         constexpr int Rate = 22050, Hertz = 800;

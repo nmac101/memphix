@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Windows 98
+Comment=Windows 98 as the desktop, for Windows and Linux programs
+Exec=/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-session --login
+Type=Application
+DesktopNames=YesterDesk

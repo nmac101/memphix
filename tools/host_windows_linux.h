@@ -372,8 +372,8 @@ class Screen
             const std::string name = Class(hwnd);
             if (name == "Progman") continue;
             // Without a frame its Linux window has just gone.
-            if (name == "MemphixProxy" && !Frame(hwnd)) continue;
-            if (name == "MemphixProxy" && Whole(hwnd))
+            if (name == "YesterDeskProxy" && !Frame(hwnd)) continue;
+            if (name == "YesterDeskProxy" && Whole(hwnd))
             {
                 // It has the screen for itself (Desktop::Follow), over the taskbar and all that stays on top.
                 stack.insert(stack.begin(), Frame(hwnd));
@@ -529,7 +529,7 @@ public:
         // A minimized window stays in the lists: one that starts so has its window for that.
         if (Active())
             for (unsigned hwnd = User::GetTopWindow(0); look && hwnd; hwnd = User::GetWindow(hwnd, 2))
-                if ((User::Style(hwnd) & 0x30c00000u) == 0x30c00000u && !panes.count(hwnd) && !Frame(hwnd) && Class(hwnd) != "MemphixProxy") Make(hwnd);
+                if ((User::Style(hwnd) & 0x30c00000u) == 0x30c00000u && !panes.count(hwnd) && !Frame(hwnd) && Class(hwnd) != "YesterDeskProxy") Make(hwnd);
         for (auto &[hwnd, p] : panes)
         {
             if (Drawing(hwnd) || p.foreign) continue;

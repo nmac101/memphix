@@ -5,7 +5,7 @@
 // shortcut: an open Qt program keeps its colours until it starts again; Qt hears
 // of new ones from the settings portal alone.
 //   Qt 5, 6  its own "Windows" style, coloured by the kdeglobals of $XDG_CONFIG_DIRS,
-//            and over it tools/memphix/qt_style.cpp, where that is installed
+//            and over it tools/yesterdesk/qt_style.cpp, where that is installed
 #pragma once
 #include "control_art.h"
 #include "host_names_linux.h"
@@ -138,7 +138,7 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
 // GTK keeps a theme it has read under its name, so each scheme has its own.
 inline std::string Name(const Scheme &scheme)
 {
-    char out[24]; snprintf(out, sizeof out, "Memphix-%08x", scheme.Hash());
+    char out[24]; snprintf(out, sizeof out, "YesterDesk-%08x", scheme.Hash());
     return out;
 }
 // themes: ~/.themes; sheet: the text of gtk.css; config: the folder of the session.
@@ -179,7 +179,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     snprintf(line, sizeof line, "}\nstyle \"menu\" {\n  bg[PRELIGHT] = \"#%06x\"\n  fg[PRELIGHT] = \"#%06x\"\n}\nclass \"GtkWidget\" style \"windows\"\nwidget_class \"*<GtkMenuItem>*\" style \"menu\"\n", c[13] & 0xffffff, c[14] & 0xffffff);
     if (!Put(theme / "gtk-2.0/gtkrc", rc + line)) return false;
     // Qt
-    std::string kde = "[KDE]\nwidgetStyle=Windows\n" + behaviour + "[Icons]\nTheme=Memphix-Icons\n[General]\n";
+    std::string kde = "[KDE]\nwidgetStyle=Windows\n" + behaviour + "[Icons]\nTheme=YesterDesk-Icons\n[General]\n";
     const auto font = [](const Font &f) { return f.face + "," + f.Points() + ",-1,5," + (f.bold ? "75" : "50") + "," + (f.italic ? "1" : "0") + ",0,0,0,0\n"; };
     kde += "font=" + font(scheme.message) + "toolBarFont=" + font(scheme.message) + "smallestReadableFont=" + font(scheme.message) + "menuFont=" + font(scheme.menu);
     const auto group = [&](const char *name, int back, int text) {
@@ -191,12 +191,12 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     std::string shades;
     for (const auto &[name, i] : {std::pair<const char *, int>{"light", 20}, {"midlight", 22}, {"dark", 16}, {"shadow", 21}, {"gray", 17}})
     { snprintf(line, sizeof line, "%s=#%06x\n", name, c[i] & 0xffffff); shades += line; }
-    if (!Put(config / "kdeglobals", kde) || !Put(config / "memphix-qt.ini", shades)) return false;
+    if (!Put(config / "kdeglobals", kde) || !Put(config / "yesterdesk-qt.ini", shades)) return false;
     // Those of the schemes before; a program that has one keeps it in memory.
     for (const auto &entry : fs::directory_iterator(themes, error))
     {
         const std::string name = entry.path().filename();
-        if (name.size() == 16 && !name.compare(0, 8, "Memphix-") && name != Name(scheme)) fs::remove_all(entry.path(), error);
+        if (name.size() == 16 && !name.compare(0, 8, "YesterDesk-") && name != Name(scheme)) fs::remove_all(entry.path(), error);
     }
     return true;
 }
@@ -301,8 +301,8 @@ public:
 // `strings` and `numbers` are of the Control Panel (LinuxControl::Panel).
 inline void Tell(Settings &settings, Display *display, const Scheme &scheme, std::map<std::string, std::string> strings, std::map<std::string, int> numbers)
 {
-    strings.insert({{"Net/ThemeName", Name(scheme)}, {"Net/IconThemeName", "Memphix-Icons"}, {"Gtk/FontName", scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()},
-        {"Gtk/CursorThemeName", "Memphix"}, {"Gtk/DecorationLayout", "icon:minimize,maximize,close"}});
+    strings.insert({{"Net/ThemeName", Name(scheme)}, {"Net/IconThemeName", "YesterDesk-Icons"}, {"Gtk/FontName", scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()},
+        {"Gtk/CursorThemeName", "YesterDesk"}, {"Gtk/DecorationLayout", "icon:minimize,maximize,close"}});
     numbers.insert({{"Gtk/OverlayScrolling", 0}, {"Gtk/PrimaryButtonWarpsSlider", 0}, {"Gtk/EnableAnimations", 0}, {"Gtk/DialogsUseHeader", 0}, {"Gtk/CursorThemeSize", 32}, {"Xft/DPI", 96 * 1024}});
     settings.Publish(display, strings, numbers);
 }

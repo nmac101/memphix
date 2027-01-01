@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Memphix in a window (memphix-session --window) on a copy of a set up machine:
+"""YesterDesk in a window (yesterdesk-session --window) on a copy of a set up machine:
 the desktop comes up inside it, nobody without its cookie may draw there, and
 closing the window ends the session with the settings saved.
 
@@ -37,12 +37,12 @@ def main():
         home = Path(folder)
         subprocess.run(['cp', '-r', '--reflink=auto', sys.argv[1], home / 'm'], check=True)
         (home / 'run').mkdir(mode=0o700)
-        (home / 'm/Windows98/K.REG').write_text('REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\MemphixKept]\r\n"a"="b"\r\n')
+        (home / 'm/Windows98/K.REG').write_text('REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\YesterDeskKept]\r\n"a"="b"\r\n')
         reader, writer = os.pipe()
         server = subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1280x960x24'], pass_fds=[writer], stderr=subprocess.DEVNULL)
         outside = ':' + os.read(reader, 9).decode().strip()
         env = dict(os.environ, HOME=folder, XDG_CONFIG_HOME=str(home / 'config'), XDG_DATA_HOME=str(home / 'data'), XDG_RUNTIME_DIR=str(home / 'run'),
-                   TMPDIR=folder, DISPLAY=outside, MEMPHIX_HOST=str(ROOT / 'build/native-app/neo98-host'), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
+                   TMPDIR=folder, DISPLAY=outside, YESTERDESK_HOST=str(ROOT / 'build/native-app/neo98-host'), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
         session = None
 
         def output(*command, **more):
@@ -50,9 +50,9 @@ def main():
 
         try:
             with (home / 'log').open('wb') as log:
-                session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--window', '--drive-c', home / 'm/Windows98'],
+                session = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-session', '--window', '--drive-c', home / 'm/Windows98'],
                                            env=env, stdout=log, stderr=log)
-            window = until('the window', lambda: output('xdotool', 'search', '--name', '^Memphix')).split()[0]
+            window = until('the window', lambda: output('xdotool', 'search', '--name', '^YesterDesk')).split()[0]
             cookie = str(until('the cookie', lambda: next(home.glob('tmp.*/auth'), None)))
             inside = until('its display', lambda: next((':' + line.split()[0].rsplit(':', 1)[1] for line in output('xauth', '-f', cookie, 'list').splitlines()
                                                         if not line.split()[0].endswith(':0')), None))
@@ -65,16 +65,16 @@ def main():
             assert '1024 792' == inner('xdotool', 'getdisplaygeometry'), 'no room for the menu bar'
             for _ in range(2):
                 inner('xdotool', 'mousemove', '16', '12', 'click', '1', 'sleep', '.7', 'key', 'Left', 'sleep', '.3', 'key', 'Up', 'Return')
-                until('About', lambda: inner('xdotool', 'search', '--name', '^About Memphix$'))
+                until('About', lambda: inner('xdotool', 'search', '--name', '^About YesterDesk$'))
                 time.sleep(1)
                 inner('xdotool', 'key', 'Escape') # the keyboard is its own
-                until('it closed', lambda: not inner('xdotool', 'search', '--name', '^About Memphix$'))
+                until('it closed', lambda: not inner('xdotool', 'search', '--name', '^About YesterDesk$'))
             for keys in (('key', 'super+r'), ('type', '--delay', '30', r'regedit /s C:\K.REG'), ('key', 'Return')):
                 output('xdotool', *keys, DISPLAY=inside, XAUTHORITY=cookie)
                 time.sleep(1.5)
             output('xdotool', 'windowkill', window)
             session.wait(20)
-            assert b'MemphixKept' in (home / 'm/Windows98.registry').read_bytes(), 'the settings are lost'
+            assert b'YesterDeskKept' in (home / 'm/Windows98.registry').read_bytes(), 'the settings are lost'
             assert not list(home.glob('tmp.*')), 'the cookie stays behind'
         except BaseException:
             sys.stderr.write((home / 'log').read_text(errors='replace')[-2000:])

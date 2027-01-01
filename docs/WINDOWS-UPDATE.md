@@ -1,7 +1,7 @@
 # Windows Update
 
 **Start > Windows Update** opens `http://windowsupdate.microsoft.com` in
-Internet Explorer, as Windows 98 did. In the desktop session Memphix itself
+Internet Explorer, as Windows 98 did. In the desktop session YesterDesk itself
 answers that address, and the updates are those of the Linux packages of the
 computer: of Debian's `apt` and of Flatpak, whichever are there.
 
@@ -10,17 +10,17 @@ computer: of Debian's `apt` and of Flatpak, whichever are there.
 `WUPDMGR.EXE` only opened the address. The site was plain HTML with script; the
 work was done by an ActiveX control the pages called `Wuv3is`
 (`{CEBC955E-58AF-11D2-A30A-00A0C903492B}`): it gave them the catalogue as a
-table, took the choices, installed them and told how it went. Memphix keeps this
+table, took the choices, installed them and told how it went. YesterDesk keeps this
 division:
 
 | Part | What it does |
 | --- | --- |
 | `tools/host_net.h` | answers the name for Windows programs with an address of its own; no port is open on the computer |
 | `tools/host_update_linux.h` | starts the site when it is first asked for, and registers the control |
-| `tools/memphix/windows-update/server` | serves the pages, and answers the control from `apt` and `flatpak` |
-| `tools/host_devices/update.c` | `MEMPHIXU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
-| `tools/memphix/windows-update/pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
-| `tools/memphix/windows-update/unbranded/` | pages of Memphix's own in their manner |
+| `tools/yesterdesk/windows-update/server` | serves the pages, and answers the control from `apt` and `flatpak` |
+| `tools/host_devices/update.c` | `YDESKU.DLL`, a control with the methods of `Wuv3is`, and the progress window |
+| `tools/yesterdesk/windows-update/pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
+| `tools/yesterdesk/windows-update/unbranded/` | pages of YesterDesk's own in their manner |
 
 The addresses are those of Microsoft's site, as the Internet Archive has them. The
 home page `http://windowsupdate.microsoft.com/` has a frame with
@@ -28,7 +28,7 @@ home page `http://windowsupdate.microsoft.com/` has a frame with
 `R1150/V31site/default.htm`, and that to `R1150/V31site/x86/w98/en/Ie5/`.
 
 Looking for updates needs no password: the lists are refreshed in
-`~/.cache/memphix/windows-update`. What has a fix from the archive of security
+`~/.cache/yesterdesk/windows-update`. What has a fix from the archive of security
 updates is a **Critical Update**, also when a later version brings it or it is
 installed already; the kernel, firmware and graphics are **Device Drivers**, the
 rest is **Recommended Updates**. Packages built from one source are one entry.
@@ -40,7 +40,7 @@ download and of the installation. The password is asked for in Windows 98's own
 times at most. **Cancel** stops it until the packages are all here; then `apt`
 installs and is not interrupted. No other question is asked: a settings file that
 was changed stays as it is, and an update that would remove a package fails. What
-`apt` and Flatpak said is in `~/.cache/memphix/windows-update/install.log`.
+`apt` and Flatpak said is in `~/.cache/yesterdesk/windows-update/install.log`.
 
 Programs of Flatpak, the user's own and those of all users, are **Recommended
 Updates** and their graphics drivers **Device Drivers**; Flatpak does not tell which
@@ -51,7 +51,7 @@ asked again after 15 minutes.
 ## Other pages
 
 The pages can be replaced. Put the files of a site in
-`~/.config/memphix/windows-update/`. They are used from the next page on,
+`~/.config/yesterdesk/windows-update/`. They are used from the next page on,
 unchanged, instead of the bundled ones; remove them to have those back. Nothing
 is to be edited:
 
@@ -61,13 +61,13 @@ is to be edited:
 - `v3.windowsupdaterestored.com` in the text of a page is read as
   `windowsupdate.microsoft.com`, and its other versions as Microsoft's `v4.` and so on.
 - Programs (`.cab`, `.exe`, `.dll`...) are not given out. The control is the one
-  of Memphix, under the class of Microsoft's and under that of Windows Update
+  of YesterDesk, under the class of Microsoft's and under that of Windows Update
   Restored (`{93DBD055-B6A6-4E26-922C-B3B1D567ADA0}`).
 
-To have Memphix's own pages, copy the files of `unbranded` there.
+To have YesterDesk's own pages, copy the files of `unbranded` there.
 
 A change to a page shows with the next Refresh in Internet Explorer. With
-`MEMPHIX_UPDATE_LOG=1` in the environment of the session, the log has every request
+`YESTERDESK_UPDATE_LOG=1` in the environment of the session, the log has every request
 with the page it came from. `python3 tools/test_windows_update.py` tests the server
 without Windows.
 

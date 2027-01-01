@@ -39,7 +39,7 @@ def main():
     if missing:
         print('DOS setup: skipped, missing ' + ', '.join(missing))
         return
-    with tempfile.TemporaryDirectory(prefix='memphix-test-') as folder:
+    with tempfile.TemporaryDirectory(prefix='yesterdesk-test-') as folder:
         run(Path(folder))
     print('DOS setup: ok')
 
@@ -55,10 +55,10 @@ def run(home):
                               pass_fds=[writer], stderr=subprocess.DEVNULL)
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / 'data'), XDG_CONFIG_HOME=str(home / 'config'),
                XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), NEO98_APP_MODE='1',
-               NEO98_SETUP_SCRIPT=str(home / 'installer.py'), MEMPHIX_HOST=str(HOST), SDL_AUDIODRIVER='disk', SDL_DISKAUDIOFILE=str(home / 'sound'))
+               NEO98_SETUP_SCRIPT=str(home / 'installer.py'), YESTERDESK_HOST=str(HOST), SDL_AUDIODRIVER='disk', SDL_DISKAUDIOFILE=str(home / 'sound'))
     for name in ('DBUS_SESSION_BUS_ADDRESS', 'NEO98_WIN98_ROOT', 'NEO98_SETTINGS_DIR'):
         env.pop(name, None)
-    session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    session = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-session'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def keys(*names):
         for name in names:
@@ -98,7 +98,7 @@ def run(home):
             keys('Return')  # five letters: stays on the page
             subprocess.run(['xdotool', 'type', '--', '-'.join([''] + ['ab1cd'] * 4)], env=env, check=True)
             keys('Return', 'Return')
-            assert calls(1 if key == 'WRONG' else 2) == ['auto', str(image), str(home / '.memphix/Windows98'), key + 'AB1CD' * 4]
+            assert calls(1 if key == 'WRONG' else 2) == ['auto', str(image), str(home / '.yesterdesk/Windows98'), key + 'AB1CD' * 4]
             if key == 'WRONG':
                 time.sleep(1)
                 keys('Return', *['BackSpace'] * 25)

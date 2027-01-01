@@ -1,2 +1,0 @@
-# The user at this computer may sound the PC speaker (Memphix's Setup beeps).
-SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="PC Speaker", TAG+="uaccess"

@@ -284,7 +284,7 @@ int main(int argc, char **argv)
     {
         // The desktop of Windows is as large as the screen, one pixel for one.
         LinuxGtk::bare = true;
-        if (const char *bar = getenv("MEMPHIX_WINDOWED")) LinuxGtk::bar_height = atoi(bar);
+        if (const char *bar = getenv("YESTERDESK_WINDOWED")) LinuxGtk::bar_height = atoi(bar);
         usable = LinuxDesktop::Desktop::Screen();
         X86::Application::SetHostDisplay(usable.w, usable.h, false);
     }
@@ -445,7 +445,7 @@ int main(int argc, char **argv)
         if (SDL_GetWindowWMInfo(window.get(), &wm) && wm.subsystem == SDL_SYSWM_X11)
             vulkan_desktop = HostVulkan::AttachX11(wm.info.x11.display, wm.info.x11.window);
     }
-    if (gpu_backend && !strncmp(gpu_backend->Name(), "OpenGL", 6) && !getenv("MEMPHIX_NO_SCANOUT"))
+    if (gpu_backend && !strncmp(gpu_backend->Name(), "OpenGL", 6) && !getenv("YESTERDESK_NO_SCANOUT"))
     {
         SDL_SysWMinfo wm; SDL_VERSION(&wm.version);
         opengl_desktop = SDL_GetWindowWMInfo(window.get(), &wm) && wm.subsystem == SDL_SYSWM_X11 && HostOpenGL::AttachX11(wm.info.x11.window);
@@ -531,7 +531,7 @@ int main(int argc, char **argv)
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_RenderSetLogicalSize(renderer.get(), width, height);
     // The session on the monitor never stretches a picture; in a window it is not the monitor's mode that changes.
-    const bool whole_monitor = options.desktop_session && !getenv("MEMPHIX_WINDOWED");
+    const bool whole_monitor = options.desktop_session && !getenv("YESTERDESK_WINDOWED");
     SDL_RenderSetIntegerScale(renderer.get(), whole_monitor ? SDL_TRUE : SDL_FALSE);
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(nullptr, SDL_DestroyTexture), enlarged(nullptr, SDL_DestroyTexture);
     // The window of --window was closed, or X died: GTK would end here without saving.
@@ -663,7 +663,7 @@ int main(int argc, char **argv)
     std::string added_drive_d;
     std::map<char, std::string> changed_cdroms;
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
-    if (const char *config = options.desktop_session ? getenv("MEMPHIX_CONFIG") : nullptr) 
+    if (const char *config = options.desktop_session ? getenv("YESTERDESK_CONFIG") : nullptr) 
     {
         LinuxLook::Fonts(config, roots['C']);
         gchar *icons = nullptr;
@@ -693,11 +693,11 @@ int main(int argc, char **argv)
     hardware.floppy_changed=[&] { session.RefreshDos(&roots); };
     hardware.in_use=HostDosVm::InUse;
     // What was in the drives when an installer had Windows start again.
-    if (const char *images = getenv("MEMPHIX_IMAGES"))
+    if (const char *images = getenv("YESTERDESK_IMAGES"))
     {
         std::istringstream files(images); char letter = 0;
         for (std::string file; std::getline(files, file);) hardware.Insert(file, *session.app, letter);
-        unsetenv("MEMPHIX_IMAGES");
+        unsetenv("YESTERDESK_IMAGES");
     }
     session.RefreshDos(&roots);
     auto map_host_file = [&](const std::string &path, std::string &guest, bool writable) {
@@ -2144,7 +2144,7 @@ int main(int argc, char **argv)
                      ((session_end.requested ? session_end.flags : end_flags) & 2);
             dos_mode_next = (session_end.requested ? session_end.code : end_code) == X86::Application::SessionExitToDos;
             // Log Off ends the session as on every Linux desktop; Shut Down
-            // and Restart are for memphix-session to carry out.
+            // and Restart are for yesterdesk-session to carry out.
             const unsigned end = session_end.requested ? session_end.flags : end_flags;
             if (options.desktop_session && !(end & 0xb) && !dos_mode_next) reboot = false;
             relaunch = options.desktop_session && !dos_mode_next && X86::Application::SessionRestartsWindows();
@@ -2538,7 +2538,7 @@ int main(int argc, char **argv)
     if (options.desktop_session)
     {
         Files::System().Flush();
-        if (const std::string images = hardware.TakeImages(); reboot && !images.empty()) setenv("MEMPHIX_IMAGES", images.c_str(), 1);
+        if (const std::string images = hardware.TakeImages(); reboot && !images.empty()) setenv("YESTERDESK_IMAGES", images.c_str(), 1);
     }
     if (restart_pc) X86::Application::SystemExitHives();
     if (reboot)

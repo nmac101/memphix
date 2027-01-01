@@ -14,7 +14,7 @@
 
 namespace LinuxRobot
 {
-// Drawn for Memphix, in the 16 colours of Windows; '.' is see-through.
+// Drawn for YesterDesk, in the 16 colours of Windows; '.' is see-through.
 inline constexpr const char *Face[16] = {
     ".......KK.......",
     "......KRRK......",
@@ -118,7 +118,7 @@ inline void Show()
     XSetWindowAttributes with{}; with.override_redirect = True; with.event_mask = VisibilityChangeMask;
     window = XCreateWindow(display, DefaultRootWindow(display), at_x - Tip, at_y - Tip, Wide, High, 0, CopyFromParent, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWEventMask, &with);
-    XStoreName(display, window, "Memphix robot");
+    XStoreName(display, window, "YesterDesk robot");
     XShapeCombineRectangles(display, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
     frame = -1; Draw(0);
     XMapRaised(display, window); XFlush(display);

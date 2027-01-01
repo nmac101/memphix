@@ -273,13 +273,13 @@ inline bool CopyFile(const std::string &from, const std::string &to)
 }
 
 class Layered;
-// The folders of the Linux user the session gave Windows (memphix-session):
+// The folders of the Linux user the session gave Windows (yesterdesk-session):
 // Documents, Pictures and so on, which may be links to another disk.
 inline const std::vector<std::string> &UserFolders()
 {
     static const std::vector<std::string> folders = [] {
         std::vector<std::string> out;
-        for (const char *name : {"MEMPHIX_DOCUMENTS", "MEMPHIX_PICTURES", "MEMPHIX_MUSIC", "MEMPHIX_VIDEOS", "MEMPHIX_DOWNLOAD"})
+        for (const char *name : {"YESTERDESK_DOCUMENTS", "YESTERDESK_PICTURES", "YESTERDESK_MUSIC", "YESTERDESK_VIDEOS", "YESTERDESK_DOWNLOAD"})
             if (const char *path = getenv(name))
                 out.push_back(path);
         return out;
@@ -891,7 +891,7 @@ class Drive final : public Volume::Backend
     bool writable = true, shared = false, bin = true;
     HostTrash::Trash trash;
     std::unordered_map<std::string, std::string> settings; // desktop.ini by the folder on the disk
-    static constexpr const char *SettingsAttribute = "user.memphix.desktop.ini", *DosAttribute = "user.DOSATTRIB";
+    static constexpr const char *SettingsAttribute = "user.yesterdesk.desktop.ini", *SettingsBefore = "user.memphix.desktop.ini" /* from before the new name */, *DosAttribute = "user.DOSATTRIB";
     static constexpr const char *Bin = "RECYCLED";
     bool InBin(const std::string &relative) const { return bin && Same(relative, Bin); }
     bool Info(const Place &place) const { return writable && InBin(place.parent) && Same(place.name, "INFO2"); }
@@ -936,6 +936,7 @@ class Drive final : public Volume::Backend
         if (Info(place))
             return trash.Forget();
         removexattr(place.parent_host.c_str(), SettingsAttribute);
+        removexattr(place.parent_host.c_str(), SettingsBefore);
         settings.erase(place.parent_host);
     }
     static void Remember(Folder &folder, const std::string &name)
@@ -965,7 +966,8 @@ class Drive final : public Volume::Backend
         if (writable && InBin(folder.relative))
             Remember(folder, "INFO2");
         char text[65536];
-        const ssize_t size = getxattr(folder.host.c_str(), SettingsAttribute, text, sizeof text);
+        ssize_t size = getxattr(folder.host.c_str(), SettingsAttribute, text, sizeof text);
+        if (size < 0) size = getxattr(folder.host.c_str(), SettingsBefore, text, sizeof text);
         settings.erase(folder.host);
         if (size >= 0)
         {

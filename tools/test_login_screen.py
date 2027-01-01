@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Installs build/memphix_*.deb in containers with systemd and real accounts, and
+"""Installs build/yesterdesk_*.deb in containers with systemd and real accounts, and
 logs in through each logon of Windows 98 (docs/LOGIN-SCREEN.md). Needs podman and a
 folder with Windows98 and Windows98.registry, which is only read:
   python3 tools/test_login_screen.py FOLDER [CASE...]"""
@@ -10,7 +10,7 @@ import re
 import ctypes, os, pwd, subprocess, sys, time
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = 'localhost/memphix-login-test'
+IMAGE = 'localhost/yesterdesk-login-test'
 CONTAINERFILE = '''FROM debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
  systemd systemd-sysv libpam-systemd dbus dbus-user-session dbus-daemon xvfb xauth xdotool xterm lightdm procps python3 cabextract sudo imagemagick libglib2.0-bin \
@@ -36,7 +36,7 @@ def wait(what, found, seconds=25):
 
 
 def log():
-    return run('journalctl', '-u', 'memphix-dm', '--no-pager', '-o', 'cat')
+    return run('journalctl', '-u', 'yesterdesk-dm', '--no-pager', '-o', 'cat')
 
 
 def window(title):
@@ -96,7 +96,7 @@ def watch_pointer(until):
 
 
 def setting(value):
-    folder = Path('/home/tester/.config/memphix')
+    folder = Path('/home/tester/.config/yesterdesk')
     folder.mkdir(parents=True, exist_ok=True)
     (folder / 'logon').write_text(value)
     run('chown', '-R', 'tester:', '/home/tester/.config')
@@ -104,20 +104,20 @@ def setting(value):
 
 def begin(value='', session='xterm -T session'):
     if session:
-        Path('/usr/share/xsessions/memphix.desktop').write_text(f'[Desktop Entry]\nName=Memphix\nExec={session}\nDesktopNames=Memphix\n')
+        Path('/usr/share/xsessions/yesterdesk.desktop').write_text(f'[Desktop Entry]\nName=YesterDesk\nExec={session}\nDesktopNames=YesterDesk\n')
     Path('/usr/share/xsessions/other.desktop').write_text('[Desktop Entry]\nName=Other\nExec=xterm -T other\n')
     setting(value)
-    Path('/var/lib/memphix-dm').mkdir(exist_ok=True)
-    Path('/var/lib/memphix-dm/last').write_text('tester')
-    print(run('memphix-dm', '--enable', env={**os.environ, 'SUDO_USER': 'tester'}))
+    Path('/var/lib/yesterdesk-dm').mkdir(exist_ok=True)
+    Path('/var/lib/yesterdesk-dm/last').write_text('tester')
+    print(run('yesterdesk-dm', '--enable', env={**os.environ, 'SUDO_USER': 'tester'}))
     if session:
-        Path('/var/lib/memphix-dm/guest').mkdir()  # only case_guest looks at it
-    drop = Path('/etc/systemd/system/memphix-dm.service.d')
+        Path('/var/lib/yesterdesk-dm/guest').mkdir()  # only case_guest looks at it
+    drop = Path('/etc/systemd/system/yesterdesk-dm.service.d')
     drop.mkdir(parents=True)
-    (drop / 'test.conf').write_text('[Service]\nExecStart=\nExecStart=/usr/sbin/memphix-dm --server "Xvfb -screen 0 1024x768x24"\n')
+    (drop / 'test.conf').write_text('[Service]\nExecStart=\nExecStart=/usr/sbin/yesterdesk-dm --server "Xvfb -screen 0 1024x768x24"\n')
     run('systemctl', 'daemon-reload')
-    run('systemctl', 'start', 'memphix-dm')
-    os.environ.update(DISPLAY=':0', XAUTHORITY='/run/memphix-dm/server')
+    run('systemctl', 'start', 'yesterdesk-dm')
+    os.environ.update(DISPLAY=':0', XAUTHORITY='/run/yesterdesk-dm/server')
 
 
 def case_windows():
@@ -152,7 +152,7 @@ def case_windows():
     run('xdotool', 'type', 'second')  # and the password as it was
     keys('Return')
     inside('second')
-    assert Path('/var/lib/memphix-dm/last').read_text() == 'second'
+    assert Path('/var/lib/yesterdesk-dm/last').read_text() == 'second'
     assert ' second ' in run('loginctl', 'list-sessions'), 'no session for systemd'
     assert PASSWORD not in log() and PASSWORD.upper() not in log(), 'a password is in the journal'
 
@@ -197,14 +197,14 @@ def case_session():
     """The real session, and Control Panel > Network > Primary Network Logon in it."""
     setting('')
     Path('/home/tester/.config/neo98').mkdir()
-    Path('/home/tester/.config/neo98/machine-path').write_text('/home/tester/.memphix/Windows98')
+    Path('/home/tester/.config/neo98/machine-path').write_text('/home/tester/.yesterdesk/Windows98')
     begin(session='')
     window(WINDOWS)
     password(PASSWORD)
-    wait('desktop', lambda: Path('/home/tester/.config/memphix/logon').read_text() == '\n' and run('pgrep', '-u', 'tester', '-x', 'neo98-host'), 30)
+    wait('desktop', lambda: Path('/home/tester/.config/yesterdesk/logon').read_text() == '\n' and run('pgrep', '-u', 'tester', '-x', 'neo98-host'), 30)
     environment = next(Path(f'/proc/{pid}/environ').read_text().split('\0') for pid in run('pgrep', '-u', 'tester', '-x', 'neo98-host').split())
-    assert 'XDG_CURRENT_DESKTOP=Memphix' in environment and not any('MEMPHIX_LOGON' in line for line in environment)
-    drive = Path('/home/tester/.memphix/Windows98')
+    assert 'XDG_CURRENT_DESKTOP=YesterDesk' in environment and not any('YESTERDESK_LOGON' in line for line in environment)
+    drive = Path('/home/tester/.yesterdesk/Windows98')
     (drive / 'LOGON.REG').write_text('REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Network\\Logon]\r\n"PrimaryProvider"="Microsoft Family Logon"\r\n\r\n')
     os.environ['XAUTHORITY'] = '/home/tester/.Xauthority'
     for _ in range(30):  # until there is a taskbar to answer
@@ -222,8 +222,8 @@ def case_session():
     keys('Return')
     time.sleep(3)
     run('pkill', '-TERM', '-u', 'tester', '-x', 'neo98-host')
-    os.environ['XAUTHORITY'] = '/run/memphix-dm/server'
-    wait('setting', lambda: 'Family' in Path('/home/tester/.config/memphix/logon').read_text())
+    os.environ['XAUTHORITY'] = '/run/yesterdesk-dm/server'
+    wait('setting', lambda: 'Family' in Path('/home/tester/.config/yesterdesk/logon').read_text())
     window(FAMILY)
 
 
@@ -233,7 +233,7 @@ def case_computer():
     before = os.readlink(link), chosen.read_text()
     assert 'lightdm' in before[0], 'installing the package changed the login screen'
     begin()
-    assert 'memphix-dm' in os.readlink(link) and 'memphix-dm' in chosen.read_text()
+    assert 'yesterdesk-dm' in os.readlink(link) and 'yesterdesk-dm' in chosen.read_text()
     window(WINDOWS)
     run('chage', '-E', '0', 'tester')
     password(PASSWORD)
@@ -244,25 +244,25 @@ def case_computer():
     Path('/home/tester/.dmrc').write_text('[Desktop]\nSession=other\n')
     password(PASSWORD)
     assert 'other' in Path(f'/proc/{inside("tester")}/cmdline').read_text()
-    assert not run('pgrep', '-r', 'R,S,D', '-u', 'memphix-dm'), 'the login screen still runs in the session'
-    assert not Path('/run/memphix-dm/drive').is_mount()
+    assert not run('pgrep', '-r', 'R,S,D', '-u', 'yesterdesk-dm'), 'the login screen still runs in the session'
+    assert not Path('/run/yesterdesk-dm/drive').is_mount()
     leave('tester')
     window(WINDOWS)
-    run('pkill', '-KILL', '-u', 'memphix-dm', '-x', 'neo98-host')  # a crash
+    run('pkill', '-KILL', '-u', 'yesterdesk-dm', '-x', 'neo98-host')  # a crash
     time.sleep(1)
     window(WINDOWS)
-    run('systemctl', 'stop', 'memphix-dm')
-    assert not run('pgrep', '-u', 'memphix-dm') and not run('pgrep', '-x', 'Xvfb') and not Path('/run/memphix-dm/drive').is_mount()
-    kept = Path('/var/lib/memphix-dm/kept')
+    run('systemctl', 'stop', 'yesterdesk-dm')
+    assert not run('pgrep', '-u', 'yesterdesk-dm') and not run('pgrep', '-x', 'Xvfb') and not Path('/run/yesterdesk-dm/drive').is_mount()
+    kept = Path('/var/lib/yesterdesk-dm/kept')
     assert kept.stat().st_mode & 0o77 == 0 and kept.stat().st_uid == 0, 'others can reach the Windows that sees passwords'
-    run('dpkg', '--force-depends', '--purge', 'memphix')
+    run('dpkg', '--force-depends', '--purge', 'yesterdesk')
     assert (os.readlink(link), chosen.read_text()) == before, 'LightDM is not back'
-    assert not Path('/var/lib/memphix-dm').exists()
+    assert not Path('/var/lib/yesterdesk-dm').exists()
 
 
 def case_guest():
     """The real session of a guest: sees nothing of the user and leaves nothing."""
-    guest, drive, registry = 'guest', Path('/home/tester/.memphix/Windows98'), Path('/home/tester/.memphix/Windows98.registry')
+    guest, drive, registry = 'guest', Path('/home/tester/.yesterdesk/Windows98'), Path('/home/tester/.yesterdesk/Windows98.registry')
     private = ['My Documents/letter.txt', 'Plans/plan.txt', 'diary.txt', 'WINDOWS/Desktop/note.txt', 'WINDOWS/Cookies/tester@bank.txt', 'WINDOWS/TESTER.PWL']
     for name in [*private, 'Game/GAME.EXE']:
         (drive / name).parent.mkdir(exist_ok=True)
@@ -275,11 +275,11 @@ def case_guest():
     with registry.open('ab') as file:
         file.write(record(b'HKEY_USERS\\.Default', b'typed by tester\0') + record(b'HKEY_LOCAL_MACHINE', b'C:\\Game\\GAME.EXE\0'))
     run('chown', '-R', 'tester:', str(drive), str(registry))
-    state = lambda: run('sh', '-c', 'cd /home/tester/.memphix && find . -type f -print0 | sort -z | xargs -0 sha256sum; find . -printf "%p %u %m %T@\n" | sort')
+    state = lambda: run('sh', '-c', 'cd /home/tester/.yesterdesk && find . -type f -print0 | sort -z | xargs -0 sha256sum; find . -printf "%p %u %m %T@\n" | sort')
     before = state()
     begin(session='')
     # Once, before the first logon, Windows sets itself up for guests.
-    ready = Path('/var/lib/memphix-dm/guest')
+    ready = Path('/var/lib/yesterdesk-dm/guest')
     wait('guest prepared', lambda: ready.exists(), 60)
     assert (ready / 'registry').stat().st_size > 10000 and (ready / 'files').is_dir()
     assert b'typed by tester' not in (ready / 'registry').read_bytes() and not run('find', str(ready), '-name', '*tester*')
@@ -288,12 +288,12 @@ def case_guest():
     asked = time.monotonic()
     keys('Escape')
     wait('desktop of the guest', lambda: run('pgrep', '-u', guest, '-x', 'neo98-host'))
-    os.environ['XAUTHORITY'] = '/run/memphix-dm/server'
+    os.environ['XAUTHORITY'] = '/run/yesterdesk-dm/server'
     window('Guest')  # that nothing is kept
     print(f'the desktop of the guest: {time.monotonic() - asked:.1f} s')
-    assert 'InstallHinfSection' not in Path('/run/memphix-dm/guest/home/.xsession-errors').read_text(errors='replace'), 'Windows sets itself up again'
+    assert 'InstallHinfSection' not in Path('/run/yesterdesk-dm/guest/home/.xsession-errors').read_text(errors='replace'), 'Windows sets itself up again'
     run('import', '-window', 'root', '/tmp/guest.png')
-    top = Path('/run/memphix-dm/guest')
+    top = Path('/run/yesterdesk-dm/guest')
     seen = run('sudo', '-u', guest, 'find', str(top / 'drive'), str(top / 'home'))
     for name in private:
         assert Path(name).name not in seen, f'the guest sees {name}'
@@ -319,7 +319,7 @@ def case_guest():
 
 # --- Outside ---
 def container(case, folder, package):
-    name = f'memphix-login-{case}-{os.getpid()}'
+    name = f'yesterdesk-login-{case}-{os.getpid()}'
     try:
         run('podman', 'run', '-d', '--name', name, '--systemd=always', '--privileged', '--network', 'none', '--security-opt', 'label=disable',
             '-v', f'{ROOT}:/work:ro', '-v', f'{folder}:/windows:ro', IMAGE, '/sbin/init', check=True)
@@ -328,9 +328,9 @@ def container(case, folder, package):
                 break
             time.sleep(.3)
         result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends /work/build/{package.name} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
-            mkdir /home/tester/.memphix && mount -t tmpfs windows /home/tester/.memphix && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.memphix/ && chown -R tester: /home/tester/.memphix
+            mkdir /home/tester/.yesterdesk && mount -t tmpfs windows /home/tester/.yesterdesk && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.yesterdesk/ && chown -R tester: /home/tester/.yesterdesk
             timeout 150 python3 /work/tools/test_login_screen.py --inside {case}
-            code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/memphix-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
+            code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/yesterdesk-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
         if case == 'guest':
             run('podman', 'cp', f'{name}:/tmp/guest.png', str(ROOT / 'build/guest.png'))  # to look at
         if result.returncode:
@@ -346,7 +346,7 @@ def main():
         return
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    package = max((ROOT / 'build').glob('memphix_*.deb'), key=lambda path: path.stat().st_mtime)
+    package = max((ROOT / 'build').glob('yesterdesk_*.deb'), key=lambda path: path.stat().st_mtime)
     subprocess.run(['podman', 'build', '-q', '-t', IMAGE, '-'], input=CONTAINERFILE, text=True, check=True, stdout=subprocess.DEVNULL)
     cases = sys.argv[2:] or [name[5:] for name in globals() if name.startswith('case_')]
     with ThreadPoolExecutor(6) as pool:

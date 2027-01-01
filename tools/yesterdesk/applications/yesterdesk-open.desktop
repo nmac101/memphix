@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Windows 98
+Comment=Opens a program of Windows in the running Windows 98
+Exec=/opt/yesterdesk/AppRun %f
+Type=Application
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-dosexec;application/x-msdos-program;application/x-ms-shortcut;application/x-bat;application/x-msi;

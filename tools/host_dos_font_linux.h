@@ -2,7 +2,7 @@
 #pragma once
 // The text font of MS-DOS for Linux terminals, as a BDF file: the 8x16
 // characters of all code pages in C:\WINDOWS\COMMAND\EGA.CPI, or those of a VGA.
-#include "memphix/vga_font.h"
+#include "yesterdesk/vga_font.h"
 #include <cstdio>
 #include <cstring>
 #include <glib.h>
@@ -10,7 +10,7 @@
 #include <string>
 namespace LinuxDosFont
 {
-inline constexpr char Family[] = "Memphix DOS";
+inline constexpr char Family[] = "YesterDesk DOS";
 using Glyphs = std::map<unsigned, const unsigned char *>;
 inline void Page(Glyphs &glyphs, unsigned page, const unsigned char *rows)
 {
@@ -52,7 +52,7 @@ inline std::string Make(const std::string &cpi)
         }
     }
     Page(glyphs, 437, VgaFont);
-    std::string text = std::string("STARTFONT 2.1\nFONT -memphix-") + Family + "-medium-r-normal--16-120-96-96-c-80-iso10646-1\nSIZE 12 96 96\nFONTBOUNDINGBOX 8 16 0 -4\n"
+    std::string text = std::string("STARTFONT 2.1\nFONT -yesterdesk-") + Family + "-medium-r-normal--16-120-96-96-c-80-iso10646-1\nSIZE 12 96 96\nFONTBOUNDINGBOX 8 16 0 -4\n"
         "STARTPROPERTIES 11\nFAMILY_NAME \"" + Family + "\"\nWEIGHT_NAME \"Medium\"\nSLANT \"R\"\nSPACING \"C\"\nPIXEL_SIZE 16\nPOINT_SIZE 120\nAVERAGE_WIDTH 80\n"
         "CHARSET_REGISTRY \"ISO10646\"\nCHARSET_ENCODING \"1\"\nFONT_ASCENT 12\nFONT_DESCENT 4\nENDPROPERTIES\nCHARS " + std::to_string(glyphs.size()) + "\n";
     for (const auto &[code, rows] : glyphs)

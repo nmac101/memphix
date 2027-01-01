@@ -47,7 +47,7 @@ SoundFont is a separate work in the same package and keeps its own license.
 ## The other versions of Windows
 
 The .deb has [win4wine](https://github.com/nmac101/win4wine) (the submodule `win4wine`) and its
-patched [Wine](https://www.winehq.org) in `/opt/memphix/win4wine`, as programs of their own, under the GNU LGPL
+patched [Wine](https://www.winehq.org) in `/opt/yesterdesk/win4wine`, as programs of their own, under the GNU LGPL
 version 2.1 or later ([win4wine/LICENSE](https://github.com/nmac101/win4wine/blob/yesterdesk/LICENSE)).
 The source of that Wine is `win4wine-wine-v0.22.0-yesterdesk.1-source.tar.xz` on [the fork's release page](https://github.com/nmac101/win4wine/releases/tag/v0.22.0-yesterdesk.1).
 Some of its patches are from [LiberNT](https://github.com/LiberNT/LiberNT), to files that are under the LGPL.
@@ -62,9 +62,9 @@ Build and test scripts download these, but they never end up in the app:
 
 ## Microsoft software
 
-Neo98 contains no Microsoft software. Memphix includes one thing of Microsoft's, the
-web pages of Windows Update 3.1 (`tools/memphix/windows-update/pages`), as [Windows Update Restored](http://v3.windowsupdaterestored.com)
+Neo98 contains no Microsoft software. YesterDesk includes one thing of Microsoft's, the
+web pages of Windows Update 3.1 (`tools/yesterdesk/windows-update/pages`), as [Windows Update Restored](http://v3.windowsupdaterestored.com)
 serves them. They are (c) Microsoft Corporation, included for preservation and not
-under the license of Memphix; no program is among them. The files it needs from Windows, such
+under the license of YesterDesk; no program is among them. The files it needs from Windows, such
 as system DLLs, fonts and icons, come from the user's own Windows 98 CD, and
 Microsoft's license terms apply to them.

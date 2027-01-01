@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""YesterDesk was called Memphix until January 2027: moves what a user has from
+then to the new name, once. The registry from before is kept beside the new one."""
+import fcntl
+import os
+from pathlib import Path
+import shutil
+import sys
+
+# In Windows the folder of its icons has a name as long as before, which shortcuts need.
+SAME = ((b'WINDOWS\\MEMPHIX', b'WINDOWS\\YDESK98'),
+        ('WINDOWS\\MEMPHIX'.encode('utf-16-le'), 'WINDOWS\\YDESK98'.encode('utf-16-le')))
+NAMES = ((b'MEMPHIXU.DLL', b'YDESKU.DLL'), (b'Memphix', b'YesterDesk'), (b'memphix', b'yesterdesk'))
+SIGNATURE = b'NEO98REG1'
+
+
+def renamed(data, names=SAME + NAMES):
+    for old, new in names:
+        data = data.replace(old, new)
+    return data
+
+
+def registry(data):
+    """The journal of src/registry_persist.cpp with the new name in keys, names and texts."""
+    if not data.startswith(SIGNATURE):
+        raise ValueError('not a registry of YesterDesk')
+    out, at = bytearray(SIGNATURE), len(SIGNATURE)
+
+    def take(count):
+        nonlocal at
+        if at + count > len(data):
+            raise ValueError('the registry ends in the middle of a change')
+        at += count
+        return data[at - count:at]
+
+    while at < len(data):
+        kind = take(1)
+        if kind[0] not in (1, 2, 3, 4):
+            raise ValueError('the registry has a change of an unknown kind')
+        out += kind
+        for _ in range(2 if kind[0] >= 3 else 1):
+            text = renamed(take(int.from_bytes(take(2), 'little')))
+            out += len(text).to_bytes(2, 'little') + text
+        if kind[0] == 3:
+            form = take(4)
+            value = take(int.from_bytes(take(4), 'little'))
+            value = renamed(value, SAME + NAMES if form[0] in (1, 2, 7) else SAME)
+            out += form + len(value).to_bytes(4, 'little') + value
+    return bytes(out)
+
+
+def rewrite(path, change=renamed):
+    before = path.read_bytes()
+    after = change(before)
+    if after != before:
+        new = path.with_name(path.name + '.new')
+        new.write_bytes(after)
+        shutil.copystat(path, new)
+        os.replace(new, path)
+
+
+def main(home):
+    old, new = home / '.memphix', home / '.yesterdesk'
+    if not old.is_dir() or new.exists():
+        return
+    if (lock := old / 'Windows98.host-lock').exists():
+        with open(lock, 'rb+') as file:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    journal, windows = old / 'Windows98.registry', old / 'Windows98/WINDOWS'
+    if journal.exists():
+        if not (kept := old / 'Windows98.registry.memphix').exists():
+            shutil.copy2(journal, kept)
+        rewrite(journal, registry)
+    for folder, _, files in os.walk(windows):
+        for name in files:
+            if name.lower().endswith('.lnk') or name.upper() == 'CONTROL.INI':
+                rewrite(Path(folder, name), lambda data: renamed(data, SAME))
+    config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config')
+    data = Path(os.environ.get('XDG_DATA_HOME') or home / '.local/share')
+    cache = Path(os.environ.get('XDG_CACHE_HOME') or home / '.cache')
+    for path in (config / 'neo98/machine-path', home / '.dmrc', config / 'mimeapps.list', config / 'memphix-mimeapps.list',
+                 *(config / 'memphix').glob('*'), *(config / 'memphix-window').glob('*')):
+        if path.is_file() and not path.is_symlink():
+            rewrite(path)
+    (windows / 'SYSTEM/MEMPHIXU.DLL').unlink(missing_ok=True)
+    moves = [(windows / 'MEMPHIX', windows / 'YDESK98')]
+    moves += [(path, path.with_name(path.name.replace('memphix', 'yesterdesk').replace('Memphix', 'YesterDesk')))
+              for folder, pattern in ((config, 'memphix*'), (cache, 'memphix*'), (data / 'sounds', 'Memphix'), (data / 'icons', 'Memphix*'),
+                                      (home / '.icons', 'Memphix*'), (home / '.themes', 'Memphix*')) for path in folder.glob(pattern)]
+    for before, after in [*moves, (old, new)]:  # the folder of Windows last: until then this starts over
+        if before.exists() and not after.exists():
+            before.rename(after)
+
+
+if __name__ == '__main__':
+    try:
+        main(Path.home())
+    except (OSError, ValueError) as error:
+        sys.exit(f'The files of Memphix could not be taken over: {error}. Nothing is lost: they are in ~/.memphix.')

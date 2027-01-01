@@ -9,7 +9,7 @@ where the x86 code runs on the processor itself.
 ## Memory reported to Windows
 
 To run a program that expects a smaller machine, set `NEO98_RAM_MB` in the
-host environment before starting Memphix. For example, `NEO98_RAM_MB=256`
+host environment before starting YesterDesk. For example, `NEO98_RAM_MB=256`
 limits the reported physical memory to 256 MiB. This applies to the whole
 Windows session, including child processes. Use a decimal number from 16 to
 1023. Unset it to restore the default. Invalid values keep the default:

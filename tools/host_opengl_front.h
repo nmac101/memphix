@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The renderer as Memphix sees it: its calls go to a thread of their own, so a
+// The renderer as YesterDesk sees it: its calls go to a thread of their own, so a
 // second processor does the work of the driver while the program goes on. What
 // a call reads is copied, or read before the call is over; what the program
 // wants to read is waited for. With one processor each call is done at once.

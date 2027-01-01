@@ -1,0 +1,76 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Shows a window with the controls of Windows (docs/TOOLKIT.md).
+
+    yesterdesk-window FILE      `-` reads the description from standard input
+
+Prints NAME=VALUE for everything the user changes or presses, and closed=BUTTON at
+the end; a line end in a value is \\n. With a FILE, standard input takes changes
+while the window is open: lines with set, items or close. The exit status is 0 when
+a button closed the window, 1 when not, and 2 for an error."""
+import os
+import sys
+
+try:
+    from gi.repository import Gio, GLib
+except ImportError:
+    sys.exit('yesterdesk-window needs python3-gi')
+NAME = INTERFACE = 'io.github.nmac101.YesterDesk.Toolkit'
+PATH = '/io/github/nmac101/YesterDesk/Toolkit'
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] in ('-h', '--help'):
+        print(__doc__)
+        return 2
+    with sys.stdin if sys.argv[1] == '-' else open(sys.argv[1]) as file:
+        description = file.read()
+    bus, loop, status = Gio.bus_get_sync(Gio.BusType.SESSION), GLib.MainLoop(), [1]
+    rest = b''
+
+    def call(method, signature, *arguments):
+        return bus.call_sync(NAME, PATH, INTERFACE, method, GLib.Variant(signature, arguments), None, Gio.DBusCallFlags.NO_AUTO_START, -1)
+
+    def event(_bus, _sender, _path, _interface, _signal, what):
+        which, name, value, closed = what.unpack()
+        if which != window:
+            return
+        print('closed=' + name if closed else f"{name}={value.replace(chr(92), chr(92) * 2).replace(chr(10), chr(92) + 'n')}", flush=True)
+        if closed:
+            status[0] = 0 if name else 1
+            loop.quit()
+
+    def change(channel, condition):
+        nonlocal rest
+        data = os.read(0, 65536)
+        *lines, rest = (rest + data).split(b'\n')
+        for line in lines if data else [rest]:
+            line = line.decode(errors='replace')
+            try:
+                if line.strip() == 'close':
+                    call('Close', '(u)', window)
+                    loop.quit()
+                else:
+                    call('Change', '(us)', window, line)
+            except GLib.Error as error:
+                Gio.DBusError.strip_remote_error(error)
+                print('yesterdesk-window:', error.message, file=sys.stderr, flush=True)
+        return bool(data)
+
+    bus.signal_subscribe(None, INTERFACE, 'Event', PATH, None, Gio.DBusSignalFlags.NONE, event)
+    bus.connect('closed', lambda *_: loop.quit())
+    try:
+        window = call('Open', '(s)', description).unpack()[0]
+    except GLib.Error as error:
+        Gio.DBusError.strip_remote_error(error)
+        print('yesterdesk-window:', error.message, file=sys.stderr)
+        return 2
+    # Windows or the whole session may end without a word.
+    Gio.bus_watch_name(Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE, None, lambda *_: loop.quit())
+    if sys.argv[1] != '-':
+        GLib.io_add_watch(0, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, change)
+    loop.run()
+    return status[0]
+
+
+sys.exit(main())

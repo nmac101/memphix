@@ -14,4 +14,4 @@ __pycache__/
 .DS_Store
 
 # Programs of Microsoft do not belong beside its pages.
-/tools/memphix/windows-update/pages/**/*.cab
+/tools/yesterdesk/windows-update/pages/**/*.cab

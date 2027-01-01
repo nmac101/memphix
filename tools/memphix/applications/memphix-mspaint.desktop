@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Paint
-Comment=Creates and edits drawings
-Exec=/opt/memphix/AppRun --open-in mspaint --open-host %f
-Type=Application
-NoDisplay=true
-MimeType=image/bmp;image/x-bmp;image/x-ms-bmp;

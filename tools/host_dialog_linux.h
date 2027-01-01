@@ -2,7 +2,7 @@
 // The file dialogs and message boxes of Windows for Linux programs. A program asks the portal of
 // its desktop for one (org.freedesktop.portal.FileChooser); this is the half
 // behind it, and a LINUX.EXE of its own shows Open, Save As or Browse for Folder.
-// tools/memphix/message-box asks for the message boxes.
+// tools/yesterdesk/message-box asks for the message boxes.
 // shortcut: a program that takes its question back leaves the dialog open; the
 // answer goes nowhere then. Request.Close when somebody meets that.
 #pragma once
@@ -90,7 +90,7 @@ class Dialogs
         unsigned type = 0, flags = 0, owner = 0, filter = 0;
         std::vector<GVariant *> filters;
         std::vector<std::string> chosen;
-        std::function<void(unsigned, const std::string &)> done; // Memphix itself asks
+        std::function<void(unsigned, const std::string &)> done; // YesterDesk itself asks
     };
     std::map<unsigned, Asked> open;
     unsigned last = 0;
@@ -127,7 +127,7 @@ class Dialogs
         const char *name = nullptr;
         if (g_variant_lookup(options, "current_name", "&s", &name)) asked.name = name;
         else if (!file.empty()) asked.name = std::filesystem::path(file).filename();
-        for (const std::string &other : {place, std::string(getenv("MEMPHIX_DOCUMENTS") ? getenv("MEMPHIX_DOCUMENTS") : ""), std::string(g_get_home_dir())})
+        for (const std::string &other : {place, std::string(getenv("YESTERDESK_DOCUMENTS") ? getenv("YESTERDESK_DOCUMENTS") : ""), std::string(g_get_home_dir())})
             if (!g_file_test(asked.folder.c_str(), G_FILE_TEST_IS_DIR)) asked.folder = other;
         GVariant *current = g_variant_lookup_value(options, "current_filter", G_VARIANT_TYPE("(sa(us))"));
         if (GVariant *list = g_variant_lookup_value(options, "filters", G_VARIANT_TYPE("a(sa(us))")))
@@ -157,7 +157,7 @@ class Dialogs
   public:
     std::function<void(GDBusConnection *)> served, named;               // on the bus; and with the name of the portal
     using Done = std::function<void(unsigned answer, const std::string &file)>; // 0 when it was closed or could not be shown
-    // For Memphix itself: a message box, of a type of MessageBox; false when it could not be shown...
+    // For YesterDesk itself: a message box, of a type of MessageBox; false when it could not be shown...
     bool Message(const std::string &title, const std::string &text, unsigned type, Done done)
     {
         Asked asked{nullptr, nullptr, title};
@@ -279,11 +279,11 @@ class Dialogs
     }
     void Serve()
     {
-        g_bus_own_name(G_BUS_TYPE_SESSION, "org.freedesktop.impl.portal.desktop.memphix", G_BUS_NAME_OWNER_FLAGS_NONE, [](GDBusConnection *bus, const char *, gpointer data) {
+        g_bus_own_name(G_BUS_TYPE_SESSION, "org.freedesktop.impl.portal.desktop.yesterdesk", G_BUS_NAME_OWNER_FLAGS_NONE, [](GDBusConnection *bus, const char *, gpointer data) {
             static const std::string method = "<arg type='o' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/>"
                                               "<arg type='a{sv}' direction='in'/><arg type='u' direction='out'/><arg type='a{sv}' direction='out'/></method>";
             static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(("<node><interface name='org.freedesktop.impl.portal.FileChooser'><method name='OpenFile'>" + method +
-                "<method name='SaveFile'>" + method + "<method name='SaveFiles'>" + method + "</interface><interface name='org.memphix.MessageBox'><method name='Show'>"
+                "<method name='SaveFile'>" + method + "<method name='SaveFiles'>" + method + "</interface><interface name='org.yesterdesk.MessageBox'><method name='Show'>"
                 "<arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='u' direction='in'/><arg type='u' direction='out'/></method></interface></node>").c_str(), nullptr);
             static const GDBusInterfaceVTable table = {[](GDBusConnection *, const char *, const char *, const char *, const char *name, GVariant *arguments,
                                                           GDBusMethodInvocation *invocation, gpointer to) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The icons of Windows as the icon theme "Memphix-Icons" for Linux programs
+// The icons of Windows as the icon theme "YesterDesk-Icons" for Linux programs
 // (docs/DESKTOP-SESSION.md), written from the user's own Windows, and the
 // logos of Linux programs drawn the way of Windows 9x.
 #pragma once
@@ -22,7 +22,7 @@ namespace LinuxIcons
 {
 namespace fs = std::filesystem;
 using Pixbuf = std::shared_ptr<GdkPixbuf>;
-constexpr const char *Theme = "Memphix-Icons";
+constexpr const char *Theme = "YesterDesk-Icons";
 
 struct Picture
 {

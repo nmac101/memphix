@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Windows Update site (tools/memphix/windows-update/server) with stand-ins for apt and Flatpak: pages, control calls and an installation."""
+"""The Windows Update site (tools/yesterdesk/windows-update/server) with stand-ins for apt and Flatpak: pages, control calls and an installation."""
 import os
 from pathlib import Path
 import socket
@@ -10,7 +10,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ROOT / 'tools/memphix/windows-update/pages'
+PAGES = ROOT / 'tools/yesterdesk/windows-update/pages'
 STAND_INS = {
     'apt-get': '''case " $* " in
 *" -s "*) grep -q new "$STATE" || printf 'Inst browser [1.0] (1.1 Test:stable-security [all])\\nInst paint [1.0] (2.0 Test:stable [all])\\nInst library [1.0] (2.0 Test:stable [all])\\n' ;;
@@ -31,7 +31,7 @@ update*) echo "flatpak $*" >> "$CALLS"; [ -e "$STATE.fail" ] && exit 1; echo bbb
 esac''',
     'id': '[ "$1" = -u ] && echo "${WHO:-1000}" || echo sudo',
     # Takes the password "right", three times at most, as the real one.
-    'sudo': '''for _ in 1 2 3; do printf 'memphix-password:tester:' >&2; IFS= read -r word || exit 1
+    'sudo': '''for _ in 1 2 3; do printf 'yesterdesk-password:tester:' >&2; IFS= read -r word || exit 1
 [ "$word" = right ] && { while [ "$1" != -- ]; do shift; done; shift; exec "$@"; }; echo 'Sorry, try again.' >&2; done; exit 1''',
 }
 
@@ -46,7 +46,7 @@ def main():
         state.write_text('old\n')
         path = f'{home}:{os.environ["PATH"]}'
         ours, theirs = socket.socketpair()
-        helper = subprocess.Popen([sys.executable, '-B', ROOT / 'tools/memphix/windows-update/server'], stdin=theirs, env={
+        helper = subprocess.Popen([sys.executable, '-B', ROOT / 'tools/yesterdesk/windows-update/server'], stdin=theirs, env={
             'PATH': path, 'HOME': folder, 'STATE': str(state), 'CALLS': str(calls)})
         theirs.close()
 
@@ -62,7 +62,7 @@ def main():
             return int(head.split()[1]), head.decode(), body
 
         def call(*words):
-            code, _, body = ask('POST /memphix-control HTTP/1.1\r\nX-Memphix-Control: 1', ''.join(w + '\0' for w in words).encode('utf-16-le'))
+            code, _, body = ask('POST /yesterdesk-control HTTP/1.1\r\nX-YesterDesk-Control: 1', ''.join(w + '\0' for w in words).encode('utf-16-le'))
             assert code == 200, code
             return body.decode('utf-16-le').split('\0')[:-1]
 
@@ -88,7 +88,7 @@ def main():
             assert 'Location: /R1150/V31site/default.htm' in ask('GET /scripts/redir.dll? HTTP/1.1')[1]
             assert ask('GET /R1150/v31SITE/DEFAULT.htm?x HTTP/1.1')[0] == 200
             assert ask('GET /R1150/V31site/x86/w98/en/Ie5/Images/PU.gif HTTP/1.1')[0] == 200
-            user = home / '.config/memphix/windows-update/Deep'
+            user = home / '.config/yesterdesk/windows-update/Deep'
             user.mkdir(parents=True)
             (home / '.config/secret').write_text('secret')
             (user / 'Default.htm').write_text('http://v3.windowsupdaterestored.com/x http://v4.windowsupdaterestored.com')
@@ -98,7 +98,7 @@ def main():
             for lost in ('/deep/control.cab', '/../../secret', '/%2e%2e/%2e%2e/secret'):
                 assert ask(f'GET {lost} HTTP/1.1')[0] == 404, lost
             # Another site's form cannot send the header.
-            assert ask('POST /memphix-control HTTP/1.1', 'GetInstallMetrics\0'.encode('utf-16-le'))[0] == 403
+            assert ask('POST /yesterdesk-control HTTP/1.1', 'GetInstallMetrics\0'.encode('utf-16-le'))[0] == 403
             assert call('scan')[0].startswith('X') and call('GetCatalogItem', '5')[0].startswith('X')
 
             assert call('GetCatalog', '0')[:3] == ['A1', '2', 'N31']

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""tools/memphix/memphix-mcp in a session of its own: Notepad, a list box page
+"""tools/yesterdesk/yesterdesk-mcp in a session of its own: Notepad, a list box page
 and a GTK program are driven; the pointer only shows where.
 
   python3 tools/test_automation_host.py FOLDER_WITH_WINDOWS98
@@ -58,9 +58,9 @@ def main(refuse):
     reader, writer = os.pipe()
     server = subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'], pass_fds=[writer], stderr=subprocess.DEVNULL)
     env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(),
-               MEMPHIX_HOST=str(ROOT / 'build/native-app/neo98-host'), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
+               YESTERDESK_HOST=str(ROOT / 'build/native-app/neo98-host'), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
-    session = subprocess.Popen([ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98'], env=env,
+    session = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-session', '--drive-c', home / 'm/Windows98'], env=env,
                                stdout=open(home / 'log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True)
     mcp = None
     try:
@@ -70,7 +70,7 @@ def main(refuse):
             time.sleep(.2)
         env.pop('SSH_CONNECTION', None)
         far = dict(env, SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22')
-        mcp = subprocess.Popen([ROOT / 'tools/memphix/memphix-mcp'], env=far, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        mcp = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=far, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
         def ask(method, **params):
             mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}) + '\n')
@@ -94,7 +94,7 @@ def main(refuse):
         def gone(element):
             until('no such window', lambda: ask('tools/call', name='inspect', arguments={'element': element})['result']['content'][0]['text'])
 
-        assert ask('initialize', protocolVersion='2025-06-18')['result']['serverInfo']['name'] == 'memphix'
+        assert ask('initialize', protocolVersion='2025-06-18')['result']['serverInfo']['name'] == 'yesterdesk'
         assert ask('nothing')['error']['code'] == -32601
         # A new screen counts as used just now, so the user is asked. Typing does not answer.
         got = []
@@ -114,8 +114,8 @@ def main(refuse):
         assert prompt, f'nobody was asked: {got}'
         time.sleep(6)  # Explorer, still starting, would leave the keys to the next program
         x11('key', 'Return', 'space', 'Escape')
-        direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.Memphix', '--object-path', '/io/github/nmac101/Memphix',
-                                 '--method', 'io.github.nmac101.Memphix.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
+        direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.YesterDesk', '--object-path', '/io/github/nmac101/YesterDesk',
+                                 '--method', 'io.github.nmac101.YesterDesk.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
         assert 'no session is open' in direct, f'nothing goes past the question: {direct!r}'
         assert asked.is_alive(), f'typing answered: {got}'
         x11('mousemove', '--window', prompt[0], 221 if refuse else 139, 137, 'click', 1)
@@ -127,7 +127,7 @@ def main(refuse):
             # From this computer it works at once, whatever was said to the other one.
             for here in (env, dict(env, SSH_CONNECTION='127.0.0.1 50000 127.0.0.1 22')):
                 line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_session', 'arguments': {}}}) + '\n'
-                said = subprocess.run([ROOT / 'tools/memphix/memphix-mcp'], env=here, input=line, stdout=subprocess.PIPE, text=True, timeout=30).stdout
+                said = subprocess.run([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=here, input=line, stdout=subprocess.PIPE, text=True, timeout=30).stdout
                 assert not json.loads(said)['result'].get('isError'), said
             assert 'did not allow' in call('open_session', fails=True), 'the other computer is still refused'
             assert 'open_session first' in call('windows', fails=True)
@@ -238,7 +238,7 @@ def main(refuse):
         call('close', window=pad)
         call('close', window=calc)
 
-        # Memphix's own dialog, from the menu of its icon.
+        # YesterDesk's own dialog, from the menu of its icon.
         tray = until(r'\[(\w+)\] TrayNotifyWnd', lambda: call('inspect', element=re.search(r'\[(\w+)\] Shell_TrayWnd', call('windows'))[1]))
         x, y = map(int, re.search(rf'\[{tray}\] .* at (\d+),(\d+) ', call('inspect', element=tray)).groups())
         call('click', element=tray, x=935 - x, y=756 - y, kind='right')
@@ -255,7 +255,7 @@ def main(refuse):
         # A window of the toolkit, for a script (docs/TOOLKIT.md).
         (home / 'form').write_text('window "Caf\u00e9"  # a comment\ntext "&Name:"\nedit name=who value=old\ncheck "&Loud" name=loud\ngroup Size\nradio Small name=small value=1\nradio Big name=big\nend\n'
                                    'list name=pick\nitem one\nitem "two && more"\nprogress name=bar\nrow\nbutton &More name=more stays\nbutton OK name=ok default\nbutton No name=no cancel\nend\n')
-        show = lambda *what: subprocess.Popen([ROOT / 'tools/memphix/memphix-window', *what], env=session_env(session, env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        show = lambda *what: subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-window', *what], env=session_env(session, env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         form = show(home / 'form')
         cafe = until('\\[(\\w+)\\] \\S+ "Caf\u00e9"', lambda: call('windows'))
         part = lambda what: until(rf'\[(\w+)\] {what}', lambda: call('inspect', element=cafe))
@@ -297,19 +297,19 @@ def main(refuse):
         # Linux, through AT-SPI.
         call('run', program=f'{sys.executable} {home}/gtk.py', linux=True)
         gtk = until(r'\[(L\d+)\] \w+ "Test of GTK"', lambda: call('windows'))
-        proxy = until(r'\[(\w+)\] MemphixProxy "Test of GTK"', lambda: call('windows'))
+        proxy = until(r'\[(\w+)\] YesterDeskProxy "Test of GTK"', lambda: call('windows'))
         call('type_text', element=until(r'\[(L\d+)\] text', lambda: call('inspect', element=gtk)), text='it')
         call('click', element='Test of GTK > Press')
         until('"Got it"', lambda: call('inspect', element=gtk))
         before = place()
         call('select', element=until(r'\[(L\d+)\] list', lambda: call('inspect', element=gtk)), index=1)
-        until('MemphixProxy "Test of GTK row 1"', lambda: call('windows'))
+        until('YesterDeskProxy "Test of GTK row 1"', lambda: call('windows'))
         assert place() != before, 'the pointer went to the row'
         tree = call('inspect', element=gtk)
         call('menu', window=gtk, path='Tools|Do it')
-        until('MemphixProxy "Test of GTK did it"', lambda: call('windows'))
+        until('YesterDeskProxy "Test of GTK did it"', lambda: call('windows'))
         call('select', element=re.search(r'\[(L\d+)\] combo', tree)[1], row='three')
-        until('MemphixProxy "Test of GTK took three"', lambda: call('windows'))
+        until('YesterDeskProxy "Test of GTK took three"', lambda: call('windows'))
         call('close', window=proxy)
         gone(proxy)
 
@@ -320,7 +320,7 @@ def main(refuse):
         gone(box)
 
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
-        # The icon of Memphix is a robot now, and the pointer, with the robot, is where the last click was.
+        # The icon of YesterDesk is a robot now, and the pointer, with the robot, is where the last click was.
         def tray():
             (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
             pixels = read_png(home / 'tray.png')[2]
@@ -333,7 +333,7 @@ def main(refuse):
             time.sleep(.05)
         changes = sum(a != b for a, b in zip(red, red[1:]))
         assert 6 <= changes <= 9, (changes, red)
-        robot = x11('search', '--onlyvisible', '--name', '^Memphix robot$').split()
+        robot = x11('search', '--onlyvisible', '--name', '^YesterDesk robot$').split()
         assert len(robot) == 1, robot
         call('click', element=until(r'\[(\w+)\] Shell_TrayWnd', lambda: call('windows')), x=500, y=14)
         spot = subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True)
@@ -369,8 +369,8 @@ def main(refuse):
         # One session at a time, and nothing without one.
         def other(name):
             line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': {}}}) + '\n'
-            return subprocess.run([ROOT / 'tools/memphix/memphix-mcp'], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
-        robot = lambda: x11('search', '--onlyvisible', '--name', '^Memphix robot$')
+            return subprocess.run([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
+        robot = lambda: x11('search', '--onlyvisible', '--name', '^YesterDesk robot$')
         told = lambda: x11('search', '--onlyvisible', '--name', 'has finished using this computer')
         sounds = lambda: (home / 'log').read_text(errors='replace').count('NOTIFY.WAV')
         assert 'only one can at a time' in other('open_session')
@@ -391,7 +391,7 @@ def main(refuse):
         x11('mousemove_relative', '--', 9, 9)
         time.sleep(1.5)
         line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_session', 'arguments': {}}}) + '\n'
-        stranger = subprocess.Popen([ROOT / 'tools/memphix/memphix-mcp'], env=dict(env, SSH_CONNECTION='192.0.2.77 50000 192.0.2.1 22'), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+        stranger = subprocess.Popen([ROOT / 'tools/yesterdesk/yesterdesk-mcp'], env=dict(env, SSH_CONNECTION='192.0.2.77 50000 192.0.2.1 22'), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
         stranger.stdin.write(line)
         stranger.stdin.flush()
         asked_about = lambda: x11('search', '--onlyvisible', '--name', '^Permission Request$')

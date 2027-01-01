@@ -1,6 +1,6 @@
 # The desktop session
 
-Memphix is Neo98 as the desktop of an X11 session. The desktop, the windows'
+YesterDesk is Neo98 as the desktop of an X11 session. The desktop, the windows'
 frames, the taskbar, the Start menu and the tray are those of Windows 98; Linux
 programs run beside the Windows ones and appear in all of them. There is no
 other window manager: Windows places, stacks, moves and sizes every window.
@@ -10,28 +10,28 @@ other window manager: Windows places, stacks, moves and sizes every window.
 Build the package (README.md). On Debian 13, Ubuntu 24.04 or later, as a .deb:
 
 ```sh
-python3 tools/memphix_deb.py
-sudo apt install ./build/memphix_*_amd64.deb
+python3 tools/yesterdesk_deb.py
+sudo apt install ./build/yesterdesk_*_amd64.deb
 ```
 
 On other systems:
 
 ```sh
-sudo build/Neo98.AppDir/usr/share/memphix/install.sh            # to /opt/memphix
-sudo build/Neo98.AppDir/usr/share/memphix/install.sh --remove   # and away again
+sudo build/Neo98.AppDir/usr/share/yesterdesk/install.sh            # to /opt/yesterdesk
+sudo build/Neo98.AppDir/usr/share/yesterdesk/install.sh --remove   # and away again
 ```
 
 Choose **Windows 98** as the session on the login screen, or use the one of
-Memphix ([LOGIN-SCREEN.md](LOGIN-SCREEN.md)). Without a
-drive C: Setup opens first and puts it in `~/.memphix/Windows98`, unless you type
+YesterDesk ([LOGIN-SCREEN.md](LOGIN-SCREEN.md)). Without a
+drive C: Setup opens first and puts it in `~/.yesterdesk/Windows98`, unless you type
 another folder. One that is already installed stays where it is, also the one of
-Neo98 (`~/.local/share/neo98/Machines/Windows98`). Do not use it in Neo98 and Memphix at once.
+Neo98 (`~/.local/share/neo98/Machines/Windows98`). Do not use it in Neo98 and YesterDesk at once.
 
 Setup fills the screen in the text mode of DOS and is used by keyboard. Choose
 the ISO of Windows 98 SE (also inside a ZIP or 7z), or a folder or ZIP with an
 installed Windows 98, then type the product key and the folder for drive C:.
 An ISO needs cabextract and nasm: Windows' own Setup engine installs it inside
-Memphix, with a gauge and the files it copies. It has to be the CD that came with a
+YesterDesk, with a gauge and the files it copies. It has to be the CD that came with a
 PC (OEM). The monitor is in 720x400, if it has this mode (else 640x480; the picture is never enlarged), and in its usual one again
 afterwards. Keys that do nothing beep: from the PC speaker, which `install.sh` lets the
 user at the computer sound, or else from the sound card. Sticks and disks have to be
@@ -39,11 +39,11 @@ mounted already. F3 leaves Setup and ends the session.
 
 ## In a window
 
-**Memphix in a window** in the menu of another desktop, or
+**YesterDesk in a window** in the menu of another desktop, or
 
 ```sh
-/opt/memphix/usr/share/memphix/memphix-session --window            # 1024x768
-/opt/memphix/usr/share/memphix/memphix-session --window=1280x960
+/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-session --window            # 1024x768
+/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-session --window=1280x960
 ```
 
 (from `build/Neo98.AppDir` without installing). It is the same session on a small
@@ -52,7 +52,7 @@ programs started in it stay in the window. Ctrl+Shift gives the window all keys,
 also Alt+Tab and the Windows key, and takes them back. Shut Down or closing the
 window ends only this session. A game in a smaller mode fills the window, smoothly
 enlarged. The menu bar above the desktop is that of the tray icon below, with Edit,
-Pause and Quit besides. Its settings are in `~/.config/memphix-window`; drive C: is the one of the
+Pause and Quit besides. Its settings are in `~/.config/yesterdesk-window`; drive C: is the one of the
 login session, so use only one of them at a time. 3D is drawn by the processor.
 
 ## What works how
@@ -72,7 +72,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Icons of
   the older XEmbed kind are there too; their menu is the program's own.
-- **Memphix icon.** The window with a penguin in the tray has the menu of Memphix: open a program
+- **YesterDesk icon.** The window with a penguin in the tray has the menu of YesterDesk: open a program
   or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, the
   frame rate limit of games, serial ports, network. Seamless mode of the plain host has the same icon, in the tray of the
   desktop around it, if that shows StatusNotifierItem icons.
@@ -86,25 +86,25 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   (the portal ScreenCast: browsers, programs for calls, Flatpak) gets a window of
   Windows that lists the entire screen and the open windows of both systems. The
   picture goes through PipeWire (the package `pipewire`; no session manager is
-  needed, and the sound stays with PulseAudio), from a `memphix-cast` of its own
+  needed, and the sound stays with PulseAudio), from a `yesterdesk-cast` of its own
   for each share, at most 30 times a second and only when something changed. A
   shared Linux window is whole also below others; of a Windows window the covered
   parts stay as they were last seen. A minimized window is not in the list. Sound
   of other programs is not shared. `tools/test_screen_sharing_host.py` is the test.
 - **Message boxes.** A plain message or question that a program or script asks
   with `zenity`, `kdialog` or `xmessage` is a message box of Windows, with the
-  answer going back as usual (`tools/memphix/message-box`). Lists, forms, own
+  answer going back as usual (`tools/yesterdesk/message-box`). Lists, forms, own
   buttons, texts over 1000 letters and letters that Windows lacks stay with the real program, and so do
   the message boxes that a program draws itself.
 - **Extra keys.** `tools/host_media_keys_linux.h`. The My Documents, My Pictures,
   My Music, Messenger and Log Off keys of the Microsoft MultiMedia Keyboard on PS/2
-  get their codes from `tools/memphix/59-memphix-keyboard.hwdb`. Messenger opens
+  get their codes from `tools/yesterdesk/59-yesterdesk-keyboard.hwdb`. Messenger opens
   that of Windows if it is installed, else a Linux program of the category
   InstantMessaging.
 - **Close Program.** Ctrl+Alt+Delete opens it over any window; each window of a
   Linux program is a row there, and End Task closes that window.
 - **Terminal.** Ctrl+Alt+T and "Linux Prompt" beside the MS-DOS Prompt in the
-  Start menu open `tools/memphix/bin/x-terminal-emulator`: xterm with the text
+  Start menu open `tools/yesterdesk/bin/x-terminal-emulator`: xterm with the text
   font of MS-DOS (from `EGA.CPI` of drive C:, `tools/host_dos_font_linux.h`), 80 by
   25 and the colours of a VGA, with the shell of the user. Linux programs of this
   session find it before any other terminal; other desktops keep theirs.
@@ -154,7 +154,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   and screen savers get the mode they ask for. Nothing is stretched: a picture
   smaller than the monitor's mode is shown in whole multiples, with black around it.
 
-Settings are in `~/.config/memphix/settings.ini`. The registry is written every ten
+Settings are in `~/.config/yesterdesk/settings.ini`. The registry is written every ten
 seconds when it changed, and when the X server goes away, so a crash or a power cut
 loses little.
 - **Title bars.** A program that draws its own (GNOME's, Firefox with its title
@@ -168,7 +168,7 @@ loses little.
   Documents, Pictures, Music, Videos and Downloads are in the Favorites menu.
   Nothing is written there but what the user does: no index files, and
   permissions stay. What Windows keeps in a `desktop.ini` is an extended
-  attribute of the folder (`user.memphix.desktop.ini`). Files whose name begins with a dot are hidden. No
+  attribute of the folder (`user.yesterdesk.desktop.ini`). Files whose name begins with a dot are hidden. No
   folder is deleted through a link; files of 4 GB and more cannot be read;
   `/proc`, `/sys`, `/dev`, pipes and links that lead back up are not shown. DOS
   programs have H: and Z: too, with the same short names; the drive DOSBox
@@ -200,8 +200,8 @@ loses little.
   program was chosen last has it: "Open with" or an installer in Windows, or a
   default in Linux (`~/.config/mimeapps.list`). A Linux program chosen in "Open
   with" becomes the default of Linux for every desktop; that Linux opens a type in
-  Windows is of this session only (`~/.config/memphix-mimeapps.list`,
-  `memphix-windows.desktop`). Where nobody chose, Windows has text, bitmaps,
+  Windows is of this session only (`~/.config/yesterdesk-mimeapps.list`,
+  `yesterdesk-windows.desktop`). Where nobody chose, Windows has text, bitmaps,
   sounds and help (below) and what Linux has no program for, and Linux the rest.
   Scripts, themes and the like always stay with Windows. The program that comes by
   name does not change: the Internet Explorer icon opens Internet Explorer.
@@ -209,7 +209,7 @@ loses little.
   Windows, folders in Explorer, text in Notepad, and RTF, bitmaps, WAV, MIDI and
   MP3, fonts and help files in the programs of Windows. Web pages and mail stay
   with Linux. These defaults hold in this session only, and the user's own come
-  first. (`tools/memphix/applications`, `--open-in`)
+  first. (`tools/yesterdesk/applications`, `--open-in`)
 - **Volume.** The volume control of Windows, also the one in the tray, sets the
   main volume of Linux (`amixer`, from alsa-utils; through it PipeWire and
   PulseAudio as well), so Linux programs follow it. Windows takes the volume of
@@ -222,7 +222,7 @@ loses little.
 - **Dragged pictures.** X11 shows no window through another without a compositor,
   so what is see-through in the picture that a Linux program drags is cut out, and
   what is half so becomes a pattern of dots (`tools/host_drag_picture_linux.h`).
-  GTK 3 needs a module for it (`tools/memphix/gtk_module.c`). Chromium and older
+  GTK 3 needs a module for it (`tools/yesterdesk/gtk_module.c`). Chromium and older
   versions of Qt 6 fill the background themselves.
 - **Picture.** The desktop is drawn by the processor straight into its X window,
   without OpenGL, which on older graphics cards held pictures back after a change
@@ -237,16 +237,16 @@ loses little.
   painted again keeps its old picture on the monitor until it has painted, for a
   second at most (`veils`); Windows itself flickers there.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written
-  to `~/.icons/Memphix` as an X cursor theme, and Linux programs get it through
+  to `~/.icons/YesterDesk` as an X cursor theme, and Linux programs get it through
   `XCURSOR_THEME`, and by the resource `Xcursor.theme` of the X server, the only
   one that Qt 6 reads. A scheme chosen in the Control Panel shows in open programs
   too, when the pointer next enters a window; animated ones move there, and pointer trails follow them.
   A drag shows the pointers of `OLE32.DLL`: move, copy, link and not here.
   While a window is dragged, the pointer stops at the taskbar, as in Windows.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
-  scheme (`~/.themes/Memphix-*`, named by XSETTINGS), Qt 5 and 6 their own
+  scheme (`~/.themes/YesterDesk-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`) and, in the package, the style
-  Memphix over it (`tools/memphix/qt_style.cpp`), which has the measures of
+  YesterDesk over it (`tools/yesterdesk/qt_style.cpp`), which has the measures of
   Windows. The check boxes, radio buttons and sliders of both are drawn from the
   dots in `tools/control_art.h`. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
   fonts, so MS Sans Serif, MS Serif, Small Fonts, Fixedsys, Terminal and System
@@ -259,10 +259,10 @@ loses little.
   Display Properties shows in open GTK programs at once and in Qt programs when
   they next start. Programs made with libadwaita take no themes, one with
   a Qt of its own that is older than that of the package looks like Fusion, and a
-  `~/.config/kdeglobals` of Plasma comes before the one of Memphix.
+  `~/.config/kdeglobals` of Plasma comes before the one of YesterDesk.
 - **Icons.** Folders, files, drives, toolbars and messages of GTK and Qt
   programs, and plain tools such as a calculator or a terminal, have the icons
-  in the user's own Windows (`~/.local/share/icons/Memphix-Icons`, written at
+  in the user's own Windows (`~/.local/share/icons/YesterDesk-Icons`, written at
   every start). A logo Windows has none for is redrawn in its manner: hard
   edges, a dither of few colours, dark outline. What neither covers comes from
   the user's own icon theme.
@@ -337,20 +337,20 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 
 | Part | Does |
 |---|---|
-| `tools/memphix/memphix-session` | starts the host, restarts the host after a crash |
+| `tools/yesterdesk/yesterdesk-session` | starts the host, restarts the host after a crash |
 | `tools/host_desktop_linux.h` | the Linux half: the X11 window manager, tray items over D-Bus, Start menu links, keys |
 | `tools/host_tray_linux.h` | the menu bar of the host as the menu of a tray icon |
 | `tools/host_windows_linux.h` | the windows of Windows as X11 windows: their pictures, order and properties |
 | `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
-| `tools/host_look_linux.h`, `tools/host_sans_font_linux.h`, `tools/memphix/gtk.css`, `tools/memphix/qt_style.cpp` | the controls, colours and fonts of Windows for GTK and Qt |
+| `tools/host_look_linux.h`, `tools/host_sans_font_linux.h`, `tools/yesterdesk/gtk.css`, `tools/yesterdesk/qt_style.cpp` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
 | `tools/host_counters_linux.h`, `host_sleep_linux.h`, `host_comm.h` | the counters of the kernel, Stand By, the serial ports |
 | `tools/host_volume_linux.h` | the volume of Windows as the one of Linux |
 | `tools/host_devices/desktop.c` | `LINUX.EXE`, the Windows half: a window around each Linux window, Alt+Tab, tray icons, menus |
-| `tools/host_automation_linux.h`, `tools/memphix/memphix-mcp` | the session for programs that drive it ([AUTOMATION.md](AUTOMATION.md)) |
+| `tools/host_automation_linux.h`, `tools/yesterdesk/yesterdesk-mcp` | the session for programs that drive it ([AUTOMATION.md](AUTOMATION.md)) |
 | `tools/host_setup_dos_linux.h` | Setup, when there is no Windows yet |
 | `AH_IOCTL_DESKTOP` in `src/host_devices_abi.h` | the records the halves exchange |
 

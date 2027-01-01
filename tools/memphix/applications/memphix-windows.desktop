@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Program of Windows
-Comment=Opens a file or a link in the program Windows has for it
-Exec=/opt/memphix/AppRun --open-host %u
-Type=Application
-NoDisplay=true

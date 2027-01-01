@@ -22,8 +22,8 @@ int main(int, char **argv)
     assert(!symlink(other.c_str(), (home + "/Docs").c_str()));
     assert(!symlink("nowhere", (home + "/Broken").c_str()) && !mkfifo((home + "/Pipe").c_str(), 0644));
     { std::ofstream large(home + "/large"); } assert(!truncate((home + "/large").c_str(), off_t(5) << 30));
-    setenv("MEMPHIX_DOCUMENTS", (home + "/Docs").c_str(), 1); setenv("HOME", home.c_str(), 1); setenv("XDG_DATA_HOME", (home + "/.data").c_str(), 1);
-    assert(HostVolume::GuestFolder("MEMPHIX_DOCUMENTS") == "H:\\Docs");
+    setenv("YESTERDESK_DOCUMENTS", (home + "/Docs").c_str(), 1); setenv("HOME", home.c_str(), 1); setenv("XDG_DATA_HOME", (home + "/.data").c_str(), 1);
+    assert(HostVolume::GuestFolder("YESTERDESK_DOCUMENTS") == "H:\\Docs");
 
     HostVolume::Drive drive;
     drive.Shared();

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=WordPad
+Comment=Edits documents with formatting
+Exec=/opt/yesterdesk/AppRun --open-in wordpad --open-host %f
+Type=Application
+NoDisplay=true
+MimeType=application/rtf;text/rtf;application/x-mswrite;

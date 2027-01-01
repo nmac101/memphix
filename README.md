@@ -1,4 +1,4 @@
-# Memphix
+# YesterDesk
 
 A desktop environment for X11 in which Windows 98 is the desktop and the window
 manager: its frames, Start menu, taskbar and tray hold Windows and Linux
@@ -21,7 +21,7 @@ How it works, how to try it in a window and what it cannot do is in
   installed Windows 98, as a folder or ZIP.
 - About 2 GB of free disk space.
 
-Memphix contains no Microsoft software. Setup takes it from your CD.
+YesterDesk contains no Microsoft software. Setup takes it from your CD.
 
 ## Building and installing
 
@@ -32,33 +32,33 @@ sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake ninja-build python3-venv pkg-config zlib1g-dev patchelf \
     libvulkan-dev libshaderc-dev glslang-tools \
     libpipewire-0.3-dev libxcomposite-dev libxdamage-dev curl xz-utils
-git clone --recurse-submodules https://github.com/nmac101/memphix.git
-cd memphix
+git clone --recurse-submodules https://github.com/nmac101/yesterdesk.git
+cd yesterdesk
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
 python3 neo98.py app --target linux-x64
-python3 tools/memphix_deb.py
-sudo apt install ./build/memphix_*_amd64.deb
+python3 tools/yesterdesk_deb.py
+sudo apt install ./build/yesterdesk_*_amd64.deb
 ```
 
-Then choose **Windows 98** on the login screen (or let Memphix be the login screen too:
+Then choose **Windows 98** on the login screen (or let YesterDesk be the login screen too:
 [docs/LOGIN-SCREEN.md](docs/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
 image and the product key and installs Windows.
 
 [docs/BUILDING.md](docs/BUILDING.md) has the details and the tests,
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the inside works, and
-[docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists what Windows 98 does and Memphix does
+[docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists what Windows 98 does and YesterDesk does
 not do yet.
 
 ## License
 
-Memphix is a fork of [Neo98](https://github.com/horvath456/neo98), which does the
+YesterDesk is a fork of [Neo98](https://github.com/horvath456/neo98), which does the
 hard part, and like it free software under the GNU General Public License, version 2
 or (at your option) any later version. See [COPYING](COPYING). The other projects it
 builds on are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 This license does not cover the original pages of Windows Update in
-`tools/memphix/windows-update/pages`: they are (c) Microsoft
+`tools/yesterdesk/windows-update/pages`: they are (c) Microsoft
 Corporation, included for preservation.
 
-Memphix is an independent project and isn't affiliated with Microsoft, which owns the
+YesterDesk is an independent project and isn't affiliated with Microsoft, which owns the
 Windows trademark.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=YesterDesk in a window
+Comment=Windows 98 in a window of this desktop
+Exec=/opt/yesterdesk/usr/share/yesterdesk/yesterdesk-session --window
+TryExec=Xephyr
+Icon=computer
+Type=Application
+NotShowIn=YesterDesk;
+Categories=System;Emulator;

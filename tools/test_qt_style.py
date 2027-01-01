@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Qt style of tools/memphix/qt_style.cpp: a default button that is held down is sunken as any other.
+"""The Qt style of tools/yesterdesk/qt_style.cpp: a default button that is held down is sunken as any other.
     python3 tools/test_qt_style.py        for each Qt with PyQt and its headers here"""
 import importlib, os, subprocess, sys, tempfile
-import memphix_qt_style
+import yesterdesk_qt_style
 
 
 def check(number):
     widgets, gui = (importlib.import_module(f'PyQt{number}.Qt{name}') for name in ('Widgets', 'Gui'))
     app = widgets.QApplication([])
-    style, state, feature = widgets.QStyleFactory.create('Memphix'), widgets.QStyle.StateFlag, widgets.QStyleOptionButton.ButtonFeature
+    style, state, feature = widgets.QStyleFactory.create('YesterDesk'), widgets.QStyle.StateFlag, widgets.QStyleOptionButton.ButtonFeature
     assert style, 'the style is not loaded'
 
     def picture(features, *states):
@@ -31,7 +31,7 @@ if __name__ == '__main__':
     if len(sys.argv) > 1:
         sys.exit(check(int(sys.argv[1])))
     with tempfile.TemporaryDirectory() as folder:
-        for number in memphix_qt_style.build(folder):
+        for number in yesterdesk_qt_style.build(folder):
             if subprocess.run([sys.executable, '-c', f'import PyQt{number}'], stderr=subprocess.DEVNULL).returncode == 0:
                 subprocess.run([sys.executable, __file__, str(number)], check=True, env=dict(os.environ, QT_PLUGIN_PATH=f'{folder}/{number}', QT_QPA_PLATFORM='offscreen'))
                 print(f'Qt {number} style: ok')

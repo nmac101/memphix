@@ -41,7 +41,7 @@
 
 namespace LinuxHost
 {
-// What the desktop session ends with after Shut Down (memphix-session).
+// What the desktop session ends with after Shut Down (yesterdesk-session).
 constexpr int ExitPowerOff = 10, ExitRestart = 11;
 struct Options
 {
@@ -299,10 +299,10 @@ class Session
         limit.rlim_cur = std::min(limit.rlim_max, wanted);
         if (setrlimit(RLIMIT_NOFILE, &limit)) perror("NEO98 limit of open files");
     }
-    // Which logon Control Panel > Network is set to: memphix-dm shows that one.
+    // Which logon Control Panel > Network is set to: yesterdesk-dm shows that one.
     static void TellLogonScreen()
     {
-        if (const char *config = getenv("MEMPHIX_CONFIG"))
+        if (const char *config = getenv("YESTERDESK_CONFIG"))
             std::ofstream(std::string(config) + "/logon") << HostRegistry::PrimaryLogon(Registry::System()) << '\n';
     }
     ~Session()
@@ -375,7 +375,7 @@ class Session
         // shortcut: one CD and one floppy drive; when a computer has two.
         if (options.desktop_session)
         {
-            const char *test = getenv("MEMPHIX_TEST_DRIVES");
+            const char *test = getenv("YESTERDESK_TEST_DRIVES");
             const std::string blocks = test ? test : "/sys/block";
             if (!Volume::Exists('D') && !access((blocks + "/sr0").c_str(), F_OK)) Volume::Mount('D', nullptr, Volume::Cdrom, false);
             if (!Volume::Exists('A') && !access((blocks + "/fd0").c_str(), F_OK)) Volume::Mount('A', nullptr, Volume::Removable, false);
@@ -406,9 +406,9 @@ class Session
             gethostname(host, sizeof host - 1);
             LinuxClock::Store(Registry::System(), time(nullptr));
             HostRegistry::StartDesktopSession(Registry::System(), user ? user->pw_name : nullptr, host);
-            if (const char *users = getenv("MEMPHIX_LOGON"))
+            if (const char *users = getenv("YESTERDESK_LOGON"))
             {
-                const char *primary = getenv("MEMPHIX_LOGON_PRIMARY");
+                const char *primary = getenv("YESTERDESK_LOGON_PRIMARY");
                 HostRegistry::StartLogonScreen(Registry::System(), users, primary ? primary : "",
                                                !LinuxNames::DrivePath(drives.drive_c ? drives.drive_c : root, {"WINDOWS", "SYSTEM", "MSNP32.DLL"}).empty());
                 X86::Application::logon_screen = true;
@@ -421,9 +421,9 @@ class Session
             if (!instruments.empty()) found.midi = "Microsoft GS Wavetable SW Synth";
             LinuxNames::Apply(Registry::System(), found);
         }
-        for (const auto &[name, variable, before] : {std::tuple{"Personal", "MEMPHIX_DOCUMENTS", "C:\\My Documents"},
-                 {"My Pictures", "MEMPHIX_PICTURES", "C:\\My Documents\\My Pictures"}, {"My Music", "MEMPHIX_MUSIC", "C:\\My Documents\\My Music"},
-                 {"My Video", "MEMPHIX_VIDEOS", "C:\\My Documents\\My Videos"}})
+        for (const auto &[name, variable, before] : {std::tuple{"Personal", "YESTERDESK_DOCUMENTS", "C:\\My Documents"},
+                 {"My Pictures", "YESTERDESK_PICTURES", "C:\\My Documents\\My Pictures"}, {"My Music", "YESTERDESK_MUSIC", "C:\\My Documents\\My Music"},
+                 {"My Video", "YESTERDESK_VIDEOS", "C:\\My Documents\\My Videos"}})
             HostRegistry::UserFolder(Registry::System(), name, options.desktop_session ? HostVolume::GuestFolder(variable) : "", before);
         Win98Wininit::Run(Files::System(), Log);
         if (HostRegistry::SyncDirectXVersion())

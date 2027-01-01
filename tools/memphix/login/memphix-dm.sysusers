@@ -1,2 +1,0 @@
-u memphix-dm - "Login screen of Memphix" /var/lib/memphix-dm
-u guest - "Guest" /run/memphix-dm/guest/home /bin/bash

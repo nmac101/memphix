@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Install Windows 98 from the CD: Windows' own Setup engine runs inside Memphix, without a virtual machine.
+"""Install Windows 98 from the CD: Windows' own Setup engine runs inside YesterDesk, without a virtual machine.
 
 The files of the CD's WIN98 folder are laid out by its INFs, SETUPX.DLL installs every section, class and device,
 and RUNONCE.EXE runs the jobs of the first start, all as programs of neo98-cli (tools/direct_setup/install.py has the

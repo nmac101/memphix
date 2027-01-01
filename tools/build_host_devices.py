@@ -9,7 +9,7 @@ import struct
 import neo98
 ROOT = Path(__file__).resolve().parents[1]
 # What the build makes and the host seeds into C: (tools/host_devices/service.h).
-FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'MEMPHIXU.DLL', 'MEMPHIXL.DLL')
+FILES = ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'YDESKU.DLL', 'YDESKL.DLL')
 ICONS = ROOT/'tools/host_devices/icons'
 
 
@@ -261,12 +261,12 @@ def desktop_agent(out, env):
 
 # Above any version a page asks for, so that Internet Explorer never fetches another.
 UPDATE_RC = CAMERA_RC.replace('1 ICON "camera.ico"\n', '').replace('1,0,0,0', '9,0,0,0').replace('"1.0"', '"9.0"').replace('FILETYPE 0x1', 'FILETYPE 0x2') \
-    .replace('"Microsoft"', '"Memphix"').replace('CAMERA.EXE', 'MEMPHIXU.DLL').replace('CAMERA', 'MEMPHIXU').replace('"Video Camera"', '"Memphix"').replace('"Camera"', '"Windows Update control"')
+    .replace('"Microsoft"', '"YesterDesk"').replace('CAMERA.EXE', 'YDESKU.DLL').replace('CAMERA', 'YDESKU').replace('"Video Camera"', '"YesterDesk"').replace('"Camera"', '"Windows Update control"')
 
 
 def update_control(out, env):
-    """MEMPHIXU.DLL, the control of the Windows Update pages (tools/host_devices/update.c)."""
-    source, obj, dll = ROOT/'tools/host_devices/update.c', out/'update.obj', out/'MEMPHIXU.DLL'
+    """YDESKU.DLL, the control of the Windows Update pages (tools/host_devices/update.c)."""
+    source, obj, dll = ROOT/'tools/host_devices/update.c', out/'update.obj', out/'YDESKU.DLL'
     (out/'update.rc').write_text(UPDATE_RC)
     subprocess.run(['llvm-rc', '/fo', 'update.res', 'update.rc'], env=env, check=True, cwd=out)
     libraries = import_libraries(out/'update-imports', env, [ROOT/'tools/host_devices/guest_win32.h', source])
@@ -278,8 +278,8 @@ def update_control(out, env):
 
 
 def logon_passwords(out, env):
-    """MEMPHIXL.DLL, the password lists of the login screen (tools/host_devices/logon.c)."""
-    source, obj, dll = ROOT/'tools/host_devices/logon.c', out/'logon.obj', out/'MEMPHIXL.DLL'
+    """YDESKL.DLL, the password lists of the login screen (tools/host_devices/logon.c)."""
+    source, obj, dll = ROOT/'tools/host_devices/logon.c', out/'logon.obj', out/'YDESKL.DLL'
     libraries = import_libraries(out/'logon-imports', env, [ROOT/'tools/host_devices/guest_win32.h', source])
     # The numbers and the bytes of arguments of the original.
     exports = {'OpenPasswordCache': (10, 16), 'ClosePasswordCache': (11, 8), 'CreatePasswordCache': (12, 12), 'CheckCacheVersion': (13, 8), 'LoadCacheImage': (14, 4),

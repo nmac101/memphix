@@ -245,7 +245,7 @@ class Desktop final : public HostDevices::Desktop
         if (User::SystemSettings().Font(0x506, log)) scheme.message = LinuxLook::Font::From(log);
         if (User::SystemSettings().Font(0x501, log)) scheme.menu = LinuxLook::Font::From(log);
         const std::string name = LinuxLook::Name(scheme);
-        const char *sheet = getenv("MEMPHIX_LOOK"), *config = getenv("MEMPHIX_CONFIG");
+        const char *sheet = getenv("YESTERDESK_LOOK"), *config = getenv("YESTERDESK_CONFIG");
         if (sheet && config && (first || name == look) && name != looked_like)
         {
             looked_like = name;
@@ -892,7 +892,7 @@ private:
             drag_files = std::find(types.begin(), types.end(), Name("text/uri-list")) != types.end();
         }
         else if (event.message_type == Name("XdndPosition")) Answer("XdndStatus", drag_files ? 3 : 0);
-        else if (drag_files) XConvertSelection(display, Name("XdndSelection"), Name("text/uri-list"), Name("MEMPHIX_DROP"), drag_over, Time(data[2]));
+        else if (drag_files) XConvertSelection(display, Name("XdndSelection"), Name("text/uri-list"), Name("YESTERDESK_DROP"), drag_over, Time(data[2]));
         else Answer("XdndFinished", 0);
     }
     void Fell()
@@ -900,7 +900,7 @@ private:
         // shortcut: a list over 4 MB comes in parts (INCR), which nobody reads here; do when somebody drags 40000 files.
         Atom type = 0; int format = 0; unsigned long count = 0, left = 0; unsigned char *data = nullptr;
         std::vector<std::string> files;
-        XGetWindowProperty(display, drag_over, Name("MEMPHIX_DROP"), 0, 1 << 20, True, AnyPropertyType, &type, &format, &count, &left, &data);
+        XGetWindowProperty(display, drag_over, Name("YESTERDESK_DROP"), 0, 1 << 20, True, AnyPropertyType, &type, &format, &count, &left, &data);
         if (data && format == 8)
         {
             gchar **uris = g_uri_list_extract_uris(reinterpret_cast<const char *>(data));
@@ -1071,7 +1071,7 @@ private:
         XSetSelectionOwner(display, Name("WM_S0"), check, CurrentTime);
         for (const unsigned long window : {root, check}) SetProperty(window, "_NET_SUPPORTING_WM_CHECK", XA_WINDOW, {check});
         XChangeProperty(display, check, Name("_NET_WM_NAME"), Name("UTF8_STRING"), 8, PropModeReplace,
-                        reinterpret_cast<const unsigned char *>("Memphix"), 7);
+                        reinterpret_cast<const unsigned char *>("YesterDesk"), 7);
         std::vector<unsigned long> supported;
         for (const char *name : {"_NET_SUPPORTING_WM_CHECK", "_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING", "_NET_ACTIVE_WINDOW",
                                  "_NET_CLOSE_WINDOW", "_NET_WM_NAME", "_NET_WM_ICON", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG",
@@ -1089,9 +1089,9 @@ private:
     void Adopt()
     {
         // Those that the Windows before took off the screen (Away).
-        std::istringstream before(getenv("MEMPHIX_AWAY") ? getenv("MEMPHIX_AWAY") : "");
+        std::istringstream before(getenv("YESTERDESK_AWAY") ? getenv("YESTERDESK_AWAY") : "");
         const std::set<unsigned long> away{std::istream_iterator<unsigned long>(before), {}};
-        unsetenv("MEMPHIX_AWAY");
+        unsetenv("YESTERDESK_AWAY");
         Window at = 0, parent = 0, *children = nullptr; unsigned count = 0;
         if (!XQueryTree(display, root, &at, &parent, &children, &count)) return;
         for (unsigned i = 0; i < count; ++i)
@@ -1315,7 +1315,7 @@ private:
         // What "Log Off" of the Start menu sends.
         case MediaKeys::LogOff: User::PostMessage(User::FindWindow("Shell_TrayWnd", nullptr), 0x111, 402, 0); break;
         case MediaKeys::Terminal:
-            if (const char *terminal = getenv("MEMPHIX_TERMINAL"))
+            if (const char *terminal = getenv("YESTERDESK_TERMINAL"))
                 Run(G_DESKTOP_APP_INFO(g_app_info_create_from_commandline(terminal, "Linux Prompt", G_APP_INFO_CREATE_NONE, nullptr)));
             break;
         default: MediaKeys::Player(bus, action->kind);
@@ -1633,11 +1633,11 @@ private:
     // and has none was taken out of the menu by the user, and stays out.
     std::multimap<std::string, std::string> placed;
     std::set<std::string> in_menu;
-    static constexpr const char *Listed = "Software\\Memphix\\Start Menu";
+    static constexpr const char *Listed = "Software\\YesterDesk\\Start Menu";
     GAppInfoMonitor *monitor = nullptr;
     unsigned types_due = 0;
     std::string opening;
-    static constexpr const char *Agent = "C:\\WINDOWS\\LINUX.EXE", *Icons = "C:\\WINDOWS\\MEMPHIX", *Opener = "C:\\WINDOWS\\MEMPHIX\\Default Linux program.exe";
+    static constexpr const char *Agent = "C:\\WINDOWS\\LINUX.EXE", *Icons = "C:\\WINDOWS\\YDESK98", *Opener = "C:\\WINDOWS\\YDESK98\\Default Linux program.exe";
     LinuxTypes::Types types;
     bool typing = false;
     static std::string Upper(std::string text) { for (char &c : text) if (c >= 'a' && c <= 'z') c -= 32; return text; }
@@ -1651,7 +1651,7 @@ private:
             !registry.Query(key, "Favorites", value) && value->data && value->size > 3)
             favorites.assign(reinterpret_cast<const char *>(value->data), strnlen(reinterpret_cast<const char *>(value->data), value->size));
         auto &files = Files::System();
-        for (const char *variable : {"MEMPHIX_DOCUMENTS", "MEMPHIX_PICTURES", "MEMPHIX_MUSIC", "MEMPHIX_VIDEOS", "MEMPHIX_DOWNLOAD"})
+        for (const char *variable : {"YESTERDESK_DOCUMENTS", "YESTERDESK_PICTURES", "YESTERDESK_MUSIC", "YESTERDESK_VIDEOS", "YESTERDESK_DOWNLOAD"})
         {
             const std::string folder = HostVolume::GuestFolder(variable);
             if (folder.size() < 4 || folder.size() > 200) continue;
@@ -1739,7 +1739,7 @@ private:
     void AddRemovable(const std::string &id, const std::string &title)
     {
         auto &store = Registry::System();
-        char name[32]; snprintf(name, sizeof name, "Memphix.%08X", g_str_hash(id.c_str()));
+        char name[32]; snprintf(name, sizeof name, "YesterDesk.%08X", g_str_hash(id.c_str()));
         removable.insert(name);
         unsigned key = 0; bool created = false;
         if (store.Open(store.roots[2], (std::string(Removable) + "\\" + name).c_str(), true, key, created)) return;
@@ -1759,7 +1759,7 @@ private:
         {
             char path[1024];
             const char *slash = store.Path(child, path, sizeof path) ? strrchr(path, '\\') : nullptr;
-            if (slash && !strncmp(slash + 1, "Memphix.", 8) && !removable.count(slash + 1)) gone.push_back(slash + 1);
+            if (slash && !strncmp(slash + 1, "YesterDesk.", 8) && !removable.count(slash + 1)) gone.push_back(slash + 1);
         }
         for (const auto &name : gone) store.DeleteKey(key, name.c_str());
         removable.clear();
@@ -1778,7 +1778,7 @@ private:
             {"Graphics", "\\Accessories"}, {"Utility", "\\Accessories"}};
         const char *listed = g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(app));
         // Beside the MS-DOS Prompt.
-        if (!listed || !strcmp(g_app_info_get_id(app), "memphix-terminal.desktop")) return "";
+        if (!listed || !strcmp(g_app_info_get_id(app), "yesterdesk-terminal.desktop")) return "";
         const std::string all = std::string(";") + listed + ";";
         for (const auto &[kind, folder] : kinds) if (all.find(std::string(";") + kind + ";") != std::string::npos) return folder;
         return "";
@@ -1826,7 +1826,7 @@ private:
         const std::string icon = Icons + LinuxTypes::Types::Icon(app);
         const std::string comment = Ansi(g_app_info_get_description(app) ? g_app_info_get_description(app) : "").substr(0, 200);
         const std::string data = Shortcut(Agent, Ansi(id), icon, comment) + LinuxTypes::Types::Stamp(app);
-        // shortcut: a new icon theme alone changes no icon, delete C:\WINDOWS\MEMPHIX for that.
+        // shortcut: a new icon theme alone changes no icon, delete C:\WINDOWS\YDESK98 for that.
         wanted.erase(std::remove_if(wanted.begin(), wanted.end(), [&](const std::string &link) { return Content(link) == data; }), wanted.end());
         if (wanted.empty() && !files.Lookup(icon.c_str(), node)) return;
         for (auto [at, end] = placed.equal_range(Ansi(id)); at != end; ++at)
@@ -1886,7 +1886,7 @@ private:
         // The folder they were in once goes, unless the user has something in it.
         if (store.Open(store.roots[2], Listed, false, key, created)) { Sweep(before, true); Files::System().Remove(before.c_str(), true); }
         Sweep(menu, false);
-        if (!store.Open(store.roots[2], "Software\\Memphix", true, key, created)) store.DeleteKey(key, "Start Menu");
+        if (!store.Open(store.roots[2], "Software\\YesterDesk", true, key, created)) store.DeleteKey(key, "Start Menu");
         if (!store.Open(store.roots[2], Listed, true, key, created)) for (const auto &id : in_menu) store.Set(key, id.c_str(), 1, "2", 2);
     }
     // Shortcuts of programs that are gone. Only links to the agent go: what
@@ -1945,7 +1945,7 @@ private:
         for (char **at = variables; *at; ++at)
             if (g_str_has_prefix(*at, "NEO98_")) g_app_launch_context_unsetenv(context, std::string(*at, strcspn(*at, "=")).c_str());
         g_strfreev(variables);
-        if (const char *path = getenv("MEMPHIX_PATH")) g_app_launch_context_setenv(context, "PATH", path);
+        if (const char *path = getenv("YESTERDESK_PATH")) g_app_launch_context_setenv(context, "PATH", path);
         LinuxControl::Panel::Launch(context);
         GError *error = nullptr;
         // A thread of its own: this one runs the guest and traps on RDTSC, which a
@@ -2230,7 +2230,7 @@ private:
         if (panel.Pump(app, screen.w, screen.h, focused)) looked_like.clear();
         Dress(app);
         Programs();
-        if (getenv("MEMPHIX_AUTOSTART")) { unsetenv("MEMPHIX_AUTOSTART"); Autostart(); }
+        if (getenv("YESTERDESK_AUTOSTART")) { unsetenv("YESTERDESK_AUTOSTART"); Autostart(); }
     }
     // Files that a Linux program let go over Windows; LINUX.EXE drops them there.
     void Drop(X86::Application &app, const std::vector<std::string> &files)
@@ -2261,7 +2261,7 @@ private:
             all += std::to_string(id) + " ";
         }
         XSync(display, False);
-        setenv("MEMPHIX_AWAY", all.c_str(), 1);
+        setenv("YESTERDESK_AWAY", all.c_str(), 1);
     }
     // Windows ended, for MS-DOS mode too. It asked about unsaved work
     // before, so what is still there after five seconds is ended.

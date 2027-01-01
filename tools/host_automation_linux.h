@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The windows and controls of Windows for programs that drive the session
-// (tools/memphix/memphix-mcp): read from USER, and used with the messages a
+// (tools/yesterdesk/yesterdesk-mcp): read from USER, and used with the messages a
 // program would post, so neither the mouse nor the keyboard moves.
 #pragma once
 #include "host_window_linux.h"
@@ -19,7 +19,7 @@
 
 namespace LinuxAutomation
 {
-constexpr char Name[] = "io.github.nmac101.Memphix", Path[] = "/io/github/nmac101/Memphix";
+constexpr char Name[] = "io.github.nmac101.YesterDesk", Path[] = "/io/github/nmac101/YesterDesk";
 inline std::function<bool(const std::string &)> run; // a Linux program; the host sets it
 
 using LinuxWindow::Coded;
@@ -92,7 +92,7 @@ inline gint64 refused_until = 0, stopped_until = 0, typed = 0, keys = 0;
 inline std::string stopped; // whose session the user ended
 inline std::string from; // the address that `owner` came from
 // The addresses the user said yes to, each between spaces, until the log off: a restart of Windows hands them on.
-constexpr char Kept[] = "MEMPHIX_ALLOWED";
+constexpr char Kept[] = "YESTERDESK_ALLOWED";
 inline std::string allowed = getenv(Kept) ? getenv(Kept) : " ";
 inline std::string owner; // who has the session or asks for it, by its name on the bus
 inline bool opened = false;
@@ -479,7 +479,7 @@ inline void Serve()
         GDBusConnectionFlags(G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION), nullptr, nullptr, nullptr);
     g_free(address);
     if (!bus) return;
-    static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Memphix'><method name='Do'>"
+    static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.YesterDesk'><method name='Do'>"
         "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
         "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method>"
         "<method name='Open'><arg type='s' direction='out'/></method><method name='Close'><arg type='s' direction='out'/></method></interface></node>", nullptr);

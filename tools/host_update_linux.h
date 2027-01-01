@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Windows Update of the desktop session (docs/WINDOWS-UPDATE.md): the address
 // of the site stays in Internet Explorer, its connections go to the helper
-// tools/memphix/windows-update/server, and its control is MEMPHIXU.DLL
+// tools/yesterdesk/windows-update/server, and its control is YDESKU.DLL
 // (tools/host_devices/update.c).
 #pragma once
 #include "host_types_linux.h"
@@ -23,7 +23,7 @@ inline void Register()
     {
         const std::string key = std::string("CLSID\\") + id;
         LinuxTypes::Put(key, "Windows Update control");
-        LinuxTypes::Put(key + "\\InprocServer32", "C:\\WINDOWS\\SYSTEM\\MEMPHIXU.DLL");
+        LinuxTypes::Put(key + "\\InprocServer32", "C:\\WINDOWS\\SYSTEM\\YDESKU.DLL");
         LinuxTypes::Put(key + "\\InprocServer32", "Apartment", "ThreadingModel");
     }
 }
@@ -47,7 +47,7 @@ inline int Connection()
     static std::mutex guard;
     static int line = -1;
     const std::lock_guard<std::mutex> hold(guard);
-    const char *helper = getenv("MEMPHIX_UPDATE");
+    const char *helper = getenv("YESTERDESK_UPDATE");
     int ends[2];
     if (!helper || socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends)) return -1;
     if (line >= 0 && !Hand(line, ends[1])) { close(line); line = -1; }   // it ended

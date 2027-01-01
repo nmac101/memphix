@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Notepad
-Comment=Edits text files
-Exec=/opt/memphix/AppRun --open-in notepad --open-host %f
-Type=Application
-NoDisplay=true
-MimeType=text/plain;text/x-log;application/x-wine-extension-ini;

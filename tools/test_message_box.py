@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""tools/memphix/message-box: what becomes a message box of Windows, what the
+"""tools/yesterdesk/message-box: what becomes a message box of Windows, what the
 answer means to the caller, and what is left to the real program."""
 import os
 import subprocess
 import tempfile
 from pathlib import Path
 
-BOX = Path(__file__).resolve().parent / 'memphix/message-box'
+BOX = Path(__file__).resolve().parent / 'yesterdesk/message-box'
 with tempfile.TemporaryDirectory() as folder:
     links, tools = Path(folder, 'links'), Path(folder, 'tools')
     links.mkdir(), tools.mkdir()

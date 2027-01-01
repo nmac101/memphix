@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Windows Help
+Comment=Shows help files
+Exec=/opt/yesterdesk/AppRun --open-in winhlp32 --open-host %f
+Type=Application
+NoDisplay=true
+MimeType=application/winhlp;

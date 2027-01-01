@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Screen sharing for Linux programs: the half behind org.freedesktop.portal.ScreenCast.
-// A dialog of Windows asks what to share, and a memphix-cast of its own
-// (tools/memphix/cast.c) makes that the source of PipeWire the program takes.
+// A dialog of Windows asks what to share, and a yesterdesk-cast of its own
+// (tools/yesterdesk/cast.c) makes that the source of PipeWire the program takes.
 #pragma once
 #include <csignal>
 #include <cstdio>
@@ -78,9 +78,9 @@ class Casts
     void Begin(const std::string &path, unsigned long window)
     {
         Session &s = sessions.at(path);
-        const char *program = getenv("MEMPHIX_CAST");
+        const char *program = getenv("YESTERDESK_CAST");
         const std::string id = std::to_string(window);
-        const char *command[] = {program ? program : "memphix-cast", id.c_str(), s.pointer == 2 ? "1" : "0", nullptr};
+        const char *command[] = {program ? program : "yesterdesk-cast", id.c_str(), s.pointer == 2 ? "1" : "0", nullptr};
         GError *error = nullptr;
         gboolean started = FALSE;
         // On a thread of its own: a child of the one that Windows runs on crashes.

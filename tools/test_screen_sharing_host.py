@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Screen sharing (tools/host_cast_linux.h, tools/memphix/cast.c) as a Linux program asks for it:
-    python3 tools/test_screen_sharing_host.py FOLDER_WITH_WINDOWS98 [FOLDER_WITH_MEMPHIX_CAST_AND_TAKER]
+"""Screen sharing (tools/host_cast_linux.h, tools/yesterdesk/cast.c) as a Linux program asks for it:
+    python3 tools/test_screen_sharing_host.py FOLDER_WITH_WINDOWS98 [FOLDER_WITH_YESTERDESK_CAST_AND_TAKER]
 A session on an X server of its own, with the real xdg-desktop-portal and a PipeWire
 without a session manager, as beside PulseAudio. The screen is shared, then a window that
 another covers, which is resized and closed meanwhile, then Notepad; then the question is cancelled."""
@@ -58,11 +58,11 @@ def run(home, machines, cast, taker):
     (home / 'run').mkdir(mode=0o700)
     subprocess.run(['cp', '-r', '--reflink=auto', machines, home / 'm'], check=True)
     data = home / 'portals'
-    shutil.copytree(ROOT / 'tools/memphix/portal', data)
+    shutil.copytree(ROOT / 'tools/yesterdesk/portal', data)
     reader, writer = os.pipe()
     started = [subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'], pass_fds=[writer], stderr=subprocess.DEVNULL)]
-    env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), XDG_CURRENT_DESKTOP='Memphix',
-               MEMPHIX_HOST=str(HOST), MEMPHIX_CAST=str(cast), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1',
+    env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), XDG_CURRENT_DESKTOP='YesterDesk',
+               YESTERDESK_HOST=str(HOST), YESTERDESK_CAST=str(cast), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1',
                XDG_DESKTOP_PORTAL_DIR=str(data), DBUS_SESSION_BUS_ADDRESS=f'unix:path={home}/run/bus')
     log = open(home / 'log', 'wb')
 
@@ -109,9 +109,9 @@ def run(home, machines, cast, taker):
     try:
         start('dbus-daemon', '--session', '--nofork', f"--address={env['DBUS_SESSION_BUS_ADDRESS']}")
         start('pipewire')
-        start(PORTAL)  # before Memphix, as at a log-in
+        start(PORTAL)  # before YesterDesk, as at a log-in
         time.sleep(1)
-        start(ROOT / 'tools/memphix/memphix-session', '--drive-c', home / 'm/Windows98')
+        start(ROOT / 'tools/yesterdesk/yesterdesk-session', '--drive-c', home / 'm/Windows98')
         until('the desktop', lambda: output('xdotool', 'search', '--class', 'explorer'), 40)
         time.sleep(5)
         if welcome := window('Welcome to Windows 98'):
@@ -128,7 +128,7 @@ def run(home, machines, cast, taker):
         hears(program, 'size 1024 768')
         until('the picture of the screen', lambda: colour(out, 300, 300) == '1024x768 A03020')
         program.terminate()
-        until('its helper ends with the program', lambda: not output('pgrep', '-x', 'memphix-cast'))
+        until('its helper ends with the program', lambda: not output('pgrep', '-x', 'yesterdesk-cast'))
         # The window below the other, the third after the screen and the one above.
         program, out = share('window', lambda: output('xdotool', 'key', 'Down', 'Down', 'Return'))
         hears(program, 'answer 0')
@@ -171,10 +171,10 @@ def main():
     with tempfile.TemporaryDirectory() as name:
         home = Path(name)
         built = Path(sys.argv[2]) if len(sys.argv) > 2 else home
-        cast, taker = built / 'memphix-cast', built / 'taker'
+        cast, taker = built / 'yesterdesk-cast', built / 'taker'
         if len(sys.argv) < 3:
-            import memphix_qt_style
-            memphix_qt_style.cast(cast)
+            import yesterdesk_qt_style
+            yesterdesk_qt_style.cast(cast)
             subprocess.run(['cc', str(ROOT / 'tools/screen_sharing_fixture.c'), '-o', str(taker), *subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libpipewire-0.3'], text=True).split()], check=True)
         run(home, Path(sys.argv[1]).resolve(), cast.resolve(), taker.resolve())
     print('screen sharing: ok')

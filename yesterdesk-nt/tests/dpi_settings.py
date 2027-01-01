@@ -17,11 +17,12 @@ lib = build(['dpi.c'], ('glib-2.0', 'xcb'))
 if isinstance(lib, str):
     raise unittest.SkipTest(f'session/dpi.c needs {lib} to build')
 lib.dpi_prefix.argtypes = [ctypes.c_char_p, ctypes.c_bool]
-lib.dpi_prefix_cleartype.argtypes = [ctypes.c_char_p]
-lib.dpi_prefix_cleartype.restype = ctypes.c_bool
+lib.dpi_prefix_smoothing.argtypes = [ctypes.c_char_p]
+lib.dpi_message_font.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
+lib.dpi_message_font.restype = ctypes.c_char_p
 lib.dpi_environment.restype = ctypes.POINTER(ctypes.c_char_p)
 lib.dpi_environment.argtypes = [ctypes.c_void_p, ctypes.c_int]
-lib.dpi_set_resources.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_bool]
+lib.dpi_set_resources.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_bool, ctypes.c_char_p]
 
 
 class dpi:
@@ -32,8 +33,9 @@ class dpi:
         return lib.dpi_prefix(os.fsencode(prefix), machine_first)
 
     @staticmethod
-    def prefix_cleartype(prefix):
-        return lib.dpi_prefix_cleartype(os.fsencode(prefix))
+    def smoothing(prefix):
+        """0 none, 1 standard, 2 ClearType"""
+        return lib.dpi_prefix_smoothing(os.fsencode(prefix))
 
     @staticmethod
     def cursor_size(value):
@@ -50,13 +52,13 @@ class dpi:
         return result
 
     @staticmethod
-    def set_resources(d, value, cleartype=False):
+    def set_resources(d, value, cleartype=False, console=None):
         xcb = ctypes.CDLL('libxcb.so.1')
         xcb.xcb_connect.restype = ctypes.c_void_p
         xcb.xcb_disconnect.argtypes = [ctypes.c_void_p]
         d.sync()  # what the test set first, on its own connection
         connection = xcb.xcb_connect(None, None)
-        lib.dpi_set_resources(connection, d.screen().root.id, value, cleartype)
+        lib.dpi_set_resources(connection, d.screen().root.id, value, cleartype, console)
         xcb.xcb_get_input_focus_reply.restype = ctypes.c_void_p
         ctypes.CDLL(None).free(ctypes.c_void_p(xcb.xcb_get_input_focus_reply(
             connection, xcb.xcb_get_input_focus(connection), None)))  # done before the test reads
@@ -118,17 +120,26 @@ class PrefixClearType(unittest.TestCase):
         return directory
 
     def test_cleartype(self):
-        self.assertTrue(dpi.prefix_cleartype(self.prefix(
-            '"FontSmoothing"="2"\n"FontSmoothingType"=dword:00000002\n')))
+        self.assertEqual(dpi.smoothing(self.prefix(
+            '"FontSmoothing"="2"\n"FontSmoothingType"=dword:00000002\n')), 2)
 
     def test_standard_and_off(self):
-        self.assertFalse(dpi.prefix_cleartype(self.prefix(
-            '"FontSmoothing"="2"\n"FontSmoothingType"=dword:00000001\n')))
+        self.assertEqual(dpi.smoothing(self.prefix(
+            '"FontSmoothing"="2"\n"FontSmoothingType"=dword:00000001\n')), 1)
         # XP ignores the type while smoothing is off.
-        self.assertFalse(dpi.prefix_cleartype(self.prefix(
+        self.assertFalse(dpi.smoothing(self.prefix(
             '"FontSmoothing"="0"\n"FontSmoothingType"=dword:00000002\n')))
-        self.assertFalse(dpi.prefix_cleartype(self.prefix('')))
-        self.assertFalse(dpi.prefix_cleartype(Path(tempfile.mkdtemp())))
+        self.assertFalse(dpi.smoothing(self.prefix('')))
+        self.assertFalse(dpi.smoothing(Path(tempfile.mkdtemp())))
+
+    def test_message_font(self):
+        logfont = (-11).to_bytes(4, 'little', signed=True) + bytes(24) + 'Tahoma'.encode('utf-16le').ljust(64, b'\0')
+        directory = self.prefix('')
+        pixels = ctypes.c_int()
+        self.assertIsNone(lib.dpi_message_font(os.fsencode(directory), pixels))
+        with open(directory / 'user.reg', 'a') as file:
+            file.write('"MessageFont"=hex:' + ','.join(f'{b:02x}' for b in logfont) + '\n')
+        self.assertEqual((lib.dpi_message_font(os.fsencode(directory), pixels), pixels.value), (b'Tahoma', 11))
 
 
 class Environment(unittest.TestCase):
@@ -173,6 +184,11 @@ class Resources(unittest.TestCase):
             # A later session with standard smoothing on the same server takes them back ...
             dpi.set_resources(d, 96)
             self.assertEqual(resources(), ['*customization:\t-color', 'Xft.dpi:\t96', KEYS])
+            # xterm's font, that of Windows' console, and not once too often ...
+            for _ in range(2):
+                dpi.set_resources(d, 96, console=b'Lucida Console')
+            self.assertEqual(resources(), ['*customization:\t-color', 'Xft.dpi:\t96', KEYS,
+                                           '*VT100.faceName:\tLucida Console', '*VT100.faceSize:\t9'])
             # ... but not the user's own.
             root.change_property(atom, Xatom.STRING, 8, b'Xft.rgba:\tbgr\n')
             dpi.set_resources(d, 96)

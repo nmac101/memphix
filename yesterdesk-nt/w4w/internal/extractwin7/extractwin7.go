@@ -46,7 +46,7 @@ const rtGroupIcon = 14
 
 // ExtractVersion is EXTRACT_VERSION: bump when the extracted files change;
 // setup.sh then extracts again.
-const ExtractVersion = 49
+const ExtractVersion = 50
 
 // languages: the image's language -> our language (the session's and the prefix's).
 var languages = map[string]string{"ja-JP": "ja", "en-US": "en"}
@@ -280,6 +280,13 @@ const (
 	word  = `[\p{L}\p{N}_]`
 )
 
+// coreFonts: those that programs and documents ask for by name, which every
+// language of Windows 7 has.
+const coreFonts = `|arial` + word + `*\.ttf|ariblk\.ttf|calibri` + word + `?\.ttf|cambria` + word + `?\.tt[cf]|candara` + word + `?\.ttf|comic` + word + `*\.ttf|` +
+	`constan` + word + `?\.ttf|corbel` + word + `?\.ttf|cour` + word + `*\.ttf|framd` + word + `*\.ttf|gabriola\.ttf|georgia` + word + `?\.ttf|impact\.ttf|` +
+	`l_10646\.ttf|lucon\.ttf|pala` + word + `*\.ttf|segoe(pr|sc)` + word + `*\.ttf|symbol\.ttf|sylfaen\.ttf|times` + word + `*\.ttf|trebuc` + word + `*\.ttf|` +
+	`verdana` + word + `?\.ttf|webdings\.ttf|wingding\.ttf`
+
 // fonts: Segoe UI, Tahoma and Microsoft Sans Serif (MS Shell Dlg 2, MS
 // Shell Dlg), and Meiryo and MS UI Gothic (msgothic.ttc) for Japanese.
 // Segoe UI Symbol (Calculator's Backspace and 1/x keys) and Consolas
@@ -289,8 +296,8 @@ const (
 // for those arrows). And the raster fonts of the console's Properties: the
 // OEM font and those that it loads for the code page.
 var fonts = map[string]*regexp.Regexp{
-	"ja": regexp.MustCompile(`^(segoeui` + word + `*\.ttf|segui(sb|sym)\.ttf|consola` + word + `?\.ttf|tahoma` + word + `*\.ttf|micross\.ttf|meiryo` + word + `*\.ttc|msgothic\.ttc|marlett\.ttf|vga932\.fon|app932\.fon)$`),
-	"en": regexp.MustCompile(`^(segoeui` + word + `*\.ttf|segui(sb|sym)\.ttf|consola` + word + `?\.ttf|tahoma` + word + `*\.ttf|micross\.ttf|marlett\.ttf|vgaoem\.fon|dosapp\.fon|[ce]ga[48]0woa\.fon)$`),
+	"ja": regexp.MustCompile(`^(segoeui` + word + `*\.ttf|segui(sb|sym)\.ttf|consola` + word + `?\.ttf|tahoma` + word + `*\.ttf|micross\.ttf|meiryo` + word + `*\.ttc|msgothic\.ttc|marlett\.ttf|vga932\.fon|app932\.fon` + coreFonts + `)$`),
+	"en": regexp.MustCompile(`^(segoeui` + word + `*\.ttf|segui(sb|sym)\.ttf|consola` + word + `?\.ttf|tahoma` + word + `*\.ttf|micross\.ttf|marlett\.ttf|vgaoem\.fon|dosapp\.fon|[ce]ga[48]0woa\.fon` + coreFonts + `)$`),
 }
 
 // fontComponents: the components of those fonts: only their names in the

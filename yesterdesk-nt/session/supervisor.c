@@ -86,9 +86,10 @@ static struct {
     GPtrArray *wine_envs;          /* char ** each */
     const char *input_method;
     int dpi;
-    bool cleartype;
+    enum smoothing smoothing;
     char *cursor_theme;
     char *linux_font;
+    char *gtk_font;                 /* linux_font with its size, or NULL */
     bool linux_menu;
     Json *network_places, *removable;
     Proc *network, *menu, *daily, *mounter, *drive_watch, *shares, *welcome, *wm;
@@ -593,7 +594,29 @@ static char *font_config(void)
                                "<prefer><family>%s</family></prefer></alias>\n", generics[i], family);
     g_string_append_printf(text, "  <match target=\"pattern\"><edit name=\"dpi\" mode=\"assign\">"
                                "<double>%d</double></edit></match>\n", S.dpi);
-    if (S.cleartype)
+    /* Windows' other fonts for the other generic names: Internet Explorer's, and the console's. */
+    bool japanese = !strcmp(S.linux_font, "MS UI Gothic");
+    const char *others[][2] = { { "serif", japanese ? "MS PMincho" : "Times New Roman" },
+                                { "monospace", japanese ? "MS Gothic" : "Lucida Console" },
+                                { "MS Shell Dlg", "Microsoft Sans Serif" }, { "MS Shell Dlg 2", "Tahoma" } };
+    for (size_t i = 0; i < G_N_ELEMENTS(others); i++)
+        g_string_append_printf(text, "  <alias binding=\"strong\"><family>%s</family>"
+                               "<prefer><family>%s</family></prefer></alias>\n", others[i][0], others[i][1]);
+    /* Windows' fonts are drawn as Windows does: by their own hints, and with
+     * standard smoothing without it from 9 to 17 dots, as their gasp tables say. */
+    char *own = g_strdup_printf("  <match target=\"font\"><test name=\"file\" compare=\"contains\"><string>%s</string></test>",
+                                fonts_escaped);
+    g_string_append_printf(text, "%s<edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
+                           "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
+                           "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
+                           "<edit name=\"antialias\" mode=\"assign\"><bool>%s</bool></edit></match>\n",
+                           own, S.smoothing == SMOOTHING_NONE ? "false" : "true");
+    if (S.smoothing == SMOOTHING_STANDARD)
+        g_string_append_printf(text, "%s<test name=\"pixelsize\" compare=\"more_eq\"><double>8.5</double></test>"
+                               "<test name=\"pixelsize\" compare=\"less\"><double>17.5</double></test>"
+                               "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit></match>\n", own);
+    g_free(own);
+    if (S.smoothing == SMOOTHING_CLEARTYPE)
         g_string_append(text, "  <match target=\"font\"><edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit>"
                         "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit></match>\n");
     g_string_append(text, "</fontconfig>\n");
@@ -2357,7 +2380,7 @@ static void setup(const char *config_path)
     }
     /* Linux applications take the XP shell's DPI (LogPixels) and ClearType too. */
     S.dpi = dpi_prefix(S.prefix, !strcmp(S.shell->key, "xp") || !strcmp(S.shell->key, "win2k"));
-    S.cleartype = dpi_prefix_cleartype(S.prefix);
+    S.smoothing = dpi_prefix_smoothing(S.prefix);
     S.env = dpi_environment(S.env, S.dpi);
     /* XP's cursors (greeter/install.sh installs them as an X cursor theme): winex11
      * shows Windows' standard cursors through the theme, Linux applications use it too. */
@@ -2366,15 +2389,28 @@ static void setup(const char *config_path)
     if (theme_name && *theme_name && find_cursor_theme(theme_name)) {
         S.cursor_theme = g_strdup(theme_name);
         S.env = env_set(S.env, "XCURSOR_THEME", theme_name);
+        /* Debian's libXcursor does not look where a user's themes go. */
+        if (!g_environ_getenv(S.env, "XCURSOR_PATH")) {
+            const char *data = g_environ_getenv(S.env, "XDG_DATA_HOME");
+            char *folders = g_strdup_printf("%s/icons:%s/.icons:/usr/share/icons:/usr/share/pixmaps",
+                                            data && *data ? data : "~/.local/share", "~");
+            S.env = env_set(S.env, "XCURSOR_PATH", folders);
+            g_free(folders);
+        }
     }
-    /* Linux applications take the XP shell's UI font: MS UI Gothic on
-     * Japanese XP, Tahoma on Western XP (the prefix's "language"). */
+    /* Linux applications take the shell's UI font: that of its message boxes,
+     * and MS UI Gothic in Japanese (the prefix's "language"). */
     char *lang = language();
     Json *font = json_get(S.config, "linux_font");
+    int pixels = 11 * S.dpi / DPI_DEFAULT;
+    char *face = dpi_message_font(S.prefix, &pixels);
     if (!font)
-        S.linux_font = g_strdup(!strcmp(lang, "ja") ? "MS UI Gothic" : "Tahoma");
+        S.linux_font = g_strdup(!strcmp(lang, "ja") ? "MS UI Gothic" : face ? face : "Tahoma");
     else if (font->type == J_STRING && *font->string)
         S.linux_font = g_strdup(font->string);
+    if (S.linux_font)
+        S.gtk_font = g_strdup_printf("%s, %g", S.linux_font, pixels * 72.0 / S.dpi);
+    g_free(face);
     g_free(lang);
     S.linux_menu = json_truthy(S.config, "linux_menu", true);
     /* Devices on the local network in My Network Places (session/network-places.c):
@@ -2459,14 +2495,15 @@ static void setup(const char *config_path)
     for (int i = 0; i < S.screen_number; i++)
         xcb_screen_next(&it);
     S.root_window = it.data->root;
-    dpi_set_resources(S.x, S.root_window, S.dpi, S.cleartype);
+    dpi_set_resources(S.x, S.root_window, S.dpi, S.smoothing == SMOOTHING_CLEARTYPE,
+                      S.linux_font && strcmp(S.linux_font, "MS UI Gothic") ? "Lucida Console" : NULL);
     /* GTK would take a cursor theme of the user's settings.ini over XCURSOR_THEME. */
-    if (S.cursor_theme) {
+    if (S.cursor_theme || S.gtk_font) {
         const char *size_text = g_environ_getenv(S.env, "XCURSOR_SIZE");
-        bool digits = size_text && *size_text;
+        bool digits = S.cursor_theme && size_text && *size_text;
         for (const char *p = size_text; digits && *p; p++)
             digits = g_ascii_isdigit(*p);
-        S.xsettings = xsettings_serve(S.x, S.screen_number, S.cursor_theme, digits ? atoi(size_text) : -1);
+        S.xsettings = xsettings_serve(S.x, S.screen_number, S.cursor_theme, digits ? atoi(size_text) : -1, S.gtk_font);
     }
     S.class_atom = atom("_YESTERDESK_NT_CLASS");
     /* The supervisor sleeps until a top-level window changes, a child exits

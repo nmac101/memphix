@@ -31,7 +31,7 @@ xcb.xcb_connect.restype = ctypes.c_void_p
 xcb.xcb_connect.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
 xcb.xcb_disconnect.argtypes = [ctypes.c_void_p]
 lib.xsettings_serve.restype = ctypes.c_uint32
-lib.xsettings_serve.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+lib.xsettings_serve.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p]
 
 
 class xsettings:
@@ -44,7 +44,8 @@ class xsettings:
         connection = xcb.xcb_connect(None, ctypes.byref(screen))
         cls.connections.append(connection)
         return lib.xsettings_serve(connection, screen.value, settings['Gtk/CursorThemeName'].encode(),
-                                   settings.get('Gtk/CursorThemeSize', -1)) or None
+                                   settings.get('Gtk/CursorThemeSize', -1),
+                                   settings['Gtk/FontName'].encode() if 'Gtk/FontName' in settings else None) or None
 
     @classmethod
     def close(cls):
@@ -79,7 +80,7 @@ class XSettings(unittest.TestCase):
         self.addCleanup(xsettings.close)
 
     def test_settings(self):
-        wanted = {'Gtk/CursorThemeName': 'yesterdesk-nt-xp', 'Gtk/CursorThemeSize': 32}
+        wanted = {'Gtk/CursorThemeName': 'yesterdesk-nt-xp', 'Gtk/FontName': 'Tahoma, 8.25', 'Gtk/CursorThemeSize': 32}
         window = xsettings.serve(wanted)
         self.assertIsNotNone(window)
         other = display.Display()

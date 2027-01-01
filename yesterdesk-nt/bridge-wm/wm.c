@@ -2959,6 +2959,7 @@ static struct icon_data payload(xcb_window_t w, int side)
     struct wm_image image;
     struct icon_data result = {0};
     if (!wm_icon(w, side, &image)) return result;
+    if (side < 32 && (image.width > side || image.height > side)) wm_shrink(&image, side);
     result.size = 12 + 4 * (size_t)image.width * image.height;
     result.data = xmalloc(result.size);
     memcpy(result.data, "W4I1", 4);

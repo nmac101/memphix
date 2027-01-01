@@ -80,6 +80,23 @@ func TestANSICodePage(t *testing.T) {
 	}
 }
 
+func TestFontFiles(t *testing.T) {
+	dir := t.TempDir()
+	var paths []string
+	for name, data := range map[string]string{
+		"LAYOUT.INF": "[SourceDisksFiles]\r\ntimes.ttf = 1,,,,,,,22,0,0\r\ncour.ttf = 1,,,,,,,22,0,0\r\n" +
+			"gone.ttf = 1,,,,,,,22,0,0\r\nangsa.ttf = 1,,,,,,_x,,3,3\r\nvga.fon = 1,,,,,,,22,0,0\r\n",
+		"TIMES.TT_": "", "cour.ttf": "", "angsa.ttf": "", "vga.fon": ""} {
+		paths = append(paths, filepath.Join(dir, name))
+		if err := os.WriteFile(paths[len(paths)-1], []byte(data), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := fontFiles(paths); len(got) != 2 || got[0] != "times.ttf" || got[1] != "cour.ttf" {
+		t.Errorf("fontFiles: %v", got)
+	}
+}
+
 func TestHelpFiles(t *testing.T) {
 	layout := filepath.Join(t.TempDir(), "LAYOUT.INF")
 	text := "[SourceDisksFiles]\r\n" +

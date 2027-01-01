@@ -323,7 +323,7 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 - XP のログオフ・終了（パッチ `user32-external-session-request` が要求をファイルに書きます）では、ログオフの画面を出し、セッションを終えます。
   終了・再起動では `session.json` の `shutdown_command`・`reboot_command` を実行します。
 - 環境: Wine と Linux のアプリの `PATH` の先頭にセッションの Wine を置きます。日本語入力の変数（`XMODIFIERS` など）、
-  字体の設定（`linux_font` の fontconfig）、DPI の設定（下の「DPI」）、カーソルのテーマも入れます。
+  字体の設定（`linux_font` の fontconfig。大きさは Windows のメッセージの字体から、serif は Times New Roman、monospace と xterm は Lucida Console。滑らかにするかどうかも Windows の設定に合わせる）、DPI の設定（下の「DPI」）、カーソルのテーマも入れます。
   Wine のプログラムの変数（prefix、`YESTERDESK_NT_EXTERNAL_SHELL` などの opt-in、`WINEDLLOVERRIDES`、ロケール）は
   `session/shells.c` が組み立て、supervisor と `yesterdesk-nt-wine`（`session/wine.c`、`~/.local/bin` に入れます）が使います。
   `yesterdesk-nt-wine` は、

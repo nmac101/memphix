@@ -46,7 +46,7 @@ int dpi_prefix(const char *prefix, bool machine_first)
     return dpi > 0 && dpi <= 960 ? (int)dpi : DPI_DEFAULT;
 }
 
-bool dpi_prefix_cleartype(const char *prefix)
+enum smoothing dpi_prefix_smoothing(const char *prefix)
 {
     GPtrArray *keys;
     const RegValue *smoothing = value(&keys, prefix, "user.reg", DESKTOP, "FontSmoothing");
@@ -62,7 +62,31 @@ bool dpi_prefix_cleartype(const char *prefix)
     }
     bool cleartype = on && type && type->type == REG_DWORD_V && type->dword == 2;
     reg_keys_free(keys);
-    return cleartype;
+    return cleartype ? SMOOTHING_CLEARTYPE : on ? SMOOTHING_STANDARD : SMOOTHING_NONE;
+}
+
+char *dpi_message_font(const char *prefix, int *pixels)
+{
+    /* LOGFONTW: lfHeight, and lfFaceName, 32 characters, at 28 */
+    enum { FACE = 28, FACE_BYTES = 64 };
+    GPtrArray *keys;
+    const RegValue *v = value(&keys, prefix, "user.reg", DESKTOP "\\WindowMetrics", "MessageFont");
+    char *face = NULL;
+    if (v && v->type == REG_BINARY_V && v->binary->len >= FACE + FACE_BYTES) {
+        int32_t height;
+        gunichar2 name[FACE_BYTES / 2];
+        memcpy(&height, v->binary->data, sizeof(height));
+        memcpy(name, v->binary->data + FACE, sizeof(name));
+        glong length = 0;
+        while (length < FACE_BYTES / 2 && name[length])
+            length++;
+        face = g_utf16_to_utf8(name, length, NULL, NULL, NULL);
+        *pixels = height < 0 && height > -200 ? -height : 0;
+        if (!*pixels || !face || !*face)
+            g_clear_pointer(&face, g_free);
+    }
+    reg_keys_free(keys);
+    return face;
 }
 
 int dpi_cursor_size(int dpi)
@@ -101,6 +125,10 @@ static const char TERMINAL_KEYS[] = TERMINAL ":\t#override"
     "\\n Ctrl Shift <Key>V: insert-selection(CLIPBOARD)"
     "\\n Shift <Key>Insert: insert-selection(CLIPBOARD)";
 
+/* The console's 12 dots, in points. Without a font xterm takes the bitmap "fixed". */
+#define CONSOLE "*VT100.faceName"
+#define CONSOLE_SIZE "*VT100.faceSize:\t9"
+
 /* A resource line's name: up to its first colon. */
 static char *resource_name(const char *line)
 {
@@ -108,7 +136,7 @@ static char *resource_name(const char *line)
     return colon ? g_strndup(line, colon - line) : g_strdup(line);
 }
 
-void dpi_set_resources(xcb_connection_t *c, xcb_window_t root, int dpi, bool cleartype)
+void dpi_set_resources(xcb_connection_t *c, xcb_window_t root, int dpi, bool cleartype, const char *console)
 {
     const char *name = "RESOURCE_MANAGER";
     xcb_intern_atom_reply_t *a = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, strlen(name), name), NULL);
@@ -132,10 +160,13 @@ void dpi_set_resources(xcb_connection_t *c, xcb_window_t root, int dpi, bool cle
         g_free(n);
     }
     GString *out = g_string_new(NULL);
-    bool own_keys = false; /* the user's, under the same name */
+    bool own_keys = false, own_font = false; /* the user's, under the same name */
+    char *font = g_strdup_printf(CONSOLE ":\t%s", console ? console : "");
     for (guint i = 0; i < count; i++) {
         char *n = resource_name(lines[i]);
-        bool drop = !strcmp(n, "Xft.dpi") || !strcmp(lines[i], TERMINAL_KEYS);
+        bool drop = !strcmp(n, "Xft.dpi") || !strcmp(lines[i], TERMINAL_KEYS) || !strcmp(lines[i], font) ||
+                    !strcmp(lines[i], CONSOLE_SIZE);
+        own_font = own_font || (!drop && !strcmp(n, CONSOLE));
         own_keys = own_keys || (!drop && !strcmp(n, TERMINAL));
         for (int k = 0; k < 3 && (cleartype || marked); k++)
             drop = drop || !strcmp(n, CLEARTYPE[k][0]);
@@ -149,6 +180,9 @@ void dpi_set_resources(xcb_connection_t *c, xcb_window_t root, int dpi, bool cle
         g_string_append_printf(out, "%s:\t%s\n", CLEARTYPE[k][0], CLEARTYPE[k][1]);
     if (!own_keys)
         g_string_append_printf(out, "%s\n", TERMINAL_KEYS);
+    if (console && !own_font)
+        g_string_append_printf(out, "%s\n%s\n", font, CONSOLE_SIZE);
+    g_free(font);
     xcb_change_property(c, XCB_PROP_MODE_REPLACE, root, resources, XCB_ATOM_STRING, 8, out->len, out->str);
     xcb_flush(c);
     g_string_free(out, TRUE);

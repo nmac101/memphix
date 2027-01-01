@@ -261,6 +261,25 @@ func HelpFiles(paths []string) *omap.Map[string, string] {
 	return installedFiles(paths, "21", ".hlp")
 }
 
+// fontFiles are the TrueType fonts that every XP has: what LAYOUT.INF installs
+// into %windir%\Fonts (directory 22). Programs and documents ask for them by
+// name (Times New Roman, Courier New, Verdana), and so do Linux programs.
+func fontFiles(paths []string) []string {
+	present := map[string]bool{}
+	for _, p := range paths {
+		present[pystr.Lower(Name(p))] = true
+	}
+	var out []string
+	for _, suffix := range []string{".ttf", ".ttc"} {
+		for name := range installedFiles(paths, "22", suffix).All() {
+			if present[name] || present[Compressed(name)] {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
 // installedFiles are the files with SUFFIX that LAYOUT.INF installs into
 // DIRECTORY, one of its [WinntDirectories], and the names setup gives them.
 func installedFiles(paths []string, directory, suffix string) *omap.Map[string, string] {
@@ -351,6 +370,8 @@ func missingGroups(output string) []string {
 			fonts = append(fonts, "fonts/"+f.name)
 		}
 	}
+	// One of fontFiles, which every medium has.
+	fonts = append(fonts, "fonts/times.ttf")
 	checks := map[string][]string{
 		"cpl":  {"cpl/desk.cpl"},
 		"tray": {"tray/hotplug.dll", "tray/winsrv.dll", "tray/win32k.sys", "tray/netcfgx.dll", "tray/nettcpip.inf"},
@@ -613,6 +634,9 @@ func run(source, output string, only []string) {
 			for _, f := range languageFilesOf(output) {
 				groupFiles.Set(f.name, f.group)
 			}
+			for _, name := range fontFiles(x.paths) {
+				groupFiles.Set(name, "fonts")
+			}
 		}
 		x.copyMap(groupFiles)
 		if groups["accessories"] {
@@ -645,7 +669,11 @@ func run(source, output string, only []string) {
 		fmt.Printf("Extracted %d files (%s) to %s\n", len(x.manifest), strings.Join(only, ", "), output)
 		return
 	}
-	x.copyMap(filesMap())
+	all := filesMap()
+	for _, name := range fontFiles(x.paths) {
+		all.Set(name, "fonts")
+	}
+	x.copyMap(all)
 	x.copyAccessories()
 	for name := range sounds.All() {
 		x.copyOne(name, "media")

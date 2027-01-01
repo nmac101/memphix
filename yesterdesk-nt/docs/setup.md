@@ -140,7 +140,7 @@ XP の設定ファイルは `~/.config/yesterdesk-nt/session.json` です。ほ�
 |---|---|---|
 | `locale` | シェルの言語 | ロケール（`ja_JP.UTF-8` など）。Windows 7 は、メディアの言語か、英語のメディアなら任意のロケールのときだけ起動します（合わないときは、ログと復旧用の端末に、使えるロケールが出ます） |
 | `input_method` | 日本語は `fcitx5` | 日本語入力。項目を消すと起動しません |
-| `linux_font` | 日本語は `MS UI Gothic`、英語は `Tahoma` | Linux アプリのフォント。`null` で変更しない |
+| `linux_font` | 日本語は `MS UI Gothic`、ほかは Windows のメッセージの字体（XP は Tahoma、7 は Segoe UI） | Linux アプリのフォント。`null` で変更しない |
 | `cursor_theme` | `yesterdesk-nt-xp` | カーソルのテーマ。`null` で変更しない |
 | `welcome_screen` | `true` | ログイン中とログアウト中に「ようこそ」などの画面を表示する |
 | `composite` | `true` | ウィンドウを動かした跡が黒くなるのを防ぐ |

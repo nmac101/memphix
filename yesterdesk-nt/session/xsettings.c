@@ -1,4 +1,4 @@
-/* An XSETTINGS manager for the session's cursor theme.
+/* An XSETTINGS manager for the session's cursor theme and font.
  *
  * GTK takes its cursor theme from XSETTINGS, then from the user's settings.ini
  * (gtk-cursor-theme-name, which desktops such as KDE Plasma write there), and
@@ -53,7 +53,7 @@ static void head(GByteArray *out, guint8 kind, const char *name)
     put32(out, 0); /* serial */
 }
 
-xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme, int size)
+xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme, int size, const char *font)
 {
     xcb_screen_iterator_t it = xcb_setup_roots_iterator(xcb_get_setup(c));
     for (int i = 0; i < screen; i++)
@@ -74,10 +74,14 @@ xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme,
     guint8 order[4] = { *(guint8 *)&one ? 0 : 1, 0, 0, 0 };
     g_byte_array_append(data, order, 4);
     put32(data, 0);
-    put32(data, size >= 0 ? 2 : 1);
-    head(data, 1, "Gtk/CursorThemeName");
-    put32(data, strlen(theme));
-    padded(data, theme, strlen(theme));
+    const char *const texts[][2] = { { "Gtk/CursorThemeName", theme }, { "Gtk/FontName", font } };
+    put32(data, (theme != NULL) + (font != NULL) + (size >= 0));
+    for (size_t i = 0; i < G_N_ELEMENTS(texts); i++)
+        if (texts[i][1]) {
+            head(data, 1, texts[i][0]);
+            put32(data, strlen(texts[i][1]));
+            padded(data, texts[i][1], strlen(texts[i][1]));
+        }
     if (size >= 0) {
         head(data, 0, "Gtk/CursorThemeSize");
         put32(data, (uint32_t)size);

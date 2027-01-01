@@ -1132,8 +1132,7 @@ static void start_shares(void)
     g_free(share);
 }
 
-/* An event of XP's, Windows 7's or Windows 2000's sound scheme, as they play
- * it (or "--startup", Windows 7's startup sound; session/playsound.c). */
+/* An event of XP's, Windows 7's or Windows 2000's sound scheme, as they play it (session/playsound.c). */
 static Proc *play_sound(const char *event)
 {
     char *player = bridge("playsound.exe");
@@ -1148,11 +1147,10 @@ static Proc *play_sound(const char *event)
     return p;
 }
 
-/* The sound of a logon: the startup sound at the first logon since the
- * machine started (Windows 7's own, from imageres.dll), the logon sound at
- * the others, as XP and Windows 7 play them. The kernel's boot id tells the
- * first one: the state folder keeps the last one seen. */
-static void play_logon_sound(void)
+/* Whether this is the first logon since the machine started, when Windows plays
+ * its startup sound instead of the logon sound. The kernel's boot id tells: the
+ * state folder keeps the last one seen. */
+static bool first_logon(void)
 {
     char *boot = read_text("/proc/sys/kernel/random/boot_id");
     char *stamp = path(S.state, "boot-id", NULL);
@@ -1160,11 +1158,10 @@ static void play_logon_sound(void)
     bool first = !boot || !seen || strcmp(g_strstrip(boot), g_strstrip(seen));
     if (boot)
         g_file_set_contents(stamp, boot, -1, NULL);
-    /* Windows 2000 has no logon sound: it plays Start Windows at each logon. */
-    play_sound(S.win2k || (first && !S.win7) ? "SystemStart" : !first ? "WindowsLogon" : "--startup");
     g_free(boot);
     g_free(seen);
     g_free(stamp);
+    return first;
 }
 
 /* The session's keyboard layout from XP's, Windows 7's or Windows 2000's input
@@ -2171,6 +2168,11 @@ static void run(void)
     stop_wine();
     GArray *crashes = g_array_new(FALSE, FALSE, sizeof(double));
     int attempt = 0;
+    const bool first = first_logon();
+    /* Windows 7's explorer plays the startup sound itself, at every start here: not at this one. */
+    Proc *silent = S.win7 && !first ? play_sound("--no-startup") : NULL;
+    if (silent && !proc_wait(silent, 10))
+        halt1(silent);
     while (!S.stopping) {
         check_wm("during the session");
         attempt++;
@@ -2207,8 +2209,9 @@ static void run(void)
                 status_write("xp-shell", extra);
                 g_free(extra);
                 hide_welcome();
-                if (attempt == 1)
-                    play_logon_sound();
+                /* Windows 2000 has no logon sound: it plays Start Windows at each logon. */
+                if (attempt == 1 && !(S.win7 && first))
+                    play_sound(S.win2k || first ? "SystemStart" : "WindowsLogon");
                 start_guard();
                 start_removable();
                 /* One at a time, while the desktop is already usable */

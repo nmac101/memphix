@@ -2,10 +2,9 @@
  * WindowsLogon, WindowsLogoff, SystemExit, ...), as XP and Windows 7 play them
  * at logon, log off and shut down. The scheme is the user's (Control Panel,
  * Sounds and Audio Devices or Sound), and an event without a sound plays
- * nothing. playsound.exe --startup: Windows 7's startup sound, which is not an
- * event of the scheme but imageres.dll's WAVE 5080, unless the Sound dialog's
- * "Play Windows Startup sound" is off. Waits until the sound ends. Public Win32
- * APIs only. */
+ * nothing. Waits until the sound ends. playsound.exe --no-startup: keeps Windows
+ * 7's explorer, started next, from playing its startup sound, by the policy for
+ * that, which the next event takes back. Public Win32 APIs only. */
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -17,26 +16,25 @@
 #ifndef KEY_WOW64_64KEY
 #define KEY_WOW64_64KEY 0x0100
 #endif
+#define OURS 2 /* not zero, as the policy's own 1: that one stays */
 
-/* Windows 7's startup sound, from the 64-bit imageres.dll (this program is 32-bit). */
-static BOOL startup_sound(void)
+static void startup_sound(BOOL play)
 {
-    static const WCHAR *paths[] = { L"C:\\windows\\sysnative\\imageres.dll", L"C:\\windows\\system32\\imageres.dll" };
-    DWORD disabled = 0, size = sizeof(disabled);
-    HMODULE module = NULL;
-    BOOL played;
+    static const WCHAR name[] = L"DisableStartupSound";
+    DWORD value = 0, size = sizeof(value);
+    HKEY key;
 
-    if (!RegGetValueW(HKEY_LOCAL_MACHINE,
-                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI\\BootAnimation",
-                      L"DisableStartupSound", RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, NULL, &disabled, &size)
-        && disabled)
-        return TRUE;
-    for (int i = 0; i < 2 && !module; i++)
-        module = LoadLibraryExW(paths[i], NULL, LOAD_LIBRARY_AS_DATAFILE);
-    if (!module) return FALSE;
-    played = PlaySoundW(MAKEINTRESOURCEW(5080), module, SND_RESOURCE | SND_SYNC | SND_NODEFAULT);
-    FreeLibrary(module);
-    return played;
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", 0, NULL, 0,
+                        KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY, NULL, &key, NULL))
+        return;
+    RegQueryValueExW(key, name, NULL, NULL, (BYTE *)&value, &size);
+    if (play && value == OURS) RegDeleteValueW(key, name);
+    else if (!play && !value)
+    {
+        value = OURS;
+        RegSetValueExW(key, name, 0, REG_DWORD, (const BYTE *)&value, sizeof(value));
+    }
+    RegCloseKey(key);
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *command, int show)
@@ -45,6 +43,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *command, int 
     WCHAR **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     (void)instance; (void)previous; (void)command; (void)show;
     if (!argv || argc < 2) return 2;
-    if (!lstrcmpW(argv[1], L"--startup")) return startup_sound() ? 0 : 1;
-    return PlaySoundW(argv[1], NULL, SND_ALIAS | SND_SYNC | SND_NODEFAULT) ? 0 : 1;
+    if (!lstrcmpW(argv[1], L"--no-startup"))
+    {
+        startup_sound(FALSE);
+        return 0;
+    }
+    int played = PlaySoundW(argv[1], NULL, SND_ALIAS | SND_SYNC | SND_NODEFAULT);
+    if (!lstrcmpW(argv[1], L"WindowsLogon")) Sleep(5000); /* shortcut: explorer has read the policy by then, wait for its thread if an old computer needs longer */
+    startup_sound(TRUE);
+    return played ? 0 : 1;
 }

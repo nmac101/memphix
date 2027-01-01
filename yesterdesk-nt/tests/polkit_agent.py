@@ -26,7 +26,7 @@ from gi.repository import Gio, GLib
 ROOT = Path(__file__).resolve().parents[1]
 AGENT = os.environ.get('YESTERDESK_NT_POLKIT_AGENT', str(ROOT / '.local/bridge/polkit-agent'))
 AUTHORITY, AUTHORITY_PATH = 'org.freedesktop.PolicyKit1', '/org/freedesktop/PolicyKit1/Authority'
-PATH, INTERFACE = '/org/yesterdesk-nt/PolicyKit1/AuthenticationAgent', 'org.freedesktop.PolicyKit1.AuthenticationAgent'
+PATH, INTERFACE = '/org/yesterdesk/PolicyKit1/AuthenticationAgent', 'org.freedesktop.PolicyKit1.AuthenticationAgent'
 ENVIRONMENT = ('PATH', 'HOME', 'LANG', 'DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR')
 XML = '''<node><interface name="org.freedesktop.PolicyKit1.Authority">
 <method name="RegisterAuthenticationAgent">

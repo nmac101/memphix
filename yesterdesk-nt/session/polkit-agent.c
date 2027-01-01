@@ -7,7 +7,7 @@
  * --dpi, --assets and --lock-request (what Win+L in the prompt writes) go to the
  * prompt. With --hidden it starts as after "hide".
  *
- * It registers with polkitd at /org/yesterdesk-nt/PolicyKit1/AuthenticationAgent as
+ * It registers with polkitd at /org/yesterdesk/PolicyKit1/AuthenticationAgent as
  * the agent of this login session (XDG_SESSION_ID, or the one logind names for
  * this process), or of the process PID, and again each time polkitd appears on
  * the bus. Another agent being registered ends it with exit status 2.
@@ -59,7 +59,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define PATH "/org/yesterdesk-nt/PolicyKit1/AuthenticationAgent"
+#define PATH "/org/yesterdesk/PolicyKit1/AuthenticationAgent"
 #define INTERFACE "org.freedesktop.PolicyKit1.AuthenticationAgent"
 #define AUTHORITY "org.freedesktop.PolicyKit1"
 #define AUTHORITY_PATH "/org/freedesktop/PolicyKit1/Authority"

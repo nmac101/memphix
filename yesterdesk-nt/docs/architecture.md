@@ -350,10 +350,14 @@ MCP サーバー `yesterdesk-mcp` から、このセッションのプログラ�
   終わらせます（`session/logoff.c`。セッション自身の supervisor のときだけ）。
 - 全画面のゲームが画面のモードを変えてタスクバーが一時的に消えても、10 秒までは待ちます（シェルを再起動しません）。
 - タスクバーが出たら起動できたとみなします。XP のシェルや proxy が落ちたら、Wine を止めてやり直します。
-  120 秒に 3 回失敗すると、XP の DLL を使わない別の prefix で、Wine 標準の explorer と xterm を起動します（復旧用）。
+  120 秒に 3 回失敗すると、その Windows のブルー スクリーン（`yesterdesk-shared/screen/stop-screen.cpp`、`stop-screen`）を出し、キーを押すとセッションを終えます。
+  セッションを始められないとき（設定が無い、別のセッションが動いている、prefix を切り替えられない）と、WM が何度も落ちるときも同じです。
+  Wine も WM も使わず、画面を開けなければ理由を標準エラーに書きます。文は `w4w extract*` がメディアの `ntoskrnl.exe` のメッセージから
+  `.local/assets*/stop.txt` に書いたもので、無ければ独自の文です。停止コードは、シェルと WM が `C000021A`、別のセッションが `6F`、設定が `74`、コピーの失敗が `75`、未設定が `7B` です。
+  シェルが落ちたときの画面で F8 を押すと、XP の DLL を使わない別の prefix で、Wine 標準の explorer と xterm を起動します（復旧用）。
   このときは `YESTERDESK_NT_EXTERNAL_SHELL` と `YESTERDESK_NT_SHELL` を外し、パッチの変更が効かない素の Wine にします。
   Windows 7 で、セッションのロケールに合う表示言語（MUI）が prefix に無いとき（日本語のメディアの prefix で `en_US.UTF-8` など）は、
-  起動の前にログに書き、復旧用の xterm の先頭に、理由と使えるロケールを出します。
+  起動の前にログに書き、ブルー スクリーンに、理由と使えるロケールを出します。
 - XP のログオフ・終了（パッチ `user32-external-session-request` が要求をファイルに書きます）では、ログオフの画面を出し、セッションを終えます。
   終了・再起動では `session.json` の `shutdown_command`・`reboot_command` を実行します。
 - 環境: Wine と Linux のアプリの `PATH` の先頭にセッションの Wine を置きます。日本語入力の変数（`XMODIFIERS` など）、

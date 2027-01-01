@@ -144,7 +144,8 @@ export DISPLAY=:95 WINE=/work/.local/wine-install/bin/wine
 | `tests/linux_apps.py` | Linux のアプリのスタートメニュー |
 | `tests/update_media.py` | 新しいバージョンが ISO のファイルを追加で使うのに、ISO が前回の場所に無いとき、`setup.sh` が何も変えずに止まり、設定ツールからの更新ではソースも元のバージョンに戻る（仮のリポジトリ。sudo は必ず失敗させる） |
 | `tests/account_setup.py` | root の補助プログラムと polkit のアクションの導入と削除 |
-| `tests/recovery_integration.py CONFIG.json` | シェルが落ちたときの切り替え |
+| `tests/recovery_integration.py CONFIG.json` | シェルが落ちたときのブルー スクリーンと、F8 の復旧 |
+| `../yesterdesk-shared/screen/test_stop_screen.py` | 各バージョンのブルー スクリーンの文と色、キーと F8、Windows 98 のセッションで出るときと出ないとき |
 | `tests/reactos_session.py CONFIG.json` | ReactOS のシェルのセッション: タスクバーとデスクトップ、`explorer.exe` で開くフォルダ（`explorer-external-folder-shell`）、ログオフ（`user32-external-session-request`） |
 | `tests/greeter_session.py` | ログイン画面が始めるセッション: 画面のシェルのもの |
 | `tests/reactos_greeter.py ASSETS [OUTDIR]` | ReactOS のログイン画面の配置（英語と日本語）、ロック画面の長い名前（枠と欄の外に描かないこと）、起動・ログオフの画面（`greeter/ros-splash.c`）と、Xvfb と LightDM の代わり（`YESTERDESK_NT_GREETER_FAKE`）で動かしたグリーター（`greeter/reactos-greeter.c`）のキーボード・マウス・パスワード・シャットダウン。ASSETS は `w4w extract-reactos` が取り出したもの |

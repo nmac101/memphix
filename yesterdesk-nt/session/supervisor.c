@@ -79,7 +79,9 @@ static struct {
     char *wine, *prefix, *state, *ipc, *request, *proxy;
     char *template; /* the shell's own prefix, when PREFIX is the one that all shells share */
     char *config_path;
-    char *language_notice; /* why the shell will not start in this locale, for the recovery terminal */
+    char *language_notice; /* why the shell will not start in this locale, for the stop screen */
+    const char *stop;      /* the stop code of what comes to a fatal end now */
+    char *reason;          /* why it did */
     bool xp, win7, win2k, guarded;
     bool wine_waits; /* an update's Wine stays beside the one in use */
     char **env;
@@ -127,10 +129,10 @@ static void fatal(const char *format, ...)
 {
     va_list ap;
     va_start(ap, format);
-    fprintf(stderr, "supervisor: ");
-    vfprintf(stderr, format, ap);
-    fputc('\n', stderr);
+    g_free(S.reason);
+    S.reason = g_strdup_vprintf(format, ap);
     va_end(ap);
+    fprintf(stderr, "supervisor: %s\n", S.reason);
     fflush(stderr);
     longjmp(S.fatal, 1);
 }
@@ -1373,7 +1375,7 @@ static void check_wm(const char *when)
     while (S.wm_starts->len && now - g_array_index(S.wm_starts, double, 0) > WM_RESTART_WINDOW)
         g_array_remove_index(S.wm_starts, 0);
     if (S.wm_starts->len >= WM_RESTARTS)
-        fatal("WM exited %s again; see wm.log", when);
+        fatal("The window manager ended %s again and again; see wm.log.", when);
     g_array_append_val(S.wm_starts, now);
     char *message = g_strdup_printf("wm exited %s (%d); starting it again", when, S.wm->status);
     say("%s, see wm.log", message);
@@ -1389,7 +1391,7 @@ static void check_wm(const char *when)
     start_wm();
     wait_wm(3);
     if (proc_poll(S.wm))
-        fatal("WM exited %s; see wm.log", when);
+        fatal("The window manager ended %s; see wm.log.", when);
 }
 
 /* Screen savers, lock, permission prompt --------------------------------------- */
@@ -1737,24 +1739,49 @@ static void stop_wine(void)
     g_free(directory);
 }
 
-/* Tell the user why the session ends before it has a desktop, in a terminal:
- * a line in the session's language, and DETAIL. */
-static void notice(const char *detail, const char *ja, const char *en)
+/* The blue screen of this Windows (../yesterdesk-shared/screen/stop-screen.cpp) until a key:
+ * STOP is its code and parameters, LOG (may be NULL) where the messages are. It
+ * needs no Wine and no WM. Whether the user asks for the repair terminal (F8),
+ * which REPAIR offers. */
+static bool stop_screen(const char *stop, const char *reason, const char *log, bool repair)
 {
-    const char *locale = json_str(S.config, "locale", "");
-    bool japanese = g_str_has_prefix(locale, "ja");
     hide_welcome();
-    char **env = env_set(g_get_environ(), "TEXT", japanese ? ja : en);
-    env = env_set(env, "DETAIL", detail);
-    env = env_set(env, "KEY", japanese ? "Enter キーを押すとログイン画面に戻ります。" : "Press Enter to return to the login screen.");
-    if (*locale)
-        env = env_set(env, "LC_ALL", locale);
-    char **command = strv_new("xterm", "-u8", "-fa", "Monospace:lang=en", "-fs", "10", "-geometry", "80x12+80+80", "-title", "yesterdesk-nt",
-                              "-e", "sh", "-c", "printf '\\n %b\\n\\n %s\\n\\n %s\\n' \"$TEXT\" \"$DETAIL\" \"$KEY\"; "
-                              "timeout --foreground 120 sh -c 'read -r _'", NULL);
-    run_command(command, env, NULL, false, 130);
+    char *locked = S.ipc ? path(S.ipc, "lock", NULL) : NULL;
+    if (locked && is_file(locked)) {
+        /* The lock screen holds the keyboard. Only the end of the session is behind a key now. */
+        close_guard();
+        repair = false;
+    } else if (S.guard)
+        screen_stop_saving(S.guard);
+    g_free(locked);
+    const char *version = json_str(S.config, "shell", NULL);
+    char *name = g_path_get_basename(S.config_path);
+    for (size_t i = 0; !version && i < SHELL_COUNT; i++)
+        if (!strcmp(SHELLS[i].config, name))
+            version = SHELLS[i].key;
+    if (!shell_find(version))
+        version = "xp";
+    char *assets = strcmp(version, "xp") ? g_strconcat("assets-", version, NULL) : g_strdup("assets");
+    char *program = path(checkout_root(), ".local/bridge/stop-screen", NULL);
+    char *text = path(checkout_root(), ".local", assets, "stop.txt", NULL);
+    char **command = strv_new(program, version, stop, reason, log ? log : "", "--text", text, NULL);
+    if (repair)
+        strv_append(&command, "--repair");
+    SpawnOptions o = { 0 };
+    Proc *p = proc_spawn(command, &o);
+    if (!p)
+        say("cannot start %s: %s", program, strerror(errno));
+    while (p && !proc_wait(p, 0.5))
+        if (S.stopping)
+            kill(p->pid, SIGTERM);
+    bool wanted = p && p->status == 8 && !S.stopping;
+    proc_free(p);
     g_strfreev(command);
-    g_strfreev(env);
+    g_free(text);
+    g_free(program);
+    g_free(assets);
+    g_free(name);
+    return wanted;
 }
 
 /* One session at a time runs in the prefix that all shells share: it holds a
@@ -1771,9 +1798,8 @@ static void claim_prefix(void)
         while ((busy = flock(fd, LOCK_EX | LOCK_NB)) && errno == EWOULDBLOCK && monotonic() < end)
             sleep_seconds(0.2);
         if (busy && errno == EWOULDBLOCK) {
-            notice("", "このユーザーの別のセッションが動いています。\n 先にそちらからログオフしてください。",
-                   "Another session of this user is running. Log off from it first.");
-            fatal("another session runs in %s", S.prefix);
+            S.stop = "6F,C0000043";
+            fatal("Another session of this user is running (in %s). Log off from it first.", S.prefix);
         }
     }
     g_free(file);
@@ -1808,10 +1834,8 @@ static void use_template(const char *how)
     int result = run_command(command, NULL, log, false, -1);
     if (g_file_get_contents(log, &text, NULL, NULL))
         say("%s", g_strstrip(text));
-    if (result) {
-        notice(text ? text : "", "シェルを切り替えられません。", "The shell cannot be changed.");
-        fatal("w4w shared failed");
-    }
+    if (result)
+        fatal("The files of this Windows could not be put into %s. %s", S.prefix, text ? text : "");
     g_free(text);
     g_free(log);
     say("%s is ready for %s (%.1f s)", S.prefix, S.shell->key, monotonic() - started);
@@ -1966,8 +1990,8 @@ static bool end_requested(Proc *shell)
 /* Windows 7's files have their texts in MUI files, of which the prefix holds
  * the installation medium's language only (C:\w7\ja-JP), and Wine looks for
  * the session's language and for en-US (patch ntdll-mui-files). Without either the shell
- * has no menus or strings and ends at once: say so in the log, and in the
- * recovery terminal when it comes to that. LOCALE is the session's. */
+ * has no menus or strings and ends at once: say so in the log, and on the
+ * stop screen when it comes to that. LOCALE is the session's. */
 static void check_language(const char *locale)
 {
     if (!S.win7)
@@ -2009,18 +2033,9 @@ static void check_language(const char *locale)
         say("The session's locale is %s, but the prefix holds Windows 7's texts in %s only (the installation "
             "medium's language): the shell is not expected to start. Set \"locale\" in %s to %s.UTF-8",
             locale && *locale ? locale : "unset", held, S.config_path, works);
-        bool japanese = g_str_has_prefix(json_str(S.config, "locale", ""), "ja");
         S.language_notice = g_strdup_printf(
-            japanese ? "Windows 7 のシェルを起動できませんでした。\n\n"
-                       " セッションのロケールは %s ですが、この prefix にある Windows 7 の表示言語は\n"
-                       " %s だけです（インストール メディアの言語）。\n\n"
-                       " %s の\n"
-                       " \"locale\" を %s.UTF-8 にして、ログインし直してください。"
-                     : "The Windows 7 shell could not be started.\n\n"
-                       " The session's locale is %s, but this prefix holds Windows 7's display\n"
-                       " language %s only (the installation medium's language).\n\n"
-                       " Set \"locale\" in %s\n"
-                       " to %s.UTF-8 and log in again.",
+            "The shell of Windows 7 could not be started. The session's locale is %s, but only the display "
+            "language %s is here (the installation medium's). Set \"locale\" in %s to %s.UTF-8 and log in again.",
             locale && *locale ? locale : "-", held, S.config_path, works);
         g_free(works);
     }
@@ -2029,11 +2044,12 @@ static void check_language(const char *locale)
     g_free(wanted);
 }
 
-static void fallback(void)
+/* The shell does not stay: the stop screen, and after F8 an escape route. */
+static void fallback(const char *stop, const char *reason, const char *log)
 {
-    hide_welcome();
-    if (S.guard)
-        screen_stop_saving(S.guard);
+    status("fallback");
+    if (!stop_screen(stop, S.language_notice ? S.language_notice : reason, log, true))
+        return;
     char **env = g_strdupv(S.env);
     env = g_environ_unsetenv(env, "YESTERDESK_NT_EXTERNAL_SHELL");
     env = g_environ_unsetenv(env, "YESTERDESK_NT_SHELL");
@@ -2045,23 +2061,12 @@ static void fallback(void)
     env = env_set(env, "WINEDLLOVERRIDES",
                   "explorer,shell32,shdocvw,browseui,shlwapi,comctl32,uxtheme=b;mscoree,mshtml=;winemenubuilder.exe=d");
     g_ptr_array_add(S.wine_envs, env);
-    status("fallback");
     /* A Wine desktop plus file browser and a native terminal gives an escape route. */
     char *home = windows_path(g_get_home_dir());
     char **explorer = strv_new(S.wine, "explorer", home, NULL);
     char **xterm = strv_new("xterm", "-title", "yesterdesk-nt shell recovery", NULL);
-    if (S.language_notice) {
-        /* The reason first, then the shell as without one. */
-        const char *more[] = { "-u8", "-fa", "Monospace:lang=en", "-fs", "10", "-e", "sh", "-c",
-                               "printf '\\n %s\\n\\n' \"$YESTERDESK_NT_NOTICE\"; unset YESTERDESK_NT_NOTICE; "
-                               "exec \"${SHELL:-/bin/sh}\"", NULL };
-        for (int i = 0; more[i]; i++)
-            strv_append(&xterm, more[i]);
-    }
     Proc *browser = spawn_env(explorer, "fallback", env);
-    char **terminal_env = S.language_notice ? env_set(g_strdupv(env), "YESTERDESK_NT_NOTICE", S.language_notice) : NULL;
-    Proc *terminal = spawn_env(xterm, "recovery-terminal", terminal_env ? terminal_env : env);
-    g_strfreev(terminal_env);
+    Proc *terminal = spawn_env(xterm, "recovery-terminal", env);
     g_strfreev(explorer);
     g_strfreev(xterm);
     g_free(home);
@@ -2240,6 +2245,7 @@ static void run(void)
         g_array_set_size(S.due, 0); /* the next shell's start plans them again */
         if (end_requested(shell))
             break;
+        bool shell_ended = proc_poll(shell), proxy_ended = proc_poll(proxy);
         halt1(shell);
         halt1(proxy);
         /* Release the prior desktop manager too; environment is inherited at its creation. */
@@ -2256,7 +2262,17 @@ static void run(void)
         status_write("retry", extra);
         g_free(extra);
         if ((int)crashes->len >= S.failures) {
-            fallback();
+            char *stop = g_strdup_printf("C000021A,%X,%u", shell_ended ? (unsigned)shell->status : 0, crashes->len);
+            char *reason = g_strdup_printf(
+                shell_ended ? "The shell of Windows (%s) ended by itself %u times within two minutes."
+                : proxy_ended ? "The program that joins the shell (%s) with the windows of Linux ended %u times within two minutes."
+                              : "The shell of Windows (%s) was started %u times, and its taskbar did not come or did not stay.",
+                S.shell->module, crashes->len);
+            char *log = path(S.state, shell_ended || !proxy_ended ? "xp-shell.log" : "proxy.log", NULL);
+            fallback(stop, reason, log);
+            g_free(log);
+            g_free(reason);
+            g_free(stop);
             break;
         }
         sleep_seconds(1);
@@ -2356,7 +2372,6 @@ static void setup(const char *config_path)
     S.config = json_read_file(config_path, &error);
     if (!S.config || S.config->type != J_OBJECT)
         fatal("%s: %s", config_path, error ? error : "not an object");
-    S.config_path = g_strdup(config_path);
     huge_pages();
     S.root = g_strdup(checkout_root());
     /* The disc's language, where setup made it as this computer has not got it (scripts/setup.sh, make_locale). */
@@ -2648,8 +2663,12 @@ int main(int argc, char **argv)
     }
     /* What it writes into a broken pipe (a closed log screen's stdin) only fails. */
     signal(SIGPIPE, SIG_IGN);
-    if (setjmp(S.fatal))
-        return 1; /* before the session was set up */
+    S.config_path = config_path;
+    S.stop = "74";
+    if (setjmp(S.fatal)) { /* before the session was set up */
+        stop_screen(S.stop, S.reason, NULL, false);
+        return 1;
+    }
     setup(config_path);
     struct sigaction action = { 0 };
     action.sa_handler = on_signal;
@@ -2658,9 +2677,12 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
     volatile int result = 0;
-    if (setjmp(S.fatal))
+    S.stop = "C000021A";
+    if (setjmp(S.fatal)) {
         result = 1;
-    else
+        if (!S.stopping)
+            stop_screen(S.stop, S.reason, S.state, false);
+    } else
         run();
     if (setjmp(S.fatal))
         return 1;

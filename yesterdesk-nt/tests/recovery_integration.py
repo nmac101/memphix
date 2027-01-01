@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Crash the XP shell in a disposable X session and check visible recovery."""
+"""Crash the XP shell in a disposable X session and check the recovery behind F8 of the stop screen."""
 import argparse
 import json
 import os
 from pathlib import Path
 import subprocess
 import time
-from Xlib import X, display, error
+from Xlib import X, XK, display, error
+from Xlib.ext import xtest
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('config', type=Path, help='supervisor config for the disposable session')
@@ -59,6 +60,11 @@ try:
             assert count == config.get('failures', 3) - 1
             break
     assert status()['state'] == 'fallback'
+    time.sleep(2)  # the stop screen (yesterdesk-shared/screen/stop-screen.cpp) has the keyboard
+    f8 = d.keysym_to_keycode(XK.XK_F8)
+    for event in X.KeyPress, X.KeyRelease:
+        xtest.fake_input(d, event, f8)
+    d.sync()
     wait(visible_recovery, 'mapped builtin browser and native recovery terminal')
     # First-run Wine registry persistence can follow the initial mapped windows.
     wait(lambda: (prefix / 'recovery/user.reg').is_file(), 'recovery registry persistence')

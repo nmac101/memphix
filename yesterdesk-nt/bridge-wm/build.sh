@@ -270,6 +270,9 @@ helper w2k-render tests/w2k-render.c "pangocairo gdk-pixbuf-2.0" -I"$root/greete
 helper w7-render tests/w7-render.c "pangocairo gdk-pixbuf-2.0" -I"$root/greeter" -I"$root/session" \
     "$root/greeter/w7logon.c" "$root/greeter/pixbuf.c" "$root/greeter/welcome.c" "$root/greeter/res.c" \
     "$root/session/w4w.c" -lm
+# The blue screen when a session cannot start or go on (the supervisor and package/session.sh run it).
+# shellcheck disable=SC2046
+job shared stop-screen ../yesterdesk-shared/screen/stop-screen.cpp $(pkg-config --cflags --libs gdk-3.0 xrandr x11)
 # The session's supervisor, with its screen savers, lock screen and permission
 # prompt (session/screen.c), the shell's DPI for Linux applications
 # (session/dpi.c), its log off (session/logoff.c), its XSETTINGS manager

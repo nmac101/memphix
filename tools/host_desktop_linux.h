@@ -24,6 +24,7 @@
 #include "host_update_linux.h"
 #include "host_control_linux.h"
 #include "host_dialog_linux.h"
+#include "host_cast_linux.h"
 #include "../src/files.h"
 #include "../src/host_devices.h"
 #include "../src/user.h"
@@ -2021,6 +2022,10 @@ private:
         };
         dialogs.owner = [this](unsigned id) { const auto at = clients.find(id); return at == clients.end() ? 0 : at->second.proxy; };
         dialogs.ansi = Ansi;
+        casts.windows = [this] { return windows.Open(); };
+        casts.pick = [this](const std::vector<std::string> &names, std::function<void(int)> picked) { dialogs.Pick(names, std::move(picked)); };
+        dialogs.served = [this](GDBusConnection *bus) { casts.Serve(bus); };
+        dialogs.named = LinuxCast::Casts::Renew;
         dialogs.Serve();
         LinuxTypes::Types::Watch();
         LinuxUpdate::Register();
@@ -2029,6 +2034,7 @@ private:
         return true;
     }
     LinuxDialog::Dialogs dialogs;
+    LinuxCast::Casts casts;
     std::function<void(const std::vector<std::string> &)> dropped; // files onto a window of Windows
     // The picture of Windows, in its windows; false when the canvas has to show it.
     bool Show(const void *pixels, const Gdi::RECT &touched)

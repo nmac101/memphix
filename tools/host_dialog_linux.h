@@ -90,6 +90,8 @@ class Dialogs
         unsigned type = 0, flags = 0, owner = 0, filter = 0;
         std::vector<GVariant *> filters;
         std::vector<std::string> chosen;
+        std::vector<std::string> names;       // what can be shared
+        std::function<void(int)> picked;
     };
     std::map<unsigned, Asked> open;
     unsigned last = 0;
@@ -150,6 +152,16 @@ class Dialogs
     }
 
   public:
+    std::function<void(GDBusConnection *)> served, named;               // on the bus; and with the name of the portal
+    // Which of these to share; -1 is none.
+    void Pick(const std::vector<std::string> &names, std::function<void(int)> picked)
+    {
+        Asked asked{nullptr, nullptr, "Share Screen"};
+        asked.flags = AH_DIALOG_SCREEN; asked.names = names; asked.picked = std::move(picked);
+        const unsigned id = ++last;
+        open.emplace(id, std::move(asked));
+        if (!start(id)) End(id, 2);
+    }
     std::function<bool(unsigned)> start;                                // LINUX.EXE for this one
     std::function<unsigned(unsigned)> owner;                            // the window of Windows around one of X11
     std::function<bool(const std::string &, std::string &)> guest, host; // paths of the other side
@@ -160,6 +172,7 @@ class Dialogs
         const auto at = open.find(id);
         if (at == open.end()) return;
         Asked asked = std::move(at->second); open.erase(at);
+        if (asked.picked) { asked.picked(code ? -1 : int(filter)); return; }
         if (asked.flags & AH_DIALOG_MESSAGE)
         {
             g_dbus_method_invocation_return_value(asked.invocation, g_variant_new("(u)", code ? 0 : filter));
@@ -232,6 +245,13 @@ class Dialogs
             else snprintf(reinterpret_cast<char *>(out.pixels), sizeof out.pixels, "%s", asked.text.c_str());
             return 0;
         }
+        if (asked.picked)
+        {
+            if (!in.parent) { text(asked.title); out.flags = asked.flags; out.w = int(asked.names.size()); }
+            else if (in.parent >= 3 && in.parent - 3 < asked.names.size()) snprintf(out.text, sizeof out.text, "%s", asked.names[in.parent - 3].c_str()); // in the letters of Windows already
+            else return 87;
+            return 0;
+        }
         std::string path;
         switch (in.parent)
         {
@@ -260,7 +280,8 @@ class Dialogs
                                                            else static_cast<Dialogs *>(to)->Ask(name, arguments, invocation); },
                                                        nullptr, nullptr, {}};
             for (int i = 0; i < 2; ++i) g_dbus_connection_register_object(bus, "/org/freedesktop/portal/desktop", node->interfaces[i], &table, data, nullptr, nullptr);
-        }, nullptr, nullptr, this, nullptr);
+            if (const auto &more = static_cast<Dialogs *>(data)->served) more(bus);
+        }, [](GDBusConnection *bus, const char *, gpointer data) { if (const auto &ready = static_cast<Dialogs *>(data)->named) ready(bus); }, nullptr, this, nullptr);
     }
 };
 }

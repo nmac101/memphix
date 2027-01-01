@@ -28,7 +28,8 @@ On Debian or Ubuntu:
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake ninja-build python3-venv pkg-config zlib1g-dev patchelf \
-    libvulkan-dev libshaderc-dev glslang-tools
+    libvulkan-dev libshaderc-dev glslang-tools \
+    libpipewire-0.3-dev libxcomposite-dev libxdamage-dev
 git clone https://github.com/nmac101/memphix.git
 cd memphix
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin

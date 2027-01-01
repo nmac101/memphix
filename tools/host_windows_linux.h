@@ -509,6 +509,19 @@ public:
         if (before) XFreeCursor(display, before);
         XFlush(display);
     }
+    // The windows that are open and not minimized, with their titles, front to back.
+    std::vector<std::pair<unsigned long, std::string>> Open() const
+    {
+        std::vector<std::pair<unsigned long, std::string>> out;
+        for (unsigned hwnd = User::GetTopWindow(0); hwnd; hwnd = User::GetWindow(hwnd, 2))
+        {
+            const auto at = panes.find(hwnd);
+            char text[256] = {};
+            if (at == panes.end() || !at->second.shown || (User::Style(hwnd) & 0x20c00000u) != 0x00c00000u || !User::IsVisible(hwnd)) continue;
+            if (User::GetWindowText(hwnd, text, sizeof text)) out.emplace_back(at->second.window, text);
+        }
+        return out;
+    }
     // Titles and states, and the lists of the root window: `linux_clients` with
     // the proxy of each.
     void Describe(unsigned foreground, bool look, const std::vector<std::pair<unsigned long, unsigned>> &linux_clients)

@@ -37,5 +37,11 @@ def gtk(out):
     subprocess.run(['cc', '-O2', '-fPIC', '-shared', '-s', '-Wall', '-Wextra', str(ROOT / 'tools/memphix/gtk_module.c'), '-o', str(out), *flags], check=True)
 
 
+def cast(out):
+    """Build tools/memphix/cast.c, which shares the screen through PipeWire."""
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libpipewire-0.3', 'xcomposite', 'xdamage', 'xfixes', 'xext', 'x11'], text=True).split()
+    subprocess.run(['cc', '-O2', '-s', '-Wall', '-Wextra', '-Wno-deprecated-declarations', str(ROOT / 'tools/memphix/cast.c'), '-o', str(out), *flags], check=True)
+
+
 if __name__ == '__main__':
     print('The Qt style was built for Qt', build(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'build/qt-style') or 'none: no headers')

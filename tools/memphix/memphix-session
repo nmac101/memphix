@@ -78,6 +78,7 @@ export MEMPHIX_LOOK="$here/gtk.css" MEMPHIX_CONFIG="$config" KDE_SESSION_VERSION
 if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=Memphix QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi
 # tools/memphix/gtk_module.c, for dragged pictures.
 export MEMPHIX_GTK_MODULE="${MEMPHIX_GTK_MODULE:-$here/libmemphix-gtk.so}"
+export MEMPHIX_CAST="${MEMPHIX_CAST:-$here/memphix-cast}"
 # shortcut: a kdeglobals of the user in ~/.config comes before this one; when
 # someone with Plasma installed too wants the colours of Windows here.
 export XDG_CONFIG_DIRS="$config:${XDG_CONFIG_DIRS:-/etc/xdg}"

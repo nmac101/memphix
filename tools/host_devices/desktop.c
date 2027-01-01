@@ -395,19 +395,51 @@ static I __stdcall browse_start(H hwnd,U msg,I lp,I data)
 }
 /* 0, or why the host does not take the file. */
 static U chose(U id,S path){memset(&out,0,sizeof out);out.op=AH_DESK_DIALOG_FILE;out.id=id;copy(out.text,path,sizeof out.text);return exchange(&out)?0:1;}
+/* What to share, in a list: its number, or ~0. */
+static U share_pick=~0u;
+static I __stdcall share_proc(H hwnd,U msg,U wp,I lp)
+{
+    if(msg==0x7){SetFocus(GetDlgItem(hwnd,100));return 0;}
+    if(msg==0x400)return 0x534b0001; /* DM_GETDEFID: Enter shares */
+    if(msg==0x111&&((wp&0xffff)==1||((wp&0xffff)==100&&wp>>16==2)))share_pick=(U)SendMessageA(GetDlgItem(hwnd,100),0x188,0,0); /* LBN_DBLCLK, LB_GETCURSEL */
+    else if(msg!=0x10&&!(msg==0x111&&(wp&0xffff)==2))return DefWindowProcA(hwnd,msg,wp,lp);
+    PostQuitMessage(0);return 0;
+}
+static U share_dialog(U id,S title,U count)
+{
+    CLASS c={0};c.proc=share_proc;c.instance=instance;c.cursor=LoadCursorA(0,(S)32512);c.brush=(H)16;c.name="MemphixShare";
+    RegisterClassA(&c);
+    RECT r={0,0,320,232};AdjustWindowRectEx(&r,0x80c80000u,0,0x10009);
+    const I wide=r.right-r.left,high=r.bottom-r.top;
+    const H box=CreateWindowExA(0x10009,c.name,title,0x80c80000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,0,0,instance,0);
+    if(!box)return ~0u;
+    const H parts[4]={
+        CreateWindowExA(0,"STATIC","&Select what the program may see:",0x50000000u,12,12,296,16,box,0,instance,0),
+        CreateWindowExA(0x200,"LISTBOX","",0x50210141u,12,30,296,156,box,(H)100,instance,0), /* tab stop, scroll bar, rows cut off, notifies */
+        CreateWindowExA(0,"BUTTON","Share",0x50010001u,152,197,75,23,box,(H)1,instance,0),
+        CreateWindowExA(0,"BUTTON","Cancel",0x50010000u,233,197,75,23,box,(H)2,instance,0)};
+    for(U i=0;i<4;++i)SendMessageA(parts[i],0x30,(U)GetStockObject(17),0);
+    for(U i=0;i<count&&ask(id,3+i);++i)SendMessageA(parts[1],0x180,0,(I)in.text); /* LB_ADDSTRING */
+    SendMessageA(parts[1],0x186,0,0); /* LB_SETCURSEL */
+    ShowWindow(box,5);SetForegroundWindow(box);SetFocus(parts[1]);
+    MSG m;while(GetMessageA(&m,0,0,0)>0)if(!IsDialogMessageA(box,&m)){TranslateMessage(&m);DispatchMessageA(&m);}
+    DestroyWindow(box);
+    return share_pick;
+}
 static void file_dialog(U id)
 {
     static char title[260],folder[260],files[32768],filter[32768],path[520],extension[16];
     U flags,count,index,at=0,okay=0;H owner;
     if(!ask(id,0))return;
     copy(title,in.text,sizeof title);flags=in.flags;owner=IsWindow((H)in.hwnd)?(H)in.hwnd:0;count=(U)in.w;index=(U)in.h;
-    if(flags&AH_DIALOG_MESSAGE)
+    if(flags&AH_DIALOG_SCREEN){index=share_dialog(id,title,count);okay=index<count;}
+    else if(flags&AH_DIALOG_MESSAGE)
     {
         /* In front, as the program that asks may have no window at all. */
         index=ask(id,1)?(U)MessageBoxA(owner,(char*)in.pixels,title,count|0x10000):0;okay=index!=0;
     }
     else if(ask(id,1))copy(folder,in.text,sizeof folder);
-    if(flags&AH_DIALOG_MESSAGE){}
+    if(flags&(AH_DIALOG_MESSAGE|AH_DIALOG_SCREEN)){}
     else if(flags&AH_DIALOG_FOLDER)
     {
         copy(own,title[0]?title:"Browse for Folder",sizeof own);

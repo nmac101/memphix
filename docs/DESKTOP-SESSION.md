@@ -79,6 +79,15 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
   `xdg-desktop-portal`. Z: is read-only there, so saving works in H:. Qt programs
   keep the dialog of Qt in the Windows style: its portal theme has no colours of
   its own.
+- **Screen sharing.** A Linux program that asks its desktop to share the screen
+  (the portal ScreenCast: browsers, programs for calls, Flatpak) gets a window of
+  Windows that lists the entire screen and the open windows of both systems. The
+  picture goes through PipeWire (the package `pipewire`; no session manager is
+  needed, and the sound stays with PulseAudio), from a `memphix-cast` of its own
+  for each share, at most 30 times a second and only when something changed. A
+  shared Linux window is whole also below others; of a Windows window the covered
+  parts stay as they were last seen. A minimized window is not in the list. Sound
+  of other programs is not shared. `tools/test_screen_sharing_host.py` is the test.
 - **Message boxes.** A plain message or question that a program or script asks
   with `zenity`, `kdialog` or `xmessage` is a message box of Windows, with the
   answer going back as usual (`tools/memphix/message-box`). Lists, forms, own

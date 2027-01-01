@@ -14,7 +14,7 @@ DEPENDS = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libx11-6
            'dbus-daemon', 'dbus-user-session', 'x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3')
 # What Setup needs to install Windows from an ISO, and a login screen.
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'cabextract', 'nasm', '7zip', 'alsa-utils', 'xserver-xorg', 'xserver-xephyr', 'xterm', 'x11-xkb-utils',
-              'desktop-file-utils', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'libcanberra-gtk3-module', 'libcanberra-pulse', 'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
+              'desktop-file-utils', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'pipewire', 'libcanberra-gtk3-module', 'libcanberra-pulse', 'lightdm | x-display-manager', 'polkitd', 'libgl1-mesa-dri')
 # Wi-Fi and Bluetooth in the tray (not every computer has them, and NetworkManager
 # is a decision about its network), and what memphix-mcp needs.
 SUGGESTS = ('network-manager-gnome', 'blueman', 'python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core')
@@ -57,6 +57,7 @@ def main():
         if len(memphix_qt_style.build(root / 'opt/memphix/usr/share/memphix/qt')) < 2:
             print('Without the style for each Qt: qtbase5-dev and qt6-base-dev are not both here')
         memphix_qt_style.gtk(root / 'opt/memphix/usr/share/memphix/libmemphix-gtk.so')
+        memphix_qt_style.cast(root / 'opt/memphix/usr/share/memphix/memphix-cast')
         for source, target in (('usr/share/memphix/memphix.desktop', 'usr/share/xsessions/memphix.desktop'),
                                *((f'usr/share/memphix/applications/{file.name}', f'usr/share/applications/{file.name}')
                                  for file in sorted((bundle / 'usr/share/memphix/applications').iterdir())),

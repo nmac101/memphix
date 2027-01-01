@@ -153,7 +153,7 @@ vertex and pixel shaders of Direct3D 8 and 9 (1.0 to 2.0). `NEO98_GPU=vulkan`, `
 environment chooses one. `MEMPHIX_NO_SCANOUT=1` shows full-screen games through
 guest memory instead of straight from the card. With OpenGL, `NEO98_GPU_THREAD=0` draws on the thread of the
 program, and `NEO98_GPU_GATHER=0` hands each request to nouveau, the free driver for NVIDIA cards, to the kernel
-by itself. `--frame-limit none` does not hold games to the refresh rate of the monitor (docs/DISPLAY-MODE.md). `python3 tools/memphix_deb.py` (with `qtbase5-dev` and `qt6-base-dev` for the look of Qt programs) makes the .deb of it
+by itself. `--frame-limit none` does not hold games to the refresh rate of the monitor (docs/DISPLAY-MODE.md). `python3 tools/memphix_deb.py` (with `qtbase5-dev` and `qt6-base-dev` for the look of Qt programs, and `libpipewire-0.3-dev`, `libxcomposite-dev` and `libxdamage-dev` for screen sharing) makes the .deb of it
 ([DESKTOP-SESSION.md](DESKTOP-SESSION.md)). It needs the same or a newer glibc
 than the machine that built it.
 

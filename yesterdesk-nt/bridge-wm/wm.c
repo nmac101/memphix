@@ -29,6 +29,7 @@
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
 #include <xcb/randr.h>
+#include "../../yesterdesk-wm/engine.h"
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -62,8 +63,6 @@
 #define P_POSITION 4
 #define P_MIN_SIZE 16
 #define P_MAX_SIZE 32
-#define ICON_PIXMAP_HINT 4
-#define ICON_MASK_HINT 32
 
 /* _MOTIF_WM_HINTS: flags and the decorations it can ask for */
 #define MWM_HINTS_FUNCTIONS (1L << 0)
@@ -156,31 +155,13 @@ struct client
     uint64_t focus_order; /* when it last became the active task (focus_visible) */
     int decorated; /* the application wants a title bar and border (_MOTIF_WM_HINTS) */
     int pid_asked;
-    uint32_t pid; /* its process (window_pid()), 0: not known */
+    uint32_t pid; /* its process (wm_pid()), 0: not known */
 };
 
-/* Atoms the WM uses, interned at once at startup. */
-#define ATOMS(X_) \
-    X_(_NET_SUPPORTING_WM_CHECK) X_(_NET_WM_NAME) X_(UTF8_STRING) X_(_NET_SUPPORTED) X_(_NET_CLIENT_LIST) \
-    X_(_NET_CLIENT_LIST_STACKING) X_(_NET_ACTIVE_WINDOW) X_(_NET_WORKAREA) X_(_GTK_WORKAREAS_D0) X_(_NET_NUMBER_OF_DESKTOPS) \
-    X_(_NET_CURRENT_DESKTOP) X_(_NET_WM_STATE) X_(_NET_WM_STATE_HIDDEN) X_(_NET_WM_STATE_MAXIMIZED_VERT) \
-    X_(_NET_WM_STATE_MAXIMIZED_HORZ) X_(_NET_WM_STATE_ABOVE) X_(_NET_WM_STATE_FULLSCREEN) X_(_NET_WM_STATE_MODAL) X_(_NET_WM_WINDOW_TYPE) \
-    X_(_NET_WM_WINDOW_TYPE_DESKTOP) X_(_NET_WM_WINDOW_TYPE_DOCK) X_(_NET_WM_ICON) X_(_NET_FRAME_EXTENTS) \
-    X_(_NET_CLOSE_WINDOW) X_(_NET_WM_STRUT) X_(_NET_WM_STRUT_PARTIAL) X_(_YESTERDESK_NT_CLASS) X_(_YESTERDESK_NT_HWND) \
-    X_(WM_STATE) X_(WM_PROTOCOLS) X_(WM_TAKE_FOCUS) X_(WM_DELETE_WINDOW) X_(WM_CHANGE_STATE) \
-    X_(_MOTIF_WM_HINTS) X_(_NET_WM_PING) X_(_YESTERDESK_NT_LOCK) \
-    X_(_NET_WM_USER_TIME) X_(_YESTERDESK_NT_WAKE) X_(_NET_WM_PID) X_(_NET_WM_MOVERESIZE)
-
-static struct
-{
-#define FIELD(name) xcb_atom_t name;
-    ATOMS(FIELD)
-#undef FIELD
-} A;
+#define A wm_atom /* every atom, interned at start-up (engine.c) */
 
 static xcb_connection_t *conn;
 static const xcb_setup_t *setup;
-static xcb_screen_t *screen;
 static int screen_number;
 static xcb_window_t root, support;
 /* Room for the file names after it in a PATH_MAX path */
@@ -221,18 +202,13 @@ static struct
     int button, px, py, x, y, width, height;
 } drag;
 
-#define EDGE_LEFT 1
-#define EDGE_RIGHT 2
-#define EDGE_TOP 4
-#define EDGE_BOTTOM 8
-
 /* A drag that a program asked for (_NET_WM_MOVERESIZE), 0 without one. Its
  * pointer grab lasts until BUTTON is released, or without one (the program's
  * own Move and Size commands) until the next click. */
 static struct
 {
     xcb_window_t window;
-    int button, edges;        /* EDGE_*, 0 to move the window */
+    int button, edges;        /* enum wm_edges, 0 to move the window */
     int px, py, rect[4];      /* the pointer and the window when it began */
     int least[2], most[2];    /* the sizes the window allows */
     int x, y, pending;        /* the pointer now, and whether the window has yet to follow */
@@ -256,7 +232,6 @@ static int shell_keys;
 static int shell_combo_active, shell_combo[64], shell_combo_count, shell_combo_locks;
 static int switching, switch_value, switch_session;
 
-static int xerror; /* a request with a reply failed */
 static volatile sig_atomic_t running = 1;
 static int wake_write = -1;
 
@@ -382,163 +357,14 @@ static void replace_text(char **previous, const char *text)
     *previous = strdup(text);
 }
 
-/* Appends code point CP to OUT as UTF-8. */
-static void put_utf8(struct text *out, uint32_t cp)
-{
-    char b[4];
-    if (cp < 0x80) b[0] = cp, text_add(out, b, 1);
-    else if (cp < 0x800) b[0] = 0xc0 | cp >> 6, b[1] = 0x80 | (cp & 0x3f), text_add(out, b, 2);
-    else if (cp < 0x10000)
-        b[0] = 0xe0 | cp >> 12, b[1] = 0x80 | (cp >> 6 & 0x3f), b[2] = 0x80 | (cp & 0x3f), text_add(out, b, 3);
-    else
-        b[0] = 0xf0 | cp >> 18, b[1] = 0x80 | (cp >> 12 & 0x3f), b[2] = 0x80 | (cp >> 6 & 0x3f),
-        b[3] = 0x80 | (cp & 0x3f), text_add(out, b, 4);
-}
-
-/* The next code point of UTF-8 DATA (Python's decode with errors="replace":
- * an invalid sequence, up to where it stops being valid, gives U+FFFD). */
-static uint32_t next_utf8(const uint8_t *data, size_t length, size_t *i)
-{
-    uint8_t lead = data[*i];
-    int need;
-    uint32_t cp;
-    uint8_t low = 0x80, high = 0xbf;
-    (*i)++;
-    if (lead < 0x80) return lead;
-    if (lead >= 0xc2 && lead <= 0xdf) need = 1, cp = lead & 0x1f;
-    else if (lead >= 0xe0 && lead <= 0xef)
-    {
-        need = 2, cp = lead & 0x0f;
-        if (lead == 0xe0) low = 0xa0;
-        if (lead == 0xed) high = 0x9f;
-    }
-    else if (lead >= 0xf0 && lead <= 0xf4)
-    {
-        need = 3, cp = lead & 0x07;
-        if (lead == 0xf0) low = 0x90;
-        if (lead == 0xf4) high = 0x8f;
-    }
-    else return 0xfffd;
-    for (int k = 0; k < need; k++)
-    {
-        if (*i >= length || data[*i] < low || data[*i] > high) return 0xfffd;
-        cp = cp << 6 | (data[*i] & 0x3f);
-        (*i)++;
-        low = 0x80, high = 0xbf;
-    }
-    return cp;
-}
-
-/* Text for a .tsv field: DATA decoded (UTF-8 with replacement, or Latin-1),
- * the characters in REPLACE turned into spaces, at most LIMIT characters. */
-static char *field_text(const uint8_t *data, size_t length, int utf8, const char *replace, int limit)
-{
-    struct text out = {0};
-    size_t i = 0;
-    int count = 0;
-    text_add(&out, "", 0);
-    while (i < length && count < limit)
-    {
-        uint32_t cp = utf8 ? next_utf8(data, length, &i) : data[i++];
-        if (!cp) continue;
-        if (cp < 0x80 && strchr(replace, (int)cp)) cp = ' ';
-        put_utf8(&out, cp);
-        count++;
-    }
-    return out.data;
-}
-
 /* ---- X helpers ---------------------------------------------------------- */
 
-/* A reply, or NULL after an error (noted in xerror). */
+/* A reply, or NULL after an error (noted in wm_failed, as the engine does). */
 #define REPLY(name, cookie) ({ \
         xcb_generic_error_t *error_ = NULL; \
         xcb_##name##_reply_t *reply_ = xcb_##name##_reply(conn, cookie, &error_); \
-        if (error_) { xerror = 1; free(error_); } \
+        if (error_) { wm_failed = 1; free(error_); } \
         reply_; })
-
-static void intern_atoms(void)
-{
-    static const char *names[] = {
-#define NAME(name) #name,
-        ATOMS(NAME)
-#undef NAME
-    };
-    xcb_intern_atom_cookie_t cookies[ARRAY_SIZE(names)];
-    xcb_atom_t *out = (xcb_atom_t *)&A;
-    for (size_t i = 0; i < ARRAY_SIZE(names); i++)
-        cookies[i] = xcb_intern_atom(conn, 0, strlen(names[i]), names[i]);
-    for (size_t i = 0; i < ARRAY_SIZE(names); i++)
-    {
-        xcb_intern_atom_reply_t *r = REPLY(intern_atom, cookies[i]);
-        out[i] = r ? r->atom : XCB_ATOM_NONE;
-        free(r);
-    }
-}
-
-/* Properties asked for ahead of get_property, which then takes the answer.
- *
- * Each request that waits for its own answer costs a round trip to the X
- * server; asked together, any number of them costs one. */
-static struct asked
-{
-    xcb_window_t window;
-    xcb_atom_t atom, type;
-    uint32_t length;
-    xcb_get_property_cookie_t cookie;
-} *asked;
-static int asked_count, asked_capacity;
-
-static void ask_property(xcb_window_t w, xcb_atom_t atom, xcb_atom_t type, uint32_t length)
-{
-    for (int i = 0; i < asked_count; i++)
-        if (asked[i].window == w && asked[i].atom == atom && asked[i].type == type && asked[i].length == length) return;
-    GROW(asked, asked_count, asked_capacity);
-    asked[asked_count++] = (struct asked){w, atom, type, length, xcb_get_property(conn, 0, w, atom, type, 0, length)};
-}
-
-/* Drop the answers not taken: those for ATOM of W, which is about to change, or all (W 0). */
-static void forget_asked(xcb_window_t w, xcb_atom_t atom)
-{
-    int kept = 0;
-    for (int i = 0; i < asked_count; i++)
-        if (!w || (asked[i].window == w && asked[i].atom == atom)) xcb_discard_reply(conn, asked[i].cookie.sequence);
-        else asked[kept++] = asked[i];
-    asked_count = kept;
-}
-
-static xcb_get_property_reply_t *get_property(xcb_window_t w, xcb_atom_t atom, xcb_atom_t type, uint32_t length)
-{
-    for (int i = 0; i < asked_count; i++)
-        if (asked[i].window == w && asked[i].atom == atom && asked[i].type == type && asked[i].length == length)
-        {
-            xcb_get_property_cookie_t cookie = asked[i].cookie;
-            asked[i] = asked[--asked_count];
-            return REPLY(get_property, cookie);
-        }
-    return REPLY(get_property, xcb_get_property(conn, 0, w, atom, type, 0, length));
-}
-
-/* Ask ahead for what prop32 and has_atom read. */
-static void ask32(xcb_window_t w, xcb_atom_t atom)
-{
-    ask_property(w, atom, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
-}
-
-/* A property's 32-bit values (self.prop for format 32); *COUNT is 0 for
- * none or for another format. Free the returned reply. */
-static xcb_get_property_reply_t *prop32(xcb_window_t w, xcb_atom_t atom, uint32_t **values, int *count)
-{
-    xcb_get_property_reply_t *r = get_property(w, atom, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
-    *values = NULL;
-    *count = 0;
-    if (r && r->format == 32 && r->type != XCB_ATOM_NONE)
-    {
-        *values = xcb_get_property_value(r);
-        *count = xcb_get_property_value_length(r) / 4;
-    }
-    return r;
-}
 
 /* A Wine window mapped with _NET_WM_USER_TIME 0 is not to be focused
  * (EWMH): Wine sets it when the window does not have the foreground, and
@@ -556,31 +382,15 @@ static int shown_without_focus(const struct client *c)
     int count, zero;
     xcb_get_property_reply_t *r;
     if (!c->hwnd) return 0;
-    r = prop32(c->id, A._NET_WM_USER_TIME, &values, &count);
+    r = wm_values(c->id, A._NET_WM_USER_TIME, &values, &count);
     zero = count == 1 && !values[0];
     free(r);
     return zero;
 }
 
-static int has_atom(xcb_window_t w, xcb_atom_t property, xcb_atom_t wanted)
-{
-    uint32_t *values;
-    int count, found = 0;
-    xcb_get_property_reply_t *r = prop32(w, property, &values, &count);
-    for (int i = 0; i < count; i++) found |= values[i] == wanted;
-    free(r);
-    return found;
-}
-
-static void set_property(xcb_window_t w, xcb_atom_t property, xcb_atom_t type, const uint32_t *data, int count)
-{
-    forget_asked(w, property);
-    xcb_change_property(conn, XCB_PROP_MODE_REPLACE, w, property, type, 32, count, data);
-}
-
 static void set_one(xcb_window_t w, xcb_atom_t property, xcb_atom_t type, uint32_t value)
 {
-    set_property(w, property, type, &value, 1);
+    wm_set(w, property, type, &value, 1);
 }
 
 static void configure_stack(xcb_window_t w, uint32_t mode)
@@ -594,27 +404,6 @@ static void send_event(xcb_window_t destination, uint32_t mask, const void *e, s
     char buffer[32] = {0};
     memcpy(buffer, e, size < sizeof(buffer) ? size : sizeof(buffer));
     xcb_send_event(conn, 0, destination, mask, buffer);
-}
-
-static void send_client_message(xcb_window_t w, xcb_atom_t type, uint32_t d0, uint32_t d1, uint32_t d2, uint32_t d3,
-                                uint32_t d4)
-{
-    xcb_client_message_event_t e = {0};
-    e.response_type = XCB_CLIENT_MESSAGE;
-    e.format = 32;
-    e.window = w;
-    e.type = type;
-    e.data.data32[0] = d0;
-    e.data.data32[1] = d1;
-    e.data.data32[2] = d2;
-    e.data.data32[3] = d3;
-    e.data.data32[4] = d4;
-    send_event(w, 0, &e, sizeof(e));
-}
-
-static void take_focus_message(xcb_window_t w, xcb_timestamp_t time)
-{
-    send_client_message(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS, time, 0, 0, 0);
 }
 
 /* Composite's RedirectWindow (1) and UnredirectWindow (3), RedirectAutomatic */
@@ -824,7 +613,7 @@ static void free_client(struct client *c)
  * window to stack, but the desktop to the user. */
 static enum kind window_kind(xcb_window_t w, int *show_desktop)
 {
-    xcb_get_property_reply_t *r = get_property(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+    xcb_get_property_reply_t *r = wm_property(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
     char cls[256] = "";
     uint32_t *types;
     int type_count, is_desktop = 0, is_dock = 0;
@@ -842,7 +631,7 @@ static enum kind window_kind(xcb_window_t w, int *show_desktop)
         cls[end - start] = 0;
     }
     free(r);
-    r = prop32(w, A._NET_WM_WINDOW_TYPE, &types, &type_count);
+    r = wm_values(w, A._NET_WM_WINDOW_TYPE, &types, &type_count);
     for (int i = 0; i < type_count; i++)
     {
         is_desktop |= types[i] == A._NET_WM_WINDOW_TYPE_DESKTOP;
@@ -878,7 +667,7 @@ static int wants_decorations(xcb_window_t w)
 {
     uint32_t *values;
     int count, decorated = 1;
-    xcb_get_property_reply_t *r = prop32(w, A._MOTIF_WM_HINTS, &values, &count);
+    xcb_get_property_reply_t *r = wm_values(w, A._MOTIF_WM_HINTS, &values, &count);
     if (r && count >= 3 && values[0] & MWM_HINTS_DECORATIONS)
         decorated = (values[2] & (MWM_DECOR_ALL | MWM_DECOR_BORDER | MWM_DECOR_TITLE)) != 0;
     free(r);
@@ -896,7 +685,7 @@ static void refresh(struct client *c, xcb_atom_t atom)
     xcb_get_property_reply_t *r;
     if (!atom || atom == A._YESTERDESK_NT_HWND)
     {
-        r = get_property(c->id, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        r = wm_property(c->id, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
         c->hwnd = 0;
         if (r && r->type != XCB_ATOM_NONE && xcb_get_property_value_length(r) > 0)
         {
@@ -909,46 +698,19 @@ static void refresh(struct client *c, xcb_atom_t atom)
     }
     if (!atom || atom == A._NET_WM_NAME || atom == XCB_ATOM_WM_NAME)
     {
-        char *title = NULL;
-        r = get_property(c->id, A._NET_WM_NAME, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
-        if (r && r->type != XCB_ATOM_NONE && xcb_get_property_value_length(r) > 0)
-            title = field_text(xcb_get_property_value(r), xcb_get_property_value_length(r), 1, "\t\n\r", 500);
-        free(r);
-        if (!title)
-        {
-            /* get_wm_name(): WM_NAME of type STRING, as Latin-1 */
-            r = get_property(c->id, XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 1 << 20);
-            if (r && r->type == XCB_ATOM_STRING && r->format == 8)
-                title = field_text(xcb_get_property_value(r), xcb_get_property_value_length(r), 0, "\t\n\r", 500);
-            free(r);
-        }
         free(c->title);
-        c->title = title ? title : strdup("");
+        c->title = wm_title(c->id, "\t\n\r");
     }
     if (!atom || atom == XCB_ATOM_WM_CLASS)
     {
         /* The application's class: Windows 7's taskbar groups a Linux
          * application's windows by it (classes.tsv, proxy). */
-        char *cls = NULL;
-        r = get_property(c->id, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 1 << 16);
-        if (r && r->type == XCB_ATOM_STRING && r->format == 8)
-        {
-            const uint8_t *value = xcb_get_property_value(r);
-            int length = xcb_get_property_value_length(r);
-            const uint8_t *nul = memchr(value, 0, length);
-            if (nul)
-            {
-                const uint8_t *second = nul + 1, *end = memchr(second, 0, value + length - second);
-                cls = field_text(second, (end ? end : value + length) - second, 0, "\t\n", 100);
-            }
-        }
-        free(r);
         free(c->wm_class);
-        c->wm_class = cls ? cls : strdup("");
+        c->wm_class = wm_class(c->id);
     }
     if (!atom || atom == XCB_ATOM_WM_TRANSIENT_FOR)
     {
-        r = get_property(c->id, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
+        r = wm_property(c->id, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
         c->owner = r && r->format == 32 && xcb_get_property_value_length(r) >= 4 ?
                    *(uint32_t *)xcb_get_property_value(r) : XCB_NONE;
         free(r);
@@ -989,31 +751,15 @@ static void configure_window(xcb_window_t w, const struct values *values)
     xcb_configure_window(conn, w, values->mask, list);
 }
 
-static void configure_notify(struct client *c)
-{
-    /* ICCCM: report root coordinates even when a move/stack request did not
-     * generate a size change for the client. Native clients stay root children. */
-    xcb_configure_notify_event_t e = {0};
-    e.response_type = XCB_CONFIGURE_NOTIFY;
-    e.event = c->id;
-    e.window = c->id;
-    e.above_sibling = XCB_NONE;
-    e.x = c->geometry[0];
-    e.y = c->geometry[1];
-    e.width = c->geometry[2];
-    e.height = c->geometry[3];
-    e.border_width = c->geometry[4];
-    e.override_redirect = 0;
-    send_event(c->id, XCB_EVENT_MASK_STRUCTURE_NOTIFY, &e, sizeof(e));
-}
-
 /* Configure a client and tell it its new root geometry (ICCCM). */
 static void configure(struct client *c, const struct values *values)
 {
     configure_window(c->id, values);
     for (int i = 0; i < 5; i++)
         if (values->mask & 1 << i) c->geometry[i] = values->v[i];
-    configure_notify(c);
+    /* Also when a move or a new place in the stack changed no size: native
+     * clients stay root children, and hear of neither. */
+    wm_placed(c->id, c->geometry[0], c->geometry[1], c->geometry[2], c->geometry[3], c->geometry[4]);
 }
 
 static void configure_rect(struct client *c, int x, int y, int width, int height)
@@ -1277,7 +1023,7 @@ static void set_active(xcb_window_t w)
  * made active. */
 static void focus_shell(xcb_window_t w, xcb_timestamp_t time)
 {
-    if (has_atom(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) take_focus_message(w, time);
+    if (wm_has(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(w, A.WM_TAKE_FOCUS, time);
     xcb_set_input_focus(conn, REVERT_TO_POINTER_ROOT, w, time);
     if (active) set_active(0);
 }
@@ -1353,10 +1099,10 @@ static void keep_unmanaged_above(const xcb_window_t *before, int before_count, c
 static void raise_overlays(void)
 {
     for (int i = 0; i < overlay_count; i++)
-        ask_property(overlays[i], XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
+        wm_ask(overlays[i], XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
     for (int i = 0; i < overlay_count; i++)
     {
-        xcb_get_property_reply_t *r = get_property(overlays[i], XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
+        xcb_get_property_reply_t *r = wm_property(overlays[i], XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
         xcb_window_t owner = r && r->format == 32 && xcb_get_property_value_length(r) >= 4 ?
                              *(uint32_t *)xcb_get_property_value(r) : XCB_NONE;
         struct client *c = owner ? find_client(owner) : NULL;
@@ -1506,7 +1252,7 @@ done:
 static void set_wm_state(xcb_window_t w, uint32_t state)
 {
     uint32_t data[2] = {state, 0};
-    set_property(w, A.WM_STATE, A.WM_STATE, data, 2);
+    wm_set(w, A.WM_STATE, A.WM_STATE, data, 2);
 }
 
 /* A proxy frame's WM_STATE says what the WM does with it: 1 (Normal)
@@ -1569,7 +1315,7 @@ static void edit_net_wm_state(xcb_window_t w, const xcb_atom_t *remove, int remo
 {
     uint32_t *values;
     int count, n = 0;
-    xcb_get_property_reply_t *r = prop32(w, A._NET_WM_STATE, &values, &count);
+    xcb_get_property_reply_t *r = wm_values(w, A._NET_WM_STATE, &values, &count);
     uint32_t *states = xmalloc(sizeof(*states) * (count + add_count + 1));
     for (int i = 0; i < count; i++)
     {
@@ -1585,7 +1331,7 @@ static void edit_net_wm_state(xcb_window_t w, const xcb_atom_t *remove, int remo
         for (int i = 0; i < n; i++) present |= states[i] == add[k];
         if (!present) states[n++] = add[k];
     }
-    set_property(w, A._NET_WM_STATE, XCB_ATOM_ATOM, states, n);
+    wm_set(w, A._NET_WM_STATE, XCB_ATOM_ATOM, states, n);
     free(states);
 }
 
@@ -1671,7 +1417,7 @@ static void send_ping(struct client *c)
 {
     if (c->pinged) return;
     c->pinged = now_ms();
-    send_client_message(c->id, A.WM_PROTOCOLS, A._NET_WM_PING, XCB_CURRENT_TIME, c->id, 0, 0);
+    wm_tell(c->id, A._NET_WM_PING, XCB_CURRENT_TIME);
 }
 
 /* Ping the Wine window C, or the window that owns it, whose ghost then
@@ -1852,7 +1598,7 @@ static void focus(xcb_window_t w)
         free(before);
         raise_overlays();
         keep_lock();
-        if (has_atom(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) take_focus_message(w, XCB_CURRENT_TIME);
+        if (wm_has(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(w, A.WM_TAKE_FOCUS, XCB_CURRENT_TIME);
         xcb_set_input_focus(conn, REVERT_TO_POINTER_ROOT, w, XCB_CURRENT_TIME);
         return;
     }
@@ -1862,15 +1608,15 @@ static void focus(xcb_window_t w)
         return;
     }
     if (!c || c->kind != KIND_NORMAL) return;
-    ask32(w, A._NET_WM_STATE);
-    ask32(w, A.WM_PROTOCOLS);
+    wm_ask32(w, A._NET_WM_STATE);
+    wm_ask32(w, A.WM_PROTOCOLS);
     if (c->hidden) expect_echo(w, 0);
     show_client(c);
     set_wm_state(w, 1);
     edit_net_wm_state(w, &A._NET_WM_STATE_HIDDEN, 1, NULL, 0);
     configure_stack(w, XCB_STACK_MODE_ABOVE);
     raise_owned(w, NULL, 0);
-    if (has_atom(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) take_focus_message(w, XCB_CURRENT_TIME);
+    if (wm_has(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(w, A.WM_TAKE_FOCUS, XCB_CURRENT_TIME);
     xcb_set_input_focus(conn, REVERT_TO_POINTER_ROOT, w, XCB_CURRENT_TIME);
     set_active(w);
     ping(c);
@@ -1892,7 +1638,7 @@ static int focused_in_front(xcb_window_t w)
     up = c;
     for (int depth = 0; up && depth <= client_count; depth++)
     {
-        ask32(up->id, A._NET_WM_STATE);
+        wm_ask32(up->id, A._NET_WM_STATE);
         up = up->owner ? find_client(up->owner) : NULL;
     }
     cookie = xcb_get_input_focus(conn);
@@ -1904,7 +1650,7 @@ static int focused_in_front(xcb_window_t w)
     up = c;
     for (int depth = 0; up && depth <= client_count; depth++)
     {
-        if (has_atom(up->id, A._NET_WM_STATE, A._NET_WM_STATE_FULLSCREEN)) result = 0;
+        if (wm_has(up->id, A._NET_WM_STATE, A._NET_WM_STATE_FULLSCREEN)) result = 0;
         up = up->owner ? find_client(up->owner) : NULL;
     }
     for (i = 0; i < count; i++)
@@ -1952,7 +1698,7 @@ static int is_disabled(xcb_window_t w)
 {
     uint32_t *values;
     int count, disabled;
-    xcb_get_property_reply_t *r = prop32(w, A._MOTIF_WM_HINTS, &values, &count);
+    xcb_get_property_reply_t *r = wm_values(w, A._MOTIF_WM_HINTS, &values, &count);
     disabled = count >= 2 && values[0] & MWM_HINTS_FUNCTIONS && !(values[1] & (MWM_FUNC_ALL | MWM_FUNC_CLOSE));
     free(r);
     return disabled;
@@ -1971,7 +1717,7 @@ static struct client *modal_dialog(const struct client *c)
         struct client *other = clients[i];
         if (other == c || other->kind != KIND_NORMAL || other->hidden || !owned_by(other, c->id)) continue;
         if (dialog && other->focus_order < dialog->focus_order) continue;
-        if (c->hwnd ? !is_disabled(other->id) : has_atom(other->id, A._NET_WM_STATE, A._NET_WM_STATE_MODAL))
+        if (c->hwnd ? !is_disabled(other->id) : wm_has(other->id, A._NET_WM_STATE, A._NET_WM_STATE_MODAL))
             dialog = other;
     }
     return dialog;
@@ -2158,10 +1904,9 @@ static void minimize(xcb_window_t w)
 
 static void close_window(xcb_window_t w)
 {
-    if (has_atom(w, A.WM_PROTOCOLS, A.WM_DELETE_WINDOW))
+    if (wm_close(w))
     {
         struct client *c;
-        send_client_message(w, A.WM_PROTOCOLS, A.WM_DELETE_WINDOW, XCB_CURRENT_TIME, 0, 0, 0);
         if ((c = ping(find_client(w))))
         {
             c->closes++;
@@ -2171,14 +1916,13 @@ static void close_window(xcb_window_t w)
          * is in hung.tsv with HWND 0 until it does, and "End Program" for its
          * frame then says that it does not respond (bridge-wm/hung.c). */
         else if ((c = find_client(w)) && c->kind == KIND_NORMAL && !c->hwnd &&
-                 has_atom(w, A.WM_PROTOCOLS, A._NET_WM_PING))
+                 wm_has(w, A.WM_PROTOCOLS, A._NET_WM_PING))
         {
             send_ping(c);
             c->closes++;
             if (c->unanswered) write_hung();
         }
     }
-    else xcb_kill_client(conn, w);
 }
 
 static void icon_name(char *out, size_t size, xcb_window_t w, int small, const char *suffix)
@@ -2269,7 +2013,7 @@ static void set_root_list(xcb_atom_t property, const uint32_t *ids, int count)
     written[i].count = count;
     written[i].ids = xmalloc((count + 1) * sizeof(*ids));
     memcpy(written[i].ids, ids, count * sizeof(*ids));
-    set_property(root, property, XCB_ATOM_WINDOW, ids, count);
+    wm_set(root, property, XCB_ATOM_WINDOW, ids, count);
 }
 
 static void restack(void)
@@ -2280,7 +2024,7 @@ static void restack(void)
     int before_count, raised_count = 0, topmost_count = 0, n = 0;
     restacks++;
     for (int i = 0; i < client_count; i++)
-        if (clients[i]->kind == KIND_NORMAL && !clients[i]->hidden) ask32(clients[i]->id, A._NET_WM_STATE);
+        if (clients[i]->kind == KIND_NORMAL && !clients[i]->hidden) wm_ask32(clients[i]->id, A._NET_WM_STATE);
     xcb_window_t *before = stacking(&before_count), fullscreen = XCB_NONE;
     for (int i = 0; i < client_count; i++)
     {
@@ -2289,7 +2033,7 @@ static void restack(void)
         int count;
         c->topmost = c->state_fullscreen = 0;
         if (c->kind != KIND_NORMAL || c->hidden) continue;
-        xcb_get_property_reply_t *r = prop32(c->id, A._NET_WM_STATE, &states, &count);
+        xcb_get_property_reply_t *r = wm_values(c->id, A._NET_WM_STATE, &states, &count);
         for (int k = 0; k < count; k++)
         {
             c->topmost |= states[k] == A._NET_WM_STATE_ABOVE;
@@ -2436,11 +2180,11 @@ static void monitor_workareas(int gw, int gh)
             uint32_t *strut;
             int count, band[4][4], bands = 0;
             if (c->kind != KIND_DOCK || c->hidden) continue;
-            xcb_get_property_reply_t *r = prop32(c->id, A._NET_WM_STRUT_PARTIAL, &strut, &count);
+            xcb_get_property_reply_t *r = wm_values(c->id, A._NET_WM_STRUT_PARTIAL, &strut, &count);
             if (count < 12)
             {
                 free(r);
-                r = prop32(c->id, A._NET_WM_STRUT, &strut, &count);
+                r = wm_values(c->id, A._NET_WM_STRUT, &strut, &count);
                 if (count >= 4) count = 4;
             }
             if (count >= 4)
@@ -2497,12 +2241,12 @@ static void monitor_workareas(int gw, int gh)
     {
         uint32_t *values;
         int count, same;
-        xcb_get_property_reply_t *r = prop32(root, A._GTK_WORKAREAS_D0, &values, &count);
+        xcb_get_property_reply_t *r = wm_values(root, A._GTK_WORKAREAS_D0, &values, &count);
         same = count == n && !memcmp(values, data, n * sizeof(*data));
         free(r);
         if (!same)
         {
-            if (n) set_property(root, A._GTK_WORKAREAS_D0, XCB_ATOM_CARDINAL, data, n);
+            if (n) wm_set(root, A._GTK_WORKAREAS_D0, XCB_ATOM_CARDINAL, data, n);
             else xcb_delete_property(conn, root, A._GTK_WORKAREAS_D0);
         }
     }
@@ -2512,8 +2256,8 @@ static void monitor_workareas(int gw, int gh)
 static void workarea(void)
 {
     for (int i = 0; i < client_count; i++)
-        if (clients[i]->kind == KIND_DOCK && !clients[i]->hidden) ask32(clients[i]->id, A._NET_WM_STRUT_PARTIAL);
-    ask32(root, A._NET_WORKAREA);
+        if (clients[i]->kind == KIND_DOCK && !clients[i]->hidden) wm_ask32(clients[i]->id, A._NET_WM_STRUT_PARTIAL);
+    wm_ask32(root, A._NET_WORKAREA);
     xcb_get_geometry_reply_t *g = get_geometry(root);
     int left = 0, top = 0, right = 0, bottom = 0, gw, gh;
     if (!g) return;
@@ -2526,11 +2270,11 @@ static void workarea(void)
         uint32_t *strut;
         int count;
         if (c->kind != KIND_DOCK || c->hidden) continue;
-        xcb_get_property_reply_t *r = prop32(c->id, A._NET_WM_STRUT_PARTIAL, &strut, &count);
+        xcb_get_property_reply_t *r = wm_values(c->id, A._NET_WM_STRUT_PARTIAL, &strut, &count);
         if (!count)
         {
             free(r);
-            r = prop32(c->id, A._NET_WM_STRUT, &strut, &count);
+            r = wm_values(c->id, A._NET_WM_STRUT, &strut, &count);
         }
         if (count >= 4)
         {
@@ -2560,14 +2304,14 @@ static void workarea(void)
     {
         uint32_t *values;
         int count, same;
-        xcb_get_property_reply_t *r = prop32(root, A._NET_WORKAREA, &values, &count);
+        xcb_get_property_reply_t *r = wm_values(root, A._NET_WORKAREA, &values, &count);
         same = count == 4;
         for (int i = 0; same && i < 4; i++) same = (int)values[i] == area[i];
         free(r);
         if (!same)
         {
             uint32_t data[4] = {area[0], area[1], area[2], area[3]};
-            set_property(root, A._NET_WORKAREA, XCB_ATOM_CARDINAL, data, 4);
+            wm_set(root, A._NET_WORKAREA, XCB_ATOM_CARDINAL, data, 4);
         }
     }
     monitor_workareas(gw, gh);
@@ -2576,7 +2320,7 @@ static void workarea(void)
 /* WM_NORMAL_HINTS as python-xlib reads them (exactly 18 values), or NULL */
 static xcb_get_property_reply_t *normal_hints(xcb_window_t w, const uint32_t **hints)
 {
-    xcb_get_property_reply_t *r = get_property(w, XCB_ATOM_WM_NORMAL_HINTS, XCB_ATOM_WM_SIZE_HINTS, 100);
+    xcb_get_property_reply_t *r = wm_property(w, XCB_ATOM_WM_NORMAL_HINTS, XCB_ATOM_WM_SIZE_HINTS, 100);
     if (r && r->format == 32 && xcb_get_property_value_length(r) == 18 * 4)
     {
         *hints = xcb_get_property_value(r);
@@ -2680,16 +2424,16 @@ static void manage_window(xcb_window_t w, int iconic)
         if (!g) return;
         /* First: what changes after the questions below is notified. */
         xcb_change_window_attributes(conn, w, XCB_CW_EVENT_MASK, &mask);
-        ask_property(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
-        ask_property(w, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
-        ask_property(w, A._NET_WM_NAME, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
-        ask_property(w, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 1 << 16);
-        ask_property(w, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
-        ask32(w, A._NET_WM_WINDOW_TYPE);
-        ask32(w, A._MOTIF_WM_HINTS);
-        ask32(w, A._NET_WM_STATE);
-        ask32(w, A._NET_WM_USER_TIME);
-        ask32(w, A.WM_PROTOCOLS);
+        wm_ask(w, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        wm_ask(w, A._YESTERDESK_NT_HWND, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+        wm_ask(w, A._NET_WM_NAME, XCB_GET_PROPERTY_TYPE_ANY, 1 << 20);
+        wm_ask(w, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 1 << 16);
+        wm_ask(w, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 1);
+        wm_ask32(w, A._NET_WM_WINDOW_TYPE);
+        wm_ask32(w, A._MOTIF_WM_HINTS);
+        wm_ask32(w, A._NET_WM_STATE);
+        wm_ask32(w, A._NET_WM_USER_TIME);
+        wm_ask32(w, A.WM_PROTOCOLS);
         client = xmalloc(sizeof(*client));
         memset(client, 0, sizeof(*client));
         client->id = w;
@@ -2792,7 +2536,7 @@ static void manage_window(xcb_window_t w, int iconic)
         }
     }
     /* Mapped in full screen (mpv --fs, SDL games); kept again when it is mapped after a withdrawal */
-    if (has_atom(w, A._NET_WM_STATE, A._NET_WM_STATE_FULLSCREEN)) set_fullscreen(client, 1);
+    if (wm_has(w, A._NET_WM_STATE, A._NET_WM_STATE_FULLSCREEN)) set_fullscreen(client, 1);
     set_wm_state(w, 1);
     xcb_map_window(conn, w);
     unsigned int before = restacks;
@@ -2815,7 +2559,7 @@ static void adopt_framed(xcb_window_t w)
     int count;
     xcb_get_property_reply_t *r;
     if (!c || c->kind != KIND_NORMAL || c->hwnd) return;
-    r = prop32(w, A._NET_FRAME_EXTENTS, &values, &count);
+    r = wm_values(w, A._NET_FRAME_EXTENTS, &values, &count);
     if (count >= 4)
     {
         c->framed = 1;
@@ -2831,7 +2575,7 @@ static int is_iconic(xcb_window_t w)
 {
     uint32_t *values;
     int count, iconic;
-    xcb_get_property_reply_t *r = prop32(w, A.WM_STATE, &values, &count);
+    xcb_get_property_reply_t *r = wm_values(w, A.WM_STATE, &values, &count);
     iconic = count >= 1 && values[0] == 3;
     free(r);
     return iconic;
@@ -3250,313 +2994,12 @@ static void write_geometry(void)
 
 /* ---- Icons -------------------------------------------------------------- */
 
-#define MAX_SIDE 256
-/* What a client may offer: Electron applications often have a single icon of
- * 512 or 1024 pixels, which is shrunk to MAX_SIDE. */
-#define MAX_OFFERED_SIDE 1024
-#define MAX_WORDS 2097152
-
-struct image
+/* The client's icon nearest SIDE pixels, as the proxy reads it. */
+static struct icon_data payload(xcb_window_t w, int side)
 {
-    int width, height, depth;
-    uint32_t *pixels;
-};
-
-static void free_image(struct image *image)
-{
-    free(image->pixels);
-    image->pixels = NULL;
-}
-
-static int net_icon(xcb_window_t w, int side, struct image *out)
-{
-    xcb_get_property_reply_t *r = get_property(w, A._NET_WM_ICON, XCB_ATOM_CARDINAL, MAX_WORDS);
-    const uint32_t *values;
-    long count, offset = 0;
-    long best_distance = 0, best_area = 0, best_offset = -1, best_width = 0, best_height = 0;
-    if (!r || r->format != 32 || r->bytes_after || r->type == XCB_ATOM_NONE)
-    {
-        free(r);
-        return 0;
-    }
-    values = xcb_get_property_value(r);
-    count = xcb_get_property_value_length(r) / 4;
-    while (offset < count)
-    {
-        uint32_t width, height;
-        if (count - offset < 2) goto fail;
-        width = values[offset];
-        height = values[offset + 1];
-        offset += 2;
-        if (!width || !height || (uint64_t)width * height > (uint64_t)(count - offset)) goto fail;
-        if (width <= MAX_OFFERED_SIDE && height <= MAX_OFFERED_SIDE)
-        {
-            long distance = labs((long)(width > height ? width : height) - side), size = (long)width * height;
-            if (best_offset < 0 || distance < best_distance ||
-                (distance == best_distance && (size > best_area || (size == best_area && offset < best_offset))))
-            {
-                best_distance = distance, best_area = size, best_offset = offset;
-                best_width = width, best_height = height;
-            }
-        }
-        offset += (long)width * height;
-    }
-    if (best_offset < 0) goto fail;
-    out->width = best_width;
-    out->height = best_height;
-    out->depth = 32;
-    out->pixels = xmalloc(sizeof(uint32_t) * best_width * best_height);
-    memcpy(out->pixels, values + best_offset, sizeof(uint32_t) * best_width * best_height);
-    free(r);
-    return 1;
-fail:
-    free(r);
-    return 0;
-}
-
-static int pixmap_pixels(xcb_pixmap_t pixmap, struct image *out)
-{
-    xcb_get_geometry_reply_t *g = get_geometry(pixmap);
-    const xcb_format_t *format = NULL;
-    xcb_get_image_reply_t *image;
-    int width, height, depth, bpp, pad, stride;
-    const uint8_t *data;
-    if (!g) return 0;
-    width = g->width, height = g->height, depth = g->depth;
-    free(g);
-    if (width <= 0 || width > MAX_SIDE || height <= 0 || height > MAX_SIDE) return 0;
-    for (xcb_format_iterator_t i = xcb_setup_pixmap_formats_iterator(setup); i.rem; xcb_format_next(&i))
-        if (i.data->depth == depth)
-        {
-            format = i.data;
-            break;
-        }
-    if (!format) return 0;
-    bpp = format->bits_per_pixel;
-    pad = format->scanline_pad;
-    if (bpp != 1 && bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32) return 0;
-    stride = ((width * bpp + pad - 1) / pad) * (pad / 8);
-    image = REPLY(get_image, xcb_get_image(conn, XCB_IMAGE_FORMAT_Z_PIXMAP, pixmap, 0, 0, width, height, 0xffffffff));
-    if (!image) return 0;
-    if (xcb_get_image_data_length(image) < stride * height)
-    {
-        free(image);
-        return 0;
-    }
-    data = xcb_get_image_data(image);
-    out->width = width;
-    out->height = height;
-    out->depth = depth;
-    out->pixels = xmalloc(sizeof(uint32_t) * width * height);
-    for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            int offset = y * stride + (x * bpp / 8);
-            uint32_t pixel = 0;
-            if (bpp == 1)
-            {
-                int shift = setup->bitmap_format_bit_order == XCB_IMAGE_ORDER_LSB_FIRST ? x % 8 : 7 - x % 8;
-                pixel = data[offset] >> shift & 1;
-            }
-            else
-            {
-                int bytes = bpp / 8;
-                for (int k = 0; k < bytes; k++)
-                {
-                    int index = setup->image_byte_order == XCB_IMAGE_ORDER_LSB_FIRST ? bytes - 1 - k : k;
-                    pixel = pixel << 8 | data[offset + index];
-                }
-            }
-            out->pixels[y * width + x] = pixel;
-        }
-    free(image);
-    return 1;
-}
-
-/* WM_HINTS as python-xlib reads them (exactly 9 values), or NULL */
-static xcb_get_property_reply_t *wm_hints(xcb_window_t w, const uint32_t **hints)
-{
-    xcb_get_property_reply_t *r = get_property(w, XCB_ATOM_WM_HINTS, XCB_ATOM_WM_HINTS, 100);
-    if (r && r->format == 32 && xcb_get_property_value_length(r) == 9 * 4)
-    {
-        *hints = xcb_get_property_value(r);
-        return r;
-    }
-    free(r);
-    *hints = NULL;
-    return NULL;
-}
-
-static int hints_icon(xcb_window_t w, struct image *out)
-{
-    const uint32_t *hints;
-    xcb_get_property_reply_t *r = wm_hints(w, &hints);
-    struct image image = {0}, mask = {0};
-    uint32_t icon_mask, flags;
-    int ok = 0;
-    if (!hints || !(hints[0] & ICON_PIXMAP_HINT))
-    {
-        free(r);
-        return 0;
-    }
-    flags = hints[0];
-    icon_mask = hints[7];
-    ok = pixmap_pixels(hints[3], &image);
-    free(r);
-    if (!ok) return 0;
-    if (flags & ICON_MASK_HINT)
-    {
-        if (!pixmap_pixels(icon_mask, &mask) || mask.width != image.width || mask.height != image.height ||
-            mask.depth != 1)
-            goto fail;
-    }
-    int count = image.width * image.height;
-    if (image.depth == 1)
-    {
-        for (int i = 0; i < count; i++) image.pixels[i] = image.pixels[i] ? 0xffffffff : 0xff000000;
-    }
-    else
-    {
-        const xcb_visualtype_t *visual = NULL;
-        for (xcb_depth_iterator_t d = xcb_screen_allowed_depths_iterator(screen); d.rem; xcb_depth_next(&d))
-        {
-            if (d.data->depth != image.depth) continue;
-            for (xcb_visualtype_iterator_t v = xcb_depth_visuals_iterator(d.data); v.rem; xcb_visualtype_next(&v))
-                if (v.data->_class == XCB_VISUAL_CLASS_TRUE_COLOR &&
-                    (!visual || (v.data->visual_id == screen->root_visual && visual->visual_id != screen->root_visual)))
-                    visual = v.data;
-        }
-        if (visual)
-        {
-            const uint32_t masks[3] = {visual->red_mask, visual->green_mask, visual->blue_mask};
-            for (int k = 0; k < 3; k++)
-                if (!(masks[k] & -masks[k])) goto fail;
-            for (int i = 0; i < count; i++)
-            {
-                uint32_t pixel = image.pixels[i], color = 0xff000000;
-                static const int shifts[3] = {16, 8, 0};
-                for (int k = 0; k < 3; k++)
-                {
-                    uint64_t low = masks[k] & -masks[k];
-                    color |= (uint32_t)((pixel & masks[k]) / low * 255 / (masks[k] / low)) << shifts[k];
-                }
-                image.pixels[i] = color;
-            }
-        }
-        else
-        {
-            /* Indexed pixmaps use the client's colormap (the default when unset). */
-            uint32_t unique[256];
-            int unique_count = 0;
-            for (int i = 0; i < count; i++)
-            {
-                int found = 0;
-                for (int k = 0; k < unique_count && !found; k++) found = unique[k] == image.pixels[i];
-                if (found) continue;
-                if (unique_count == 256) goto fail;
-                unique[unique_count++] = image.pixels[i];
-            }
-            xcb_get_window_attributes_reply_t *attributes =
-                REPLY(get_window_attributes, xcb_get_window_attributes(conn, w));
-            if (!attributes) goto fail;
-            xcb_colormap_t colormap = attributes->colormap ? attributes->colormap : screen->default_colormap;
-            free(attributes);
-            xcb_query_colors_reply_t *colors =
-                REPLY(query_colors, xcb_query_colors(conn, colormap, unique_count, unique));
-            if (!colors || xcb_query_colors_colors_length(colors) < unique_count)
-            {
-                free(colors);
-                goto fail;
-            }
-            xcb_rgb_t *rgb = xcb_query_colors_colors(colors);
-            for (int i = 0; i < count; i++)
-                for (int k = 0; k < unique_count; k++)
-                    if (unique[k] == image.pixels[i])
-                    {
-                        image.pixels[i] = 0xff000000 | (uint32_t)(rgb[k].red >> 8) << 16 |
-                                          (uint32_t)(rgb[k].green >> 8) << 8 | (rgb[k].blue >> 8);
-                        break;
-                    }
-            free(colors);
-        }
-    }
-    if (mask.pixels)
-        for (int i = 0; i < count; i++)
-            if (!mask.pixels[i]) image.pixels[i] = 0;
-    free_image(&mask);
-    *out = image;
-    out->depth = 32;
-    return 1;
-fail:
-    free_image(&image);
-    free_image(&mask);
-    return 0;
-}
-
-/* The image fitted in SIDE x SIDE by averaging its pixels (alpha
- * weighted), centred: a caption draws its small icon at that size, and
- * stretching it there would only keep some of the pixels. */
-static void shrink(struct image *image, int side)
-{
-    int width = image->width, height = image->height;
-    double scale = (double)side / (width > height ? width : height);
-    int w = (int)nearbyint(width * scale), h = (int)nearbyint(height * scale);
-    uint32_t *out = calloc(side * side, sizeof(uint32_t));
-    if (!out) return;
-    if (w < 1) w = 1;
-    if (h < 1) h = 1;
-    int left = (side - w) / 2, top = (side - h) / 2;
-    for (int y = 0; y < h; y++)
-    {
-        int y0 = y * height / h, y1 = (y + 1) * height / h;
-        if (y1 < y0 + 1) y1 = y0 + 1;
-        for (int x = 0; x < w; x++)
-        {
-            int x0 = x * width / w, x1 = (x + 1) * width / w;
-            uint64_t a = 0, r = 0, g = 0, b = 0;
-            if (x1 < x0 + 1) x1 = x0 + 1;
-            for (int sy = y0; sy < y1; sy++)
-                for (int sx = x0; sx < x1 && sx < width; sx++)
-                {
-                    uint32_t p = image->pixels[sy * width + sx], alpha = p >> 24;
-                    a += alpha;
-                    r += (p >> 16 & 0xff) * alpha;
-                    g += (p >> 8 & 0xff) * alpha;
-                    b += (p & 0xff) * alpha;
-                }
-            uint64_t count = (uint64_t)(y1 - y0) * (x1 - x0);
-            if (a)
-                out[(top + y) * side + left + x] = (uint32_t)(a / count) << 24 | (uint32_t)(r / a) << 16 |
-                                                   (uint32_t)(g / a) << 8 | (uint32_t)(b / a);
-        }
-    }
-    free(image->pixels);
-    image->pixels = out;
-    image->width = image->height = side;
-}
-
-/* The icon nearest SIDE pixels; a small one (side 16) is shrunk to 16x16
- * when the client has none that small. HINTS caches the WM_HINTS icon
- * between calls for one window (*HINTS_STATE: 0 not read, 1 none, 2 read). */
-static struct icon_data payload(xcb_window_t w, int side, struct image *hints, int *hints_state)
-{
-    struct image image = {0};
+    struct wm_image image;
     struct icon_data result = {0};
-    int have = net_icon(w, side, &image);
-    if (!have)
-    {
-        if (!*hints_state) *hints_state = hints_icon(w, hints) ? 2 : 1;
-        if (*hints_state == 2)
-        {
-            image = *hints;
-            image.pixels = xmalloc(sizeof(uint32_t) * hints->width * hints->height);
-            memcpy(image.pixels, hints->pixels, sizeof(uint32_t) * hints->width * hints->height);
-            have = 1;
-        }
-    }
-    if (!have) return result;
-    if (side < 32 && (image.width > side || image.height > side)) shrink(&image, side);
-    else if (image.width > MAX_SIDE || image.height > MAX_SIDE) shrink(&image, MAX_SIDE);
+    if (!wm_icon(w, side, &image)) return result;
     result.size = 12 + 4 * (size_t)image.width * image.height;
     result.data = xmalloc(result.size);
     memcpy(result.data, "W4I1", 4);
@@ -3567,7 +3010,7 @@ static struct icon_data payload(xcb_window_t w, int side, struct image *hints, i
     }
     for (long i = 0; i < (long)image.width * image.height; i++)
         for (int k = 0; k < 4; k++) result.data[12 + 4 * i + k] = image.pixels[i] >> 8 * k;
-    free_image(&image);
+    free(image.pixels);
     return result;
 }
 
@@ -3581,12 +3024,9 @@ static void update_icons(struct client *c)
 {
     /* The caption's 16x16 icon beside the big one; the proxy reads both when
      * the big file changes, so it goes last. */
-    struct image hints = {0};
-    int hints_state = 0;
     struct icon_data data[2];
-    data[0] = payload(c->id, 16, &hints, &hints_state);
-    data[1] = payload(c->id, 32, &hints, &hints_state);
-    free_image(&hints);
+    data[0] = payload(c->id, 16);
+    data[1] = payload(c->id, 32);
     if (!c->has_icons || !same_icon(&data[0], &c->icons[0]) || !same_icon(&data[1], &c->icons[1]))
     {
         for (int small = 1; small >= 0; small--)
@@ -3610,58 +3050,6 @@ static void update_icons(struct client *c)
     }
 }
 
-/* The process of a Linux window, for Task Manager's "Go To Process" (pids.tsv,
- * proxy). First as the X server knows it: the process at the other end of the
- * client's connection (X-Resource 1.2, QueryClientIds), which is right for a
- * sandboxed application too, whose own number is that of its sandbox. Else as
- * the application says (_NET_WM_PID), if it runs on this host
- * (WM_CLIENT_MACHINE). 0: not known. libxcb-res is not linked for one request. */
-static uint32_t window_pid(xcb_window_t w)
-{
-    static xcb_extension_t xres_id = {"X-Resource", 0};
-    static const xcb_protocol_request_t request = {1, &xres_id, 4 /* QueryClientIds */, 0};
-    const xcb_query_extension_reply_t *xres = xcb_get_extension_data(conn, &xres_id);
-    xcb_get_property_reply_t *r;
-    uint32_t pid = 0;
-
-    if (xres && xres->present)
-    {
-        /* one spec: any resource of the client, LocalClientPID (2) */
-        struct { uint8_t major, minor; uint16_t length; uint32_t count, client, mask; } out = {0, 0, 0, 1, w, 2};
-        struct iovec parts[3];
-        xcb_generic_error_t *error = NULL;
-        uint32_t *reply;
-        parts[2].iov_base = &out;
-        parts[2].iov_len = sizeof(out);
-        reply = xcb_wait_for_reply(conn, xcb_send_request(conn, XCB_REQUEST_CHECKED, parts + 2, &request), &error);
-        /* the reply's header (its length at 1, the count of ids at 2), then for
-         * each id its spec (client, mask), the length of its value in bytes, the value */
-        if (reply && reply[2] >= 1 && reply[1] >= 4 && (reply[9] & 2) && reply[10] >= 4) pid = reply[11];
-        free(reply);
-        free(error);
-        if (pid) return pid;
-    }
-    r = get_property(w, A._NET_WM_PID, XCB_ATOM_CARDINAL, 1);
-    if (r && r->type == XCB_ATOM_CARDINAL && r->format == 32 && xcb_get_property_value_length(r) == 4)
-        pid = *(uint32_t *)xcb_get_property_value(r);
-    free(r);
-    if (pid)
-    {
-        char host[256] = "";
-        int same = 0;
-        gethostname(host, sizeof(host) - 1);
-        r = get_property(w, XCB_ATOM_WM_CLIENT_MACHINE, XCB_ATOM_STRING, 64);
-        if (r && r->type == XCB_ATOM_STRING && r->format == 8)
-        {
-            int length = xcb_get_property_value_length(r);
-            same = length && (size_t)length == strlen(host) && !memcmp(xcb_get_property_value(r), host, length);
-        }
-        free(r);
-        if (!same) pid = 0;
-    }
-    return pid;
-}
-
 /* "End Now" in "End Program" for the Linux window C (kill XID PID, from
  * bridge-wm/hung.c): end its process, if that is still the process that
  * pids.tsv gave the proxy. Asked anew, as the number of a process that ended
@@ -3670,16 +3058,8 @@ static uint32_t window_pid(xcb_window_t w)
 static void kill_process(struct client *c, const char *expected)
 {
     long long wanted;
-    uint32_t pid;
     if (!parse_int(expected, 10, &wanted) || wanted <= 1 || wanted > INT32_MAX) return;
-    pid = window_pid(c->id);
-    if (pid != wanted || (pid_t)pid == getpid() || (pid_t)pid == getppid())
-    {
-        fprintf(stderr, "wm: kill %x: process %lld is not its process (%u), or is the session's\n", c->id, wanted, pid);
-        return;
-    }
-    fprintf(stderr, "wm: kill %x: process %u\n", c->id, pid);
-    if (kill((pid_t)pid, SIGKILL)) perror("wm: kill");
+    wm_kill(c->id, (uint32_t)wanted);
 }
 
 static void snapshot(void)
@@ -3712,7 +3092,7 @@ static void snapshot(void)
         text_printf(&classes, "%x\t%s\n", c->id, c->wm_class);
         if (!c->pid_asked)
         {
-            c->pid = window_pid(c->id);
+            c->pid = wm_pid(c->id);
             c->pid_asked = 1;
         }
         text_printf(&pids, "%x\t%u\n", c->id, c->pid);
@@ -3937,7 +3317,7 @@ static void sync_frames(void)
                 {
                     memcpy(native->extents, extents, sizeof(extents));
                     native->has_extents = 1;
-                    set_property(native->id, A._NET_FRAME_EXTENTS, XCB_ATOM_CARDINAL, (const uint32_t *)extents, 4);
+                    wm_set(native->id, A._NET_FRAME_EXTENTS, XCB_ATOM_CARDINAL, (const uint32_t *)extents, 4);
                 }
                 if (maximized && native->has_restore)
                 {
@@ -4296,54 +3676,30 @@ static int wake_input_method(int wait)
  * and the button that is down. */
 static void start_program_drag(struct client *c, const uint32_t *values)
 {
-    static const uint8_t edges[] = {EDGE_LEFT | EDGE_TOP, EDGE_TOP, EDGE_RIGHT | EDGE_TOP, EDGE_RIGHT,
-                                    EDGE_RIGHT | EDGE_BOTTOM, EDGE_BOTTOM, EDGE_LEFT | EDGE_BOTTOM, EDGE_LEFT,
-                                    0, EDGE_RIGHT | EDGE_BOTTOM, 0};
-    uint32_t direction = values[2], button = values[3];
-    if (direction == 11)
+    uint32_t direction = values[2];
+    struct wm_drag asked;
+    if (direction == WM_DRAG_CANCEL)
     {
         if (c && program_drag.window == c->id) end_program_drag();
         return;
     }
-    if (!c || c->kind != KIND_NORMAL || direction > 10 || button > 5 || lock_window) return;
+    if (!c || c->kind != KIND_NORMAL || wm_drag_edges(direction) < 0 || lock_window) return;
     /* A maximized window stays where it is, as on XP. */
     if (c->hidden || c->fullscreen || c->has_restore) return;
     /* GTK 4 asks twice, both times with where the button went down: by the
      * second time the window has moved, and would do so again. */
-    if (program_drag.window == c->id && program_drag.edges == edges[direction]) return;
+    if (program_drag.window == c->id && program_drag.edges == wm_drag_edges(direction)) return;
     end_program_drag();
     drag.active = 0;
-    xcb_grab_pointer_reply_t *grab =
-        REPLY(grab_pointer, xcb_grab_pointer(conn, 0, root,
-                                             XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE |
-                                                 XCB_EVENT_MASK_POINTER_MOTION,
-                                             XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC, XCB_NONE, XCB_NONE,
-                                             XCB_CURRENT_TIME));
-    int grabbed = grab && grab->status == XCB_GRAB_STATUS_SUCCESS;
-    free(grab);
-    if (!grabbed) return;
-    /* A quick click is over before its request comes: no release would end
-     * the drag. */
-    xcb_query_pointer_reply_t *pointer = REPLY(query_pointer, xcb_query_pointer(conn, root));
-    if (direction >= 9) button = 0;
-    else
-        for (uint32_t i = 1; !button && pointer && i <= 5; i++)
-            if (pointer->mask & XCB_BUTTON_MASK_1 << (i - 1)) button = i;
-    if (!pointer || (direction < 9 && (!button || !(pointer->mask & XCB_BUTTON_MASK_1 << (button - 1)))))
-    {
-        free(pointer);
-        xcb_ungrab_pointer(conn, XCB_CURRENT_TIME);
-        return;
-    }
+    if (!wm_drag_start(values, &asked)) return;
     program_drag.window = c->id;
-    program_drag.button = button;
-    program_drag.edges = edges[direction];
-    program_drag.x = pointer->root_x;
-    program_drag.y = pointer->root_y;
-    program_drag.px = button ? (int32_t)values[0] : pointer->root_x;
-    program_drag.py = button ? (int32_t)values[1] : pointer->root_y;
+    program_drag.button = asked.button;
+    program_drag.edges = asked.edges;
+    program_drag.x = asked.at[0];
+    program_drag.y = asked.at[1];
+    program_drag.px = asked.from[0];
+    program_drag.py = asked.from[1];
     program_drag.pending = 1;
-    free(pointer);
     memcpy(program_drag.rect, c->geometry, sizeof(program_drag.rect));
     program_drag.least[0] = program_drag.least[1] = 1;
     program_drag.most[0] = program_drag.most[1] = 32767;
@@ -4384,7 +3740,7 @@ static int step_program_drag(void)
         if (at[i] < area[i]) at[i] = area[i];
     }
     int moved[2] = {at[0] - program_drag.px, at[1] - program_drag.py};
-    static const int before[2] = {EDGE_LEFT, EDGE_TOP}, after[2] = {EDGE_RIGHT, EDGE_BOTTOM};
+    static const int before[2] = {WM_LEFT, WM_TOP}, after[2] = {WM_RIGHT, WM_BOTTOM};
     memcpy(rect, program_drag.rect, sizeof(rect));
     for (int i = 0; i < 2; i++)
     {
@@ -4428,7 +3784,7 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->override_redirect)
         {
             xcb_get_property_reply_t *r =
-                get_property(e->window, A._YESTERDESK_NT_LOCK, XCB_GET_PROPERTY_TYPE_ANY, 1);
+                wm_property(e->window, A._YESTERDESK_NT_LOCK, XCB_GET_PROPERTY_TYPE_ANY, 1);
             if (r && r->type != XCB_ATOM_NONE) lock_window = e->window;
             free(r);
             if (lock_window) end_program_drag(); /* it takes the pointer */
@@ -4437,7 +3793,7 @@ static void handle_event(xcb_generic_event_t *ev)
         if (e->override_redirect && !in_list(overlays, overlay_count, e->window))
         {
             xcb_get_property_reply_t *r =
-                get_property(e->window, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
+                wm_property(e->window, A._YESTERDESK_NT_CLASS, XCB_GET_PROPERTY_TYPE_ANY, 1 << 16);
             char cls[64] = "";
             if (r && r->type != XCB_ATOM_NONE && r->format == 8)
             {
@@ -4463,7 +3819,7 @@ static void handle_event(xcb_generic_event_t *ev)
         if (c && (c->kind == KIND_POPUP || (c->kind == KIND_NORMAL && active == e->window)))
         {
             /* Wine defers WM_TAKE_FOCUS while waiting for the initial map acknowledgement. */
-            if (has_atom(e->window, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) take_focus_message(e->window, XCB_CURRENT_TIME);
+            if (wm_has(e->window, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(e->window, A.WM_TAKE_FOCUS, XCB_CURRENT_TIME);
         }
         break;
     }
@@ -4817,7 +4173,7 @@ static void handle_event(xcb_generic_event_t *ev)
         {
             uint32_t *current;
             int count, n = 0, maximize_change = 0;
-            xcb_get_property_reply_t *r = prop32(e->window, A._NET_WM_STATE, &current, &count);
+            xcb_get_property_reply_t *r = wm_values(e->window, A._NET_WM_STATE, &current, &count);
             uint32_t *states = xmalloc(sizeof(*states) * (count + 3));
             for (int i = 0; i < count; i++)
             {
@@ -4843,7 +4199,7 @@ static void handle_event(xcb_generic_event_t *ev)
                     n--;
                 }
             }
-            set_property(e->window, A._NET_WM_STATE, XCB_ATOM_ATOM, states, n);
+            wm_set(e->window, A._NET_WM_STATE, XCB_ATOM_ATOM, states, n);
             if (values[1] == A._NET_WM_STATE_FULLSCREEN || values[2] == A._NET_WM_STATE_FULLSCREEN)
             {
                 int fullscreen = 0;
@@ -4903,19 +4259,10 @@ static void mkdirs(const char *path)
 
 static void setup_wm(void)
 {
-    uint32_t mask = XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY |
-                    XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY;
-    xcb_generic_error_t *error;
     xcb_font_t font;
     xcb_cursor_t cursor;
-    intern_atoms();
-    error = xcb_request_check(conn, xcb_change_window_attributes_checked(conn, root, XCB_CW_EVENT_MASK, &mask));
-    if (error)
-    {
-        int access = error->error_code == XCB_ACCESS;
-        free(error);
-        if (access) fail("Another WM already owns this X display");
-    }
+    if (!wm_take("YesterDesk NT", 1)) fail("Another WM already owns this X display");
+    support = wm_support;
     if (redirect)
     {
         const xcb_query_extension_reply_t *composite;
@@ -4932,25 +4279,6 @@ static void setup_wm(void)
     xcb_create_glyph_cursor(conn, cursor, font, font, 68, 69, 0, 0, 0, 0xffff, 0xffff, 0xffff);
     xcb_change_window_attributes(conn, root, XCB_CW_CURSOR, &cursor);
     xcb_close_font(conn, font);
-    support = xcb_generate_id(conn);
-    xcb_create_window(conn, XCB_COPY_FROM_PARENT, support, root, -1, -1, 1, 1, 0, XCB_WINDOW_CLASS_COPY_FROM_PARENT,
-                      XCB_COPY_FROM_PARENT, 0, NULL);
-    set_one(root, A._NET_SUPPORTING_WM_CHECK, XCB_ATOM_WINDOW, support);
-    set_one(support, A._NET_SUPPORTING_WM_CHECK, XCB_ATOM_WINDOW, support);
-    xcb_change_property(conn, XCB_PROP_MODE_REPLACE, support, A._NET_WM_NAME, A.UTF8_STRING, 8, 8, "yesterdesk-nt");
-    {
-        uint32_t supported[] = {
-            A._NET_SUPPORTED, A._NET_SUPPORTING_WM_CHECK, A._NET_CLIENT_LIST, A._NET_CLIENT_LIST_STACKING,
-            A._NET_ACTIVE_WINDOW, A._NET_WORKAREA, A._NET_NUMBER_OF_DESKTOPS, A._NET_CURRENT_DESKTOP,
-            A._NET_WM_STATE, A._NET_WM_STATE_HIDDEN, A._NET_WM_STATE_MAXIMIZED_VERT,
-            A._NET_WM_STATE_MAXIMIZED_HORZ, A._NET_WM_STATE_ABOVE, A._NET_WM_STATE_FULLSCREEN, A._NET_WM_WINDOW_TYPE,
-            A._NET_WM_WINDOW_TYPE_DESKTOP, A._NET_WM_WINDOW_TYPE_DOCK, A._NET_WM_ICON, A._NET_FRAME_EXTENTS,
-            A._NET_CLOSE_WINDOW, A._NET_WM_STRUT, A._NET_WM_STRUT_PARTIAL, A._NET_WM_MOVERESIZE,
-        };
-        set_property(root, A._NET_SUPPORTED, XCB_ATOM_ATOM, supported, ARRAY_SIZE(supported));
-    }
-    set_one(root, A._NET_NUMBER_OF_DESKTOPS, XCB_ATOM_CARDINAL, 1);
-    set_one(root, A._NET_CURRENT_DESKTOP, XCB_ATOM_CARDINAL, 0);
     load_keymap();
     tab_code = keysym_to_keycode(XK_Tab);
     escape_code = keysym_to_keycode(XK_Escape);
@@ -5111,11 +4439,11 @@ static void run(void)
             next = NULL;
             if (e->response_type)
             {
-                xerror = 0;
+                wm_failed = 0;
                 handle_event(e);
-                forget_asked(0, 0);
+                wm_forget();
                 int level = changes_bridge(e);
-                if (xerror) level = 2; /* A client may disappear between any two requests. */
+                if (wm_failed) level = 2; /* A client may disappear between any two requests. */
                 if (level > dirty) dirty = level;
             }
             free(e);
@@ -5218,13 +4546,9 @@ int main(int argc, char **argv)
     sigaction(SIGCHLD, &ignore, NULL);
     conn = xcb_connect(NULL, &screen_number);
     if (xcb_connection_has_error(conn)) fail("Cannot open the X display");
+    if (!wm_open(conn, screen_number)) fail("The X display has no such screen");
     setup = xcb_get_setup(conn);
-    {
-        xcb_screen_iterator_t it = xcb_setup_roots_iterator(setup);
-        for (int i = 0; i < screen_number && it.rem; i++) xcb_screen_next(&it);
-        screen = it.data;
-    }
-    root = screen->root;
+    root = wm_root;
     setup_wm();
     run();
     return 0;

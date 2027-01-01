@@ -247,7 +247,7 @@ def entry_violations(relative, data, exists, symlink=False):
 
 
 # Top-level entries a public checkout may contain.
-TOP_LEVEL = {PART_9X, PART_NT, 'tools', 'LICENSES', '.github', '.githooks', 'COPYING', 'README.md', 'THIRD_PARTY.md',
+TOP_LEVEL = {PART_9X, PART_NT, 'yesterdesk-wm', 'tools', 'LICENSES', '.github', '.githooks', 'COPYING', 'README.md', 'THIRD_PARTY.md',
              '.gitignore', '.gitattributes', '.coderabbit.yaml'}
 PART_LEVEL = {'src', 'tools', 'fex', 'unicorn', 'docs', 'CMakeLists.txt', 'neo98.py', 'ARCHITECTURE.md', '.gitignore'}
 # Raster formats a screenshot or extracted resource would use; own .ico/.svg icons are fine.

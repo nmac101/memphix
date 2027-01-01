@@ -1,0 +1,49 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] uxtheme: A class's own value comes before its base class's (format 4)
+
+Purpose: Windows 7's Show desktop button (Aero Peek) looks as in Windows 7.
+Windows behavior: aero.msstyles has the class ShowDesktop::Button with its own
+picture, sizing and margins for the whole class (part 0).
+Wine before: the picture that the base class Button has for part 1 was found
+first. The button looked like an ordinary push button.
+Change: in format 4 themes, all that a class has for the state, the part and
+the class is looked up before its base class.
+Evidence: the properties in the theme's VARIANT resource.
+Scope: format 4 themes (Windows Vista and 7).
+Upstream: yes.
+---
+diff --git a/dlls/uxtheme/msstyles.c b/dlls/uxtheme/msstyles.c
+--- a/dlls/uxtheme/msstyles.c
++++ b/dlls/uxtheme/msstyles.c
+@@ -533,6 +533,7 @@
+     cur->signature = THEME_CLASS_SIGNATURE;
+     cur->refcount = 0;
+     cur->hTheme = tf->hTheme;
++    cur->tf = tf;
+     lstrcpyW(cur->szAppName, pszAppName);
+     lstrcpyW(cur->szClassName, pszClassName);
+     cur->next = tf->classes;
+@@ -1488,6 +1489,23 @@
+     PTHEME_PROPERTY tp;
+ 
+     TRACE("(%p, %d, %d, %d)\n", tc, iPartId, iStateId, iPropertyId);
++
++    /* Format 4: what a class says itself, also for all its parts, comes before its base class.
++     * Windows 7's ShowDesktop::Button has one picture for the class, Button one for its part. */
++    if (tc->tf->version == MSSTYLES_VERSION_V4)
++    {
++        const int parts[] = { iPartId, iPartId, 0 }, states[] = { iStateId, 0, 0 };
++        int i;
++
++        for (; tc; tc = tc->overrides)
++            for (i = 0; i < ARRAY_SIZE(parts); i++)
++                for (ps = tc->partstate; ps; ps = ps->next)
++                    if (ps->iPartId == parts[i] && ps->iStateId == states[i] &&
++                        (tp = MSSTYLES_PSFindProperty(ps, iPropertyPrimitive, iPropertyId)))
++                        return tp;
++        return NULL;
++    }
++
+      /* Try and find an exact match on part & state */
+     while(next && (ps = MSSTYLES_FindPartState(next, iPartId, iStateId, &next))) {
+         if((tp = MSSTYLES_PSFindProperty(ps, iPropertyPrimitive, iPropertyId))) {

@@ -580,3 +580,5 @@ taskmgr/ntdll-external-linux-process-priority.patch
 taskmgr/dlls-io-counters.patch
 window/winex11-unmanaged-config-request.patch
 taskmgr/ntdll-external-idle-process.patch
+wine-fixes/win32u-mouse-leave-hit-transparent.patch
+theme/uxtheme-v4-class-before-base.patch

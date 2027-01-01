@@ -1,0 +1,57 @@
+From: YesterDesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: The mouse has left a window that passed it on
+
+Purpose: an item of Windows 7's taskbar is no longer lit, and its tip closes,
+once the pointer leaves it.
+Windows behavior: TRACKMOUSEEVENT, TME_LEAVE: "If the mouse is not over the
+specified window or area, a leave notification is generated immediately and
+no further tracking is performed."
+Wine before: the empty part of the task list answers WM_NCHITTEST with
+HTTRANSPARENT, so the taskbar gets the mouse and asks for its own leave
+message. The check looked for the window without WM_NCHITTEST and found the
+list. The taskbar's request then ended the tracking of the list, which never
+got its WM_MOUSELEAVE: it stayed lit until the next logon.
+Change: where the last mouse message was for a parent at this very point, the
+mouse is over the parent. A request of a window that the mouse is not over
+leaves the present tracking alone, also if the mouse is over its child.
+Evidence: learn.microsoft.com (TRACKMOUSEEVENT); traces with +win,+message;
+pictures of the taskbar after each of five ways to leave an item.
+Scope: all programs.
+Upstream: yes.
+---
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -1839,8 +1839,13 @@
+      * mouse left: a window over the tracked one (another application's, or the
+      * taskbar over the desktop's icons) is not inside it, though the point is. */
+     ret = window_from_point( 0, pos, hittest, FALSE );
+-    if (ret && ret == tracking->last_mouse_message_hwnd)
++    /* The last mouse message asked WM_NCHITTEST, window_from_point() did not: a child that is
++     * HTTRANSPARENT here (the empty part of Windows 7's task list) left the mouse to its parent. */
++    if (ret && tracking->last_mouse_message_hwnd && (ret == tracking->last_mouse_message_hwnd ||
++        (pos.x == tracking->last_mouse_message_pos.x && pos.y == tracking->last_mouse_message_pos.y &&
++         is_child( tracking->last_mouse_message_hwnd, ret ))))
+     {
++        ret = tracking->last_mouse_message_hwnd;
+         *hittest = tracking->last_mouse_message_hittest;
+         *ret_pos = tracking->last_mouse_message_pos;
+     }
+@@ -1985,11 +1990,12 @@
+         /* If TME_LEAVE is set and the mouse is not in the tracking window, post WM_MOUSELEAVE
+          * now and don't overwrite the current tracking information */
+         /* get_mouse_window() looks among all windows: the mouse is not in the
+-         * tracking window either when it is over another window, which is not
+-         * one of its children. Without this a window asking after the mouse
+-         * had gone (a fast move off Windows 7's Start button) was told nothing,
+-         * and stayed highlighted. */
+-        if (info->dwFlags & TME_LEAVE && hwnd != info->hwndTrack && !(hwnd && is_child( info->hwndTrack, hwnd )))
++         * tracking window either when it is over another window, a child of it
++         * too. Without this a window asking after the mouse had gone (a fast
++         * move off Windows 7's Start button) was told nothing, and a parent
++         * asking (its taskbar) ended the tracking of its child: both stayed
++         * highlighted. */
++        if (info->dwFlags & TME_LEAVE && hwnd != info->hwndTrack)
+         {
+             if (info->dwFlags & TME_NONCLIENT)
+                 NtUserPostMessage( info->hwndTrack, WM_NCMOUSELEAVE, 0, 0 );

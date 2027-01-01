@@ -243,3 +243,13 @@ Scope: only with v4 styles (Windows 7)
 uxtheme: implements the Windows 7 minimum part size (TS_MIN = sum of the content margins).
 
 Before: the address bar and search box of folder windows were too tall, at 47 px.
+
+## `uxtheme-v4-class-before-base`
+
+Scope: format 4 themes (Windows Vista and 7)
+
+uxtheme: a theme class's own values, also those for the whole class, are used before the values of its base class.
+
+Before: the Windows 7 Show desktop button (Aero Peek) had the picture of an ordinary push button. `ShowDesktop::Button` has its own picture for the whole class, and `Button` has one for part 1, which Wine found first.
+
+Evidence: the properties in the `VARIANT` resource of `aero.msstyles`.

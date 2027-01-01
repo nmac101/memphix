@@ -1181,3 +1181,15 @@ ntdll: `CurrentMhz` of `ProcessorInformation` is the processor's clock of the mo
 Before: it was the highest clock, the same as `MaxMhz`. It still is where Linux has no cpufreq file for it.
 
 Evidence: `tests/processor-speed.c`.
+
+## `win32u-mouse-leave-hit-transparent`
+
+Scope: every program (no opt-in)
+
+win32u: a window that answers `WM_NCHITTEST` with `HTTRANSPARENT` at the mouse position counts as left. A `TrackMouseEvent` request from a window that the mouse is not over no longer ends the tracking of another window.
+
+Windows: "If the mouse is not over the specified window or area, a leave notification is generated immediately and no further tracking is performed" (`TRACKMOUSEEVENT`).
+
+Before: after the pointer moved from a Windows 7 taskbar item to the empty part of the taskbar, the item stayed lit and its tip stayed open, also after the pointer had left the taskbar.
+
+Evidence: `+win,+message` traces, and pictures of the taskbar after five ways to leave an item.

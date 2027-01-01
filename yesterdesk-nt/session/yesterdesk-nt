@@ -16,6 +16,9 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 
 PROGRAMS = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'yesterdesk-nt'
@@ -27,7 +30,90 @@ VERSIONS = {'win2k': ('Windows 2000', 'win2k-session.json', 'Windows 2000 Profes
             'win7': ('Windows 7', 'win7-session.json', 'Windows 7 SP1 (64-bit)'),
             'reactos': ('ReactOS', 'reactos-session.json', None)}
 ROOM = 3 << 30  # what one version takes at most; the first also has the programs
-STEPS = 13
+# When each percent of an installation is over: in the step named, with so many files and programs done
+# (w4w/internal/notes). Made by tests/setup-times.py; where nothing is counted it goes by time, at the speed so far.
+TIMES = {
+    # An old PC took 169 s for XP, 296 s for Windows 7 and 99 s for ReactOS.
+    'xp': [
+        ('Copying', '779 779 779 779 779 2632 3538 4401'),
+        ('XP files', '1 1945 6067 7124 7134 7231 7261 7384 7410 7444 7604 7720 7792 8090 8271 8576'),
+        ('XP prefix', '1 1 2 2 2 2 2 2 2 2 2 134 164 192 230 276 306 306 306 306 306 306 306 306 307 313 313 313 313 313 313 478 509 525 790 802 806 827 827 868 880 971 994 1000 1011 1017 1083 1085 1085 1086 1090 1094 1096 1096 1096 1096 1096 1096 1096 1096 1099 1099 1101 1106 1108 1154 1166 1190 1211'),
+        ('Programs of all shells', '1 1 1 1 1 1 1'),
+    ],
+    'win7': [
+        ('Copying', '782 782 2770 3864 4795'),
+        ('Windows 7 files', '1 1 3 3 5 5 5 5 5 5 5 5 5 5 5 5 6 6 6 6 6 6 274 724 790 1332 1755 1775 1775 1775'),
+        ('Windows 7 shell prefix', '2 2 2 20 33 33 33 142 262 272 272 274 274 274 292 345 352 352 355 355 355 360 360 363 363 363 383 384 384 389 393 393 401 401 405 409 409 411 411 411 415 415 415 434 435 435 438 438 443 448 459 474 491 495 495 498 498 498'),
+        ('Programs of all shells', '1 1 1 1 1 1 1'),
+    ],
+    'reactos': [
+        ('Copying', '779 779 779 779 779 779 779 779 2748 2748 3774 3774 4705 4705 4705'),
+        ('ReactOS files', '1 5 8 14 21 28 37 45 57 68 79 86 96 109 121 131 143 154 171 183 189 189'),
+        ('ReactOS shell prefix', '1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 7 9 9 9 9 9 9 9 9 9 9 9 18 36 49 61 77 93 113 131 131 133 133 133 133 133 133 133 133 133 133 133 133 133 133'),
+        ('Programs of all shells', '1 1 1 1 1 1 1 1 1 1 1'),
+    ],
+}
+# shortcut: nobody has timed Windows 2000, whose setup is like XP's; time it with a disc.
+TIMES['win2k'] = [(step.replace('XP prefix', 'Windows 2000 shell prefix').replace('XP', 'Windows 2000'), points) for step, points in TIMES['xp']]
+
+
+class Progress:
+    """How far an installation is, from the notes that it makes in a file."""
+    def __init__(self, version, notes):
+        self.notes, self.rest, self.version = notes, b'', version
+        self.table = [(name, [int(point) for point in points.split()]) for name, points in TIMES[version]]
+        self.at, self.step, self.done = 0, -1, 0  # percents of the table before this step, the step, what it has done
+        self.skipped = self.last = 0
+        self.copying = False
+        self.begun = self.since = time.monotonic()
+
+    def reached(self):
+        return sum(point <= self.done for point in self.table[self.step][1]) if self.step >= 0 else 0
+
+    def begin(self, name):
+        """What the steps before this one did not need is no part of the hundred."""
+        step = next((i for i, one in enumerate(self.table) if one[0] == name), -1)
+        if step <= self.step:
+            return
+        at = sum(len(points) for _, points in self.table[:step])
+        needless = at - self.at
+        if self.step >= 0 and self.done * 2 > self.table[self.step][1][-1]:
+            needless -= len(self.table[self.step][1])
+        else:
+            needless -= self.reached()
+        self.skipped += needless
+        self.at, self.step, self.done = at, step, 0
+
+    def percent(self, now):
+        reached, points = self.reached(), self.table[self.step][1] if self.step >= 0 else []
+        whole = max(100 - self.skipped, 1)
+        at = self.at + reached - self.skipped
+        # A stretch without files, such as Wine's own start, goes by time, and never to its end by that alone.
+        still = sum(point == points[reached] for point in points) - 1 if reached < len(points) else 0
+        speed = (self.since - self.begun) / at if at > 5 else 1  # seconds for one percent
+        at += max(0, min(still, int((now - self.since) / max(speed, .05))))
+        self.last = max(self.last, min(99, 100 * at // whole))
+        return self.last
+
+    def read(self):
+        """(percent, the setup line to show or None) now."""
+        now, shown = time.monotonic(), None
+        *lines, self.rest = (self.rest + self.notes.read()).split(b'\n')
+        for line in lines:
+            line = line.decode('utf-8', 'replace')
+            self.since = now
+            if line.startswith('=== '):
+                self.begin(line[4:])
+                shown = ''
+            else:
+                self.done += 1
+                shown = 'file ' + line if line else shown
+        if shown is None and self.copying and now - self.since > 1:
+            shown = ''  # no file any more: a program works
+        if shown is not None:
+            self.copying = bool(shown)
+            shown = shown or 'Setting up ' + VERSIONS[self.version][0]
+        return self.percent(now), shown
 
 
 def adopt():
@@ -77,19 +163,33 @@ def install(version, disc=None):
         shutil.rmtree(made)
     LOG.parent.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    notes = tempfile.NamedTemporaryFile()
     process = subprocess.Popen([PROGRAMS / 'yesterdesk-nt-setup', '--shell', version, *(['--media', disc] if disc else [])],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
-    last, steps = '', 0
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True,
+                               env={**os.environ, 'YESTERDESK_NT_PROGRESS': notes.name})
+    last, progress, ended = '', Progress(version, notes), threading.Event()
+    def tell():
+        percent, over = None, False
+        while not over:
+            over = ended.wait(.1)
+            before, (percent, shown) = percent, progress.read()
+            if percent != before:
+                print(f'progress: {percent}', flush=True)
+            if shown:
+                print(f'setup: {shown}', flush=True)
+
+    teller = threading.Thread(target=tell)
+    teller.start()
     try:
         with open(LOG, 'w', encoding='utf-8') as log:
             for line in process.stdout:
                 log.write(line)
                 log.flush()
                 last = line.strip() or last
-                if line.startswith('=== '):
-                    print(f'progress: {min(99, 100 * steps // STEPS)}\nsetup: {last[4:]}', flush=True)
-                    steps += 1
     finally:
+        ended.set()
+        teller.join()
+        notes.close()
         if process.poll() is None and sys.exc_info()[0]:
             os.killpg(process.pid, signal.SIGTERM)
     if process.wait():

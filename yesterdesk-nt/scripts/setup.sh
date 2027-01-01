@@ -229,7 +229,7 @@ else
         printf 'Warning: written for Debian 13 (trixie); this is %s\n' "$(. /etc/os-release; echo "$PRETTY_NAME")" >&2
     fi
 fi
-step() { printf '\n=== %s\n' "$*"; }
+step() { printf '\n=== %s\n' "$*"; printf '=== %s\n' "$*" >> "${YESTERDESK_NT_PROGRESS:-/dev/null}"; }
 # On ARM64, Box64 runs the x86-64 Wine. Asked for first, before the packages
 # and downloads; not for --wine-install, whose bin/wine names its own Box64.
 # BOX64_MIN: Debian 13's 0.3.4 prints Wine's version, but the first Windows
@@ -607,7 +607,7 @@ fi
 fi
 
 # The Unix locale of the session and its Wine prefix, in the shell's language:
-# for the XP shell that of its media (Japanese or English XP), for the
+# for the XP, Windows 2000 and Windows 7 shells that of their media, for the
 # ReactOS shell --lang.
 make_locale() {
     case $lang in
@@ -615,11 +615,24 @@ make_locale() {
         de) locale=de_DE.UTF-8 ;;
         *) locale=en_US.UTF-8 ;;
     esac
+    # Of the many languages without changes of their own, the files' own one: Windows 7 has no other texts.
+    [[ $shell == reactos ]] || locale=$("$w4w" media --locale "$assets")
     [[ $lang != ja ]] || install_input_method
     step "Locale $locale"
     if [[ $distro == packaged ]]; then
-        locale -a | grep -qix "${locale%.UTF-8}.utf8" ||
-            { printf 'This computer does not have the locale %s. An administrator adds it, in Debian with: dpkg-reconfigure locales\n' "$locale" >&2; exit 1; }
+        if ! locale -a | grep -qix "${locale%.UTF-8}.utf8"; then
+            # In this folder, as /usr/lib/locale is root's; the session sets LOCPATH (session/supervisor.c), which
+            # hides the computer's other locales, so that of the user comes too.
+            mkdir -p "$local/locale"
+            local one
+            for one in "$locale" "${LANG:-C}"; do
+                [[ $one == *_*.[uU][tT][fF]* && ! -d $local/locale/${one%.*}.utf8 ]] || continue
+                localedef -i "${one%.*}" -f UTF-8 "$local/locale/new" || { rm -rf "$local/locale/new"; [[ $one != "$locale" ]] && continue; exit 1; }
+                mv "$local/locale/new" "$local/locale/${one%.*}.utf8"
+            done
+            export LOCPATH=$local/locale
+            printf 'Made %s\n' "$locale"
+        fi
     elif [[ $distro == fedora ]]; then
         # Fedora has no locale-gen: each language's locales are a glibc langpack.
         fedora_install "glibc-langpack-${locale%%_*}"

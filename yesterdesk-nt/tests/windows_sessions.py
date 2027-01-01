@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """yesterdesk-nt: Setup comes once, and only then the desktop."""
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -57,13 +60,40 @@ with tempfile.TemporaryDirectory() as folder:
     made = home / '.local/share/yesterdesk-nt/checkout/.local/shells/win7'
     made.mkdir(parents=True)
     (made / 'half').touch()
-    program(programs / 'yesterdesk-nt-setup', 'echo "=== $*"; exit 4\n')
+    program(programs / 'yesterdesk-nt-setup', 'printf "=== Wine\\na.dll\\n" > "$YESTERDESK_NT_PROGRESS"; echo "$*"; exit 4\n')
     done = run('--install', 'win7', '/a b.iso')
-    assert done.returncode == 4 and 'setup: --shell win7 --media /a b.iso\nsetup: ERROR: ' in done.stdout and not made.exists(), done
+    assert done.returncode == 4 and 'setup: file a.dll\nsetup: ERROR: --shell win7 --media /a b.iso (' in done.stdout and not made.exists(), done
     made.mkdir()
     (made / 'win7-shell.json').touch()
     run('--install', 'win7', '/a b.iso')
     assert made.exists()
+# The percentage follows the files, a step that is not needed is no part of it, and the newest file is named.
+loader = importlib.machinery.SourceFileLoader('session', str(ROOT / 'yesterdesk-nt/session/yesterdesk-nt'))
+session = importlib.util.module_from_spec(importlib.util.spec_from_loader('session', loader))
+loader.exec_module(session)
+for version, table in session.TIMES.items():
+    assert sum(len(points.split()) for _, points in table) == 100, version
+for copies in (True, False):
+    class Notes(io.BytesIO):
+        def add(self, text):
+            at = self.tell()
+            self.seek(0, 2)
+            self.write(text.encode())
+            self.seek(at)
+    notes, seen = Notes(), []
+    progress = session.Progress('xp', notes)
+    for step, points in session.TIMES['xp']:
+        notes.add(f'=== {step}\n')
+        assert progress.read()[1] == 'Setting up Windows XP'
+        if copies or step != 'Copying':
+            last = int(points.split()[-1])
+            notes.add('a.dll\n' * (last // 2))
+            seen.append(progress.read()[0])
+            notes.add('\n' + 'b.dll\n' * (last - last // 2 - 1))
+            percent, shown = progress.read()
+            seen.append(percent)
+            assert last < 3 or shown == 'file b.dll', shown
+    assert seen == sorted(seen) and seen[0] < 9 and seen[-1] > 90, seen
 # What was installed as win4wine is found again under today's names.
 with tempfile.TemporaryDirectory() as folder:
     programs, home = Path(folder) / 'bin', Path(folder) / 'home'

@@ -8,6 +8,7 @@
 package media
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 const usage = `w4w media [--warn] ASSETS    prints the language of w4w extract's output;
                             --warn also warns on stderr about an untested language
+w4w media --locale ASSETS   prints the Unix locale of the files' own language, which can be any of Windows'
 w4w media --check DIR       fails, and says why, unless w4w extract's output or the XP prefix DIR
                             is from Windows XP with Service Pack 3`
 
@@ -31,6 +33,34 @@ var Languages = map[uint32]string{0x411: "ja", 0x409: "en", 0x407: "de"}
 
 // Locales are the Unix locale of each language's session and Wine processes.
 var Locales = map[string]string{"ja": "ja_JP.UTF-8", "en": "en_US.UTF-8", "de": "de_DE.UTF-8"}
+
+// unixLocales are those of every language that Windows was sold in, by LANGID.
+var unixLocales = map[uint32]string{0x401: "ar_SA", 0x402: "bg_BG", 0x404: "zh_TW", 0x405: "cs_CZ", 0x406: "da_DK",
+	0x407: "de_DE", 0x408: "el_GR", 0x409: "en_US", 0x40a: "es_ES", 0x40b: "fi_FI", 0x40c: "fr_FR", 0x40d: "he_IL",
+	0x40e: "hu_HU", 0x410: "it_IT", 0x411: "ja_JP", 0x412: "ko_KR", 0x413: "nl_NL", 0x414: "nb_NO", 0x415: "pl_PL",
+	0x416: "pt_BR", 0x418: "ro_RO", 0x419: "ru_RU", 0x41a: "hr_HR", 0x41b: "sk_SK", 0x41d: "sv_SE", 0x41e: "th_TH",
+	0x41f: "tr_TR", 0x422: "uk_UA", 0x424: "sl_SI", 0x425: "et_EE", 0x426: "lv_LV", 0x427: "lt_LT", 0x804: "zh_CN",
+	0x816: "pt_PT", 0xc04: "zh_HK", 0xc0a: "es_ES"}
+
+// Locale is the Unix locale of the files in ASSETS, English when unknown.
+// Windows 7's are neutral: media.json has the language of their MUI files.
+func Locale(assets string) string {
+	var info struct {
+		Language string `json:"ui_language"`
+	}
+	if data, err := os.ReadFile(pypath.Join(assets, "media.json")); err == nil && json.Unmarshal(data, &info) == nil && info.Language != "" {
+		for _, name := range unixLocales {
+			if strings.EqualFold(strings.ReplaceAll(name, "_", "-"), info.Language) {
+				return name + ".UTF-8"
+			}
+		}
+	}
+	languages, err := ResourceLanguages(pypath.Join(assets, "system32/shell32.dll"), RTVersion)
+	if err == nil && len(languages) > 0 && unixLocales[languages[0]] != "" {
+		return unixLocales[languages[0]] + ".UTF-8"
+	}
+	return Locales["en"]
+}
 
 // Directory is resource_directory(path): a PE file's data and resource directory.
 type Directory struct {
@@ -239,6 +269,10 @@ func Warning(assets string) (string, error) {
 func Main(args []string) int {
 	if len(args) == 2 && args[0] == "--check" {
 		return exit.Report("w4w media", Check(args[1]))
+	}
+	if len(args) == 2 && args[0] == "--locale" {
+		fmt.Println(Locale(args[1]))
+		return 0
 	}
 	warn := len(args) > 0 && args[0] == "--warn"
 	want := 1

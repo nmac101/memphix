@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"yesterdesk-nt/w4w/internal/notes"
 	"yesterdesk-nt/w4w/internal/xattr"
 )
 
@@ -47,6 +48,7 @@ func CopyFile(source, target string) error {
 		out.Close()
 		return err
 	}
+	notes.File(target)
 	return out.Close()
 }
 

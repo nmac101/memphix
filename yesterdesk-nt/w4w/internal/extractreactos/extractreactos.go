@@ -13,6 +13,7 @@ import (
 	"yesterdesk-nt/w4w/internal/argparse"
 	"yesterdesk-nt/w4w/internal/exit"
 	"yesterdesk-nt/w4w/internal/extract"
+	"yesterdesk-nt/w4w/internal/notes"
 	"yesterdesk-nt/w4w/internal/pyjson"
 	"yesterdesk-nt/w4w/internal/pypath"
 	"yesterdesk-nt/w4w/internal/pystr"
@@ -147,7 +148,7 @@ func download(url, target, sha string) {
 	}
 	out, err := os.Create(partial)
 	extract.Must(err)
-	_, err = io.Copy(out, response.Body)
+	_, err = io.Copy(io.MultiWriter(out, &notes.Download{Name: filepath.Base(target)}), response.Body)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

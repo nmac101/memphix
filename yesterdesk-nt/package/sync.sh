@@ -15,9 +15,14 @@ put() {
     rm -rf "$2.old"
 }
 # copied FROM TO: a copy that its owner may write to
-copied() { rm -rf "$2"; cp -r --reflink=auto "$1" "$2"; chmod -R u+w "$2"; }
+copied() {
+    rm -rf "$2"
+    cp -rv --reflink=auto "$1" "$2" | sed -u "s|.*/||; s/'\$//" >> "${YESTERDESK_NT_PROGRESS:-/dev/null}"
+    chmod -R u+w "$2"
+}
 sync_tree() {
     local local=$tree/.local name file
+    echo '=== Copying' >> "${YESTERDESK_NT_PROGRESS:-/dev/null}"
     mkdir -p "$local/bin" "$local/bridge"
     exec 9> "$local/package.lock"
     flock 9
@@ -30,6 +35,11 @@ sync_tree() {
         for file in "$w4w"/bin/w4w "$bridge"/*; do
             name=$local/bridge/${file##*/}
             [[ $file != */bin/w4w ]] || name=$local/bin/w4w
+            if [[ -d $file ]]; then
+                copied "$file" "$name.new"
+                put "$name.new" "$name"
+                continue
+            fi
             cp "$file" "$name.new"
             chmod u+w "$name.new"
             mv -f "$name.new" "$name"

@@ -2306,6 +2306,14 @@ static void setup(const char *config_path)
     S.config_path = g_strdup(config_path);
     huge_pages();
     S.root = g_strdup(checkout_root());
+    /* The disc's language, where setup made it as this computer has not got it (scripts/setup.sh, make_locale). */
+    char *spoken = g_strndup(json_str(S.config, "locale", ""), strcspn(json_str(S.config, "locale", ""), "."));
+    char *locales = path(S.root, ".local/locale", NULL), *one = g_strdup_printf("%s/%s.utf8", locales, spoken);
+    if (*spoken && g_file_test(one, G_FILE_TEST_IS_DIR))
+        g_setenv("LOCPATH", locales, TRUE);
+    g_free(one);
+    g_free(locales);
+    g_free(spoken);
     take_wine();
     S.wine = resolve("wine", json_str(S.config, "wine", NULL));
     if (json_str(S.config, "template", NULL)) {

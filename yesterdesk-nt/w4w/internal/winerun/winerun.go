@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"yesterdesk-nt/w4w/internal/notes"
 	"yesterdesk-nt/w4w/internal/pystr"
 )
 
@@ -231,7 +232,12 @@ func runOnce(o Opts, cmd ...string) (int, error) {
 			c.Stderr = nil
 		}
 	}
+	if c.Stdout == nil && len(cmd) > 2 && cmd[0] == "7z" && cmd[1] == "x" && notes.Wanted() {
+		c.Args = append([]string{"7z", "x", "-bb1"}, cmd[2:]...)
+		c.Stdout = &notes.Archive{}
+	}
 	err := c.Run()
+	notes.Ran()
 	if ctx.Err() == context.DeadlineExceeded {
 		return 0, &TimeoutError{cmd, o.Timeout}
 	}

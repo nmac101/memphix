@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"yesterdesk-nt/w4w/internal/notes"
 	"yesterdesk-nt/w4w/internal/pyjson"
 	"yesterdesk-nt/w4w/internal/pystr"
 	"yesterdesk-nt/w4w/internal/textenc"
@@ -186,6 +187,7 @@ func CopyFile(src, dst string) {
 		err = cerr
 	}
 	Must(err)
+	notes.File(dst)
 }
 
 // MkdirAll is Path.mkdir(parents=True, exist_ok=True).

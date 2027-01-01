@@ -72,7 +72,7 @@ or (at your option) any later version. See [COPYING](COPYING). The other project
 builds on are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 This license does not cover the original pages of Windows Update in
-`tools/yesterdesk/windows-update/pages`: they are (c) Microsoft
+`yesterdesk-shared/windows-update/pages`: they are (c) Microsoft
 Corporation, included for preservation.
 
 YesterDesk is an independent project and isn't affiliated with Microsoft, which owns the

@@ -50,6 +50,7 @@ export YESTERDESK_PATH="$asks:$here/bin:$PATH" YESTERDESK_TERMINAL="$here/bin/x-
 config=${XDG_CONFIG_HOME:-$HOME/.config}/yesterdesk${window:+-window}
 mkdir -p "$config"
 export YESTERDESK_UPDATE="$here/windows-update/server"
+[ -e "$YESTERDESK_UPDATE" ] || YESTERDESK_UPDATE=$here/../../../yesterdesk-shared/windows-update/server
 export YESTERDESK_LOOK="$here/gtk.css" YESTERDESK_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
 # The one of YesterDesk over it (tools/yesterdesk_qt_style.py). Each Qt skips the file of the other.
 if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=YesterDesk QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi

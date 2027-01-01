@@ -2,3 +2,6 @@ __pycache__/
 .DS_Store
 /.claude/
 /build/
+
+# Programs of Microsoft do not belong beside its pages.
+/yesterdesk-shared/windows-update/pages/**/*.cab

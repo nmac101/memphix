@@ -137,7 +137,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Print Screen** puts the screen, Linux windows and all, on the clipboard, and
   Alt+Print Screen the window in use. A Linux program that takes the key gets it.
 - **Windows Update** in the Start menu installs the updates of Linux, with pages
-  you can replace ([WINDOWS-UPDATE.md](WINDOWS-UPDATE.md)).
+  you can replace ([WINDOWS-UPDATE.md](../../yesterdesk-shared/windows-update/WINDOWS-UPDATE.md)).
 - **User name.** The user of Windows has the name of your Linux account.
 - **Welcome to Windows 98** opens at every start until you clear its box.
 - **Log Off** ends the session. **Shut Down** turns the computer off and
@@ -249,9 +249,9 @@ loses little.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
   scheme (`~/.themes/YesterDesk-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`) and, in the package, the style
-  YesterDesk over it (`tools/yesterdesk/qt_style.cpp`), which has the measures of
+  YesterDesk over it (`yesterdesk-shared/look/qt_style.cpp`), which has the measures of
   Windows. The check boxes, radio buttons and sliders of both are drawn from the
-  dots in `tools/control_art.h`. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
+  dots in `yesterdesk-shared/look/control_art.h`. Both have the fonts of drive C: (`fonts.conf`). They show no bitmap
   fonts, so MS Sans Serif, MS Serif, Small Fonts, Fixedsys, Terminal and System
   are TrueType fonts made of the dots of their `.FON` files
   (`tools/host_sans_font_linux.h`, `tools/test_sans_font.cpp`), with letters of
@@ -348,7 +348,7 @@ the latter only with a Bluetooth adapter. NetworkManager must manage the network
 | `tools/host_monitor_mode_linux.h` | the monitor in the modes of DOS, for Setup and MS-DOS mode |
 | `tools/host_cursors_linux.h` | the pointers of Windows as an X cursor theme |
 | `tools/host_icons_linux.h` | the icons of Windows as an icon theme, and logos drawn like them |
-| `tools/host_look_linux.h`, `tools/host_sans_font_linux.h`, `tools/yesterdesk/gtk.css`, `tools/yesterdesk/qt_style.cpp` | the controls, colours and fonts of Windows for GTK and Qt |
+| `../yesterdesk-shared/look`, `tools/host_look_linux.h`, `tools/host_sans_font_linux.h` | the controls, colours and fonts of Windows for GTK and Qt |
 | `tools/host_trash_linux.h`, `tools/host_types_linux.h` | the trash of Linux as Recycle Bin, its programs as those of file types |
 | `tools/host_control_linux.h`, `host_clock_linux.h`, `linux_proxy.h` | the Control Panel as the settings of Linux |
 | `tools/host_counters_linux.h`, `host_sleep_linux.h`, `host_comm.h` | the counters of the kernel, Stand By, the serial ports |

@@ -2,8 +2,8 @@
 /* YDESKU.DLL, the control behind the pages of Windows Update: the class, the
    interface and the calls of the Wuv3is control that version 3.1 of the site
    used, so that its pages and any others work with it. It only carries the
-   calls: the answers come from tools/yesterdesk/windows-update/server, over the
-   connection the pages come by (docs/WINDOWS-UPDATE.md). */
+   calls: the answers come from server, over the
+   connection the pages come by (WINDOWS-UPDATE.md). */
 #include "guest_win32.h"
 #define HOST "windowsupdate.microsoft.com"
 #define SITE_ADDRESS 0x0402000au /* 10.0.2.4 in network order: HostNet::UpdateSite */

@@ -253,7 +253,7 @@ PART_LEVEL = {'src', 'tools', 'fex', 'unicorn', 'docs', 'CMakeLists.txt', 'neo98
 # Raster formats a screenshot or extracted resource would use; own .ico/.svg icons are fine.
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff'}
 # The original pages of Windows Update (its README.txt): Microsoft's, so no rule on our own text fits, but no programs.
-ORIGINAL_PAGES = 'yesterdesk-9x/tools/yesterdesk/windows-update/pages/'
+ORIGINAL_PAGES = 'yesterdesk-shared/windows-update/pages/'
 ORIGINAL_SUFFIXES = {'.htm', '.asp', '.js', '.css', '.gif', '.jpg', '.png', '.txt'}
 BUILD_PARTS = {'__pycache__', '.pytest_cache', 'build', '.DS_Store', 'third_party'}
 BUILD_SUFFIXES = {'.pyc', '.o', '.obj', '.dylib', '.so', '.a', '.lib'}

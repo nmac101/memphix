@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Windows Update of the desktop session (docs/WINDOWS-UPDATE.md): the address
+// Windows Update of the desktop session (yesterdesk-shared/windows-update/WINDOWS-UPDATE.md): the address
 // of the site stays in Internet Explorer, its connections go to the helper
-// tools/yesterdesk/windows-update/server, and its control is YDESKU.DLL
-// (tools/host_devices/update.c).
+// server there, and its control is YDESKU.DLL
+// (update.c).
 #pragma once
 #include "host_types_linux.h"
 #include "host_net.h"

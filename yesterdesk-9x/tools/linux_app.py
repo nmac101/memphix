@@ -127,8 +127,9 @@ def package(no_build=False):
     for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK', 'LINUX.EXE', 'YDESKU.DLL', 'YDESKL.DLL'):
         shutil.copy2(ROOT / 'build/host-devices' / name, staging / 'usr/share/neo98' / name)
     # The desktop session (docs/DESKTOP-SESSION.md).
-    shutil.copytree(ROOT / 'tools/yesterdesk', staging / 'usr/share/yesterdesk', ignore=shutil.ignore_patterns('*.cab'))
+    shutil.copytree(ROOT / 'tools/yesterdesk', staging / 'usr/share/yesterdesk')
     shutil.copy2(ROOT.parent / 'yesterdesk-shared/automation/yesterdesk-mcp', staging / 'usr/share/yesterdesk')
+    shutil.copytree(ROOT.parent / 'yesterdesk-shared/windows-update', staging / 'usr/share/yesterdesk/windows-update', ignore=shutil.ignore_patterns('*.cab', '*.c', '*.md'))
     shutil.copytree(ROOT.parent / 'yesterdesk-shared/portal', staging / 'usr/share/yesterdesk/portal', ignore=shutil.ignore_patterns('*.[ch]', '*.py'))
     install_soundfont(staging / 'usr/share/neo98')
     launcher = staging / 'AppRun'; launcher.write_text(LAUNCHER); launcher.chmod(0o755)

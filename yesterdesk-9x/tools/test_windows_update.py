@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The Windows Update site (tools/yesterdesk/windows-update/server) with stand-ins for apt and Flatpak: pages, control calls and an installation."""
+"""The Windows Update site (yesterdesk-shared/windows-update/server) with stand-ins for apt and Flatpak: pages, control calls and an installation."""
 import os
 from pathlib import Path
 import socket
@@ -10,7 +10,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ROOT / 'tools/yesterdesk/windows-update/pages'
+SERVER = ROOT.parent / 'yesterdesk-shared/windows-update/server'
+PAGES = SERVER.with_name('pages')
 STAND_INS = {
     'apt-get': '''case " $* " in
 *" -s "*) grep -q new "$STATE" || printf 'Inst browser [1.0] (1.1 Test:stable-security [all])\\nInst paint [1.0] (2.0 Test:stable [all])\\nInst library [1.0] (2.0 Test:stable [all])\\n' ;;
@@ -46,7 +47,7 @@ def main():
         state.write_text('old\n')
         path = f'{home}:{os.environ["PATH"]}'
         ours, theirs = socket.socketpair()
-        helper = subprocess.Popen([sys.executable, '-B', ROOT / 'tools/yesterdesk/windows-update/server'], stdin=theirs, env={
+        helper = subprocess.Popen([sys.executable, '-B', SERVER], stdin=theirs, env={
             'PATH': path, 'HOME': folder, 'STATE': str(state), 'CALLS': str(calls)})
         theirs.close()
 

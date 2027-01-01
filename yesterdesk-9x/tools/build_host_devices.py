@@ -265,13 +265,13 @@ UPDATE_RC = CAMERA_RC.replace('1 ICON "camera.ico"\n', '').replace('1,0,0,0', '9
 
 
 def update_control(out, env):
-    """YDESKU.DLL, the control of the Windows Update pages (tools/host_devices/update.c)."""
-    source, obj, dll = ROOT/'tools/host_devices/update.c', out/'update.obj', out/'YDESKU.DLL'
+    """YDESKU.DLL, the control of the Windows Update pages (yesterdesk-shared/windows-update/update.c)."""
+    source, obj, dll = ROOT.parent/'yesterdesk-shared/windows-update/update.c', out/'update.obj', out/'YDESKU.DLL'
     (out/'update.rc').write_text(UPDATE_RC)
     subprocess.run(['llvm-rc', '/fo', 'update.res', 'update.rc'], env=env, check=True, cwd=out)
     libraries = import_libraries(out/'update-imports', env, [ROOT/'tools/host_devices/guest_win32.h', source])
     subprocess.run(['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter',
-                    '-c',str(source),'-o',str(obj)],env=env,check=True)
+                    '-I'+str(ROOT/'tools/host_devices'),'-c',str(source),'-o',str(obj)],env=env,check=True)
     subprocess.run(['lld-link','/dll','/entry:DllMain','/nodefaultlib','/machine:x86','/timestamp:0','/subsystem:windows,4.0','/osversion:4.0',
                     '/export:DllGetClassObject=_DllGetClassObject@12','/export:DllCanUnloadNow=_DllCanUnloadNow@0',
                     '/out:'+str(dll),str(obj),str(out/'update.res'),*libraries],env=env,check=True)
@@ -312,7 +312,7 @@ def import_libraries(out, env, headers):
 
 def build():
     sources = [ROOT/'tools/host_devices/guest.c', ROOT/'tools/host_devices/guest_win32.h', ROOT/'src/host_devices_abi.h',
-               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/window.h', ROOT/'tools/host_devices/update.c', ROOT/'tools/host_devices/logon.c', ROOT.parent/'yesterdesk-shared/wm/place.h',
+               ROOT/'tools/host_devices/ffdriver.c', ROOT/'tools/host_devices/camera.c', ROOT/'tools/host_devices/desktop.c', ROOT/'tools/host_devices/window.h', ROOT.parent/'yesterdesk-shared/windows-update/update.c', ROOT/'tools/host_devices/logon.c', ROOT.parent/'yesterdesk-shared/wm/place.h',
                *sorted(ICONS.glob('*.ico'))]
     env = neo98.tool_environment()
     compiler = subprocess.check_output(['clang', '--version'], env=env)

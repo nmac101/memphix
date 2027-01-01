@@ -17,6 +17,7 @@ import (
 	"yesterdesk-nt/w4w/internal/samefile"
 	"yesterdesk-nt/w4w/internal/shellprefix"
 	"yesterdesk-nt/w4w/internal/winerun"
+	"yesterdesk-nt/w4w/internal/xpcomponents"
 	"yesterdesk-nt/w4w/internal/xpreg"
 	"yesterdesk-nt/w4w/internal/xputil"
 )
@@ -98,16 +99,13 @@ var namespaceStrings = [][3]string{
 	{"{21EC2020-3AEA-1069-A2DD-08002B30309D}", shell32 + "-4161", shell32 + "-31361"},
 }
 
-// XP's Start menu folders of these items, in the media's language: the names
-// XP's setup gives them (COMMUNIC.INF's and MULTIMED.INF's ProfileItems, which
-// `w4w xp-components` follows for the accessories). Prefixes made before
-// had them in English folders on Japanese XP too, beside XP's own.
+// The Start menu folders of these items have the names that XP's setup gives
+// them in the media's language: those of the programs that its INFs put beside
+// them (`w4w xp-components`).
 const programs = `C:\ProgramData\Microsoft\Windows\Start Menu\Programs`
 
-var accessoryFolders = map[string]map[string]string{
-	"ja": {"communications": "アクセサリ\\通信", "entertainment": "アクセサリ\\エンターテイメント"},
-	"en": {"communications": `Accessories\Communications`, "entertainment": `Accessories\Entertainment`},
-}
+// A program of XP's Communications and one of its Entertainment folder: INF and component.
+var communications, entertainment = [2]string{"communic.inf", "Hypertrm"}, [2]string{"multimed.inf", "Vol"}
 
 var oldAccessoryLinks = []string{"Accessories/Communications/Network Connections.lnk",
 	"Accessories/Communications/Wireless Network Connection.lnk",
@@ -115,7 +113,7 @@ var oldAccessoryLinks = []string{"Accessories/Communications/Network Connections
 
 func must(err error) { xputil.Must(err) }
 
-// language is ja or en: XP in any other language, German too, has English folders here.
+// language is ja or en, which stands for any other language.
 func language(assets string) string {
 	l, err := media.Language(assets)
 	must(err)
@@ -125,11 +123,23 @@ func language(assets string) string {
 	return l
 }
 
-// accessoryLink is the path of the Start menu item NAME in XP's folder KIND
-// (ACCESSORY_FOLDERS); the item's old English one goes where XP's is another.
-func accessoryLink(assets, prefix, kind, name string) string {
-	folder := accessoryFolders[language(assets)][kind]
-	if !strings.HasPrefix(folder, "Accessories") {
+// accessoryFolder is the Start menu folder of a program's component.
+func accessoryFolder(assets string, beside [2]string) string {
+	inf, err := xpcomponents.Read(filepath.Join(assets, "accessories", beside[0]))
+	must(err)
+	for _, item := range inf.ProfileItems(beside[1]) {
+		if item.Folder != "" {
+			return item.Folder
+		}
+	}
+	panic(fmt.Errorf("%s names no Start menu folder for %s", beside[0], beside[1]))
+}
+
+// accessoryLink is the path of the Start menu item NAME in the folder of the
+// component BESIDE; the item's old English one goes where XP's is another.
+func accessoryLink(assets, prefix string, beside [2]string, name string) string {
+	folder := accessoryFolder(assets, beside)
+	if !strings.HasPrefix(folder, `Accessories\`) {
 		progs := filepath.Join(prefix, "drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs")
 		for _, old := range oldAccessoryLinks {
 			if strings.HasSuffix(old, "/"+name) {
@@ -382,7 +392,7 @@ func Stage(prefix string) {
 }
 
 // DefaultsVersion is bumped when XPDefaults changes.
-const DefaultsVersion = "13"
+const DefaultsVersion = "14"
 
 const explorerKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer`
 
@@ -540,10 +550,10 @@ func XPDefaults(assets, prefix, wine string) {
 	home := filepath.Join(prefix, "drive_c/users", User())
 	// XP's icon cache keeps the folders' old icons: it is rebuilt.
 	must(pyshutil.Unlink(filepath.Join(home, "AppData/Local/IconCache.db")))
-	SaveShortcut(wine, prefix, env, accessoryLink(assets, prefix, "communications", "Network Connections.lnk"),
+	SaveShortcut(wine, prefix, env, accessoryLink(assets, prefix, communications, "Network Connections.lnk"),
 		`C:\xp\bin\xptray.exe`, "connections", `C:\xp\bin`, `C:\xp\tray\netshell.dll`,
 		"View and manage network connections")
-	SaveShortcut(wine, prefix, env, accessoryLink(assets, prefix, "communications", "Wireless Network Connection.lnk"),
+	SaveShortcut(wine, prefix, env, accessoryLink(assets, prefix, communications, "Wireless Network Connection.lnk"),
 		`C:\xp\bin\xptray.exe`, "wireless", `C:\xp\bin`, `C:\xp\tray\netshell.dll`,
 		"Choose an available wireless network")
 	must(xputil.WriteText(filepath.Join(prefix, ".xp-defaults"), DefaultsVersion+"\n"))
@@ -691,7 +701,7 @@ func installWMP(assets, prefix, wine string, env []string) {
 	}
 	xputil.Regedit(wine, env, "wmp-shell.reg", nil, r.Text())
 	playerPath := `C:\Program Files\Windows Media Player`
-	SaveShortcut(wine, prefix, env, accessoryLink(assets, prefix, "entertainment", "Windows Media Player.lnk"),
+	SaveShortcut(wine, prefix, env, accessoryLink(assets, prefix, entertainment, "Windows Media Player.lnk"),
 		playerPath+`\wmplayer.exe`, "", playerPath, playerPath+`\wmplayer.exe`, "Windows Media Player")
 }
 

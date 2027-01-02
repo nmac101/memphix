@@ -595,3 +595,6 @@ wine-fixes/shell32-app-paths-quoted.patch
 wine-fixes/secur32-old-client-protocols.patch
 wine-fixes/wintrust-https-policy.patch
 wine-fixes/win32u-track-mouse-keeps-hover.patch
+display/winex11-external-live-drop-shadow.patch
+wine-fixes/shell32-computer-display-name.patch
+wine-fixes/win32u-narrow-shape-strips.patch

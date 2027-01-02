@@ -1,0 +1,24 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: keep the inside of a narrow strip of a window's shape
+
+Purpose: the tip of XP's balloons was broken, such as that of "New programs
+installed" at All Programs.
+Wine before: a strip of the window region that starts and ends in the same 8
+pixels set the bits after its right edge, in place of those before it. The upper
+8 rows of the tip were cut out, and a mirrored triangle beside it was there.
+Change: invert the mask of the right edge, as for wider strips.
+Evidence: tests/window-shape.py (the shape that the X server has).
+Scope: all programs.
+---
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -413,7 +413,7 @@
+     if (r_mask == 0xff) { r--; r_mask = 0; } /* avoid writing to the next byte */
+ 
+     if (rect->right - rect->left == 8 * stride) memset( begin, 0xff, end - begin );
+-    else if (l == r) for (bits = begin; bits < end; bits += stride) bits[l] |= l_mask & r_mask;
++    else if (l == r) for (bits = begin; bits < end; bits += stride) bits[l] |= l_mask & ~r_mask;
+     else if (l < r)
+     {
+         for (bits = begin; bits < end; bits += stride)

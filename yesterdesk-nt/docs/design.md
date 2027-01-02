@@ -108,6 +108,7 @@ The same Wine, bridge and supervisor as for the XP shell can also run other Wind
 ## Login screen
 
 - The greeter is our own (C, cairo, Pango, GDK-Pixbuf). It does not run XP's logonui.exe or msgina.dll and only reads their resources (images and strings). The reason is to avoid running Microsoft code where passwords are handled.
+  - The exception is Yesterdesk's own login screen, which runs XP's real LogonUI.exe ([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md)). It runs as a user without rights, in a Wine folder that only root can change.
 - Text is drawn imitating GDI's placement, and the layout matches numbers measured on real XP screens.
 
 ## DPI

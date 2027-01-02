@@ -1305,3 +1305,23 @@ win32u: a `TrackMouseEvent` call only for `TME_LEAVE` adds to an active `TME_HOV
 Before: each call replaced the one before it. The clock of Windows 7 showed no tip with the date, because `DefWindowProc` asked for `WM_NCMOUSELEAVE` after the taskbar had asked for `WM_NCMOUSEHOVER`.
 
 Evidence: `tests/track-hover.c`, a `+relay` trace of the taskbar, and Microsoft's page on `TRACKMOUSEEVENT`.
+
+## `shell32-computer-display-name`
+
+Scope: every program (no opt-in)
+
+shell32: number 752 is `SHGetComputerDisplayNameW`. It gives the name of the computer, without its description.
+
+Before: nothing had the number, and Windows XP's `LogonUI.exe` ended.
+
+Evidence: `LogonUI.exe` starts. The name and the parameters are from ReactOS's `shell32.spec`.
+
+## `win32u-narrow-shape-strips`
+
+Scope: every program (no opt-in)
+
+win32u: a strip of a window's shape that starts and ends in the same 8 pixels keeps its inside.
+
+Before: the strip kept the pixels after its right edge in place of its own. The tip of XP's balloons was cut out, and a mirrored triangle stood beside it.
+
+Evidence: `tests/window-shape.c` shows a triangle, and `tests/window-shape.py` compares it with the shape that the X server has.

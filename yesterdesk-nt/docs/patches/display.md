@@ -70,6 +70,18 @@ Before: the balloon's shadow appeared detached, below the tip of the balloon.
 
 Source: LunaticOS
 
+## `winex11-external-live-drop-shadow`
+
+Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
+
+winex11: draws what changes under a shadow into the shadow as well. This holds for windows of the same process, with no other window between them and the shadow.
+
+Before: a shadow kept the picture of what was under it when it was shown. In Windows XP, a light strip crossed the pressed Start button, because the Start menu's shadow covers the top 5 rows of the taskbar.
+
+Windows: a shadow is a layered window, so what changes under it is seen through it.
+
+Evidence: pictures of the open Start menu in an XP session, next to a picture of real Windows XP.
+
 ## `shell32-external-notify-icon`
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)

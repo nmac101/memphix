@@ -224,7 +224,7 @@ static void only_version(cairo_t *c, const char *version)
 static void logo_98(cairo_t *c)
 {
     if (paint_real(c, real_98, 1, 1))
-        letters(c, "98", .98, .165, .9, .2);
+        letters(c, "98", .98, .27, .9, .2);
     else
         only_version(c, "98");
 }
@@ -233,7 +233,7 @@ static void logo_98(cairo_t *c)
 static void logo_2000(cairo_t *c)
 {
     if (paint_real(c, real_98, 1, 1))
-        letters(c, "2K", .98, .165, .9, .2);
+        letters(c, "2K", .98, .27, .9, .2);
     else
         only_version(c, "2K");
 }

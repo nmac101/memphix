@@ -61,7 +61,7 @@ def run(home, machines, cast, taker):
     shutil.copytree(ROOT.parent / 'yesterdesk-shared/portal', data)
     reader, writer = os.pipe()
     started = [subprocess.Popen(['Xvfb', '-displayfd', str(writer), '-screen', '0', '1024x768x24'], pass_fds=[writer], stderr=subprocess.DEVNULL)]
-    env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), XDG_CURRENT_DESKTOP='YesterDesk',
+    env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home / 'run'), DISPLAY=':' + os.read(reader, 9).decode().strip(), XDG_CURRENT_DESKTOP='Yesterdesk',
                YESTERDESK_HOST=str(HOST), YESTERDESK_CAST=str(cast), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1',
                XDG_DESKTOP_PORTAL_DIR=str(data), DBUS_SESSION_BUS_ADDRESS=f'unix:path={home}/run/bus')
     log = open(home / 'log', 'wb')
@@ -109,7 +109,7 @@ def run(home, machines, cast, taker):
     try:
         start('dbus-daemon', '--session', '--nofork', f"--address={env['DBUS_SESSION_BUS_ADDRESS']}")
         start('pipewire')
-        start(PORTAL)  # before YesterDesk, as at a log-in
+        start(PORTAL)  # before Yesterdesk, as at a log-in
         time.sleep(1)
         start(ROOT / 'tools/yesterdesk/yesterdesk-session', '--drive-c', home / 'm/Windows98')
         until('the desktop', lambda: output('xdotool', 'search', '--class', 'explorer'), 40)

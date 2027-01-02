@@ -1,6 +1,6 @@
 /* LightDM for the logon screens in this folder (ldm.c): its greeter library
  * through dlopen, so that no headers are needed to build and the usual greeter
- * can take over where the library is missing. Or YesterDesk's own login manager,
+ * can take over where the library is missing. Or Yesterdesk's own login manager,
  * yesterdesk-dm, which starts them with a socket (YESTERDESK_LOGON_SOCKET).
  * Built into each greeter (bridge-wm/build.sh). */
 #ifndef GREETER_LDM_H

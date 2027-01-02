@@ -138,7 +138,7 @@ inline GVariant *Property(GDBusConnection *, const char *, const char *, const c
     if (property == "Menu") return g_variant_new_object_path(MenuPath);
     if (property == "ItemIsMenu") return g_variant_new_boolean(TRUE);
     if (property == "IconPixmap") return Icon();
-    return g_variant_new_string(property == "Category" ? "SystemServices" : property == "Id" ? "yesterdesk" : property == "Title" ? (busy ? "YesterDesk: a large language model is using this computer" : "YesterDesk")
+    return g_variant_new_string(property == "Category" ? "SystemServices" : property == "Id" ? "yesterdesk" : property == "Title" ? (busy ? "Yesterdesk: a large language model is using this computer" : "Yesterdesk")
                                 : property == "Status" ? (shown ? "Active" : "Passive") : "");
 }
 inline void Start()

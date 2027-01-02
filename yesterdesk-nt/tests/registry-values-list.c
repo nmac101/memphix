@@ -44,8 +44,8 @@ int main(void)
 
     enum_value = (enum_value_t)(void *)GetProcAddress( GetModuleHandleW( L"ntdll" ), "NtEnumerateValueKey" );
     for (i = 0; i < sizeof(data); i++) data[i] = i * 7 + (i >> 8);
-    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\YesterDeskNtListTest" );
-    if (RegCreateKeyExW( HKEY_CURRENT_USER, L"Software\\YesterDeskNtListTest", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &root, NULL ))
+    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\YesterdeskNtListTest" );
+    if (RegCreateKeyExW( HKEY_CURRENT_USER, L"Software\\YesterdeskNtListTest", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &root, NULL ))
         return 1;
     RegCreateKeyW( root, L"a", &key[0] );
     RegCreateKeyW( root, L"b", &key[1] );
@@ -90,7 +90,7 @@ int main(void)
     show( key[0], 1, 1, 1000 ); show( key[0], 2, 1, 1000 );
     RegCloseKey( key[1] );
     RegCloseKey( root );
-    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\YesterDeskNtListTest" );
+    RegDeleteTreeW( HKEY_CURRENT_USER, L"Software\\YesterdeskNtListTest" );
     printf( "drives %lx\n", GetLogicalDrives() );
     return 0;
 }

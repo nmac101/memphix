@@ -51,7 +51,7 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
 +    RECT window;
 +
 +    if (!yesterdesk_nt_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
-+        !(caption_band = (void *)GetProcAddress( theme, "YesterDeskNtCaptionBand" )) ||
++        !(caption_band = (void *)GetProcAddress( theme, "YesterdeskNtCaptionBand" )) ||
 +        !caption_band( hwnd, band ))
 +        return FALSE;
 +    GetWindowRect( hwnd, &window );
@@ -60,7 +60,7 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
 +}
 +
  /* The default WM_NCPAINT's update region without the band that the Luna
-  * caption covers right after (uxtheme's YesterDeskNtCaptionBand): the classic
+  * caption covers right after (uxtheme's YesterdeskNtCaptionBand): the classic
   * caption and its buttons were drawn there only to be painted over, at each
   * step of a resize. The menu bar and the borders below stay. */
  static HRGN external_shell_classic_update( HWND hwnd, HRGN update )
@@ -71,7 +71,7 @@ diff --git a/dlls/user32/defwnd.c b/dlls/user32/defwnd.c
      HRGN rest, caption;
  
 -    if (!yesterdesk_nt_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
--        !(caption_band = (void *)GetProcAddress( theme, "YesterDeskNtCaptionBand" )) ||
+-        !(caption_band = (void *)GetProcAddress( theme, "YesterdeskNtCaptionBand" )) ||
 -        !caption_band( hwnd, &band ))
 -        return update;
 +    if (!external_shell_caption_band( hwnd, &band )) return update;

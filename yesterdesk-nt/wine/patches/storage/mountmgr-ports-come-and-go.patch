@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] mountmgr.sys: Serial and parallel ports come and go with their hardware
 
 Purpose: a USB serial adapter has to be a COM port when it is plugged in,

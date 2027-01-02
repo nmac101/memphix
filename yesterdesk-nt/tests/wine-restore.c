@@ -18,11 +18,11 @@ static void pump(DWORD duration)
 }
 int wmain(void)
 {
-    WNDCLASSW wc={.lpfnWndProc=DefWindowProcW,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"YesterDeskNtRestore",
+    WNDCLASSW wc={.lpfnWndProc=DefWindowProcW,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"YesterdeskNtRestore",
                   .hbrBackground=(HBRUSH)(COLOR_WINDOW+1)};
     HWND hwnd;
     RegisterClassW(&wc);
-    hwnd=CreateWindowW(L"YesterDeskNtRestore",L"restore test",WS_OVERLAPPEDWINDOW,100,100,300,200,NULL,NULL,wc.hInstance,NULL);
+    hwnd=CreateWindowW(L"YesterdeskNtRestore",L"restore test",WS_OVERLAPPEDWINDOW,100,100,300,200,NULL,NULL,wc.hInstance,NULL);
     ShowWindow(hwnd,SW_SHOWNORMAL);
     printf("hwnd %p\n",hwnd); fflush(stdout);
     pump(1500);

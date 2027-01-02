@@ -33,7 +33,7 @@ key's press in the process that got it: when Win+D activated another
 process's window the release went there, and a later release in the first
 process found the other keys' toggles as they were (D pressed twice since)
 and opened the Start menu.
-Change: YesterDeskNtStartButton leaves its pushed state at WM_KILLFOCUS in the
+Change: YesterdeskNtStartButton leaves its pushed state at WM_KILLFOCUS in the
 Windows 7 shell's session. A Windows key that reaches the open Start menu
 (DV2ControlHost, XP's or Windows 7's) posts the task list without taking
 the foreground: the taskbar closes the menu itself. The foreground goes to

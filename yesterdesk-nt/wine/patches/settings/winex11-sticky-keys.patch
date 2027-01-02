@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] winex11.drv: Windows programs follow the X server's StickyKeys
 
 Purpose: with StickyKeys on, Shift and then A has to type "A" in Windows

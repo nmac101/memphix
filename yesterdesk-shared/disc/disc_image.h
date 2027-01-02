@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The files that hold a CD or a floppy, and where the tracks of a CD lie in them:
-// both parts of YesterDesk put these in a drive.
+// both parts of Yesterdesk put these in a drive.
 // The image is described by a CUE sheet, the usual companion of a CD image:
 // FILE "GAME.ISO" BINARY
 // TRACK 01 MODE1/2048

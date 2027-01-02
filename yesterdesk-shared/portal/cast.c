@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* "yesterdesk-cast WINDOW POINTER": the picture of an X11 window, or with 0 of the whole
    screen, as a video source of PipeWire; POINTER is 1 with the mouse pointer in it.
-   The screen sharing of YesterDesk starts it (casts.h). It writes
+   The screen sharing of Yesterdesk starts it (casts.h). It writes
    "NODE WIDTH HEIGHT" when the source is there, and ends with its window or its input.
    shortcut: screens of 32 bits a pixel only, others when somebody has one. */
 #include <X11/Xlib.h>

@@ -4,7 +4,7 @@ The main setup program is `scripts/setup.sh`. `scripts/setup.sh --help` lists it
 
 Abbreviations used in this file: prefix = Wine prefix (the term "Wine prefix" is used below).
 
-- [The YesterDesk package](#the-yesterdesk-package)
+- [The Yesterdesk package](#the-yesterdesk-package)
 - [Changes made to the machine](#changes-made-to-the-machine)
 - [How `setup.sh` works](#how-setupsh-works)
 - [Other options](#other-options)
@@ -14,7 +14,7 @@ Abbreviations used in this file: prefix = Wine prefix (the term "Wine prefix" is
 - [ntsync](#ntsync)
 - [ARM64 machines](#arm64-machines)
 
-## The YesterDesk package
+## The Yesterdesk package
 
 With the package, run `yesterdesk-nt-setup` instead of `scripts/setup.sh`, as the user you normally log in as (do not use `sudo`).
 

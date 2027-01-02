@@ -10,7 +10,7 @@
 #include <string>
 namespace LinuxDosFont
 {
-inline constexpr char Family[] = "YesterDesk DOS";
+inline constexpr char Family[] = "Yesterdesk DOS";
 using Glyphs = std::map<unsigned, const unsigned char *>;
 inline void Page(Glyphs &glyphs, unsigned page, const unsigned char *rows)
 {

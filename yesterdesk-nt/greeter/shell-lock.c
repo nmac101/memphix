@@ -936,7 +936,7 @@ int main(int argc, char **argv)
     window = XCreateWindow(d, root, 0, 0, width, height, 0, depth, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWBackPixel | CWEventMask, &attributes);
     XStoreName(d, window, NAME);
-    XClassHint class_hint = {NAME, "YesterDeskNtLock"};
+    XClassHint class_hint = {NAME, "YesterdeskNtLock"};
     XSetClassHint(d, window, &class_hint);
     long one = 1;
     XChangeProperty(d, window, XInternAtom(d, "_YESTERDESK_NT_LOCK", False), XA_CARDINAL, 32, PropModeReplace,

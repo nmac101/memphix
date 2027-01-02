@@ -106,7 +106,7 @@ Before: a window under a dragged window stayed black until the next message.
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
 
-win32u: reports window drags with `EVENT_SYSTEM_MOVESIZESTART/END` and `YesterDeskNtSizeMove`, and restores the original size when a snapped window is pulled away.
+win32u: reports window drags with `EVENT_SYSTEM_MOVESIZESTART/END` and `YesterdeskNtSizeMove`, and restores the original size when a snapped window is pulled away.
 
 With `YESTERDESK_NT_WINDOW_SNAP=1`, dragging a maximized window also restores its original size.
 
@@ -283,7 +283,7 @@ win32u: limits the number of frames that a program displays per second.
 - win32u reads `FrameLimit` in `HKCU\Software\Wine\X11 Driver` every 1 second. The value is a number, or `monitor` for the screen's refresh rate.
 - The limit applies to OpenGL (also Direct3D) and Vulkan.
 - If there is no value, nothing changes.
-- The YesterDesk icon in the notification area sets the value.
+- The Yesterdesk icon in the notification area sets the value.
 
 Evidence: confirmed with `tests/frame-limit.c`.
 

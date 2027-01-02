@@ -25,11 +25,11 @@ synthetic-icon probes on the user's XP:
   the classic caption is, also for a window that is not the foreground
   window (bridge-wm's frames of Linux windows set it from the X focus).
 Wine before: the opted-in shell's windows had classic frames.
-Change: uxtheme exports YesterDeskNtDrawNonClient and YesterDeskNtNcHitTest. user32
+Change: uxtheme exports YesterdeskNtDrawNonClient and YesterdeskNtNcHitTest. user32
 keeps Wine's geometry and calls them after its own painting (WM_NCPAINT,
 WM_NCACTIVATE, WM_SETTEXT, WM_SETICON) and for hit testing; the pressed and
 hot states of caption buttons are drawn through the user API hook, and
-virtual maximization by the bridge is marked with YesterDeskNtMaximized
+virtual maximization by the bridge is marked with YesterdeskNtMaximized
 (classic restore glyphs follow it). DrawThemeText draws single shadows.
 Evidence: tests/nonclient-caption.c, tests/caption-icons.c,
 tests/caption-text.c, tests/nonclient-theme.c; a restored folder window's
@@ -63,7 +63,7 @@ index 6069166..0c303a0 100644
 +    if (!yesterdesk_nt_external_shell()) return;
 +    theme = GetModuleHandleW( L"uxtheme.dll" );
 +    if (!theme) theme = LoadLibraryW( L"uxtheme.dll" );
-+    draw = theme ? (void *)GetProcAddress( theme, "YesterDeskNtDrawNonClient" ) : NULL;
++    draw = theme ? (void *)GetProcAddress( theme, "YesterdeskNtDrawNonClient" ) : NULL;
 +    if (draw) draw( hwnd, dc );
 +}
 +
@@ -73,7 +73,7 @@ index 6069166..0c303a0 100644
 +    LRESULT (WINAPI *hit)(HWND, LPARAM, LRESULT);
 +    if (!yesterdesk_nt_external_shell()) return original;
 +    theme = GetModuleHandleW( L"uxtheme.dll" );
-+    hit = theme ? (void *)GetProcAddress( theme, "YesterDeskNtNcHitTest" ) : NULL;
++    hit = theme ? (void *)GetProcAddress( theme, "YesterdeskNtNcHitTest" ) : NULL;
 +    return hit ? hit( hwnd, point, original ) : original;
 +}
 +
@@ -83,7 +83,7 @@ index 6069166..0c303a0 100644
 +    int hit = 0, previous;
 +    TRACKMOUSEEVENT track = {sizeof(track), TME_NONCLIENT | TME_LEAVE, hwnd, 0};
 +    if (!yesterdesk_nt_external_shell()) return;
-+    previous = HandleToLong(GetPropW(hwnd, L"YesterDeskNtNcHot"));
++    previous = HandleToLong(GetPropW(hwnd, L"YesterdeskNtNcHot"));
 +    if (msg == WM_NCMOUSEMOVE)
 +    {
 +        GetCursorPos(&point);
@@ -93,8 +93,8 @@ index 6069166..0c303a0 100644
 +    }
 +    if (hit != previous)
 +    {
-+        if (hit) SetPropW(hwnd, L"YesterDeskNtNcHot", LongToHandle(hit));
-+        else RemovePropW(hwnd, L"YesterDeskNtNcHot");
++        if (hit) SetPropW(hwnd, L"YesterdeskNtNcHot", LongToHandle(hit));
++        else RemovePropW(hwnd, L"YesterdeskNtNcHot");
 +        external_shell_draw_nonclient(hwnd, NULL);
 +    }
 +}
@@ -246,8 +246,8 @@ index 60a258d..deb1bff 100644
  @ stdcall SetWindowTheme(ptr wstr wstr)
  @ stdcall SetWindowThemeAttribute(ptr long ptr long)
 +
-+@ stdcall YesterDeskNtDrawNonClient(ptr ptr)
-+@ stdcall YesterDeskNtNcHitTest(ptr long long)
++@ stdcall YesterdeskNtDrawNonClient(ptr ptr)
++@ stdcall YesterdeskNtNcHitTest(ptr long long)
 diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 index d059a85..15af1cd 100644
 --- a/dlls/uxtheme/window.c
@@ -304,7 +304,7 @@ index d059a85..15af1cd 100644
 +        else if (type == CAPTION_MIN_BUTTON) { part = WP_MINBUTTON; expected = HTMINBUTTON; index = 2; }
 +        else
 +        {
-+            part = type == CAPTION_RESTORE_BUTTON || GetPropW(hwnd, L"YesterDeskNtMaximized")
++            part = type == CAPTION_RESTORE_BUTTON || GetPropW(hwnd, L"YesterdeskNtMaximized")
 +                ? WP_RESTOREBUTTON : WP_MAXBUTTON;
 +            expected = HTMAXBUTTON; index = 1;
 +        }
@@ -358,7 +358,7 @@ index d059a85..15af1cd 100644
 +    }
 +}
 +
-+LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original)
++LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original)
 +{
 +    DWORD style = GetWindowLongW(hwnd, GWL_STYLE), exstyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
 +    RECT window, caption, buttons[3];
@@ -401,7 +401,7 @@ index d059a85..15af1cd 100644
 +
 +/* Render the user's active Window theme while retaining user32's non-client
 + * geometry and hit testing. This is only enabled for the external XP shell. */
-+BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
++BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target)
 +{
 +    HTHEME theme;
 +    HDC dc;
@@ -423,7 +423,7 @@ index d059a85..15af1cd 100644
 +        UINT flags = DFCS_CAPTIONRESTORE;
 +        POINT cursor;
 +        int hit;
-+        if (!GetPropW(hwnd, L"YesterDeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
++        if (!GetPropW(hwnd, L"YesterdeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
 +        dc = target ? target : GetWindowDC(hwnd);
 +        if (!dc) return FALSE;
 +        saved = SaveDC(dc);
@@ -463,7 +463,7 @@ index d059a85..15af1cd 100644
 +    OffsetRect(&window, -window.left, -window.top);
 +    ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
 +    active = caption_active(hwnd);
-+    maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterDeskNtMaximized");
++    maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterdeskNtMaximized");
 +    state = active ? CS_ACTIVE : CS_INACTIVE;
 +    border_x = GetSystemMetrics(style & WS_THICKFRAME ? SM_CXFRAME : SM_CXDLGFRAME);
 +    border_y = GetSystemMetrics(style & WS_THICKFRAME ? SM_CYFRAME : SM_CYDLGFRAME);

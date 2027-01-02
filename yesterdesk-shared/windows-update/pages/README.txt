@@ -4,8 +4,8 @@ included for preservation, as Windows Update Restored
 (http://v3.windowsupdaterestored.com) serves them. Only default.htm was
 written again, to go the way of the original home page.
 
-They are NOT covered by the license of YesterDesk (GPL-2.0-or-later). YesterDesk is
+They are NOT covered by the license of Yesterdesk (GPL-2.0-or-later). Yesterdesk is
 not affiliated with Microsoft or endorsed by it.
 
-The folder "unbranded" beside this one has pages that were written for YesterDesk
-and are under the license of YesterDesk.
+The folder "unbranded" beside this one has pages that were written for Yesterdesk
+and are under the license of Yesterdesk.

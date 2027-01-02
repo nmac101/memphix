@@ -53,7 +53,7 @@ int wmain(int argc,WCHAR **argv)
     /* XP initializes its theme context after an ordinary application window
      * exists. Use only our own class and window, never another app's handle. */
     cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);
-    cls.lpszClassName=L"YesterDeskNtCaptionTextProbe";cls.hbrBackground=GetSysColorBrush(COLOR_WINDOW);
+    cls.lpszClassName=L"YesterdeskNtCaptionTextProbe";cls.hbrBackground=GetSysColorBrush(COLOR_WINDOW);
     if(!RegisterClassW(&cls))return 1;
     owner=CreateWindowW(cls.lpszClassName,L"Caption text probe",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         40,40,420,160,NULL,NULL,cls.hInstance,NULL);

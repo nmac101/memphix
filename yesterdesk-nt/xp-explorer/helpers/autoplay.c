@@ -557,7 +557,7 @@ static int ask(void)
 
 /* ---- Windows 2000's AutoRun ----------------------------------------------- */
 
-#define WATCH_CLASS L"YesterDeskNtAutoRun"   /* session/linux-launch.c looks for it */
+#define WATCH_CLASS L"YesterdeskNtAutoRun"   /* session/linux-launch.c looks for it */
 #define POLICIES L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer"
 
 /* Whether Windows 2000 would run a CD's AutoRun: not when NoDriveTypeAutoRun

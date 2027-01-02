@@ -1224,7 +1224,7 @@ Scope: all; the message: external-shell sessions
 
 wtsapi32: windows registered with `WTSRegisterSessionNotification` get `WM_WTSSESSION_CHANGE` when the screen is locked and unlocked.
 
-- The registrations are counted in the window's property `YesterDeskNtSessionNotify`. `session/screen.c` runs `linux-desktop.exe --session lock` (or `unlock`), which posts the message to the windows that have it.
+- The registrations are counted in the window's property `YesterdeskNtSessionNotify`. `session/screen.c` runs `linux-desktop.exe --session lock` (or `unlock`), which posts the message to the windows that have it.
 - The other events do not come.
 
 Before: registering succeeded, and no message came.

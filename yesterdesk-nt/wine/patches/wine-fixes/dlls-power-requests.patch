@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] server, kernel32: PowerCreateRequest, PowerSetRequest and PowerClearRequest
 
 Purpose: programs for Windows 7 and later (browsers, players, backup and

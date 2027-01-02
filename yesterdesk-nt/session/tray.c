@@ -1,4 +1,4 @@
-/* YesterDesk's icon in the notification area and its menu, as in yesterdesk-9x
+/* Yesterdesk's icon in the notification area and its menu, as in yesterdesk-9x
  * (its tools/host_tray_linux.h): what this desktop can do and Windows has no
  * place for. A Windows program, so that menu and dialogs look as Windows' own.
  *
@@ -9,8 +9,8 @@
  * Manager (Windows 2000's security dialog).
  *
  * While a program drives the session the icon is a robot with a flashing dot:
- * the registered message "YesterDeskBusy" to the window of the class
- * "YesterDeskTray", wParam 1 or 0. Its icon's number is 1, for balloons. */
+ * the registered message "YesterdeskBusy" to the window of the class
+ * "YesterdeskTray", wParam 1 or 0. Its icon's number is 1, for balloons. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
@@ -78,7 +78,7 @@ static void show_icon(DWORD what)
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     data.uCallbackMessage = WM_ICON;
     data.hIcon = icons[busy ? 1 + dot : 0];
-    wcscpy(data.szTip, busy ? L"YesterDesk: a large language model is using this computer" : L"YesterDesk");
+    wcscpy(data.szTip, busy ? L"Yesterdesk: a large language model is using this computer" : L"Yesterdesk");
     Shell_NotifyIconW(what, &data);
 }
 
@@ -143,9 +143,9 @@ static void restart_windows(void)
 {
     HANDLE file, token;
     TOKEN_PRIVILEGES shutdown = { 1, { { { 0, 0 }, SE_PRIVILEGE_ENABLED } } };
-    if (MessageBoxW(window, L"Restart Windows? Linux programs stay open.", L"YesterDesk", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES) return;
+    if (MessageBoxW(window, L"Restart Windows? Linux programs stay open.", L"Yesterdesk", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES) return;
     file = CreateFileW(restart_file, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-    if (file == INVALID_HANDLE_VALUE) { MessageBoxW(window, L"Windows could not be restarted.", L"YesterDesk", MB_ICONERROR); return; }
+    if (file == INVALID_HANDLE_VALUE) { MessageBoxW(window, L"Windows could not be restarted.", L"Yesterdesk", MB_ICONERROR); return; }
     CloseHandle(file);
     if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &token))
     {
@@ -237,7 +237,7 @@ static void write_report(void)
     char *name, *(CDECL *unix_name)(const WCHAR *) = (void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "wine_get_unix_file_name");
     HANDLE file;
     if (!unix_name || !SHGetSpecialFolderPathW(NULL, path, CSIDL_DESKTOPDIRECTORY, TRUE) || wcslen(path) > MAX_PATH - 30) return;
-    wcscat(path, L"\\YesterDesk report.txt");
+    wcscat(path, L"\\Yesterdesk report.txt");
     file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     if (file == INVALID_HANDLE_VALUE) return;
     CloseHandle(file);
@@ -353,7 +353,7 @@ static void set_rate(DWORD rate)
     mode.dmDisplayFrequency = rate;
     mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY;
     if (ChangeDisplaySettingsExW(NULL, &mode, NULL, CDS_UPDATEREGISTRY, NULL) != DISP_CHANGE_SUCCESSFUL)
-        MessageBoxW(window, L"The monitor does not take this refresh rate.", L"YesterDesk", MB_ICONWARNING);
+        MessageBoxW(window, L"The monitor does not take this refresh rate.", L"Yesterdesk", MB_ICONWARNING);
 }
 
 static HMENU below(HMENU menu, const WCHAR *name)
@@ -396,7 +396,7 @@ static int ask_menu(void)
         AppendMenuW(last, 0, COM + i, text);
     }
     part = below(menu, L"&Help");
-    AppendMenuW(part, 0, ABOUT, L"&About YesterDesk");
+    AppendMenuW(part, 0, ABOUT, L"&About Yesterdesk");
 
     GetCursorPos(&at);
     /* The menu closes at a click elsewhere, and gets the keys, only from the
@@ -426,7 +426,7 @@ static void chosen(int what)
         if (choose(text, L"Mount disc image", L"Disc images\0*.iso;*.cue;*.nrg;*.img;*.ima;*.flp;*.vfd\0All files\0*.*\0")) mount_disc(text);
         return;
     case ABOUT:
-        MessageBoxW(window, L"YesterDesk\nWindows as the desktop of Linux.", L"About YesterDesk", MB_ICONINFORMATION | MB_SETFOREGROUND);
+        MessageBoxW(window, L"Yesterdesk\nWindows as the desktop of Linux.", L"About Yesterdesk", MB_ICONINFORMATION | MB_SETFOREGROUND);
         return;
     }
     if (what > RATE) set_rate(what - RATE);
@@ -475,7 +475,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
 
 int WINAPI wWinMain(HINSTANCE self, HINSTANCE previous, WCHAR *line, int show)
 {
-    WNDCLASSW class = { .lpfnWndProc = window_proc, .hInstance = self, .lpszClassName = L"YesterDeskTray" };
+    WNDCLASSW class = { .lpfnWndProc = window_proc, .hInstance = self, .lpszClassName = L"YesterdeskTray" };
     int count, i;
     WCHAR **arguments = CommandLineToArgvW(GetCommandLineW(), &count);
     MSG message;
@@ -487,10 +487,10 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE previous, WCHAR *line, int show)
     InitCommonControls();
     for (i = 0; i < 3; i++) icons[i] = draw_icon(i > 0, i == 2);
     taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
-    busy_message = RegisterWindowMessageW(L"YesterDeskBusy");
+    busy_message = RegisterWindowMessageW(L"YesterdeskBusy");
     RegisterClassW(&class);
     /* Not message-only: those do not hear of a new taskbar. */
-    if (!(window = CreateWindowExW(WS_EX_TOOLWINDOW, class.lpszClassName, L"YesterDesk", WS_POPUP, 0, 0, 0, 0, NULL, NULL, self, NULL))) return 1;
+    if (!(window = CreateWindowExW(WS_EX_TOOLWINDOW, class.lpszClassName, L"Yesterdesk", WS_POPUP, 0, 0, 0, 0, NULL, NULL, self, NULL))) return 1;
     show_icon(NIM_ADD);
     while (GetMessageW(&message, NULL, 0, 0) > 0)
     {

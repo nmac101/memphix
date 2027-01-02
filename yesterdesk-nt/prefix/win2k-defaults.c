@@ -144,7 +144,7 @@ int wmain(int argc, WCHAR **argv)
         fprintf(stderr, "Cannot open the local setup defaults: %lu\n", GetLastError());
         return 1;
     }
-    BOOL installed = SetupInstallFromInfSectionW(NULL, file, L"YesterDeskNtDefaults", SPINST_REGISTRY,
+    BOOL installed = SetupInstallFromInfSectionW(NULL, file, L"YesterdeskNtDefaults", SPINST_REGISTRY,
                                                   NULL, NULL, 0, NULL, NULL, NULL, NULL);
     DWORD error = GetLastError();
     SetupCloseInfFile(file);

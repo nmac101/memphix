@@ -146,7 +146,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
      static const COLORREF color_map[] =
      {
 @@ -384,6 +482,9 @@
-             RegQueryValueExW( key, L"YesterDeskNtScreenColors", 0, NULL, NULL, NULL ))
+             RegQueryValueExW( key, L"YesterdeskNtScreenColors", 0, NULL, NULL, NULL ))
              config->attr = 0x0007;
  
 +        /* ReactOS's property sheet does not write shortcuts: what it saved in the registry is newer */

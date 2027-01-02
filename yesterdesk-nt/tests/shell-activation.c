@@ -32,7 +32,7 @@ static void pump(DWORD duration)
 static HWND own(unsigned slot, DWORD ex, HWND owner)
 {
     static const WCHAR *titles[COUNT]={L"App A",L"Other app",L"Owned tool",L"Unowned tool",L"Owned app B",L"Dialog D"};
-    windows[slot]=CreateWindowExW(ex,L"YesterDeskNtActivationFixture",titles[slot],
+    windows[slot]=CreateWindowExW(ex,L"YesterdeskNtActivationFixture",titles[slot],
         WS_OVERLAPPEDWINDOW|WS_VISIBLE,100+(int)slot*30,100+(int)slot*25,320,180,
         owner,NULL,GetModuleHandleW(NULL),NULL);
     return windows[slot];
@@ -40,7 +40,7 @@ static HWND own(unsigned slot, DWORD ex, HWND owner)
 int wmain(void)
 {
     WNDCLASSW wc={0}; HWND observer; unsigned before; BOOL ok=TRUE, result;
-    wc.lpfnWndProc=proc; wc.hInstance=GetModuleHandleW(NULL); wc.lpszClassName=L"YesterDeskNtActivationFixture";
+    wc.lpfnWndProc=proc; wc.hInstance=GetModuleHandleW(NULL); wc.lpszClassName=L"YesterdeskNtActivationFixture";
     if (!RegisterClassW(&wc)) return 2;
     shell_message=RegisterWindowMessageW(L"SHELLHOOK");
     observer=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Observer",WS_POPUP,0,0,1,1,NULL,NULL,wc.hInstance,NULL);

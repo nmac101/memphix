@@ -37,7 +37,7 @@ inline std::function<void(const std::vector<std::string> &)> dropped; // instead
 inline bool bare = false; // the desktop session: a window of Windows alone, without the bars
 inline int bar_height = 0; // the session in a window has the menu bar above the screen of Windows
 inline GtkWidget *bar_window = nullptr;
-inline const char *Name() { return bare ? "YesterDesk" : "Neo98"; }
+inline const char *Name() { return bare ? "Yesterdesk" : "Neo98"; }
 inline bool updating = false, seamless = false, embedded = false;
 // The shell covers the screen (GDK_WINDOW_STATE_FULLSCREEN, as the window
 // manager has made it, not as asked).
@@ -528,7 +528,7 @@ inline bool Create(SDL_Window *window)
     {
         int screen = 0; SDL_GetWindowSize(window, &screen, nullptr);
         bar_window = gtk_window_new(GTK_WINDOW_POPUP);
-        gtk_window_set_title(GTK_WINDOW(bar_window), "YesterDesk");
+        gtk_window_set_title(GTK_WINDOW(bar_window), "Yesterdesk");
         gtk_widget_set_size_request(menu_bar, screen, bar_height);
         gtk_container_add(GTK_CONTAINER(bar_window), menu_bar);
         gtk_window_move(GTK_WINDOW(bar_window), 0, 0);

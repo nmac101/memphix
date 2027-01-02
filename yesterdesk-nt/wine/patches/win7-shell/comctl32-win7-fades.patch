@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] comctl32: Buttons and drop-down lists fade between states in Windows 7's look
 
 Purpose: Windows 7's buttons, check boxes, radio buttons, split buttons,
@@ -98,7 +98,7 @@ index 4350372..47e3da0 100644
 @@ -96,10 +96,9 @@ typedef struct _BUTTON_INFO
          HANDLE  image; /* Duplicated handle used for drawing. */
      } u;
-     BOOL             start_button; /* the external taskbar's Start button (YesterDeskNtStartButton) */
+     BOOL             start_button; /* the external taskbar's Start button (YesterdeskNtStartButton) */
 -    DWORD            pulse_start; /* Windows 7's default button: when it began to pulse, or 0 */
 +    int              painted_state; /* Windows 7: the themed state that shows or that a fade leads to, or 0 */
  } BUTTON_INFO;

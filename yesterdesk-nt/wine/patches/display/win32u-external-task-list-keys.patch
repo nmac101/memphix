@@ -12,7 +12,7 @@ Change: when a key message is removed from the queue, a Windows key
 release after its press with no other key message in between, and with
 no other key still down, and a Ctrl+Esc press (without Shift or Alt; the
 press is not delivered) post HSHELL_TASKMAN to the windows with the
-YesterDeskNtShellHook property (user32-shell-hook-subscriptions), after handing
+YesterdeskNtShellHook property (user32-shell-hook-subscriptions), after handing
 the foreground to the first one's top-level window: this process has the
 input, and XP's own SetForegroundWindow for the Start menu is refused
 otherwise. A Windows key press counts as new unless one came within the last
@@ -46,7 +46,7 @@ index 4cc7dd2..53a9794 100644
  
 +/* XP opens the task list, its Start menu, for Ctrl+Esc and for a Windows key
 + * pressed and released alone: windows registered with RegisterShellHookWindow
-+ * (the YesterDeskNtShellHook property) get HSHELL_TASKMAN. A hotkey such as Win+R
++ * (the YesterdeskNtShellHook property) get HSHELL_TASKMAN. A hotkey such as Win+R
 + * takes the other key's press away in the server, but its release still
 + * comes here, and a key still held is in the desktop's key state. */
 +static BOOL win_key_down, win_key_alone;

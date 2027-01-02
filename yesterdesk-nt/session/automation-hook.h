@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* What automation.exe asks automation.dll in the program that has a window. */
 #include <windows.h>
-#define AUTOMATION L"YesterDeskAutomation" /* the message and the memory */
+#define AUTOMATION L"YesterdeskAutomation" /* the message and the memory */
 struct automation
 {
     WCHAR what[16];   /* rows, row, select, menu, item, pick, drawn */

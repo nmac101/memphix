@@ -39,10 +39,10 @@ diff --git a/dlls/uxtheme/uxtheme.spec b/dlls/uxtheme/uxtheme.spec
 --- a/dlls/uxtheme/uxtheme.spec
 +++ b/dlls/uxtheme/uxtheme.spec
 @@ -130,3 +130,4 @@
- @ stdcall YesterDeskNtNcHitTest(ptr long long)
- @ stdcall YesterDeskNtTitleBarInfoEx(ptr ptr)
- @ stdcall YesterDeskNtMenuTheme(long ptr ptr long long ptr ptr)
-+@ stdcall YesterDeskNtSetClassicFrame(ptr)
+ @ stdcall YesterdeskNtNcHitTest(ptr long long)
+ @ stdcall YesterdeskNtTitleBarInfoEx(ptr ptr)
+ @ stdcall YesterdeskNtMenuTheme(long ptr ptr long long ptr ptr)
++@ stdcall YesterdeskNtSetClassicFrame(ptr)
 diff --git a/dlls/uxtheme/uxthemedll.h b/dlls/uxtheme/uxthemedll.h
 --- a/dlls/uxtheme/uxthemedll.h
 +++ b/dlls/uxtheme/uxthemedll.h
@@ -64,7 +64,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 + * under a visual style: conhost's console in the XP shell. */
 +static HWND classic_frame;
 +
-+void WINAPI YesterDeskNtSetClassicFrame(HWND hwnd)
++void WINAPI YesterdeskNtSetClassicFrame(HWND hwnd)
 +{
 +    classic_frame = hwnd;
 +}
@@ -178,7 +178,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +        /* Wine's white on black was saved with the other defaults at the first
 +         * console, before the default was Windows' light grey; nobody chose it. */
 +        if (yesterdesk_nt_external_shell() && config->attr == 0x000F &&
-+            RegQueryValueExW( key, L"YesterDeskNtScreenColors", 0, NULL, NULL, NULL ))
++            RegQueryValueExW( key, L"YesterdeskNtScreenColors", 0, NULL, NULL, NULL ))
 +            config->attr = 0x0007;
  
          /* Load app-specific console settings (if any) */
@@ -189,7 +189,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          RegSetValueExW( key, L"ScreenColors", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
 +        /* White in the defaults is the user's choice from here on (see load_config) */
 +        if (save_all && yesterdesk_nt_external_shell())
-+            RegSetValueExW( key, L"YesterDeskNtScreenColors", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
++            RegSetValueExW( key, L"YesterdeskNtScreenColors", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
      }
  
      if (save_all || config->win_width != default_config.win_width ||
@@ -216,7 +216,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +
 +    if (yesterdesk_nt_shell() != YESTERDESK_NT_SHELL_XP) return;
 +    if (!(theme = LoadLibraryW( L"uxtheme.dll" ))) return;
-+    if ((set = (void *)GetProcAddress( theme, "YesterDeskNtSetClassicFrame" ))) set( hwnd );
++    if ((set = (void *)GetProcAddress( theme, "YesterdeskNtSetClassicFrame" ))) set( hwnd );
 +}
 +
  static LRESULT window_create( HWND hwnd, const CREATESTRUCTW *create )

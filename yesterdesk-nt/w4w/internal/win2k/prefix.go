@@ -583,7 +583,7 @@ func (p *prefix) webview(assets string, fresh, refresh bool) {
 	app := `HKCU\Software\Wine\AppDefaults\w2k-explorer.exe\DllOverrides`
 	modules := append([]string{"mshtml"}, webviewDlls...)
 	for _, name := range modules {
-		// Other YesterDeskNt helpers live beside Explorer, so their DLL search
+		// Other YesterdeskNt helpers live beside Explorer, so their DLL search
 		// would see these files before the system directory.
 		if !p.regValuePresent(options, name, 0) {
 			value := "builtin"

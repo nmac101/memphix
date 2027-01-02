@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""YesterDesk was called Memphix until January 2027: moves what a user has from
-then to the new name, once. The registry from before is kept beside the new one."""
+"""Yesterdesk was called Memphix until January 2027: moves what a user has from
+then to the new name, once. Then it was written YesterDesk, up to version 367: that
+name goes too. The registry from before is kept beside the new one."""
 import fcntl
 import os
 from pathlib import Path
@@ -12,7 +13,8 @@ import sys
 # In Windows the folder of its icons has a name as long as before, which shortcuts need.
 SAME = ((b'WINDOWS\\MEMPHIX', b'WINDOWS\\YDESK98'),
         ('WINDOWS\\MEMPHIX'.encode('utf-16-le'), 'WINDOWS\\YDESK98'.encode('utf-16-le')))
-NAMES = ((b'MEMPHIXU.DLL', b'YDESKU.DLL'), (b'Memphix', b'YesterDesk'), (b'memphix', b'yesterdesk'))
+NAMES = ((b'MEMPHIXU.DLL', b'YDESKU.DLL'), (b'Memphix', b'Yesterdesk'), (b'memphix', b'yesterdesk'))
+SPELLED = ((b'YesterDesk', b'Yesterdesk'),)
 SIGNATURE = b'NEO98REG1'
 
 
@@ -22,10 +24,10 @@ def renamed(data, names=SAME + NAMES):
     return data
 
 
-def registry(data):
+def registry(data, same=SAME, names=NAMES):
     """The journal of src/registry_persist.cpp with the new name in keys, names and texts."""
     if not data.startswith(SIGNATURE):
-        raise ValueError('not a registry of YesterDesk')
+        raise ValueError('not a registry of Yesterdesk')
     out, at = bytearray(SIGNATURE), len(SIGNATURE)
 
     def take(count):
@@ -41,12 +43,12 @@ def registry(data):
             raise ValueError('the registry has a change of an unknown kind')
         out += kind
         for _ in range(2 if kind[0] >= 3 else 1):
-            text = renamed(take(int.from_bytes(take(2), 'little')))
+            text = renamed(take(int.from_bytes(take(2), 'little')), same + names)
             out += len(text).to_bytes(2, 'little') + text
         if kind[0] == 3:
             form = take(4)
             value = take(int.from_bytes(take(4), 'little'))
-            value = renamed(value, SAME + NAMES if form[0] in (1, 2, 7) else SAME)
+            value = renamed(value, same + names if form[0] in (1, 2, 7) else same)
             out += form + len(value).to_bytes(4, 'little') + value
     return bytes(out)
 
@@ -69,14 +71,31 @@ def rewrite(path, change=renamed):
         os.replace(new, path)
 
 
+def not_running(machines):
+    if (lock := machines / 'Windows98.host-lock').exists():
+        with open(lock, 'rb+') as file:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def spelled(home):
+    """The classes of files in the registry are compared with their case."""
+    pointers = home / '.icons/YesterDesk'  # each session has made it
+    if not pointers.is_dir():
+        return
+    if (journal := home / '.yesterdesk/Windows98.registry').exists():
+        not_running(journal.parent)
+        if not (kept := journal.with_name(journal.name + '.367')).exists():
+            shutil.copy2(journal, kept)
+        rewrite(journal, lambda data: registry(data, (), SPELLED))
+    shutil.rmtree(pointers)  # last: until then this starts over; the session makes them again
+
+
 def main(home):
     old, new = home / '.memphix', home / '.yesterdesk'
     if not old.is_dir() or new.exists():
         return
-    if (lock := old / 'Windows98.host-lock').exists():
-        with open(lock, 'rb+') as file:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.lockf(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    not_running(old)
     journal, windows = old / 'Windows98.registry', old / 'Windows98/WINDOWS'
     if journal.exists():
         if not (kept := old / 'Windows98.registry.memphix').exists():
@@ -95,7 +114,7 @@ def main(home):
             rewrite(path)
     (windows / 'SYSTEM/MEMPHIXU.DLL').unlink(missing_ok=True)
     moves = [(windows / 'MEMPHIX', windows / 'YDESK98')]
-    moves += [(path, path.with_name(path.name.replace('memphix', 'yesterdesk').replace('Memphix', 'YesterDesk')))
+    moves += [(path, path.with_name(path.name.replace('memphix', 'yesterdesk').replace('Memphix', 'Yesterdesk')))
               for folder, pattern in ((config, 'memphix*'), (cache, 'memphix*'), (data / 'sounds', 'Memphix'), (data / 'icons', 'Memphix*'),
                                       (home / '.icons', 'Memphix*'), (home / '.themes', 'Memphix*')) for path in folder.glob(pattern)]
     for before, after in [*moves, (old, new)]:  # the folder of Windows last: until then this starts over
@@ -106,5 +125,6 @@ def main(home):
 if __name__ == '__main__':
     try:
         main(Path.home())
+        spelled(Path.home())
     except (OSError, ValueError) as error:
-        sys.exit(f'The files of Memphix could not be taken over: {error}. Nothing is lost: they are in ~/.memphix.')
+        sys.exit(f'The files of an earlier version could not be taken over: {error}. Nothing is lost: they are where they were.')

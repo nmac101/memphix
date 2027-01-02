@@ -663,7 +663,7 @@ static void show(void)
     Cursor arrow = XcursorLibraryLoadCursor(d, "left_ptr");
     window = XCreateWindow(d, root, 0, top, w, height, 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect | CWBackPixmap | CWCursor,
                            &(XSetWindowAttributes){.override_redirect = True, .background_pixmap = None, .cursor = arrow});
-    XStoreName(d, window, "YesterDesk Dock");
+    XStoreName(d, window, "Yesterdesk Dock");
     shown = cairo_xlib_surface_create(d, window, DefaultVisual(d, screen), width, height);
     XMapRaised(d, window);
     /* The logon below it may hold them for a moment (an open list). */

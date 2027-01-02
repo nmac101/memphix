@@ -37,7 +37,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, DPI 
   - providers for sharing and accounts (`linuxshare.c`, `linuxaccounts.c`)
   - the entry point of "ユーザー アカウント" (User Accounts) (`linuxusers.c`)
 - `resources/`: the project's own icons (the .iso icon and so on).
-- `package/`: builds what goes into the YesterDesk package (`build.sh`). See [README.md](../README.md).
+- `package/`: builds what goes into the Yesterdesk package (`build.sh`). See [README.md](../README.md).
 - `localres/`, `.local/`: ISOs, extracted files, prefixes, builds, logs and screenshots. **Git does not track these folders.**
 
 ## Checks before a commit

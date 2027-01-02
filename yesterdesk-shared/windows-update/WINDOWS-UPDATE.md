@@ -2,7 +2,7 @@
 
 **Start > Windows Update** opens `http://windowsupdate.microsoft.com` in
 Internet Explorer, as Windows 98 did. In the sessions of Windows 98 (yesterdesk-9x)
-and XP (yesterdesk-nt) YesterDesk itself answers that address, and the updates are those of the Linux packages of the
+and XP (yesterdesk-nt) Yesterdesk itself answers that address, and the updates are those of the Linux packages of the
 computer: of Debian's `apt` and of Flatpak, whichever are there.
 
 ## How Windows 98 did it
@@ -10,7 +10,7 @@ computer: of Debian's `apt` and of Flatpak, whichever are there.
 `WUPDMGR.EXE` only opened the address. The site was plain HTML with script; the
 work was done by an ActiveX control the pages called `Wuv3is`
 (`{CEBC955E-58AF-11D2-A30A-00A0C903492B}`): it gave them the catalogue as a
-table, took the choices, installed them and told how it went. YesterDesk keeps this
+table, took the choices, installed them and told how it went. Yesterdesk keeps this
 division:
 
 | Part | What it does |
@@ -21,7 +21,7 @@ division:
 | `server` | serves the pages, and answers the control from `apt` and `flatpak` |
 | `update.c` | `YDESKU.DLL` (`update.dll` for XP), a control with the methods of `Wuv3is`, and the progress window |
 | `pages/` | what the site has, by its addresses: the original pages of version 3.1, which are Microsoft's (`README.txt` there) |
-| `unbranded/` | pages of YesterDesk's own in their manner |
+| `unbranded/` | pages of Yesterdesk's own in their manner |
 
 The addresses are those of Microsoft's site, as the Internet Archive has them. The
 home page `http://windowsupdate.microsoft.com/` has a frame with
@@ -63,10 +63,10 @@ is to be edited:
 - `v3.windowsupdaterestored.com` in the text of a page is read as
   `windowsupdate.microsoft.com`, and its other versions as Microsoft's `v4.` and so on.
 - Programs (`.cab`, `.exe`, `.dll`...) are not given out. The control is the one
-  of YesterDesk, under the class of Microsoft's and under that of Windows Update
+  of Yesterdesk, under the class of Microsoft's and under that of Windows Update
   Restored (`{93DBD055-B6A6-4E26-922C-B3B1D567ADA0}`).
 
-To have YesterDesk's own pages, copy the files of `unbranded` there.
+To have Yesterdesk's own pages, copy the files of `unbranded` there.
 
 A change to a page shows with the next Refresh in Internet Explorer. With
 `YESTERDESK_UPDATE_LOG=1` in the environment of the session, the log has every request

@@ -48,7 +48,7 @@ int wmain(void)
     BOOL enabled=GetEnvironmentVariableW(L"YESTERDESK_NT_EXTERNAL_SHELL",NULL,0)>0;
     WNDCLASSW cls={0};HWND hwnd;HDC screen,dc;HBITMAP bitmap,old_bitmap;HFONT font,old_font;
     BITMAPINFO info={0};LOGFONTW lf={0};HTHEME theme;
-    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterDeskNtThemeShadow";
+    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterdeskNtThemeShadow";
     if(!RegisterClassW(&cls))return 2;
     hwnd=CreateWindowW(cls.lpszClassName,L"Theme shadow",WS_OVERLAPPEDWINDOW,0,0,420,160,NULL,NULL,cls.hInstance,NULL);
     screen=GetDC(hwnd);dc=CreateCompatibleDC(screen);theme=OpenThemeData(hwnd,L"Window");if(!theme)return 2;

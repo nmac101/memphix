@@ -219,7 +219,7 @@ index d4b51a9..af16962 100644
  BOOL WINAPI DrawAnimatedRects( HWND hwnd, INT idAni, const RECT* lprcFrom, const RECT* lprcTo )
  {
 -    FIXME("(%p,%d,%p,%p): stub\n",hwnd,idAni,lprcFrom,lprcTo);
-+    static const WCHAR class_name[] = L"YesterDeskNtCaptionAnimation";
++    static const WCHAR class_name[] = L"YesterdeskNtCaptionAnimation";
 +    static const int duration = 200, frames = 12;
 +    /* The caption colour behind the first frame, rather than black. */
 +    WNDCLASSW wc = {.lpfnWndProc = animation_proc, .lpszClassName = class_name,

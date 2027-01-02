@@ -21,7 +21,7 @@ static HICON stock(LPCWSTR id,int size)
 int wmain(void)
 {
     HMODULE module=LoadLibraryW(L"uxtheme.dll");
-    draw_nc draw=(draw_nc)(void*)GetProcAddress(module,"YesterDeskNtDrawNonClient");
+    draw_nc draw=(draw_nc)(void*)GetProcAddress(module,"YesterdeskNtDrawNonClient");
     HDC screen=GetDC(NULL),base=CreateCompatibleDC(screen),actual=CreateCompatibleDC(screen),expected=CreateCompatibleDC(screen);
     HBITMAP bitmaps[3];HWND baseline;WNDCLASSEXW wc={0};int i,x,y,failed=0,width=GetSystemMetrics(SM_CXSMICON),height=GetSystemMetrics(SM_CYSMICON);
     int left=GetSystemMetrics(SM_CXFRAME)+2;

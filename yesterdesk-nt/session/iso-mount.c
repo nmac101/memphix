@@ -20,7 +20,7 @@
  * attached to a loop device and mounted by udisksd: a CD read-only, so Wine's
  * mountmgr.sys, which follows UDisks2, makes it a CD drive; a floppy as vfat and
  * writable when its file is, for linux-launch.exe to make drive A: of. There is
- * one drive for each of the two, as in YesterDesk for Windows 98: a new image takes
+ * one drive for each of the two, as in Yesterdesk for Windows 98: a new image takes
  * the place of the last one. An image that is in a drive already stays there.
  * $XDG_RUNTIME_DIR/yesterdesk-nt-cd and -floppy say what is in them: the loop
  * device, the file that it had then, and the image.

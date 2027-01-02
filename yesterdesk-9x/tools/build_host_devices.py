@@ -261,7 +261,7 @@ def desktop_agent(out, env):
 
 # Above any version a page asks for, so that Internet Explorer never fetches another.
 UPDATE_RC = CAMERA_RC.replace('1 ICON "camera.ico"\n', '').replace('1,0,0,0', '9,0,0,0').replace('"1.0"', '"9.0"').replace('FILETYPE 0x1', 'FILETYPE 0x2') \
-    .replace('"Microsoft"', '"YesterDesk"').replace('CAMERA.EXE', 'YDESKU.DLL').replace('CAMERA', 'YDESKU').replace('"Video Camera"', '"YesterDesk"').replace('"Camera"', '"Windows Update control"')
+    .replace('"Microsoft"', '"Yesterdesk"').replace('CAMERA.EXE', 'YDESKU.DLL').replace('CAMERA', 'YDESKU').replace('"Video Camera"', '"Yesterdesk"').replace('"Camera"', '"Windows Update control"')
 
 
 def update_control(out, env):

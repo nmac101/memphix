@@ -74,7 +74,7 @@ How it works:
 - conhost applies the returned font, colors, size, position, history and so on to the window.
 - The console keeps running while the dialog is open.
 - The settings are saved in the same registry values as Windows.
-- `YesterDeskNtFontPixels` marks that the font size was written in pixels.
+- `YesterdeskNtFontPixels` marks that the font size was written in pixels.
 - Settings of a window opened from a shortcut are also saved to the registry, not to the .lnk file.
 - In a Wine prefix without console.dll, the Wine dialog is used as before.
 

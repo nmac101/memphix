@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The login screen of YesterDesk, a display manager (LOGIN-SCREEN.md):
+"""The login screen of Yesterdesk, a display manager (LOGIN-SCREEN.md):
 starts the X server and in it the logon of one Windows, with the Dock to choose
 another, asks PAM about the password and runs the session of the user.
   yesterdesk-dm --enable    be the login screen of this computer from its next start
@@ -373,7 +373,7 @@ def unmount():
 
 def throwaway_windows():
     """The kept Windows to write to, until the login screen is gone."""
-    # Of this version of YesterDesk, which may be newer than the kept Windows.
+    # Of this version of Yesterdesk, which may be newer than the kept Windows.
     shutil.copyfile(APP / 'share/neo98/YDESKL.DLL', KEPT / 'Windows98/WINDOWS/SYSTEM/MSPWL32.DLL')
     unmount()
     for name in ('drive', 'layer'):
@@ -521,7 +521,7 @@ def one_screen(server, there, name, install, picked, account, who):
     people = users()
     environment = {**LANGUAGE, 'PATH': PATH, 'HOME': str(home), 'DISPLAY': server.display, 'XAUTHORITY': str(home / 'authority'),  # that of the server is for root alone
                    'XDG_RUNTIME_DIR': str(home), 'GDK_BACKEND': 'x11', 'SDL_VIDEODRIVER': 'x11', 'SDL_AUDIODRIVER': 'dummy', 'NO_AT_BRIDGE': '1', 'GSETTINGS_BACKEND': 'memory',
-                   'XCURSOR_PATH': f'{home}/.icons:/usr/share/icons', 'XCURSOR_THEME': 'YesterDesk', 'XCURSOR_SIZE': '32', 'YESTERDESK_CONFIG': str(home),
+                   'XCURSOR_PATH': f'{home}/.icons:/usr/share/icons', 'XCURSOR_THEME': 'Yesterdesk', 'XCURSOR_SIZE': '32', 'YESTERDESK_CONFIG': str(home),
                    'NEO98_SETTINGS_FILE': str(home / 'settings.ini'), 'YESTERDESK_LOGON': ''.join(name + '\n' for name in people), 'YESTERDESK_LOGON_PRIMARY': primary_logon(people[0]) if people else '', 'YESTERDESK_LOGON_SOCKET': str(theirs.fileno())}
     cookie(home / 'authority', server.display, server.cookie, env=environment, **who)
     subprocess.run(['xsetroot', '-solid', '#008080' if name == 'win98' and not install else '#000000'], env=environment, **who)
@@ -605,7 +605,7 @@ def split_registry(journal):
 
 def new_user():
     """The registry of a user as after Setup: that is in USER.DAT."""
-    # shortcut: a Windows that was not installed by YesterDesk has its old user in
+    # shortcut: a Windows that was not installed by Yesterdesk has its old user in
     # USER.DAT; when somebody with one wants guests.
     out = []
     text = lambda value: len(value).to_bytes(2, 'little') + value
@@ -725,7 +725,7 @@ def prepare_guests(command):
         end = time.monotonic() + 240
         while time.monotonic() < end and not os.waitid(os.P_PID, session, os.WEXITED | os.WNOHANG | os.WNOWAIT):
             time.sleep(.5)
-            # The last that YesterDesk does at a start.
+            # The last that Yesterdesk does at a start.
             log_file = top / 'home/.xsession-errors'
             if log_file.exists() and b'NEO98 HOST desktop programs=' in log_file.read_bytes():
                 time.sleep(5)
@@ -854,12 +854,12 @@ def enable():
     CHOSEN.parent.mkdir(exist_ok=True)
     CHOSEN.write_text('/usr/sbin/yesterdesk-dm\n')
     subprocess.run(['systemctl', 'enable', '--force', '--quiet', 'yesterdesk-dm.service'], check=True)
-    print('YesterDesk is the login screen from the next start of the computer. Undo: sudo yesterdesk-dm --disable')
+    print('Yesterdesk is the login screen from the next start of the computer. Undo: sudo yesterdesk-dm --disable')
 
 
 def disable():
     if not ours():
-        print('YesterDesk is not the login screen.')
+        print('Yesterdesk is not the login screen.')
         return
     try:
         before = json.loads((STATE / 'before').read_text())

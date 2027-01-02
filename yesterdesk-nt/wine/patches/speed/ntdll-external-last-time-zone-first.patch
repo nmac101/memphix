@@ -7,7 +7,7 @@ ntdll opened the zones of the registry one after another, in the order of
 their names, until one matched the system's: about 1000 requests to the
 server for Tokyo, of the 1150 that a small program makes.
 Change: the search's input (year, bias, dates, name) and the zone it found
-are kept in the registry (TimeZoneInformation, YesterDeskNtLastZone). The same
+are kept in the registry (TimeZoneInformation, YesterdeskNtLastZone). The same
 input tries that zone first, with the same checks; if they fail, or if the
 input is another, all zones are searched as before.
 Evidence: tests/time-zone-lookup.sh: 28 zones, each after another one and

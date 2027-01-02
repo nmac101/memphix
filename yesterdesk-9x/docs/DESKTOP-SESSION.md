@@ -1,6 +1,6 @@
 # The desktop session
 
-YesterDesk is Neo98 as the desktop of an X11 session. The desktop, the windows'
+Yesterdesk is Neo98 as the desktop of an X11 session. The desktop, the windows'
 frames, the taskbar, the Start menu and the tray are those of Windows 98; Linux
 programs run beside the Windows ones and appear in all of them. There is no
 other window manager: Windows places, stacks, moves and sizes every window.
@@ -22,16 +22,16 @@ sudo build/Neo98.AppDir/usr/share/yesterdesk/install.sh --remove   # and away ag
 ```
 
 Choose **Windows 98** as the session on the login screen, or use the one of
-YesterDesk ([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md)). Without a
+Yesterdesk ([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md)). Without a
 drive C: Setup opens first and puts it in `~/.yesterdesk/Windows98`, unless you type
 another folder. One that is already installed stays where it is, also the one of
-Neo98 (`~/.local/share/neo98/Machines/Windows98`). Do not use it in Neo98 and YesterDesk at once.
+Neo98 (`~/.local/share/neo98/Machines/Windows98`). Do not use it in Neo98 and Yesterdesk at once.
 
 Setup fills the screen in the text mode of DOS and is used by keyboard. Choose
 the ISO of Windows 98 SE (also inside a ZIP or 7z), or a folder or ZIP with an
 installed Windows 98, then type the product key and the folder for drive C:.
 An ISO needs cabextract and nasm: Windows' own Setup engine installs it inside
-YesterDesk, with a gauge and the files it copies. It has to be the CD that came with a
+Yesterdesk, with a gauge and the files it copies. It has to be the CD that came with a
 PC (OEM). The monitor is in 720x400, if it has this mode (else 640x480; the picture is never enlarged), and in its usual one again
 afterwards. Keys that do nothing beep: from the PC speaker, which `install.sh` lets the
 user at the computer sound, or else from the sound card. Sticks and disks have to be
@@ -39,7 +39,7 @@ mounted already. F3 leaves Setup and ends the session.
 
 ## In a window
 
-**YesterDesk in a window** in the menu of another desktop, or
+**Yesterdesk in a window** in the menu of another desktop, or
 
 ```sh
 /opt/yesterdesk/usr/share/yesterdesk/yesterdesk-session --window            # 1024x768
@@ -75,7 +75,7 @@ login session, so use only one of them at a time. 3D is drawn by the processor.
 - **Tray.** Icons of the StatusNotifierItem kind (AppIndicator, KDE, Qt,
   Electron) appear beside the Windows ones, with their menus. Icons of
   the older XEmbed kind are there too; their menu is the program's own.
-- **YesterDesk icon.** The window with a penguin in the tray has the menu of YesterDesk: open a program
+- **Yesterdesk icon.** The window with a penguin in the tray has the menu of Yesterdesk: open a program
   or a disc image, DOS settings, restart Windows (also in safe mode), MIDI, the
   frame rate limit of games, serial ports, network. Seamless mode of the plain host has the same icon, in the tray of the
   desktop around it, if that shows StatusNotifierItem icons.
@@ -245,16 +245,16 @@ loses little.
   painted again keeps its old picture on the monitor until it has painted, for a
   second at most (`veils`); Windows itself flickers there.
 - **Pointers.** The pointers of Windows, those of the chosen scheme, are written
-  to `~/.icons/YesterDesk` as an X cursor theme, and Linux programs get it through
+  to `~/.icons/Yesterdesk` as an X cursor theme, and Linux programs get it through
   `XCURSOR_THEME`, and by the resource `Xcursor.theme` of the X server, the only
   one that Qt 6 reads. A scheme chosen in the Control Panel shows in open programs
   too, when the pointer next enters a window; animated ones move there, and pointer trails follow them.
   A drag shows the pointers of `OLE32.DLL`: move, copy, link and not here.
   While a window is dragged, the pointer stops at the taskbar, as in Windows.
 - **Controls, colours and fonts.** GTK 2, 3 and 4 get a theme made of the user's
-  scheme (`~/.themes/YesterDesk-*`, named by XSETTINGS), Qt 5 and 6 their own
+  scheme (`~/.themes/Yesterdesk-*`, named by XSETTINGS), Qt 5 and 6 their own
   "Windows" style with its colours (`kdeglobals`) and, in the package, the style
-  YesterDesk over it (`yesterdesk-shared/look/qt_style.cpp`), which has the measures of
+  Yesterdesk over it (`yesterdesk-shared/look/qt_style.cpp`), which has the measures of
   Windows. The check boxes, radio buttons and sliders of both are drawn from the
   dots in `yesterdesk-shared/look/control_art.h`. Both have the fonts of drive C: (`fonts.conf`),
   never smoothed, because Windows 98 has no ClearType. The font of message boxes also serves programs that ask for
@@ -269,10 +269,10 @@ loses little.
   Display Properties shows in open GTK programs at once and in Qt programs when
   they next start. Programs made with libadwaita take no themes, one with
   a Qt of its own that is older than that of the package looks like Fusion, and a
-  `~/.config/kdeglobals` of Plasma comes before the one of YesterDesk.
+  `~/.config/kdeglobals` of Plasma comes before the one of Yesterdesk.
 - **Icons.** Folders, files, drives, toolbars and messages of GTK and Qt
   programs, and plain tools such as a calculator or a terminal, have the icons
-  in the user's own Windows (`~/.local/share/icons/YesterDesk-Icons`, written at
+  in the user's own Windows (`~/.local/share/icons/Yesterdesk-Icons`, written at
   every start). A logo Windows has none for is redrawn in its manner: hard
   edges, a dither of few colours, dark outline. What neither covers comes from
   the user's own icon theme.

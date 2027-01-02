@@ -1474,7 +1474,7 @@ index 0000000..9bef5f8
 +
 +HWND navbar7_create(HWND parent, UINT id, IExplorerBrowser *browser)
 +{
-+    static const WCHAR class_name[] = L"YesterDeskNtNavigationBar";
++    static const WCHAR class_name[] = L"YesterdeskNtNavigationBar";
 +    WNDCLASSW wc = { CS_DBLCLKS, navbar_proc, 0, sizeof(void *), COMDLG32_hInstance, NULL, NULL, NULL, NULL, class_name };
 +    struct navbar *bar;
 +    int i;

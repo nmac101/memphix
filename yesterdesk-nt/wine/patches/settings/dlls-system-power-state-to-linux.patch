@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] ntdll, kernel32, powrprof: SetSystemPowerState and NtInitiatePowerAction put Linux to sleep
 
 Purpose: programs that put the computer to standby or hibernate it with

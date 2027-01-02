@@ -38,8 +38,8 @@
 #define VERSION 9
 #define STATE "drive_c/xp/linux-apps"
 #define WINDOWS_STATE "C:\\xp\\linux-apps"
-#define ISO_CLASS "YesterDeskNt.DiscImage"
-#define DESKTOP_CLASS "YesterDeskNt.DesktopEntry"
+#define ISO_CLASS "YesterdeskNt.DiscImage"
+#define DESKTOP_CLASS "YesterdeskNt.DesktopEntry"
 #define LINUX_TERMINAL "{8524E83F-A4B4-4B25-8120-520029CC6172}"
 #define LINUX_RUN "{3BD1F6A4-52C7-4E0B-8D5E-961A7C40E2B8}"
 #define EXPLORER "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\"
@@ -445,12 +445,12 @@ static int install(const char *prefix, const char *wine)
             bool disc[G_N_ELEMENTS(DISC_TYPES)];
             for (size_t i = 0; i < G_N_ELEMENTS(DISC_TYPES); i++) {
                 char *class = class_of(prefix, wine, DISC_TYPES[i]);
-                disc[i] = !*class || !strcmp(class, ISO_CLASS);
+                disc[i] = !*class || !g_ascii_strcasecmp(class, ISO_CLASS);
                 g_free(class);
             }
             char *desktop = class_of(prefix, wine, ".desktop");
             char *text = registry(disc,
-                                  !*desktop || !strcmp(desktop, DESKTOP_CLASS), lang);
+                                  !*desktop || !g_ascii_strcasecmp(desktop, DESKTOP_CLASS), lang);
             char *run = run_registry(win7_shell(prefix));
             if (!regedit(prefix, wine, text, BOTH_VIEWS) ||
                 !regedit(prefix, wine, run, win7_shell(prefix) ? NATIVE_VIEW : VIEW_32))

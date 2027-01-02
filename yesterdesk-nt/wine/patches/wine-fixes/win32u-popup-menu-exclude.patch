@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] win32u: TrackPopupMenuEx keeps the menu off the excluded rectangle
 
 Purpose: the menu of a toolbar's drop-down button near the bottom of the

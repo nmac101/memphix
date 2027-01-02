@@ -38,9 +38,9 @@ frame in both, XP's with the big close button's image on it, and the
 classic hit regions (a 25 pixel wide close button, the caption's bottom
 row HTNOWHERE).
 Change: uxtheme notes XP's CaptionBarHeight and SmCaptionBarWidth
-(YesterDeskNtCaptionButtonWidth, YesterDeskNtSmCaptionButtonWidth) and Windows
-7's close button image sizes (YesterDeskNtCaptionButtonImage,
-YesterDeskNtSmCaptionButtonImage, MAKELONG(cx, cy)) in the theme manager's
+(YesterdeskNtCaptionButtonWidth, YesterdeskNtSmCaptionButtonWidth) and Windows
+7's close button image sizes (YesterdeskNtCaptionButtonImage,
+YesterdeskNtSmCaptionButtonImage, MAKELONG(cx, cy)) in the theme manager's
 key while a style is active; user32's GetSystemMetrics and
 SystemParametersInfoW give the widths from them. Applying a Windows 7
 style no longer stores the small caption width. uxtheme draws an XP or
@@ -107,8 +107,8 @@ diff --git a/dlls/user32/sysparams.c b/dlls/user32/sysparams.c
 +    static const WCHAR key_name[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager";
 +    static const WCHAR *names[4] =
 +    {
-+        L"YesterDeskNtCaptionButtonWidth", L"YesterDeskNtSmCaptionButtonWidth",     /* XP's widths at 96 DPI */
-+        L"YesterDeskNtCaptionButtonImage", L"YesterDeskNtSmCaptionButtonImage",     /* Windows 7's MAKELONG(cx, cy) */
++        L"YesterdeskNtCaptionButtonWidth", L"YesterdeskNtSmCaptionButtonWidth",     /* XP's widths at 96 DPI */
++        L"YesterdeskNtCaptionButtonImage", L"YesterdeskNtSmCaptionButtonImage",     /* Windows 7's MAKELONG(cx, cy) */
 +    };
 +    static DWORD read_tick, values[4];
 +    static BOOL read;
@@ -312,13 +312,13 @@ diff --git a/dlls/uxtheme/system.c b/dlls/uxtheme/system.c
 +{
 +    static const struct { int id; const WCHAR *name; } widths[] =
 +    {
-+        {TMT_CAPTIONBARHEIGHT, L"YesterDeskNtCaptionButtonWidth"},
-+        {TMT_SMCAPTIONBARWIDTH, L"YesterDeskNtSmCaptionButtonWidth"},
++        {TMT_CAPTIONBARHEIGHT, L"YesterdeskNtCaptionButtonWidth"},
++        {TMT_SMCAPTIONBARWIDTH, L"YesterdeskNtSmCaptionButtonWidth"},
 +    };
 +    static const struct { int part; const WCHAR *name; } images[] =
 +    {
-+        {WP_CLOSEBUTTON, L"YesterDeskNtCaptionButtonImage"},
-+        {WP_SMALLCLOSEBUTTON, L"YesterDeskNtSmCaptionButtonImage"},
++        {WP_CLOSEBUTTON, L"YesterdeskNtCaptionButtonImage"},
++        {WP_SMALLCLOSEBUTTON, L"YesterdeskNtSmCaptionButtonImage"},
 +    };
 +    PTHEME_PROPERTY tp;
 +    PTHEME_CLASS window = NULL;
@@ -449,7 +449,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
  
  static void themed_caption_geometry(HWND hwnd, HTHEME theme, RECT *caption, RECT buttons[3]);
 +static BOOL themed_tool_window(DWORD exstyle);
- BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target);
+ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target);
  static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint);
  
 @@ -127,7 +128,7 @@ static void caption_region_update(HWND hwnd, HTHEME theme, const RECT *caption,
@@ -523,7 +523,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
      buttons[0].right = window.right - border_x - 2;
      buttons[0].left = buttons[0].right - width;
      buttons[0].bottom = caption->bottom - padding;
-@@ -387,9 +416,11 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -387,9 +416,11 @@ LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      POINT point = {(short)LOWORD(coordinates), (short)HIWORD(coordinates)};
      HTHEME theme;
      int border_x, border_y, left, margin;
@@ -536,7 +536,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
      theme = OpenThemeDataForDpi(NULL, L"Window", GetDpiForWindow(hwnd));
      if (!theme) return original;
      themed_caption_geometry(hwnd, theme, &caption, buttons);
-@@ -409,11 +440,15 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -409,11 +440,15 @@ LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      buttons[2].left -= margin;
      buttons[0].top = buttons[1].top = buttons[2].top = border_y;
      buttons[0].bottom = buttons[1].bottom = buttons[2].bottom = caption.bottom;
@@ -555,7 +555,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
      if (!(style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) && (exstyle & WS_EX_CONTEXTHELP))
          return PtInRect(&buttons[1], point) ? HTHELP : HTCAPTION;
      if (style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
-@@ -444,7 +479,7 @@ BOOL WINAPI YesterDeskNtCaptionBand(HWND hwnd, RECT *band)
+@@ -444,7 +479,7 @@ BOOL WINAPI YesterdeskNtCaptionBand(HWND hwnd, RECT *band)
      int border_y;
  
      if (!yesterdesk_nt_external_shell() || (style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD) ||
@@ -564,7 +564,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
          return FALSE;
      if (!(theme = OpenThemeDataForDpi(NULL, L"Window", GetDpiForWindow(hwnd)))) return FALSE;
      GetWindowRect(hwnd, &window);
-@@ -454,7 +489,9 @@ BOOL WINAPI YesterDeskNtCaptionBand(HWND hwnd, RECT *band)
+@@ -454,7 +489,9 @@ BOOL WINAPI YesterdeskNtCaptionBand(HWND hwnd, RECT *band)
      border_y = GetSystemMetrics(style & WS_THICKFRAME ? SM_CYFRAME : SM_CYDLGFRAME);
      themed_caption_geometry(hwnd, theme, band, buttons);
      /* As draw_non_client stretches the caption image. */

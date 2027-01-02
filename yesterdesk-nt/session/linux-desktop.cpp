@@ -285,7 +285,7 @@ static void sounds()
 {
     std::vector<std::string> keys{"sounds", "0", "0", ""};
     for (const auto &event : SoundTheme::Events) keys.push_back(SoundTheme::Key(event));
-    windows({"--dialog"}, keys, [](std::vector<std::string> files) { SoundTheme::Write("YesterDesk-NT", files); });
+    windows({"--dialog"}, keys, [](std::vector<std::string> files) { SoundTheme::Write("Yesterdesk-NT", files); });
 }
 
 // look.exe wrote these: on or off, the servers, where to go without one, the script.

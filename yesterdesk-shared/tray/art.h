@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-/* The pictures of YesterDesk's tray icon, drawn for it in the 16 colours of
+/* The pictures of Yesterdesk's tray icon, drawn for it in the 16 colours of
  * Windows, for C and C++; '.' is see-through. */
 #ifndef YESTERDESK_TRAY_ART_H
 #define YESTERDESK_TRAY_ART_H

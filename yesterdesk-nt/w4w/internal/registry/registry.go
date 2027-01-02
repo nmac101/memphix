@@ -19,11 +19,11 @@ import (
 const Version = 30
 
 // FontProfile is the key of our opt-in Japanese XP Luna font profile.
-const FontProfile = `HKCU\Software\YesterDeskNt\ThemeProfiles\JapaneseXPLuna`
+const FontProfile = `HKCU\Software\YesterdeskNt\ThemeProfiles\JapaneseXPLuna`
 
 // ClassicFontProfile holds the classic fonts of a new prefix
 // (prefix/theme-settings.c classic-initialize).
-const ClassicFontProfile = `HKCU\Software\YesterDeskNt\ThemeProfiles\XPClassic`
+const ClassicFontProfile = `HKCU\Software\YesterdeskNt\ThemeProfiles\XPClassic`
 
 // RecycleBin is the Recycle Bin's namespace class, a shell extension of itself.
 const RecycleBin = "{645FF040-5081-101B-9F08-00AA002F954E}"
@@ -249,7 +249,7 @@ func Install(run RunFunc, exists ExistsFunc, language string) (err error) {
 	// Japanese XP lays desktop icons out 78px apart (SPI_GETICONMETRICS on the
 	// reference machine); Wine's 75px default wraps labels such as My Computer
 	// that are 74px wide in MS UI Gothic. Seed once, then keep user changes.
-	marker := `HKCU\Software\YesterDeskNt\Profile`
+	marker := `HKCU\Software\YesterdeskNt\Profile`
 	if japanese && !exists(marker, "IconSpacing") {
 		r("reg", "add", `HKCU\Control Panel\Desktop\WindowMetrics`, "/v", "IconSpacing",
 			"/t", "REG_SZ", "/d", "-1170", "/f")

@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <wchar.h>
 
-static const WCHAR key_name[]=L"Software\\YesterDeskNt\\ThemeProfiles\\JapaneseXPLuna";
+static const WCHAR key_name[]=L"Software\\YesterdeskNt\\ThemeProfiles\\JapaneseXPLuna";
 static const WCHAR *names[]={L"CaptionFont",L"SmallCaptionFont",L"MenuFont",L"StatusFont",L"MessageFont",L"IconFont",L"StartFont",L"ClockFont",L"TaskFont"};
 static const int ids[]={TMT_CAPTIONFONT,TMT_SMALLCAPTIONFONT,TMT_MENUFONT,TMT_STATUSFONT,TMT_MSGBOXFONT,TMT_ICONTITLEFONT};
 static int failures;

@@ -144,7 +144,7 @@ static BOOL CALLBACK find_owner(HWND hwnd, LPARAM param)
     struct owner *owner = (struct owner *)param;
     WCHAR name[32];
 
-    if (!GetClassNameW(hwnd, name, 32) || wcscmp(name, L"YesterDeskNtProxy") ||
+    if (!GetClassNameW(hwnd, name, 32) || wcscmp(name, L"YesterdeskNtProxy") ||
         (ULONG_PTR)GetWindowLongPtrW(hwnd, GWLP_USERDATA) != owner->window) return TRUE;
     owner->found = hwnd;
     return FALSE;
@@ -462,9 +462,9 @@ static BOOL CALLBACK tell_setting(HWND hwnd, LPARAM param)
 
 static void settings(void)
 {
-    struct setting source = {L"YesterDeskNtPowerSource",
+    struct setting source = {L"YesterdeskNtPowerSource",
         {{0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}}, sizeof(DWORD), 0}};
-    struct setting percentage = {L"YesterDeskNtBatteryPercentage",
+    struct setting percentage = {L"YesterdeskNtBatteryPercentage",
         {{0xa7ad8041, 0xb45a, 0x4cae, {0x87, 0xa3, 0xee, 0xcb, 0xb4, 0x68, 0xa9, 0xe1}}, sizeof(DWORD), 0}};
     SYSTEM_POWER_STATUS status;
 
@@ -482,7 +482,7 @@ static BOOL CALLBACK tell_session(HWND hwnd, LPARAM event)
     DWORD session = 0;
 
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    if (GetPropW(hwnd, L"YesterDeskNtSessionNotify")) PostMessageW(hwnd, WM_WTSSESSION_CHANGE, (WPARAM)event, session);
+    if (GetPropW(hwnd, L"YesterdeskNtSessionNotify")) PostMessageW(hwnd, WM_WTSSESSION_CHANGE, (WPARAM)event, session);
     return TRUE;
 }
 
@@ -514,7 +514,7 @@ static int power(const WCHAR *name)
  * window) has no say, nor has a hung program. */
 static int saver(const WCHAR *arguments)
 {
-    static const WCHAR asked[] = L"YesterDeskNtSaver";
+    static const WCHAR asked[] = L"YesterdeskNtSaver";
     WCHAR *end;
     BOOL secure = wcstoul(arguments, &end, 10) != 0;
     struct owner linux_window = {wcstoul(end, NULL, 10), NULL};

@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] win32u: TrackMouseEvent for leaving keeps a request to hover
 
 Purpose: the clock of Windows 7 shows its tip, the date.

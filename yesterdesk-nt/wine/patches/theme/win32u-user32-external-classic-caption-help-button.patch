@@ -37,7 +37,7 @@ index 1a188f0c..a41cf0f8 100644
 +    if (!yesterdesk_nt_external_shell()) return FALSE;
      theme = GetModuleHandleW( L"uxtheme.dll" );
      if (!theme) theme = LoadLibraryW( L"uxtheme.dll" );
-     draw = theme ? (void *)GetProcAddress( theme, "YesterDeskNtDrawNonClient" ) : NULL;
+     draw = theme ? (void *)GetProcAddress( theme, "YesterdeskNtDrawNonClient" ) : NULL;
 -    if (draw) draw( hwnd, dc );
 +    return draw && draw( hwnd, dc );
  }

@@ -68,9 +68,9 @@ Build and test scripts download these, but they never end up in the app:
 
 ## Microsoft software
 
-Neo98 contains no Microsoft software. YesterDesk includes one thing of Microsoft's, the
+Neo98 contains no Microsoft software. Yesterdesk includes one thing of Microsoft's, the
 web pages of Windows Update 3.1 (`yesterdesk-shared/windows-update/pages`), as [Windows Update Restored](http://v3.windowsupdaterestored.com)
 serves them. They are (c) Microsoft Corporation, included for preservation and not
-under the license of YesterDesk; no program is among them. The files it needs from Windows, such
+under the license of Yesterdesk; no program is among them. The files it needs from Windows, such
 as system DLLs, fonts and icons, come from the user's own Windows 98 CD, and
 Microsoft's license terms apply to them.

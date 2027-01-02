@@ -121,7 +121,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *cmdline, int 
     class.hInstance = instance;
     class.hCursor = LoadCursorW(0, (WCHAR *)IDC_ARROW);
     class.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-    class.lpszClassName = L"YesterDeskNtContextHelp";
+    class.lpszClassName = L"YesterdeskNtContextHelp";
     RegisterClassW(&class);
     window = CreateWindowExW(WS_EX_DLGMODALFRAME, class.lpszClassName, L"Context help",
                              WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 250, 150, 320, 160, 0, 0, instance, 0);

@@ -98,17 +98,17 @@ class XSettings(unittest.TestCase):
         owner = other.get_selection_owner(other.intern_atom(f'_XSETTINGS_S{other.get_default_screen()}'))
         self.assertEqual(owner.id, window)
         prop = owner.get_full_property(other.intern_atom('_XSETTINGS_SETTINGS'), X.AnyPropertyType)
-        self.assertEqual(decode(bytes(prop.value)), {**wanted, 'Net/SoundThemeName': 'YesterDesk-NT'})
+        self.assertEqual(decode(bytes(prop.value)), {**wanted, 'Net/SoundThemeName': 'Yesterdesk-NT'})
         # The theme of Windows' controls comes later, and changes.
-        lib.xsettings_look(xsettings.connections[0], b'YesterDesk-01234567', b'Tahoma, 9')
+        lib.xsettings_look(xsettings.connections[0], b'Yesterdesk-01234567', b'Tahoma, 9')
         prop = owner.get_full_property(other.intern_atom('_XSETTINGS_SETTINGS'), X.AnyPropertyType)
         now = decode(bytes(prop.value))
-        self.assertEqual((now['Net/ThemeName'], now['Gtk/FontName'], now['Gtk/EnableAnimations']), ('YesterDesk-01234567', 'Tahoma, 9', 0))
+        self.assertEqual((now['Net/ThemeName'], now['Gtk/FontName'], now['Gtk/EnableAnimations']), ('Yesterdesk-01234567', 'Tahoma, 9', 0))
         self.assertNotIn('Net/DoubleClickTime', now)
         # As session/look-theme.cpp tells: theme, font, double-click and caret.
         text = other.intern_atom('_YESTERDESK_NT_LOOK')
         for caret, blinks in ((530, {'Net/CursorBlink': 1, 'Net/CursorBlinkTime': 1060}), (0, {'Net/CursorBlink': 0})):
-            owner.change_property(text, other.intern_atom('UTF8_STRING'), 8, f'YesterDesk-01234567\nTahoma, 9\n400\n{caret}'.encode())
+            owner.change_property(text, other.intern_atom('UTF8_STRING'), 8, f'Yesterdesk-01234567\nTahoma, 9\n400\n{caret}'.encode())
             other.sync()
             for _ in range(50):
                 xsettings.pump()

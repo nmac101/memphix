@@ -25,7 +25,7 @@ index 9b75d5a..d2a0f6a 100644
 @@ -567,9 +567,11 @@ static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint)
      text.left += border_x + 2;
      text.right -= border_x + 2;
-     options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterDeskNtNonClientOptions");
+     options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterdeskNtNonClientOptions");
 -    icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_SMALL, 0);
 -    if (!icon) icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_BIG, 0);
 +    /* Small icons first, as the classic caption: the window's own or the one

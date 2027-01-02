@@ -7,7 +7,7 @@ portal=$(dirname -- "$(readlink -f -- "$0")")
 . "$portal/environment.sh"
 yesterdesk_portal yesterdesk-nt
 # The second name is the one of yesterdesk-nt-portals.conf, in each of the sessions.
-export PATH="$asks:$PATH" YESTERDESK_LETTERS=utf-8 XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:+$XDG_CURRENT_DESKTOP:}YesterDesk-NT"
+export PATH="$asks:$PATH" YESTERDESK_LETTERS=utf-8 XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:+$XDG_CURRENT_DESKTOP:}Yesterdesk-NT"
 # For what D-Bus starts: the portal.
 ! command -v dbus-update-activation-environment >/dev/null ||
     dbus-update-activation-environment DISPLAY ${XAUTHORITY+XAUTHORITY} XDG_CURRENT_DESKTOP ${GTK_USE_PORTAL+GTK_USE_PORTAL GDK_DEBUG} ${GTK_PATH+GTK_PATH GTK_MODULES} || true

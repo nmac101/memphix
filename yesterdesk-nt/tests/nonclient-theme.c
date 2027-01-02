@@ -65,7 +65,7 @@ static int check_region_lifecycle(HWND hwnd,HTHEME theme,const WNDCLASSW *wc,int
     HRESULT (WINAPI *apply_theme)(HANDLE,char *,HWND);
     HANDLE file=NULL;
     int failed=0;
-    draw=(void *)GetProcAddress(module,"YesterDeskNtDrawNonClient");
+    draw=(void *)GetProcAddress(module,"YesterdeskNtDrawNonClient");
     open_theme=(void *)GetProcAddress(module,MAKEINTRESOURCEA(2));
     close_theme=(void *)GetProcAddress(module,MAKEINTRESOURCEA(3));
     apply_theme=(void *)GetProcAddress(module,MAKEINTRESOURCEA(4));
@@ -73,10 +73,10 @@ static int check_region_lifecycle(HWND hwnd,HTHEME theme,const WNDCLASSW *wc,int
     if(check_region(hwnd,theme,caption_bottom,FALSE))return 1;
     SetWindowPos(hwnd,NULL,0,0,450,240,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER);
     if(check_region(hwnd,theme,caption_bottom,FALSE))failed=1;
-    SetPropW(hwnd,L"YesterDeskNtMaximized",(HANDLE)1);
+    SetPropW(hwnd,L"YesterdeskNtMaximized",(HANDLE)1);
     SendMessageW(hwnd,WM_NCPAINT,1,0);
     if(check_region(hwnd,theme,caption_bottom,TRUE))failed=1;
-    RemovePropW(hwnd,L"YesterDeskNtMaximized");
+    RemovePropW(hwnd,L"YesterdeskNtMaximized");
     SendMessageW(hwnd,WM_NCPAINT,1,0);
     if(check_region(hwnd,theme,caption_bottom,FALSE))failed=1;
 
@@ -126,7 +126,7 @@ static int check_button_pixels(HWND hwnd, HTHEME theme, const RECT *window,
      * above the client included (as uxtheme's draw_non_client). */
     RECT caption = {0,0,window->right-window->left,GetSystemMetrics(SM_CYFRAME)+GetSystemMetrics(SM_CYCAPTION)};
     int parts[3] = {WP_MINBUTTON,WP_MAXBUTTON,WP_CLOSEBUTTON}, i,x,y,failed=0,count;
-    draw=(void *)GetProcAddress(GetModuleHandleW(L"uxtheme.dll"),"YesterDeskNtDrawNonClient");
+    draw=(void *)GetProcAddress(GetModuleHandleW(L"uxtheme.dll"),"YesterdeskNtDrawNonClient");
     *hash=2166136261u;
     FillRect(actual,&caption,GetStockObject(WHITE_BRUSH));
     FillRect(expected,&caption,GetStockObject(WHITE_BRUSH));

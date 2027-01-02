@@ -38,7 +38,7 @@ static LRESULT CALLBACK clock_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         BeginPaint(hwnd,&paint); EndPaint(hwnd,&paint);
         return 0;
     }
-    if (msg == WM_NCDESTROY && !GetPropW(hwnd, L"YesterDeskNtClockTheme")) ++destroyed;
+    if (msg == WM_NCDESTROY && !GetPropW(hwnd, L"YesterdeskNtClockTheme")) ++destroyed;
     if (msg == WM_PRINTCLIENT)
     {
         RECT rect;

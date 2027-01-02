@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] uxtheme: Buffered animations
 
 Purpose: let Windows 7's programs and controls fade between two states.

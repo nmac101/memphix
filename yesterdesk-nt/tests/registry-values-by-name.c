@@ -9,7 +9,7 @@
 typedef NTSTATUS (WINAPI *query_value_t)( HANDLE, const UNICODE_STRING *, int, void *, ULONG, ULONG * );
 static query_value_t query_value;
 static BYTE data[70000], buffer[80000];
-#define KEY L"Software\\YesterDeskNtNameTest"
+#define KEY L"Software\\YesterdeskNtNameTest"
 
 static unsigned int sum( const BYTE *p, ULONG len )
 {

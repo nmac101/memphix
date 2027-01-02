@@ -12,7 +12,7 @@ compares the monitors with those before it, once the programs have had
 WM_DISPLAYCHANGE. A visible top-level window that was on a monitor and is
 on none now moves to the nearest one, at the same place on it as far as it
 fits; a maximized one fills its work area. The frames of Linux windows
-(class YesterDeskNtProxy) follow their windows, which bridge-wm moves. Restoring
+(class YesterdeskNtProxy) follow their windows, which bridge-wm moves. Restoring
 a minimized or maximized window to a place on no monitor moves it onto the
 nearest one.
 Evidence: vm-fresh with two outputs, X11, the second and then the primary

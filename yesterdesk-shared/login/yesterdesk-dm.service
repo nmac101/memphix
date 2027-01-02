@@ -1,5 +1,5 @@
 [Unit]
-Description=Login screen of YesterDesk
+Description=Login screen of Yesterdesk
 Documentation=https://github.com/nmac101/yesterdesk/blob/main/yesterdesk-shared/login/LOGIN-SCREEN.md
 After=systemd-user-sessions.service plymouth-quit.service
 Conflicts=plymouth-quit.service

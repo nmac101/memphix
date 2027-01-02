@@ -1,2 +1,2 @@
-# The user at this computer may sound the PC speaker (YesterDesk's Setup beeps).
+# The user at this computer may sound the PC speaker (Yesterdesk's Setup beeps).
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="PC Speaker", TAG+="uaccess"

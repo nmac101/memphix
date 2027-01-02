@@ -3,6 +3,9 @@
 # scripts that start a session. "yesterdesk_portal NAME", with this folder in $portal:
 # $asks goes in front of the PATH of Linux programs. NAME.portal is the installed file.
 yesterdesk_portal() {
+    # Themes that each session writes: those of versions up to 367 had another spelling.
+    data=${XDG_DATA_HOME:-$HOME/.local/share}
+    rm -rf "$HOME/.themes/YesterDesk-"* "$data/icons/YesterDesk-Icons" "$data/sounds/YesterDesk" "$data/sounds/YesterDesk-NT"
     # Plain questions are message boxes of Windows (message-box), where the program
     # they ask with is installed: without it they know another way.
     asks=${XDG_RUNTIME_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/$1}/$1-ask

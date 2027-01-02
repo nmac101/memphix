@@ -113,7 +113,7 @@ Source: PR #14 by yuyukkuri (measured on Windows 2000).
 
 Scope: external-shell sessions
 
-win32u: the owner of a window places the window icon (WM_SETICON) on the Wine server, through the window properties YesterDeskNtIcon and YesterDeskNtIconSm. When another process draws the title of that window (DC_ICON of DrawCaptionTemp), it uses that icon.
+win32u: the owner of a window places the window icon (WM_SETICON) on the Wine server, through the window properties YesterdeskNtIcon and YesterdeskNtIconSm. When another process draws the title of that window (DC_ICON of DrawCaptionTemp), it uses that icon.
 
 Before:
 
@@ -129,7 +129,7 @@ Details:
 
 Scope: Windows 2000 shell
 
-comctl32: comctl32 draws the bitmap of the Windows 2000 Start button (YesterDeskNtStartButton) 2 pixels to the right of the XP classic position, and clips the bitmap inside the frame.
+comctl32: comctl32 draws the bitmap of the Windows 2000 Start button (YesterdeskNtStartButton) 2 pixels to the right of the XP classic position, and clips the bitmap inside the frame.
 
 - When the button is pressed, comctl32 moves the bitmap 1 pixel right and down.
 - comctl32 draws the focus rectangle 3 pixels inside the edge.

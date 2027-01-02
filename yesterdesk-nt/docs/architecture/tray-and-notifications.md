@@ -40,11 +40,11 @@
 - On a desktop that has another notification daemon, the notify program does nothing, the same as the tray bridge.
   The notify program exits after 30 seconds with neither a proxy holding `proxy.lock` nor the supervisor of `supervisor.pid`, so that it does not leave behind the notification name of an ended session.
 
-## The YesterDesk icon (`session/tray.c`)
+## The Yesterdesk icon (`session/tray.c`)
 
-This is the YesterDesk icon in the notification area and its menu (`yesterdesk-tray.exe`). It is a Windows program, so the menu and dialogs have the look of that shell.
+This is the Yesterdesk icon in the notification area and its menu (`yesterdesk-tray.exe`). It is a Windows program, so the menu and dialogs have the look of that shell.
 
 - The menu offers: opening programs; restarting Windows only (Linux programs stay open; the program informs the supervisor through `restart-windows` in the IPC directory); Ctrl+Alt+Del; microphone; MIDI sound set (DLS); log report; frame rate limit (patch `win32u-frame-limit`); screen refresh rate; mounting disk images; serial ports.
 - `package.py` installs a udev rule (`../yesterdesk-9x/tools/yesterdesk/70-yesterdesk-serial.rules`) that lets the user at the computer use its serial and printer ports.
 - The artwork is `yesterdesk-shared/tray/art.h`, the same as in yesterdesk-9x.
-- While an LLM is operating, the icon becomes a robot with a blinking dot (registered message `YesterDeskBusy`).
+- While an LLM is operating, the icon becomes a robot with a blinking dot (registered message `YesterdeskBusy`).

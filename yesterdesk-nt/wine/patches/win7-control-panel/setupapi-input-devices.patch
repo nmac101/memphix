@@ -1249,7 +1249,7 @@ index 0000000..2d6dc81
 +#define ENUM_KEY       L"System\\CurrentControlSet\\Enum"
 +#define CLASS_KEY      L"System\\CurrentControlSet\\Control\\Class"
 +/* the device keys' mark: written by this file, with what they were made from */
-+#define MARK           L"YesterDeskNtInput"
++#define MARK           L"YesterdeskNtInput"
 +
 +#define MAX_DEVICES 32
 +

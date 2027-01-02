@@ -123,7 +123,7 @@ inline bool Pictures(const fs::path &folder, const unsigned (&colors)[29])
 // GTK keeps a theme it has read under its name, so each scheme has its own.
 inline std::string Name(const Scheme &scheme)
 {
-    char out[24]; snprintf(out, sizeof out, "YesterDesk-%08x", scheme.Hash());
+    char out[24]; snprintf(out, sizeof out, "Yesterdesk-%08x", scheme.Hash());
     return out;
 }
 // A visual style of Windows over the classic controls, and the sheets for it.
@@ -171,7 +171,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     if (style) rc += Expand(style->gtkrc, style->parts, theme / "parts");
     if (!Put(theme / "gtk-2.0/gtkrc", rc)) return false;
     // Qt
-    std::string kde = "[KDE]\nwidgetStyle=Windows\n" + behaviour + (scheme.more ? "" : "[Icons]\nTheme=YesterDesk-Icons\n") + "[General]\n";
+    std::string kde = "[KDE]\nwidgetStyle=Windows\n" + behaviour + (scheme.more ? "" : "[Icons]\nTheme=Yesterdesk-Icons\n") + "[General]\n";
     const auto font = [](const Font &f) { return f.face + "," + f.Points() + ",-1,5," + (f.bold ? "75" : "50") + "," + (f.italic ? "1" : "0") + ",0,0,0,0\n"; };
     kde += "font=" + font(scheme.message) + "toolBarFont=" + font(scheme.message) + "smallestReadableFont=" + font(scheme.message) + "menuFont=" + font(scheme.menu);
     const auto group = [&](const char *name, int back, int text) {
@@ -189,7 +189,7 @@ inline bool Write(const Scheme &scheme, const fs::path &themes, const std::strin
     for (const auto &entry : fs::directory_iterator(themes, error))
     {
         const std::string name = entry.path().filename();
-        if (name.size() == 19 && !name.rfind("YesterDesk-", 0) && name != Name(scheme)) fs::remove_all(entry.path(), error);
+        if (name.size() == 19 && !name.rfind("Yesterdesk-", 0) && name != Name(scheme)) fs::remove_all(entry.path(), error);
     }
     return true;
 }

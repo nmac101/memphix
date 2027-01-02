@@ -41,5 +41,5 @@ index f00652b..910fb33 100644
 +            return NULL;
 +    }
      if (!(controls = LoadLibraryW( L"yesterdesk-nt-controls.dll" ))) return NULL;
-     register_control = (void *)GetProcAddress( controls, "YesterDeskNtRegisterControl" );
-     lstrcpyW( plain, L"YesterDeskNt" );
+     register_control = (void *)GetProcAddress( controls, "YesterdeskNtRegisterControl" );
+     lstrcpyW( plain, L"YesterdeskNt" );

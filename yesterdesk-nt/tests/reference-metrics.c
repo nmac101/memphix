@@ -94,7 +94,7 @@ static void probe_spi_font(void)
     font("spi-font-before",&saved.lfCaptionFont);
     system_font("spi-font-existing-before",existing);
     changed=saved;
-    lstrcpyW(changed.lfCaptionFont.lfFaceName,L"YesterDeskNt SPI Probe");
+    lstrcpyW(changed.lfCaptionFont.lfFaceName,L"YesterdeskNt SPI Probe");
     changed.lfCaptionFont.lfHeight=-17;
     changed.lfCaptionFont.lfWeight=FW_NORMAL;
     /* Temporary user setting only: no profile persistence or broadcast. */
@@ -363,10 +363,10 @@ int wmain(int argc,WCHAR **argv)
         fprintf(out,"display-change result=%ld actual=%dx%d\n",result,
                 GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN));
     }
-    cls.lpfnWndProc=procedure;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterDeskNtReference";
+    cls.lpfnWndProc=procedure;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterdeskNtReference";
     cls.hbrBackground=GetSysColorBrush(COLOR_WINDOW);cls.hIcon=LoadIconW(NULL,IDI_APPLICATION);cls.hCursor=LoadCursorW(NULL,IDC_ARROW);
     if(!RegisterClassW(&cls))return 2;
-    a=CreateWindowW(cls.lpszClassName,L"YesterDeskNt Reference",window_style,20,40,500,320,NULL,NULL,cls.hInstance,NULL);
+    a=CreateWindowW(cls.lpszClassName,L"YesterdeskNt Reference",window_style,20,40,500,320,NULL,NULL,cls.hInstance,NULL);
     b=CreateWindowW(cls.lpszClassName,L"Inactive Reference",WS_OVERLAPPEDWINDOW,max(40,GetSystemMetrics(SM_CXSCREEN)-520),max(80,GetSystemMetrics(SM_CYSCREEN)-360),500,320,NULL,NULL,cls.hInstance,NULL);
     if(!a||!b)return 2;
     ShowWindow(b,SW_SHOWNOACTIVATE);ShowWindow(a,maximize?SW_MAXIMIZE:SW_SHOW);SetForegroundWindow(a);UpdateWindow(a);UpdateWindow(b);

@@ -37,7 +37,7 @@ static LRESULT CALLBACK proc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
 static DWORD WINAPI thread( void *arg )
 {
     (void)arg;
-    WNDCLASSW wc = { 0, proc, 0, 0, 0, 0, 0, 0, 0, L"YesterDeskNtNotifyProbe" };
+    WNDCLASSW wc = { 0, proc, 0, 0, 0, 0, 0, 0, 0, L"YesterdeskNtNotifyProbe" };
     MSG msg;
     RegisterClassW( &wc );
     target = CreateWindowW( wc.lpszClassName, L"probe", WS_OVERLAPPED, 0, 0, 10, 10, 0, 0, 0, 0 );
@@ -60,18 +60,18 @@ int wmain( int argc, WCHAR **argv )
     ready = CreateEventW( NULL, TRUE, FALSE, NULL );
     CreateThread( NULL, 0, thread, NULL, 0, NULL );
     WaitForSingleObject( ready, INFINITE );
-    TRY( SendNotifyMessageW( target, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterDeskNtProbe" ) );
+    TRY( SendNotifyMessageW( target, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterdeskNtProbe" ) );
     TRY( SendNotifyMessageW( target, WM_SETTINGCHANGE, 0, 0 ) );
-    TRY( SendNotifyMessageW( target, WM_DEVMODECHANGE, 0, (LPARAM)L"YesterDeskNtProbe" ) );
+    TRY( SendNotifyMessageW( target, WM_DEVMODECHANGE, 0, (LPARAM)L"YesterdeskNtProbe" ) );
     TRY( SendNotifyMessageW( target, WM_SETTEXT, 0, (LPARAM)L"text" ) );
-    TRY( SendMessageCallbackW( target, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterDeskNtProbe", callback, 0 ) );
-    TRY( PostMessageW( target, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterDeskNtProbe" ) );
-    TRY( SendNotifyMessageW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterDeskNtProbe" ) );
-    TRY( SendNotifyMessageA( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)"YesterDeskNtProbeA" ) );
+    TRY( SendMessageCallbackW( target, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterdeskNtProbe", callback, 0 ) );
+    TRY( PostMessageW( target, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterdeskNtProbe" ) );
+    TRY( SendNotifyMessageW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterdeskNtProbe" ) );
+    TRY( SendNotifyMessageA( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)"YesterdeskNtProbeA" ) );
     TRY( SendNotifyMessageW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, 0 ) );
-    TRY( SendNotifyMessageW( HWND_BROADCAST, WM_DEVMODECHANGE, 0, (LPARAM)L"YesterDeskNtProbe" ) );
-    TRY( SendMessageCallbackW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterDeskNtProbe", callback, 0 ) );
-    TRY( PostMessageW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterDeskNtProbe" ) );
+    TRY( SendNotifyMessageW( HWND_BROADCAST, WM_DEVMODECHANGE, 0, (LPARAM)L"YesterdeskNtProbe" ) );
+    TRY( SendMessageCallbackW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterdeskNtProbe", callback, 0 ) );
+    TRY( PostMessageW( HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"YesterdeskNtProbe" ) );
     fclose( out );
     return 0;
 }

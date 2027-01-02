@@ -129,7 +129,7 @@ class Dialogs
         std::vector<GVariant *> filters;
         std::vector<Control> controls;
         std::vector<std::string> chosen;
-        std::function<void(unsigned, const std::string &)> done; // YesterDesk itself asks
+        std::function<void(unsigned, const std::string &)> done; // Yesterdesk itself asks
     };
     std::map<unsigned, Asked> open;
 
@@ -199,7 +199,7 @@ class Dialogs
   public:
     std::function<void(GDBusConnection *)> served, named;               // on the bus; and with the name of the portal
     using Done = std::function<void(unsigned answer, const std::string &file)>; // 0 when it was closed or could not be shown
-    // For YesterDesk itself: a message box, of a type of MessageBox; false when it could not be shown...
+    // For Yesterdesk itself: a message box, of a type of MessageBox; false when it could not be shown...
     bool Message(const std::string &title, const std::string &text, unsigned type, Done done)
     {
         Asked asked{nullptr, nullptr, title};

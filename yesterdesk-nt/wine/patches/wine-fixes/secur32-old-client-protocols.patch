@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] secur32: a client that knows only old protocols gets TLS 1.0 to 1.2
 
 Purpose: Internet Explorer 6 opens https pages.

@@ -5,7 +5,7 @@ Purpose: make RegisterShellHookWindow subscriptions visible to the bridge
 proxy.
 XP behavior: taskbars receive SHELLHOOK messages about application windows.
 Change: RegisterShellHookWindow and DeregisterShellHookWindow set and remove
-a YesterDeskNtShellHook property. The proxy sends the create, destroy,
+a YesterdeskNtShellHook property. The proxy sends the create, destroy,
 activate and redraw notifications when WinEvents or its IPC files report
 a change; this is not a complete implementation of shell hooks.
 Scope: every Wine application (the functions were stubs that failed);
@@ -30,7 +30,7 @@ index 7805333..feb79ae 100644
 +        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
 +        return FALSE;
 +    }
-+    return SetPropW(hWnd, L"YesterDeskNtShellHook", (HANDLE)1);
++    return SetPropW(hWnd, L"YesterdeskNtShellHook", (HANDLE)1);
  }
  
  
@@ -45,7 +45,7 @@ index 7805333..feb79ae 100644
 +        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
 +        return FALSE;
 +    }
-+    return RemovePropW(hWnd, L"YesterDeskNtShellHook") != NULL;
++    return RemovePropW(hWnd, L"YesterdeskNtShellHook") != NULL;
  }
  
  

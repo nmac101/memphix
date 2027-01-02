@@ -336,7 +336,7 @@ job compile look.exe "$root/session/look.c" -luxtheme -lgdi32 -luser32
 job native look-theme session/look-theme.cpp -x c++ -std=gnu++17 "$root/session/look-theme.cpp" \
     $(pkg-config --cflags --libs gdk-pixbuf-2.0 xcb) -lstdc++
 install -m 644 "$root/../yesterdesk-shared/look"/{gtk.css,themed.css,themed.gtkrc} "$root/.local/bridge/"
-# YesterDesk's icon in the notification area (session/tray.c).
+# Yesterdesk's icon in the notification area (session/tray.c).
 i686-w64-mingw32-windres -I "$root/session" "$root/session/tray.rc" -O coff -o "$work/tray.res"
 job compile yesterdesk-tray.exe -std=gnu11 "$root/session/tray.c" "$work/tray.res" \
     -mwindows -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -ladvapi32

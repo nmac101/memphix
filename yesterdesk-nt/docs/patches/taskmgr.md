@@ -91,7 +91,7 @@ Evidence: `tests/button-base-class.c`.
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
 
-win32u, ntdll, taskmgr: when the Windows Task Manager asks for the process of a Linux window (a proxy.exe frame), it gets the Linux process number in the frame property `YesterDeskNtUnixPid`, not proxy.exe.
+win32u, ntdll, taskmgr: when the Windows Task Manager asks for the process of a Linux window (a proxy.exe frame), it gets the Linux process number in the frame property `YesterdeskNtUnixPid`, not proxy.exe.
 
 - "Go To Process" selects that application.
 - "End Process" does not terminate proxy.exe.

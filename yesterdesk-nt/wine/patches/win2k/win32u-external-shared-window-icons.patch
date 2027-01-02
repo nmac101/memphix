@@ -18,7 +18,7 @@ Wine program that sets its icon with WM_SETICON rather than in its class. A
 changed icon was not announced to the shell hooks.
 Change: with an external shell, a window's owner also keeps its icons
 in two window properties on the server when they change
-(YesterDeskNtIcon, YesterDeskNtIconSm), and the caption code reads them for
+(YesterdeskNtIcon, YesterdeskNtIconSm), and the caption code reads them for
 another process's window before the class icons; the handles are drawn
 through win32u-external-foreign-icons's foreign icons. When a top-level
 window's icons change, the windows registered with RegisterShellHookWindow

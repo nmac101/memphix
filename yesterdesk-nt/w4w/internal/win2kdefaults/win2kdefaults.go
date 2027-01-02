@@ -148,7 +148,7 @@ func BuildINF(source string, user bool, language string, machineRoots []string) 
 	if len(entries) == 0 {
 		return "", fmt.Errorf("No setup defaults in %s", pypath.Name(source))
 	}
-	lines := []string{"[Version]", `Signature="$Windows NT$"`, "", "[YesterDeskNtDefaults]", "AddReg=Defaults", "", "[Defaults]"}
+	lines := []string{"[Version]", `Signature="$Windows NT$"`, "", "[YesterdeskNtDefaults]", "AddReg=Defaults", "", "[Defaults]"}
 	lines = append(lines, entries...)
 	lines = append(lines, "")
 	lines = append(lines, strs...)

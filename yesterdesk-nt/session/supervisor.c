@@ -382,7 +382,7 @@ static void linux_look(void)
         S.env = env_set(S.env, "XDG_CONFIG_DIRS", config);
         S.env = env_set(S.env, "KDE_SESSION_VERSION", "5");
         S.env = env_set(S.env, "QT_QPA_PLATFORMTHEME", "kde");
-        S.env = env_set(S.env, "QT_STYLE_OVERRIDE", style ? "YesterDesk" : "Windows");
+        S.env = env_set(S.env, "QT_STYLE_OVERRIDE", style ? "Yesterdesk" : "Windows");
         S.env = g_environ_unsetenv(S.env, "GTK_THEME");
         if (style) {
             char *all = g_strconcat(qt, "/5:", qt, "/6", plugins && *plugins ? ":" : "", plugins ? plugins : "", NULL);
@@ -1007,7 +1007,7 @@ static void start_shell_verbs(void)
     g_free(launch);
 }
 
-/* YesterDesk's own icon and menu in the notification area (session/tray.c). */
+/* Yesterdesk's own icon and menu in the notification area (session/tray.c). */
 static void start_tray_icon(void)
 {
     char *program = bridge("yesterdesk-tray.exe"), *security = bridge("win2k-security");

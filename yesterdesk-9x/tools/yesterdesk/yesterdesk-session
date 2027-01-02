@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# The YesterDesk desktop session (docs/DESKTOP-SESSION.md): Windows 98 is the
+# The Yesterdesk desktop session (docs/DESKTOP-SESSION.md): Windows 98 is the
 # desktop and the window manager.
 #   --login   started by the display manager: Shut Down turns the computer off
 #             and Restart restarts it, not only Windows
@@ -20,7 +20,7 @@ esac
 # The menu bar is above the screen of Windows, this many pixels high.
 bar=24
 [ -z "$window" ] || [ -n "${YESTERDESK_WINDOW-}" ] ||
-    exec "$here/in-window" "${window%x*}x$((${window#*x} + bar))" YesterDesk "$0" "--window=$window" "$@"
+    exec "$here/in-window" "${window%x*}x$((${window#*x} + bar))" Yesterdesk "$0" "--window=$window" "$@"
 [ -n "${DBUS_SESSION_BUS_ADDRESS-}" ] || exec dbus-run-session -- "$0" ${login:+--login} "$@"
 
 server=${window:+$YESTERDESK_WINDOW}
@@ -42,12 +42,12 @@ stopped() {
 trap '[ -z "$host" ] || { kill "$host" 2>/dev/null; wait "$host"; }' EXIT
 trap 'exit 143' TERM INT HUP
 
-"$here/from-memphix" || { stopped - 'The files of Memphix, the old name of YesterDesk, could not be taken over.'; exit 1; }
+"$here/from-memphix" || { stopped - 'The files of an earlier version of Yesterdesk could not be taken over.'; exit 1; }
 
-export XDG_CURRENT_DESKTOP=YesterDesk XDG_SESSION_DESKTOP=yesterdesk XDG_SESSION_TYPE=x11 DESKTOP_SESSION=yesterdesk
+export XDG_CURRENT_DESKTOP=Yesterdesk XDG_SESSION_DESKTOP=yesterdesk XDG_SESSION_TYPE=x11 DESKTOP_SESSION=yesterdesk
 export GDK_BACKEND=x11 SDL_VIDEODRIVER=x11
 # The pointers of Windows (tools/host_cursors_linux.h writes them).
-export XCURSOR_THEME=YesterDesk XCURSOR_SIZE=32
+export XCURSOR_THEME=Yesterdesk XCURSOR_SIZE=32
 # Firefox hides its title bar only on desktops it knows, or when told so.
 export MOZ_GTK_TITLEBAR_DECORATION="${MOZ_GTK_TITLEBAR_DECORATION:-client}"
 # The controls, colours and fonts of Windows: tools/host_look_linux.h writes the
@@ -69,8 +69,8 @@ export YESTERDESK_UPDATE="$here/windows-update/server"
 YESTERDESK_LOOK=$here/gtk.css
 [ -e "$YESTERDESK_LOOK" ] || YESTERDESK_LOOK=$here/../../../yesterdesk-shared/look/gtk.css
 export YESTERDESK_LOOK YESTERDESK_CONFIG="$config" KDE_SESSION_VERSION=5 QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Windows
-# The one of YesterDesk over it (tools/yesterdesk_qt_style.py). Each Qt skips the file of the other.
-if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=YesterDesk QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi
+# The one of Yesterdesk over it (tools/yesterdesk_qt_style.py). Each Qt skips the file of the other.
+if [ -d "$here/qt" ]; then export QT_STYLE_OVERRIDE=Yesterdesk QT_PLUGIN_PATH="$here/qt/5:$here/qt/6${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"; fi
 export YESTERDESK_CAST="${YESTERDESK_CAST:-$here/yesterdesk-cast}"
 # shortcut: a kdeglobals of the user in ~/.config comes before this one; when
 # someone with Plasma installed too wants the colours of Windows here.
@@ -104,7 +104,7 @@ if [ -r "$config/keyboard" ] && { read -r layout variant < "$config/keyboard" ||
 # The hourglass, until Windows has its own pointer there.
 # The login screen has left its own; without the theme X would draw one of its wristwatches.
 hourglass='-cursor_name watch'
-[ -z "$login" ] || [ -e "$HOME/.icons/YesterDesk/cursors/watch" ] || hourglass=
+[ -z "$login" ] || [ -e "$HOME/.icons/Yesterdesk/cursors/watch" ] || hourglass=
 command -v xsetroot >/dev/null && xsetroot -solid '#008080' $hourglass
 # The programs of the login start once, when the taskbar is there.
 [ -n "$login" ] && export YESTERDESK_AUTOSTART=1

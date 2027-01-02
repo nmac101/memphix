@@ -8,7 +8,7 @@ XP behavior: public GetThemeFont and SPI calls on the Japanese XP reference
 system fonts, TaskBand::Toolbar at -12 (part zero, normal and checked),
 the Clock, the StartPanel user name (-19 bold) and More Programs (-12 bold).
 Change: read user-owned LOGFONT values from
-HKCU\Software\YesterDeskNt\ThemeProfiles\JapaneseXPLuna (Enabled and Version 1,
+HKCU\Software\YesterdeskNt\ThemeProfiles\JapaneseXPLuna (Enabled and Version 1,
 matching theme path, colour and size, values at 96 DPI) for these
 class/part/state queries and the six system fonts, which are applied
 through the existing theme metrics save and classic restore. Missing or
@@ -86,7 +86,7 @@ index 0000000..7a20762
 +
 +static HKEY open_profile(PTHEME_FILE file)
 +{
-+    static const WCHAR path[] = L"Software\\YesterDeskNt\\ThemeProfiles\\JapaneseXPLuna";
++    static const WCHAR path[] = L"Software\\YesterdeskNt\\ThemeProfiles\\JapaneseXPLuna";
 +    DWORD value;
 +    HKEY key;
 +

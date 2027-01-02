@@ -151,8 +151,8 @@ var (
 	// pictures (photowiz.dll, in XP Explorer's own process).
 	ieEngineHosts = []string{"rundll32.exe", "xp-explorer.exe"}
 	ieShared      = []string{"urlmon", "wininet", "mlang"}
-	// The second is that of versions up to 69.
-	standInMarks = [][]byte{textenc.UTF16LEBytes("YesterDesk NT stand-in"), textenc.UTF16LEBytes("Not implemented yet.")}
+	// The second is that of versions up to 69, the third that of versions up to 367.
+	standInMarks = [][]byte{textenc.UTF16LEBytes("Yesterdesk NT stand-in"), textenc.UTF16LEBytes("Not implemented yet."), textenc.UTF16LEBytes("YesterDesk NT stand-in")}
 	// XP's Regional and Language Options and what it loads (assets/intl), native
 	// in rundll32 and in XP Explorer, whose Control Panel lists it.
 	intl       = []string{"intl.cpl", "input.dll", "syssetup.dll", "sfcfiles.dll"}
@@ -1554,7 +1554,7 @@ func Stage(prefix string) {
 		if pyshutil.Exists(target) {
 			data, err := os.ReadFile(target)
 			must(err)
-			if !bytes.Contains(data, standInMarks[0]) && !bytes.Contains(data, standInMarks[1]) {
+			if !slices.ContainsFunc(standInMarks, func(mark []byte) bool { return bytes.Contains(data, mark) }) {
 				fmt.Printf("* %s is there already (%s): left alone\n", name, target)
 				continue
 			}

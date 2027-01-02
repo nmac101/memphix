@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] setupapi: The shells' Device Manager lists the Linux system's disks, drives, processors, ports, USB, sound and batteries
 
 Purpose: Device Manager, and the Hardware pages that list a class, should
@@ -122,7 +122,7 @@ index 0000000..63cb831
 +#define ENUM_KEY  L"System\\CurrentControlSet\\Enum"
 +#define CLASS_KEY L"System\\CurrentControlSet\\Control\\Class"
 +/* of a device's key: what it was made from; of a class's key: the devices that this file wrote */
-+#define MARK      L"YesterDeskNtDevice"
++#define MARK      L"YesterdeskNtDevice"
 +
 +struct linux_device
 +{

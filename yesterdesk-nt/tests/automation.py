@@ -122,7 +122,7 @@ def main():
         (folder / 'gtk.py').write_text(GTK)
         call('run', program=f'python3 {folder}/gtk.py', linux=True)
         gtk = until(lambda: call('windows'), r'L\d+(?=\] \w+ "Test of GTK")')
-        frame = until(lambda: call('windows'), r'\w+(?=\] YesterDeskProxy "Test of GTK")')
+        frame = until(lambda: call('windows'), r'\w+(?=\] YesterdeskProxy "Test of GTK")')
         call('type_text', element=until(lambda: call('inspect', element=gtk), r'L\d+(?=\] text)'), text='hello')
         call('click', element='Test of GTK > Press')
         until(lambda: call('inspect', element=gtk), 'Got hello')

@@ -1,2 +1,2 @@
-u yesterdesk-dm - "Login screen of YesterDesk" /var/lib/yesterdesk-dm
+u yesterdesk-dm - "Login screen of Yesterdesk" /var/lib/yesterdesk-dm
 u guest - "Guest" /run/yesterdesk-dm/guest/home /bin/bash

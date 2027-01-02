@@ -15,7 +15,7 @@
 
 namespace LinuxAutomation
 {
-constexpr char Name[] = "io.github.nmac101.YesterDesk", Path[] = "/io/github/nmac101/YesterDesk";
+constexpr char Name[] = "io.github.nmac101.Yesterdesk", Path[] = "/io/github/nmac101/Yesterdesk";
 // A call of `Do`. `a` and `b` are its numbers: a place, a row.
 struct Call { std::string what; unsigned h; int a, b; std::string text; };
 using Then = std::function<void(const std::string &)>;
@@ -183,7 +183,7 @@ inline void Serve()
         GDBusConnectionFlags(G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION), nullptr, nullptr, nullptr);
     g_free(address);
     if (!bus) return;
-    static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.YesterDesk'><method name='Do'>"
+    static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Yesterdesk'><method name='Do'>"
         "<arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='in'/>"
         "<arg type='s' direction='out'/></method><method name='Permit'><arg type='b' direction='in'/><arg type='s' direction='out'/></method>"
         "<method name='Open'><arg type='s' direction='out'/></method><method name='Close'><arg type='s' direction='out'/></method></interface></node>", nullptr);

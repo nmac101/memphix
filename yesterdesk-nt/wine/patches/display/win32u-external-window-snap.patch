@@ -12,15 +12,15 @@ Wine before: the loop sent neither, and another process could not tell a
 drag of a caption from a resize or a click, nor change a dragged window's
 size: the loop moves it with SWP_NOSIZE from the rectangle it started with.
 Change: for top-level windows, the loop sends the two WinEvents and keeps
-the hit test in the "YesterDeskNtSizeMove" property while it runs, then the hit
+the hit test in the "YesterdeskNtSizeMove" property while it runs, then the hit
 test with 0x1000 (ended), 0x100 (moved) and 0x200 (cancelled). At the first
-mouse move of a caption drag, a window with "YesterDeskNtSnapRestore" (width in
+mouse move of a caption drag, a window with "YesterdeskNtSnapRestore" (width in
 the low word, height in the high word; the proxy sets it when it snaps the
 window) gets that size, the pointer keeping its place along the caption,
 and the property is removed. With YESTERDESK_NT_WINDOW_SNAP=1 the loop also
 runs for a maximized window's caption: once the pointer leaves the drag
 rectangle, it sends SC_RESTORE, gives the restored size the same way and
-keeps where the window was restored to in "YesterDeskNtSizeMoveRestored" (left
+keeps where the window was restored to in "YesterdeskNtSizeMoveRestored" (left
 and top plus 0x8000), since GetWindowPlacement gives other processes no
 normal position.
 Evidence: tests/size-move-snap.c (a click: 2, then 1002; a drag: 2, then
@@ -50,16 +50,16 @@ index 58c7004..280f1f3 100644
  
 +/* yesterdesk-nt: with YESTERDESK_NT_EXTERNAL_SHELL, the bridge's proxy snaps windows
 + * to half of the screen (an opt-in, like Windows 7's Aero Snap). It reads
-+ * "YesterDeskNtSizeMove" (the hit test while a move or size runs; after it, the
++ * "YesterdeskNtSizeMove" (the hit test while a move or size runs; after it, the
 + * hit test with SIZE_MOVE_ENDED, SIZE_MOVE_MOVED and SIZE_MOVE_CANCELLED)
 + * when EVENT_SYSTEM_MOVESIZESTART and EVENT_SYSTEM_MOVESIZEEND arrive, as on
-+ * Windows. A window it snapped has "YesterDeskNtSnapRestore" (width in the low
++ * Windows. A window it snapped has "YesterdeskNtSnapRestore" (width in the low
 + * word, height in the high word): dragging its caption away gives that size
 + * back, the pointer staying at the same place along the caption. With
 + * YESTERDESK_NT_WINDOW_SNAP=1 (the session's window_snap), a maximized window
 + * can be dragged by its caption too: past the drag rectangle it is restored
 + * (SC_RESTORE) and moves on in its restored size, as on Windows 7; where it
-+ * was restored to is in "YesterDeskNtSizeMoveRestored" (left and top plus 0x8000
++ * was restored to is in "YesterdeskNtSizeMoveRestored" (left and top plus 0x8000
 + * in the low and high word), as other processes get no normal position. */
 +#define SIZE_MOVE_ENDED     0x1000
 +#define SIZE_MOVE_MOVED     0x0100

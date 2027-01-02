@@ -163,7 +163,7 @@ user32: keeps XP's taskbar from stopping on a program that does not respond.
 `SwitchToThisWindow`, with the opt-in:
 
 - A call for another thread's window makes the request without waiting.
-- user32 reports a thread that does not answer `WM_NULL` within 200 ms to the proxy (`YesterDeskNtHungWindows`).
+- user32 reports a thread that does not answer `WM_NULL` within 200 ms to the proxy (`YesterdeskNtHungWindows`).
 - A call made as Alt+Tab brings the window to the foreground regardless of the foreground rules.
 
 `EndTask`:

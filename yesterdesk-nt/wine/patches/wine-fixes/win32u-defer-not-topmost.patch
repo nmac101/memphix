@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] win32u: A batch of window moves makes no window topmost
 
 Purpose: after Show Desktop, pressed twice while Task Manager is open, the

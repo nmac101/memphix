@@ -30,7 +30,7 @@ static void restore(HWND popup,HWND back)
 int wmain(void)
 {
     WNDCLASSW wc={0};HWND back,popup,layered;RECT rect={0,0,200,120};HDC dc;HBRUSH brush;
-    wc.lpfnWndProc=procedure;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"YesterDeskNtNoRedrawTest";
+    wc.lpfnWndProc=procedure;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"YesterdeskNtNoRedrawTest";
     if(!RegisterClassW(&wc))return 2;
     back=CreateWindowExW(WS_EX_TOPMOST,wc.lpszClassName,L"NOREDRAW public test",WS_POPUP|WS_VISIBLE,0,0,500,300,NULL,NULL,wc.hInstance,(void*)(ULONG_PTR)underlay);
     popup=CreateWindowExW(WS_EX_TOPMOST,wc.lpszClassName,L"",WS_POPUP,100,100,200,120,back,NULL,wc.hInstance,(void*)(ULONG_PTR)painted);

@@ -32,7 +32,7 @@ int wmain(int argc,WCHAR **argv)
     if(argc==2&&(!wcscmp(argv[1],L"--smoothing-off")||!wcscmp(argv[1],L"--smoothing-on")))
     {smoothing=!wcscmp(argv[1],L"--smoothing-on");return !SystemParametersInfoW(SPI_SETFONTSMOOTHING,smoothing,NULL,SPIF_UPDATEINIFILE);}
     if(argc!=1||!SystemParametersInfoW(SPI_GETFONTSMOOTHING,0,&smoothing,0))return 2;
-    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterDeskNtMonoAdvance";
+    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterdeskNtMonoAdvance";
     if(!RegisterClassW(&cls))return 2;
     hwnd=CreateWindowW(cls.lpszClassName,L"GDI mono advance regression",WS_POPUP|WS_VISIBLE,20,20,WIDTH,HEIGHT,NULL,NULL,cls.hInstance,NULL);
     if(!hwnd)return 2;

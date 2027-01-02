@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] ntdll: Task Manager shows the priority and sets the affinity of Linux processes
 
 Purpose: "Set Affinity" of Windows' own Task Manager works on Linux processes

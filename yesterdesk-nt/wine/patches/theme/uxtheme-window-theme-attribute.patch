@@ -48,10 +48,10 @@ index 7db83af..0801cec 100644
 +        return E_INVALIDARG;
 +    if (!IsWindow(hwnd)) return E_HANDLE;
 +
-+    flags = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterDeskNtNonClientOptions");
++    flags = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterdeskNtNonClientOptions");
 +    flags = (flags & ~options->dwMask) | (options->dwFlags & options->dwMask);
-+    if (flags) SetPropW(hwnd, L"YesterDeskNtNonClientOptions", (HANDLE)(DWORD_PTR)flags);
-+    else RemovePropW(hwnd, L"YesterDeskNtNonClientOptions");
++    if (flags) SetPropW(hwnd, L"YesterdeskNtNonClientOptions", (HANDLE)(DWORD_PTR)flags);
++    else RemovePropW(hwnd, L"YesterdeskNtNonClientOptions");
 +    RedrawWindow(hwnd, NULL, 0, RDW_FRAME | RDW_INVALIDATE);
 +    return S_OK;
  }
@@ -73,7 +73,7 @@ index a9ab39d..e7fea6b 100644
      text.top = border_y;
      text.left += border_x + 2;
      text.right -= border_x + 2;
-+    options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterDeskNtNonClientOptions");
++    options = (DWORD)(DWORD_PTR)GetPropW(hwnd, L"YesterdeskNtNonClientOptions");
      icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_SMALL, 0);
      if (!icon) icon = (HICON)SendMessageW(hwnd, WM_GETICON, ICON_BIG, 0);
      if (!icon) icon = (HICON)GetClassLongPtrW(hwnd, GCLP_HICONSM);

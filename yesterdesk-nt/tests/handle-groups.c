@@ -40,7 +40,7 @@ static DWORD CALLBACK churn(void *arg)
     return 0;
 }
 
-static DWORD CALLBACK set_prop(void *hwnd) { return SetPropW(hwnd, L"YesterDeskNtOther", (HANDLE)5); }
+static DWORD CALLBACK set_prop(void *hwnd) { return SetPropW(hwnd, L"YesterdeskNtOther", (HANDLE)5); }
 
 static void props(HWND hwnd, const WCHAR *exe)
 {
@@ -48,28 +48,28 @@ static void props(HWND hwnd, const WCHAR *exe)
     STARTUPINFOW startup = {.cb = sizeof(startup)};
     WCHAR line[600], name[40];
     HANDLE thread;
-    ATOM atom = GlobalAddAtomW(L"YesterDeskNtProp");
+    ATOM atom = GlobalAddAtomW(L"YesterdeskNtProp");
 
-    CHECK(!GetPropW(hwnd, L"YesterDeskNtProp"), "a property");
+    CHECK(!GetPropW(hwnd, L"YesterdeskNtProp"), "a property");
     CHECK(!GetPropW(hwnd, (const WCHAR *)(ULONG_PTR)atom), "a property by atom");
-    swprintf(name, 40, L"YesterDeskNtNone%lu", GetTickCount());
+    swprintf(name, 40, L"YesterdeskNtNone%lu", GetTickCount());
     SetLastError(0xdeadbeef);
     CHECK(!GetPropW(hwnd, name), "a property nobody named");
     CHECK(GetLastError() == ERROR_FILE_NOT_FOUND, "error %lu", GetLastError());
     SetLastError(0xdeadbeef);
-    CHECK(!GetPropW(hwnd, L"YesterDeskNtProp") && GetLastError() == 0xdeadbeef, "error %lu for an atom", GetLastError());
+    CHECK(!GetPropW(hwnd, L"YesterdeskNtProp") && GetLastError() == 0xdeadbeef, "error %lu for an atom", GetLastError());
 
     CloseHandle(thread = CreateThread(NULL, 0, set_prop, hwnd, 0, NULL));
-    for (int i = 0; i < 100 && !GetPropW(hwnd, L"YesterDeskNtOther"); i++) Sleep(10);
-    CHECK(GetPropW(hwnd, L"YesterDeskNtOther") == (HANDLE)5, "property of another thread");
-    CHECK(!GetPropW(hwnd, L"YesterDeskNtProp"), "still none");
+    for (int i = 0; i < 100 && !GetPropW(hwnd, L"YesterdeskNtOther"); i++) Sleep(10);
+    CHECK(GetPropW(hwnd, L"YesterdeskNtOther") == (HANDLE)5, "property of another thread");
+    CHECK(!GetPropW(hwnd, L"YesterdeskNtProp"), "still none");
 
     swprintf(line, 600, L"\"%ls\" set %lu", exe, (DWORD)(ULONG_PTR)hwnd);
     if (CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &info))
     {
         WaitForSingleObject(info.hProcess, 20000);
-        CHECK(GetPropW(hwnd, L"YesterDeskNtProp") == (HANDLE)7, "property of another process");
-        CHECK(RemovePropW(hwnd, L"YesterDeskNtProp") == (HANDLE)7 && !GetPropW(hwnd, L"YesterDeskNtProp"), "removed");
+        CHECK(GetPropW(hwnd, L"YesterdeskNtProp") == (HANDLE)7, "property of another process");
+        CHECK(RemovePropW(hwnd, L"YesterdeskNtProp") == (HANDLE)7 && !GetPropW(hwnd, L"YesterdeskNtProp"), "removed");
         CloseHandle(info.hProcess); CloseHandle(info.hThread);
     }
     else CHECK(0, "no second process");
@@ -87,7 +87,7 @@ int wmain(int argc, WCHAR **argv)
     RECT rect;
     int i, n, again;
 
-    if (argc > 2) return !SetPropW((HWND)(ULONG_PTR)wcstoul(argv[2], NULL, 10), L"YesterDeskNtProp", (HANDLE)7);
+    if (argc > 2) return !SetPropW((HWND)(ULONG_PTR)wcstoul(argv[2], NULL, 10), L"YesterdeskNtProp", (HANDLE)7);
     GetModuleFileNameW(NULL, exe, MAX_PATH);
     hwnd = CreateWindowW(L"Static", L"a", WS_OVERLAPPEDWINDOW, 0, 0, 300, 300, NULL, NULL, NULL, NULL);
     hwnd2 = CreateWindowW(L"Static", L"b", WS_CHILD, 0, 0, 10, 10, hwnd, NULL, NULL, NULL);

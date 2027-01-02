@@ -46,7 +46,7 @@ diff --git a/programs/taskmgr/applpage.c b/programs/taskmgr/applpage.c
 -         * FIXME: Select the process item in the list
 -         */
 +        /* The bridge's window of a Linux application is not a process to end */
-+        if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"YesterDeskNtProxy"))
++        if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"YesterdeskNtProxy"))
 +            ProcessPage_Select(dwProcessId, FALSE);
      }
  }

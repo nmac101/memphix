@@ -14,7 +14,7 @@ of the drive:
 | Windows 98 SE with DirectX 9.0c | 9.0c | 4.09.00.0904 |
 | Windows 95 OSR2 | 3 | 4.03.00.1096 |
 
-The setups of 7.0a, 8.1 and 9.0c run in YesterDesk and only Windows restarts.
+The setups of 7.0a, 8.1 and 9.0c run in Yesterdesk and only Windows restarts.
 3DMark99 MAX draws alike under 6.1, 7.0a and 8.1, 3DMark2000 under 7.0a, 8.1
 and 9.0c, 3DMark2001 SE under 8.1 and 9.0c. The runtime of DirectX 8 never
 sends `DD_DXVERSION`; the driver knows it by its question for `D3DCAPS8`.

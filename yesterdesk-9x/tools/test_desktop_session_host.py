@@ -243,7 +243,7 @@ def run(home, machines):
     applications.mkdir(parents=True)
     (home / 'run').mkdir(mode=0o700)
     entry = applications / 'yesterdesk-test.desktop'
-    entry.write_text(f'[Desktop Entry]\nType=Application\nName=YesterDesk Test\nCategories=Audio;\n'
+    entry.write_text(f'[Desktop Entry]\nType=Application\nName=Yesterdesk Test\nCategories=Audio;\n'
                      f'Exec=sh -c "env > {home}/environment; exec xterm -T {TITLE}"\n')
     # The programs of Windows as defaults of Linux, as the package installs them.
     for file in (ROOT / 'tools/yesterdesk/applications').iterdir():
@@ -289,7 +289,7 @@ def run(home, machines):
     def old(program):
         return struct.pack('<I16xI52xH', 0x4c, 0x20, len(program)) + program.encode() + b'C:\\WINDOWS\\LINUX.EXE C:\\WINDOWS\\YDESK98\\00000000.ICO'
     for file, data in ((windows / 'YDESK98/00000000.ICO', b'old'),
-                       (windows / 'Start Menu/Programs/Linux/Multimedia/YesterDesk Test.lnk', old('yesterdesk-test.desktop')),
+                       (windows / 'Start Menu/Programs/Linux/Multimedia/Yesterdesk Test.lnk', old('yesterdesk-test.desktop')),
                        (windows / 'Start Menu/Programs/Mine/My Prompt.lnk', old('yesterdesk-terminal.desktop'))):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
@@ -336,7 +336,7 @@ def run(home, machines):
         return (home / 'log').read_bytes().lower().count(b'welcome.exe')
 
     def link():
-        return any((home / 'm').rglob('YesterDesk Test.lnk'))
+        return any((home / 'm').rglob('Yesterdesk Test.lnk'))
 
     def prop(name):
         return output('xprop', '-id', window(TITLE), name)
@@ -461,23 +461,23 @@ def run(home, machines):
         until('its title bar is back', lambda: not prop('_NET_FRAME_EXTENTS').endswith('= 0, 0, 0, 0\n'))
         # Linux programs have the pointers of Windows: an Xcursor file each.
         for name in ('left_ptr', 'xterm', 'pointer', 'ew-resize', 'watch', 'not-allowed'):
-            assert read(home / '.icons/YesterDesk/cursors' / name)[:4] == b'Xcur', name
+            assert read(home / '.icons/Yesterdesk/cursors' / name)[:4] == b'Xcur', name
         # A drag has those of OLE32.DLL, not the arrow.
-        copy, arrow = (read(home / '.icons/YesterDesk/cursors' / name) for name in ('dnd-copy', 'left_ptr'))
-        assert copy[:4] == b'Xcur' and copy != arrow and copy == read(home / '.icons/YesterDesk/cursors/copy')
-        assert 'Xcursor.theme:\\tYesterDesk' in output('xprop', '-root', 'RESOURCE_MANAGER')
+        copy, arrow = (read(home / '.icons/Yesterdesk/cursors' / name) for name in ('dnd-copy', 'left_ptr'))
+        assert copy[:4] == b'Xcur' and copy != arrow and copy == read(home / '.icons/Yesterdesk/cursors/copy')
+        assert 'Xcursor.theme:\\tYesterdesk' in output('xprop', '-root', 'RESOURCE_MANAGER')
         # And its sounds: those of an event, or silence.
-        sounds = home / 'data/sounds/YesterDesk/stereo'
+        sounds = home / 'data/sounds/Yesterdesk/stereo'
         assert read(sounds / 'dialog-error.wav')[:4] == read(sounds / 'trash-empty.wav')[:4] == b'RIFF'
         assert (sounds / 'window-new.disabled').exists() and (sounds / 'menu-popup.disabled').exists()
         # Its icons too, and the logos of Linux programs beside them.
-        icons = home / 'data/icons/YesterDesk-Icons'
+        icons = home / 'data/icons/Yesterdesk-Icons'
         for name in ('32/folder', '16/edit-copy-symbolic', '22/view-refresh', '32/utilities-terminal'):
             assert read(icons / f'{name}.png')[:4] == b'\x89PNG', name
         assert b'Directories=16,' in read(icons / 'index.theme')
         # And its colours and fonts, also after another scheme is chosen.
         def theme():
-            return [entry.name for entry in (home / '.themes').glob('YesterDesk-*')]
+            return [entry.name for entry in (home / '.themes').glob('Yesterdesk-*')]
         before, = theme()
         # The letters of Windows' own dialogs, for Linux programs too.
         assert all((home / 'config/yesterdesk/fonts' / name).stat().st_size > 50000 for name in ('sans.ttf', 'sansb.ttf'))
@@ -528,7 +528,7 @@ def run(home, machines):
         key('Return')
         until('Linux hands links to Windows', lambda: b'x-scheme-handler/http=yesterdesk-windows.desktop' in read(home / 'config/yesterdesk-mimeapps.list'))
         # And a folder and a Windows program from Linux open in Windows.
-        env['XDG_CURRENT_DESKTOP'] = 'YesterDesk'
+        env['XDG_CURRENT_DESKTOP'] = 'Yesterdesk'
         shutil.copy(next((home / 'm/Windows98/WINDOWS').glob('[Cc][Aa][Ll][Cc].[Ee][Xx][Ee]')), home / 'Papers/calc.exe')
         for name, path in ((r'H:\Papers', home / 'Papers'), (r'H:\Papers\calc.exe', home / 'Papers/calc.exe')):
             output('gio', 'open', path)
@@ -600,10 +600,10 @@ def run(home, machines):
         shown = {name: number for number, properties in re.findall(r"\((?:int32 )?(\d+), \{([^}]*)\}", layout) if "'visible': <true>" in properties
                  for name in re.findall(r"'label': <'([^']*)'>", properties)}
         assert '_Restart Windows' in shown and not {'_Quit', '_Edit', 'F_ull screen'} & set(shown), layout
-        tray('/MenuBar', 'com.canonical.dbusmenu.Event', shown['_About YesterDesk'], 'clicked', '<0>', '0')
-        until('About', lambda: 'About YesterDesk' in output('wmctrl', '-l'))
-        output('wmctrl', '-c', 'About YesterDesk')
-        until('it closed', lambda: 'About YesterDesk' not in output('wmctrl', '-l'))
+        tray('/MenuBar', 'com.canonical.dbusmenu.Event', shown['_About Yesterdesk'], 'clicked', '<0>', '0')
+        until('About', lambda: 'About Yesterdesk' in output('wmctrl', '-l'))
+        output('wmctrl', '-c', 'About Yesterdesk')
+        until('it closed', lambda: 'About Yesterdesk' not in output('wmctrl', '-l'))
         # An icon of the older kind, a window of its program, is in the tray and gets the clicks.
         def in_tray(colour):
             strip = subprocess.run(['import', '-window', 'root', '-crop', '240x28+784+740', '+repage', '-depth', '8', 'rgb:-'], env=env, capture_output=True).stdout
@@ -707,7 +707,7 @@ def run(home, machines):
         # Ctrl+Alt+T and the Start menu have the terminal, in the font of MS-DOS.
         key('ctrl+alt+t')
         until('a terminal', lambda: 'Linux Prompt' in output('wmctrl', '-l'))
-        assert 'YesterDesk DOS' in output('env', f'FONTCONFIG_FILE={home}/config/yesterdesk/fonts.conf', 'fc-match', 'YesterDesk DOS')
+        assert 'Yesterdesk DOS' in output('env', f'FONTCONFIG_FILE={home}/config/yesterdesk/fonts.conf', 'fc-match', 'Yesterdesk DOS')
         assert b'ENCODING 227\n' in read(home / 'config/yesterdesk/fonts/dos.bdf'), 'code page 437 alone'
         until('the terminal has the keys', lambda: 'Linux Prompt' in output('xdotool', 'getwindowfocus', 'getwindowname'))
         output('xdotool', 'type', 'exit')
@@ -726,7 +726,7 @@ def run(home, machines):
         # Linux programs are among those of Windows, and what the user moved stays there.
         menu = windows / 'Start Menu/Programs'
         sound = menu / 'Accessories/Entertainment'
-        assert (sound / 'YesterDesk Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
+        assert (sound / 'Yesterdesk Test.lnk').exists() and not (menu / 'Linux').exists(), sorted(menu.rglob('*'))
         assert b'00000000.ICO' not in read(menu / 'Mine/My Prompt.lnk') and not (menu / 'Linux Prompt.lnk').exists(), sorted(menu.rglob('*'))
         key('alt+F4')
         time.sleep(1)
@@ -763,8 +763,8 @@ def run(home, machines):
             until('it is dimmed for Log Off', lambda: sorted(dots()) == [0] * 3 + [255] * 3)
             time.sleep(1)
             key('y')
-            until('a question', lambda: window('YesterDesk') or window('Paint'))
-            if window('YesterDesk'):
+            until('a question', lambda: window('Yesterdesk') or window('Paint'))
+            if window('Yesterdesk'):
                 time.sleep(1)
                 key('y')
             until('the question of Paint, undimmed', lambda: window('Paint') and dots() == b'\xff' * 6)
@@ -898,7 +898,7 @@ def run(home, machines):
         # moved to Programs stays, and one that is there from before goes to its folder.
         (home / 'm/Windows98/MENU.BAT').write_bytes(b'cd "\\WINDOWS\\Start Menu\\Programs"\r\ndel "Test Viewer.lnk"\r\nmove "Accessories\\Entertainment\\Put Back.lnk" .\r\n'
                                                      b'move "Games\\Once Loose.lnk" .\r\nregedit /s C:\\MENU.REG\r\n')
-        (home / 'm/Windows98/MENU.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\YesterDesk\\Start Menu]\r\n"once.desktop"="1"\r\n')
+        (home / 'm/Windows98/MENU.REG').write_bytes(b'REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Yesterdesk\\Start Menu]\r\n"once.desktop"="1"\r\n')
         assert (sound / 'Put Back.lnk').exists() and (menu / 'Games/Once Loose.lnk').exists(), sorted(menu.rglob('*'))
         writes = read(home / 'log').count(b'Registry write name=once.desktop ')
         run_box()
@@ -1008,7 +1008,7 @@ def run(home, machines):
             key(name)
             time.sleep(2)
         # The question about Linux programs has the dots of Windows behind it too.
-        assert output('xdotool', 'search', '--name', '^YesterDesk$'), 'no question'
+        assert output('xdotool', 'search', '--name', '^Yesterdesk$'), 'no question'
         assert sorted(dots('300+250')) == [0] * 3 + [255] * 3, 'the question is not dimmed'
         # "No" goes on with everything there, the volume icon too.
         key('alt+n')

@@ -10,11 +10,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "YesterDesk"
+            VALUE "CompanyName", "Yesterdesk"
             VALUE "FileDescription", "Windows Update control"
             VALUE "FileVersion", "9.0"
             VALUE "OriginalFilename", "update.dll"
-            VALUE "ProductName", "YesterDesk"
+            VALUE "ProductName", "Yesterdesk"
             VALUE "ProductVersion", "9.0"
         END
     END

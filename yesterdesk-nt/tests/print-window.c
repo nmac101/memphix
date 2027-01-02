@@ -35,7 +35,7 @@ static LRESULT CALLBACK paint_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 }
 static HWND window(HWND parent, DWORD style, int x, int y, int w, int h, COLORREF color)
 {
-    HWND hwnd = CreateWindowW(L"YesterDeskNtPrintTest", L"print regression", style,
+    HWND hwnd = CreateWindowW(L"YesterdeskNtPrintTest", L"print regression", style,
                     x,y,w,h,parent,NULL,GetModuleHandleW(NULL),(void *)(UINT_PTR)color);
     if (!hwnd) { fprintf(stderr,"CreateWindow failed %lu\n",GetLastError()); failed=1; }
     return hwnd;
@@ -65,7 +65,7 @@ int wmain(void)
     POINT origin;
     RECT clip,before;
     const COLORREF red=RGB(180,20,30),green=RGB(20,180,30),blue=RGB(20,30,180),yellow=RGB(230,220,10);
-    cls.lpfnWndProc=paint_proc; cls.hInstance=GetModuleHandleW(NULL); cls.lpszClassName=L"YesterDeskNtPrintTest";
+    cls.lpfnWndProc=paint_proc; cls.hInstance=GetModuleHandleW(NULL); cls.lpszClassName=L"YesterdeskNtPrintTest";
     if(!RegisterClassW(&cls)||!dc||!bitmap) return 2;
     previous=SelectObject(dc,bitmap); ReleaseDC(NULL,screen);
     root=window(NULL,WS_POPUP|WS_VISIBLE,100,100,80,80,red);

@@ -25,9 +25,9 @@ index 15af1cd..a8fe3b4 100644
  #include "wine/yesterdesk_nt.h"
  
  static void themed_caption_geometry(HWND hwnd, HTHEME theme, RECT *caption, RECT buttons[3]);
-+BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target);
++BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target);
 +
-+static const WCHAR region_property[] = L"YesterDeskNtCaptionRegion";
++static const WCHAR region_property[] = L"YesterdeskNtCaptionRegion";
 +
 +struct caption_region
 +{
@@ -55,7 +55,7 @@ index 15af1cd..a8fe3b4 100644
 +    result = CallWindowProcW(original, hwnd, msg, wparam, lparam);
 +    if ((msg == WM_WINDOWPOSCHANGED || msg == WM_STYLECHANGED || msg == WM_DPICHANGED ||
 +         msg == WM_THEMECHANGED) && GetPropW(hwnd, region_property) == (HANDLE)region && !region->updating)
-+        YesterDeskNtDrawNonClient(hwnd, NULL);
++        YesterdeskNtDrawNonClient(hwnd, NULL);
 +    return result;
 +}
 +
@@ -166,7 +166,7 @@ index 15af1cd..a8fe3b4 100644
  
  /* Whether the caption is drawn active: as WM_NCACTIVATE last set it, as for
   * the classic caption (DefWindowProc's WM_ISACTIVEICON reports that state).
-@@ -236,12 +374,17 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
+@@ -236,12 +374,17 @@ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target)
  
      if (!yesterdesk_nt_external_shell()
          || (style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD)
@@ -182,10 +182,10 @@ index 15af1cd..a8fe3b4 100644
          POINT cursor;
          int hit;
 +        if (!target) caption_region_update(hwnd, NULL, NULL, FALSE);
-         if (!GetPropW(hwnd, L"YesterDeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
+         if (!GetPropW(hwnd, L"YesterdeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
          dc = target ? target : GetWindowDC(hwnd);
          if (!dc) return FALSE;
-@@ -292,6 +435,7 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
+@@ -292,6 +435,7 @@ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target)
       * stretches the caption image over the whole SM_CYCAPTION, including the
       * row that would otherwise stay in the window colour above the client. */
      caption.bottom = max(caption.bottom, min(border_y + GetSystemMetrics(SM_CYCAPTION), client.top));

@@ -27,7 +27,7 @@ int wmain(int argc, WCHAR **argv)
     if (!parent || !button) return 3;
     GetClassNameW(button, name, ARRAY_SIZE(name));
     wprintf(L"class=%ls isolated=%d\n", name, enabled);
-    if (wcscmp(name, enabled ? L"YesterDeskNtStartButton" : L"Button")) return 4;
+    if (wcscmp(name, enabled ? L"YesterdeskNtStartButton" : L"Button")) return 4;
     if (enabled && argc >= 3 && !wcscmp(argv[2], L"native-images"))
     {
         HIMAGELIST (WINAPI *create_images)(int, int, UINT, int, int);

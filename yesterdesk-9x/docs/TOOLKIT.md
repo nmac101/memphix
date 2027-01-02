@@ -1,10 +1,10 @@
 # Windows for your own programs
 
-A Linux program in a YesterDesk session can show windows made of the controls of
+A Linux program in a Yesterdesk session can show windows made of the controls of
 Windows 98 itself: no look-alike, but `BUTTON`, `EDIT`, `LISTBOX` and the rest,
 created by `LINUX.EXE` inside Windows. They follow the colours and fonts of Display
 Properties, have the keyboard of Windows (Tab, Alt and a letter, Enter, Escape) and
-can be read by `yesterdesk-mcp` like any other window. The windows of YesterDesk itself
+can be read by `yesterdesk-mcp` like any other window. The windows of Yesterdesk itself
 are made this way: the frame rate limit, the settings, a COM port, the choice of
 what to share and the question of a language model.
 
@@ -77,8 +77,8 @@ close
 
 ## D-Bus
 
-On the session bus, name and interface `io.github.nmac101.YesterDesk.Toolkit`, object
-`/io/github/nmac101/YesterDesk/Toolkit`:
+On the session bus, name and interface `io.github.nmac101.Yesterdesk.Toolkit`, object
+`/io/github/nmac101/Yesterdesk/Toolkit`:
 
 - `Open(s description) -> (u window)`
 - `Change(u window, s line)`, a `set` or `items` line
@@ -87,7 +87,7 @@ On the session bus, name and interface `io.github.nmac101.YesterDesk.Toolkit`, o
   with `closed` the name is the button or empty
 
 The windows of a caller close when it leaves the bus. An error
-(`io.github.nmac101.YesterDesk.Toolkit.Error`) says which line is wrong.
+(`io.github.nmac101.Yesterdesk.Toolkit.Error`) says which line is wrong.
 
 ## What cannot use it
 

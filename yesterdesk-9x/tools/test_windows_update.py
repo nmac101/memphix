@@ -64,7 +64,7 @@ def main():
             return int(head.split()[1]), head.decode(), body
 
         def call(*words):
-            code, _, body = ask('POST /yesterdesk-control HTTP/1.1\r\nX-YesterDesk-Control: 1', ''.join(w + '\0' for w in words).encode('utf-16-le'))
+            code, _, body = ask('POST /yesterdesk-control HTTP/1.1\r\nX-Yesterdesk-Control: 1', ''.join(w + '\0' for w in words).encode('utf-16-le'))
             assert code == 200, code
             return body.decode('utf-16-le').split('\0')[:-1]
 

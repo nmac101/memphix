@@ -10,7 +10,7 @@ others need win32k's own data, so user32 creates Wine's from
 yesterdesk-nt-controls.dll instead (comctl32-external-themed-shell-controls). In a
 program whose manifest names Common Controls 6, that file is loaded already
 as Wine's comctl32.dll, the loader returned that module, and
-YesterDeskNtRegisterControl refused as its name was not the alias's.
+YesterdeskNtRegisterControl refused as its name was not the alias's.
 Change: in the Windows 7 shell it registers the controls in that module too.
 Scope: only with YESTERDESK_NT_SHELL=win7.
 ---
@@ -26,6 +26,6 @@ diff --git a/dlls/comctl32/commctrl.c b/dlls/comctl32/commctrl.c
 +     * that module for yesterdesk-nt-controls.dll, as both are the same file. The
 +     * Windows 7 shell's DLLs need the controls there too (ShellAbout). */
 +    if (!COMCTL32_IsExternalAlias() && !COMCTL32_IsWin7Shell()) return FALSE;
-     lstrcpyW(alias, L"YesterDeskNt");
+     lstrcpyW(alias, L"YesterdeskNt");
      lstrcatW(alias, class);
      if (GetClassInfoW(COMCTL32_hModule, alias, &wc)) return TRUE;

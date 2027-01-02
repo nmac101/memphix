@@ -121,7 +121,7 @@ def adopt():
     old, new = data / 'win4wine', data / 'yesterdesk-nt'
     if new.exists() or old.is_symlink() or not (old / 'checkout').is_dir():
         return
-    names = ((b'win4wine', b'yesterdesk-nt'), (b'Win4Wine', b'YesterDeskNt'))
+    names = ((b'win4wine', b'yesterdesk-nt'), (b'Win4Wine', b'YesterdeskNt'))
     for made in ('wine-install', 'bridge', 'bin'):  # the package has them
         shutil.rmtree(old / 'checkout/.local' / made, ignore_errors=True)
     for top in (old, config / 'win4wine', *(data / 'icons').glob('win4wine-*')):

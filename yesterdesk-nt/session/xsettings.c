@@ -72,7 +72,7 @@ static void publish(xcb_connection_t *c)
         { "Gtk/FontName", S.font, -1 },
         { "Gtk/CursorThemeSize", NULL, S.cursor_size },
         /* The sounds of Windows (session/linux-desktop.cpp). */
-        { "Net/SoundThemeName", "YesterDesk-NT", -1 },
+        { "Net/SoundThemeName", "Yesterdesk-NT", -1 },
         { "Net/DoubleClickTime", NULL, S.twice ? S.twice : -1 },
         { "Net/CursorBlink", NULL, S.twice ? S.caret > 0 : -1 },
         { "Net/CursorBlinkTime", NULL, S.twice && S.caret ? 2 * S.caret : -1 },

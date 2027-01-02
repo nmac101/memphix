@@ -9,7 +9,7 @@ import yesterdesk_qt_style
 def check(number):
     widgets, gui = (importlib.import_module(f'PyQt{number}.Qt{name}') for name in ('Widgets', 'Gui'))
     app = widgets.QApplication([])
-    style, state, feature = widgets.QStyleFactory.create('YesterDesk'), widgets.QStyle.StateFlag, widgets.QStyleOptionButton.ButtonFeature
+    style, state, feature = widgets.QStyleFactory.create('Yesterdesk'), widgets.QStyle.StateFlag, widgets.QStyleOptionButton.ButtonFeature
     assert style, 'the style is not loaded'
 
     def picture(features, *states):

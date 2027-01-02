@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""What YesterDesk loads into Linux programs: its Qt style (yesterdesk-shared/look/qt_style.py),
+"""What Yesterdesk loads into Linux programs: its Qt style (yesterdesk-shared/look/qt_style.py),
 its GTK module, and the programs that share the screen and show the blue one.
     python3 tools/yesterdesk_qt_style.py [FOLDER]    makes FOLDER/5/styles and FOLDER/6/styles
 (FOLDER is build/qt-style)."""

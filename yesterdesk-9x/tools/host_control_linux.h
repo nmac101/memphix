@@ -504,7 +504,7 @@ class Panel
         }
         if (!New("sounds", all)) return false;
         for (auto &file : files) if (!file.empty()) file = LinuxTypes::HostPath(file);
-        noise = SoundTheme::Write("YesterDesk", files);
+        noise = SoundTheme::Write("Yesterdesk", files);
         return true;
     }
     // GTK 3 plays them with a module, and complains in every program when told
@@ -568,7 +568,7 @@ public:
         const int blink = Number(User, "Control Panel\\Desktop", "CursorBlinkRate", 500);
         numbers = {{"Net/DoubleClickTime", int(User::GetDoubleClickTime())}, {"Net/CursorBlink", blink > 0}, {"Net/CursorBlinkTime", 2 * std::max(100, blink)},
                    {"Net/DndDragThreshold", 4}, {"Net/EnableEventSounds", noise}};
-        strings = {{"Net/SoundThemeName", "YesterDesk"}};
+        strings = {{"Net/SoundThemeName", "Yesterdesk"}};
         static const bool module = Module();
         if (module) strings["Gtk/Modules"] = "canberra-gtk-module";
         kde = "DoubleClickInterval=" + std::to_string(User::GetDoubleClickTime()) + "\nCursorBlinkRate=" + std::to_string(blink > 0 ? 2 * blink : 0) +

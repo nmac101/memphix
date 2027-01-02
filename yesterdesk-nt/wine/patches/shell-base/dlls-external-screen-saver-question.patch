@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] user32, winex11: A program can refuse the session's screen saver, and start it
 
 Purpose: a film, a game or a presentation that does not want the screen saver
@@ -46,7 +46,7 @@ diff --git a/dlls/user32/nonclient.c b/dlls/user32/nonclient.c
      case SC_SCREENSAVE:
 +        /* The session's question whether the window lets the screen saver start (session/linux-desktop.c):
 +         * it does, as the message came here. SC_ABOUTWINE has the number of SC_SCREENSAVE | SCF_ISSECURE. */
-+        if (RemovePropW( hwnd, L"YesterDeskNtSaver" )) break;
++        if (RemovePropW( hwnd, L"YesterdeskNtSaver" )) break;
 +        if (request_from_session( "saver\n", &ret )) break;
          if (wParam == SC_ABOUTWINE)
          {

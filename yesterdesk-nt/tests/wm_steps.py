@@ -8,7 +8,7 @@ print its state after each step and compare it with tests/wm_steps.txt
     tests/wm_steps.py --wm CMD --output -  # another WM command; print only
 
 Needs an empty X display of its own (DISPLAY, e.g. Xvfb at 1024x600) and
-python3-xlib. No Wine: a plain window with _YESTERDESK_NT_CLASS YesterDeskNtProxy and
+python3-xlib. No Wine: a plain window with _YESTERDESK_NT_CLASS YesterdeskNtProxy and
 a frames.tsv written here stand in for the proxy's frame."""
 import argparse
 import difflib
@@ -214,7 +214,7 @@ try:
     c.map()
     dump('owned c, too large')
 
-    frame = make('frame-a', 0, 0, 508, 334, 'YesterDeskNtProxy', hwnd=0x1234)
+    frame = make('frame-a', 0, 0, 508, 334, 'YesterdeskNtProxy', hwnd=0x1234)
     dump('frame without frames.tsv')
     frames(f'1234 {a.id:x} 4 4 30 4 0 0\n')
     dump('frame of a')
@@ -305,7 +305,7 @@ try:
     dump('popup closed as it is activated')
     popup.map()
     dump('popup opened again')
-    overlay = make('start-button', 0, g.height - 30, 50, 30, 'YesterDeskNtStartButton', override=True)
+    overlay = make('start-button', 0, g.height - 30, 50, 30, 'YesterdeskNtStartButton', override=True)
     dump('overlay')
     menu = make('menu', 10, 300, 100, 200, override=True)
     settle()

@@ -25,7 +25,7 @@ Change:
   without painting; the part that the new region uncovers is painted at
   once (RDW_ERASENOW) instead of later.
 - user32's DefWindowProc leaves the band that the Luna caption covers
-  (new YesterDeskNtCaptionBand) out of the update region of the classic
+  (new YesterdeskNtCaptionBand) out of the update region of the classic
   WM_NCPAINT, which then skips its caption; the menu bar and the borders
   below are painted as before.
 - The shaped windows are found in a list of the process instead of a
@@ -58,7 +58,7 @@ index 6b7bb39..9095c57 100644
  }
  
 +/* The default WM_NCPAINT's update region without the band that the Luna
-+ * caption covers right after (uxtheme's YesterDeskNtCaptionBand): the classic
++ * caption covers right after (uxtheme's YesterdeskNtCaptionBand): the classic
 + * caption and its buttons were drawn there only to be painted over, at each
 + * step of a resize. The menu bar and the borders below stay. */
 +static HRGN external_shell_classic_update( HWND hwnd, HRGN update )
@@ -69,7 +69,7 @@ index 6b7bb39..9095c57 100644
 +    HRGN rest, caption;
 +
 +    if (!yesterdesk_nt_external_shell() || !(theme = GetModuleHandleW( L"uxtheme.dll" )) ||
-+        !(caption_band = (void *)GetProcAddress( theme, "YesterDeskNtCaptionBand" )) ||
++        !(caption_band = (void *)GetProcAddress( theme, "YesterdeskNtCaptionBand" )) ||
 +        !caption_band( hwnd, &band ))
 +        return update;
 +    GetWindowRect( hwnd, &window );
@@ -232,9 +232,9 @@ index deb1bff..cb07007 100644
 @@ -122,4 +122,5 @@
  @ stdcall SetWindowThemeAttribute(ptr long ptr long)
  
- @ stdcall YesterDeskNtDrawNonClient(ptr ptr)
-+@ stdcall YesterDeskNtCaptionBand(ptr ptr)
- @ stdcall YesterDeskNtNcHitTest(ptr long long)
+ @ stdcall YesterdeskNtDrawNonClient(ptr ptr)
++@ stdcall YesterdeskNtCaptionBand(ptr ptr)
+ @ stdcall YesterdeskNtNcHitTest(ptr long long)
 diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 index 068b050..a9ab39d 100644
 --- a/dlls/uxtheme/window.c
@@ -247,9 +247,9 @@ index 068b050..a9ab39d 100644
  #include "wine/yesterdesk_nt.h"
  
  static void themed_caption_geometry(HWND hwnd, HTHEME theme, RECT *caption, RECT buttons[3]);
- BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target);
+ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target);
 -
--static const WCHAR region_property[] = L"YesterDeskNtCaptionRegion";
+-static const WCHAR region_property[] = L"YesterdeskNtCaptionRegion";
 +static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint);
  
  struct caption_region
@@ -338,7 +338,7 @@ index 068b050..a9ab39d 100644
 -         msg == WM_THEMECHANGED) && GetPropW(hwnd, region_property) == (HANDLE)region && !region->updating &&
 +         msg == WM_THEMECHANGED) && find_region(hwnd) == region && !region->updating &&
          !moved_only(msg, lparam))
--        YesterDeskNtDrawNonClient(hwnd, NULL);
+-        YesterdeskNtDrawNonClient(hwnd, NULL);
 +        draw_non_client(hwnd, NULL, !resized_only(msg, lparam));
      return result;
  }
@@ -399,19 +399,19 @@ index 068b050..a9ab39d 100644
              }
              if (area) DeleteObject(area);
          }
-@@ -371,6 +417,40 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -371,6 +417,40 @@ LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
  /* Render the user's active Window theme while retaining user32's non-client
   * geometry and hit testing. This is only enabled for the external XP shell. */
- BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
+ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target)
 +{
 +    return draw_non_client(hwnd, target, TRUE);
 +}
 +
 +/* The band at the top of the window, in window coordinates, that
-+ * YesterDeskNtDrawNonClient covers with the caption image; FALSE when it would
++ * YesterdeskNtDrawNonClient covers with the caption image; FALSE when it would
 + * draw no caption. user32 leaves the band out of the classic WM_NCPAINT,
 + * whose caption and buttons were painted only to be painted over. */
-+BOOL WINAPI YesterDeskNtCaptionBand(HWND hwnd, RECT *band)
++BOOL WINAPI YesterdeskNtCaptionBand(HWND hwnd, RECT *band)
 +{
 +    DWORD style = GetWindowLongW(hwnd, GWL_STYLE), exstyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
 +    RECT window, client, buttons[3];
@@ -440,16 +440,16 @@ index 068b050..a9ab39d 100644
  {
      HTHEME theme;
      HDC dc;
-@@ -397,7 +477,7 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
+@@ -397,7 +477,7 @@ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target)
          POINT cursor;
          int hit;
          if (!target) caption_region_update(hwnd, NULL, NULL, FALSE);
--        if (!GetPropW(hwnd, L"YesterDeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
-+        if (!paint || !GetPropW(hwnd, L"YesterDeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
+-        if (!GetPropW(hwnd, L"YesterdeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
++        if (!paint || !GetPropW(hwnd, L"YesterdeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
          dc = target ? target : GetWindowDC(hwnd);
          if (!dc) return FALSE;
          saved = SaveDC(dc);
-@@ -448,6 +528,7 @@ BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target)
+@@ -448,6 +528,7 @@ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target)
       * row that would otherwise stay in the window colour above the client. */
      caption.bottom = max(caption.bottom, min(border_y + GetSystemMetrics(SM_CYCAPTION), client.top));
      if (!target) caption_region_update(hwnd, theme, &caption, maximized);

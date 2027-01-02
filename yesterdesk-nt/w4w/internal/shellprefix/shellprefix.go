@@ -364,7 +364,8 @@ func RegistryValues(path, key string) map[string]string {
 	section := false
 	for _, line := range lines {
 		if strings.HasPrefix(line, "[") {
-			section = strings.HasPrefix(line, "["+key+"]")
+			name := "[" + key + "]" // the case of a key does not matter in Windows
+			section = len(line) >= len(name) && strings.EqualFold(line[:len(name)], name)
 		} else if section && strings.HasPrefix(line, `"`) && strings.Contains(line, `"=`) {
 			name, value, _ := strings.Cut(line[1:], `"=`)
 			values[name] = value

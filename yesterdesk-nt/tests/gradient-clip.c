@@ -31,7 +31,7 @@ int wmain(int argc,WCHAR **argv)
     { BOOL (WINAPI *aware)(void)=(void *)GetProcAddress(GetModuleHandleW(L"user32.dll"),"SetProcessDPIAware");
       if(aware)aware(); }
 
-    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterDeskNtGradientClipProbe";
+    cls.lpfnWndProc=DefWindowProcW;cls.hInstance=GetModuleHandleW(NULL);cls.lpszClassName=L"YesterdeskNtGradientClipProbe";
     owner=RegisterClassW(&cls)?CreateWindowW(cls.lpszClassName,L"Gradient clip public API probe",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                                           40,40,420,160,NULL,NULL,cls.hInstance,NULL):NULL;
     if(!owner)return 2;

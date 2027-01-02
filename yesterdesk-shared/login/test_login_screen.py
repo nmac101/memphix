@@ -105,7 +105,7 @@ def setting(value):
 
 def begin(value='', session='xterm -T session'):
     if session:
-        Path('/usr/share/xsessions/yesterdesk.desktop').write_text(f'[Desktop Entry]\nName=YesterDesk\nExec={session}\nDesktopNames=YesterDesk\n')
+        Path('/usr/share/xsessions/yesterdesk.desktop').write_text(f'[Desktop Entry]\nName=Yesterdesk\nExec={session}\nDesktopNames=Yesterdesk\n')
     Path('/usr/share/xsessions/other.desktop').write_text('[Desktop Entry]\nName=Other\nExec=xterm -T other\n')
     setting(value)
     Path('/var/lib/yesterdesk-dm').mkdir(exist_ok=True)
@@ -204,7 +204,7 @@ def case_session():
     password(PASSWORD)
     wait('desktop', lambda: Path('/home/tester/.config/yesterdesk/logon').read_text() == '\n' and run('pgrep', '-u', 'tester', '-x', 'neo98-host'), 30)
     environment = next(Path(f'/proc/{pid}/environ').read_text().split('\0') for pid in run('pgrep', '-u', 'tester', '-x', 'neo98-host').split())
-    assert 'XDG_CURRENT_DESKTOP=YesterDesk' in environment and not any('YESTERDESK_LOGON' in line for line in environment)
+    assert 'XDG_CURRENT_DESKTOP=Yesterdesk' in environment and not any('YESTERDESK_LOGON' in line for line in environment)
     drive = Path('/home/tester/.yesterdesk/Windows98')
     (drive / 'LOGON.REG').write_text('REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Network\\Logon]\r\n"PrimaryProvider"="Microsoft Family Logon"\r\n\r\n')
     os.environ['XAUTHORITY'] = '/home/tester/.Xauthority'
@@ -264,7 +264,7 @@ def case_computer():
 def dock(*names):
     """Opens the Dock, and chooses with the keyboard."""
     keys('super')
-    wait('Dock', lambda: run('xdotool', 'search', '--onlyvisible', '--name', '^YesterDesk Dock$'))
+    wait('Dock', lambda: run('xdotool', 'search', '--onlyvisible', '--name', '^Yesterdesk Dock$'))
     time.sleep(.4)
     keys(*names)
 
@@ -350,7 +350,7 @@ def case_empty():
     drive = Path('/home/tester/.yesterdesk')
     (drive / 'Windows98').rename(drive / 'away')
     begin()
-    shown = lambda: run('xdotool', 'search', '--onlyvisible', '--name', '^YesterDesk Dock$')
+    shown = lambda: run('xdotool', 'search', '--onlyvisible', '--name', '^Yesterdesk Dock$')
     wait('Dock', shown)
     time.sleep(.5)
     keys('super', 'Escape')

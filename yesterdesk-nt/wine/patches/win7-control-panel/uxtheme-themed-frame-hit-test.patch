@@ -14,7 +14,7 @@ index e360128..3b7c262 100644
      }
  }
  
--LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original)
+-LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original)
 +/* Whether the sizing template PART, drawn over RECT, covers POINT (-1 when
 + * the style has none): XP's styles mark the caption's sizing border with it
 + * (Luna's follows the caption's rounded corners). */
@@ -78,7 +78,7 @@ index e360128..3b7c262 100644
      /* XP's public NC hit regions include caption padding around the images.
       * The close/max slots touch; the min/max slots retain their two-pixel gap. */
      margin = MulDiv(1, GetDpiForWindow(hwnd), 96);
-@@ -453,23 +475,122 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -453,23 +475,122 @@ LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      buttons[2].left -= margin;
      buttons[0].top = buttons[1].top = buttons[2].top = border_y;
      buttons[0].bottom = buttons[1].bottom = buttons[2].bottom = caption.bottom;
@@ -172,7 +172,7 @@ index e360128..3b7c262 100644
 +    return HTCLIENT;
 +}
 +
-+LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original)
++LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original)
 +{
 +    DWORD style = GetWindowLongW(hwnd, GWL_STYLE), exstyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
 +    POINT point = {(short)LOWORD(coordinates), (short)HIWORD(coordinates)};
@@ -187,7 +187,7 @@ index e360128..3b7c262 100644
 +        || (style & WS_CHILD) || ((exstyle & WS_EX_TOOLWINDOW) && !themed_tool_window(exstyle))) return original;
 +    /* XP's and Windows 7's frames; a maximized window's is off the screen */
 +    frames = (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
-+        && !IsZoomed(hwnd) && !IsIconic(hwnd) && !GetPropW(hwnd, L"YesterDeskNtMaximized");
++        && !IsZoomed(hwnd) && !IsIconic(hwnd) && !GetPropW(hwnd, L"YesterdeskNtMaximized");
 +    if (!frames && !(style & WS_SYSMENU)) return original;
 +    tool = themed_tool_window(exstyle);
 +    GetWindowRect(hwnd, &window);

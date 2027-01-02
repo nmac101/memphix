@@ -1,6 +1,6 @@
 # Instructions for AI agents
 
-yesterdesk-nt is the part of YesterDesk that runs the real Windows shells (XP, 2000, 7) and ReactOS's on Linux, on a patched Wine.
+yesterdesk-nt is the part of Yesterdesk that runs the real Windows shells (XP, 2000, 7) and ReactOS's on Linux, on a patched Wine.
 It is based on https://github.com/win4wine/win4wine v0.22.0. X11 only.
 
 ## Never
@@ -30,7 +30,7 @@ and probe programs in `tests/` that run on both Wine and real Windows. Name the 
 | `greeter/` | logon and lock screens (C) |
 | `w4w/` | the `w4w` tool: extraction, prefixes, settings (Go) |
 | `scripts/setup.sh` | the installer |
-| `package/` | what YesterDesk's package takes ([README.md](README.md)) |
+| `package/` | what Yesterdesk's package takes ([README.md](README.md)) |
 | `tests/` | integration tests and probes |
 
 All documents are in English: write new ones in English too, one fact per sentence, and keep them true. Start with

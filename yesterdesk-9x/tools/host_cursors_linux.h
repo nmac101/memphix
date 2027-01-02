@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The pointers of Windows, its scheme's included, as the Xcursor theme
-// "YesterDesk" for Linux programs (docs/DESKTOP-SESSION.md); yesterdesk-session
+// "Yesterdesk" for Linux programs (docs/DESKTOP-SESSION.md); yesterdesk-session
 // names it in XCURSOR_THEME. Written from the user's own Windows.
 #pragma once
 #include "../src/win98_cursor.h"
@@ -61,7 +61,7 @@ inline bool Write(X86::Application &app, const std::string &ole)
 {
     namespace fs = std::filesystem;
     std::error_code error;
-    const fs::path theme = fs::path(g_get_home_dir()) / ".icons/YesterDesk", folder = theme / "cursors";
+    const fs::path theme = fs::path(g_get_home_dir()) / ".icons/Yesterdesk", folder = theme / "cursors";
     fs::create_directories(folder, error);
     bool arrow = false;
     const auto save = [&](const char *all, const std::vector<std::vector<unsigned>> &pictures) {
@@ -121,7 +121,7 @@ inline bool Write(X86::Application &app, const std::string &ole)
         if (!save(shape.names, pictures)) return false;
         arrow |= shape.id == Win98Cursor::Arrow;
     }
-    if (FILE *out = fopen((theme / "index.theme").c_str(), "w")) { fputs("[Icon Theme]\nName=YesterDesk\nComment=The pointers of Windows\n", out); fclose(out); }
+    if (FILE *out = fopen((theme / "index.theme").c_str(), "w")) { fputs("[Icon Theme]\nName=Yesterdesk\nComment=The pointers of Windows\n", out); fclose(out); }
     return arrow;
 }
 // Qt 6 loads its pointers with libxcb-cursor, which reads the theme from the
@@ -135,7 +135,7 @@ inline void Resource(Display *display)
     std::string text;
     for (std::string line; std::getline(lines, line);)
         if (line.rfind("Xcursor.theme:", 0)) text += line + '\n';
-    text += "Xcursor.theme:\tYesterDesk\n";
+    text += "Xcursor.theme:\tYesterdesk\n";
     // xterm alone pastes the selection with a key; Windows' key means the clipboard.
     if (text.find("VT100.translations") == std::string::npos)
         text += "*VT100.translations:\t#override Shift <Key>Insert: insert-selection(CLIPBOARD)\\n Ctrl <Key>Insert: copy-selection(CLIPBOARD)\n";

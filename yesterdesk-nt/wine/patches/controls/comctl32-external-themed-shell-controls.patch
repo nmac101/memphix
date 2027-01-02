@@ -90,9 +90,9 @@ index 80404b8..b5e3814 100644
 +#if __WINE_COMCTL32_VERSION == 6
 +/* For the opted-in external XP shell, whose native comctl32 runs without its
 + * SxS activation context: register Wine's themed version of a user control as
-+ * "YesterDeskNt" + name in this separately named module; user32 then creates the
++ * "YesterdeskNt" + name in this separately named module; user32 then creates the
 + * process's controls from it under their usual class names. */
-+BOOL WINAPI YesterDeskNtRegisterControl(const WCHAR *class)
++BOOL WINAPI YesterdeskNtRegisterControl(const WCHAR *class)
 +{
 +    static const struct
 +    {
@@ -112,7 +112,7 @@ index 80404b8..b5e3814 100644
 +    WNDCLASSW wc;
 +
 +    if (!COMCTL32_IsExternalAlias()) return FALSE;
-+    lstrcpyW(alias, L"YesterDeskNt");
++    lstrcpyW(alias, L"YesterdeskNt");
 +    lstrcatW(alias, class);
 +    if (GetClassInfoW(COMCTL32_hModule, alias, &wc)) return TRUE;
 +    for (unsigned int i = 0; i < ARRAY_SIZE(classes); i++)
@@ -166,13 +166,13 @@ index f570783..df65140 100644
 +    BUTTON_Register_Name(WC_BUTTONW);
  }
  
- BOOL WINAPI YesterDeskNtRegisterStartButton(void)
+ BOOL WINAPI YesterdeskNtRegisterStartButton(void)
  {
      WNDCLASSW wc;
-     if (GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc)) return TRUE;
--    register_button_class(L"YesterDeskNtStartButton");
-+    BUTTON_Register_Name(L"YesterDeskNtStartButton");
-     return GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc);
+     if (GetClassInfoW(COMCTL32_hModule, L"YesterdeskNtStartButton", &wc)) return TRUE;
+-    register_button_class(L"YesterdeskNtStartButton");
++    BUTTON_Register_Name(L"YesterdeskNtStartButton");
+     return GetClassInfoW(COMCTL32_hModule, L"YesterdeskNtStartButton", &wc);
  }
 diff --git a/dlls/comctl32_v6/combo.c b/dlls/comctl32_v6/combo.c
 index a8ecf9f..3f90350 100644
@@ -253,8 +253,8 @@ index 74ecd1f..bf037fb 100644
 @@ -199,3 +199,4 @@
  @ stdcall UninitializeFlatSB(long)
  @ stdcall _TrackMouseEvent(ptr)
- @ stdcall YesterDeskNtRegisterStartButton()
-+@ stdcall YesterDeskNtRegisterControl(wstr)
+ @ stdcall YesterdeskNtRegisterStartButton()
++@ stdcall YesterdeskNtRegisterControl(wstr)
 diff --git a/dlls/comctl32_v6/edit.c b/dlls/comctl32_v6/edit.c
 index a79e2c0..9540bbb 100644
 --- a/dlls/comctl32_v6/edit.c
@@ -396,8 +396,8 @@ index a754720..f00652b 100644
 +        !memcmp( (IMAGE_DOS_HEADER *)comctl32 + 1, signature, sizeof(signature) ))
 +        return NULL;
 +    if (!(controls = LoadLibraryW( L"yesterdesk-nt-controls.dll" ))) return NULL;
-+    register_control = (void *)GetProcAddress( controls, "YesterDeskNtRegisterControl" );
-+    lstrcpyW( plain, L"YesterDeskNt" );
++    register_control = (void *)GetProcAddress( controls, "YesterdeskNtRegisterControl" );
++    lstrcpyW( plain, L"YesterdeskNt" );
 +    lstrcatW( plain, names[i] );
 +    if (!register_control || !register_control( names[i] ) || !GetClassInfoExW( controls, plain, &wc ))
 +        return NULL;
@@ -465,10 +465,10 @@ index 86b0fff..98fd0f8 100644
          {
              HMODULE controls = LoadLibraryW(L"yesterdesk-nt-controls.dll");
              BOOL (WINAPI *register_button)(void) = controls
-                 ? (void *)GetProcAddress(controls, "YesterDeskNtRegisterStartButton") : NULL;
+                 ? (void *)GetProcAddress(controls, "YesterdeskNtRegisterStartButton") : NULL;
              if (register_button && register_button())
--                className = L"YesterDeskNtStartButton";
-+                themed = L"YesterDeskNtStartButton";
+-                className = L"YesterdeskNtStartButton";
++                themed = L"YesterdeskNtStartButton";
          }
 +        else themed = external_shell_control_class( className );
 +        if (themed) className = themed;

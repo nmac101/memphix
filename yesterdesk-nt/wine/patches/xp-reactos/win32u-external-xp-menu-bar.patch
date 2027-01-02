@@ -30,7 +30,7 @@ diff --git a/dlls/uxtheme/menu.c b/dlls/uxtheme/menu.c
 index 3989868..bbc1556 100644
 --- a/dlls/uxtheme/menu.c
 +++ b/dlls/uxtheme/menu.c
-@@ -52,6 +52,7 @@ BOOL WINAPI YesterDeskNtMenuTheme(UINT op, HWND hwnd, HDC hdc, INT part, INT state,
+@@ -52,6 +52,7 @@ BOOL WINAPI YesterdeskNtMenuTheme(UINT op, HWND hwnd, HDC hdc, INT part, INT state,
      HTHEME theme;
      int i;
  

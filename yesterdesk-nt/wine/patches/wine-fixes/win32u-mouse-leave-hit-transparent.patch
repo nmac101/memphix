@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] win32u: The mouse has left a window that passed it on
 
 Purpose: an item of Windows 7's taskbar is no longer lit, and its tip closes,

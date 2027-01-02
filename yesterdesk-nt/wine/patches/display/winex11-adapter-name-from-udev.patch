@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] winex11.drv: Name a display adapter that Vulkan does not know as the udev database does
 
 Purpose: on a PC without Vulkan (a GeForce 8 on nouveau, every old card)

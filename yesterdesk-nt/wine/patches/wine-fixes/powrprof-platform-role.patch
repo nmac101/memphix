@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] powrprof: PowerDeterminePlatformRole tells a laptop
 
 Purpose: programs that treat laptops in another way do so.

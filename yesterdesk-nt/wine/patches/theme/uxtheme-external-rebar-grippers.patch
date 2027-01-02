@@ -66,7 +66,7 @@ index 0000000..286d301
 +#include "vssym32.h"
 +#include "wine/yesterdesk_nt.h"
 +
-+static const WCHAR rebar_property[] = L"YesterDeskNtThemedRebar";
++static const WCHAR rebar_property[] = L"YesterdeskNtThemedRebar";
 +struct external_rebar { WNDPROC original; BOOL enabled; };
 +
 +/* Only the task band's trailing unused client area is background. Public

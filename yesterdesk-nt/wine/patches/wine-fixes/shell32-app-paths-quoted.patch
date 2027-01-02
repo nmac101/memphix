@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] shell32: App Paths may be quoted and have variables
 
 Purpose: a Wine program that starts "wordpad" starts XP's WordPad.

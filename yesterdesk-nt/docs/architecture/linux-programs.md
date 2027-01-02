@@ -22,7 +22,7 @@
 
 The MCP (Model Context Protocol) server `yesterdesk-mcp` can operate the programs of this session. Usage and rules are the same as in yesterdesk-9x and are in [`yesterdesk-shared/automation/AUTOMATION.md`](../../../yesterdesk-shared/automation/AUTOMATION.md).
 
-- `yd-automation` (`session/automation.cpp`) answers on D-Bus as `io.github.nmac101.YesterDesk`. The supervisor starts it, and it runs until logoff.
+- `yd-automation` (`session/automation.cpp`) answers on D-Bus as `io.github.nmac101.Yesterdesk`. The supervisor starts it, and it runs until logoff.
   - The rules for the permission question, the input lock and the robot pointer are in the common code in `yesterdesk-shared/automation`. The common code is GPL (GNU General Public License), so it is a separate program.
 - `automation.exe` (`session/automation.c`) is the Wine side.
   - It examines and operates windows, text and controls, and shows the permission question and balloons and plays sounds.
@@ -53,10 +53,10 @@ This is a resident program that the supervisor starts after the desktop appears.
   - Suspend and resume come from logind's `PrepareForSleep`.
   - Mains, battery state and charge come from the kernel's uevents and `/sys/class/power_supply`. Nothing polls.
 - **Proxy server** (`../yesterdesk-shared/session/proxy.h`): `look.exe` watches the proxy server of Internet Options, and the program writes it to GNOME's `org.gnome.system.proxy`, which browsers follow. If Internet Options has no proxy server at login, the setting of Linux stays.
-- **Sounds**: the program makes the sounds of the selected sound settings into a sound theme for Linux programs (`~/.local/share/sounds/YesterDesk-NT`). It creates the theme at every login from links to the .wav files of that prefix. A change of the sound settings takes effect from the next login.
+- **Sounds**: the program makes the sounds of the selected sound settings into a sound theme for Linux programs (`~/.local/share/sounds/Yesterdesk-NT`). It creates the theme at every login from links to the .wav files of that prefix. A change of the sound settings takes effect from the next login.
 - **Programs started at login**: XDG (X Desktop Group) autostart. nm-applet is not started on XP and Windows 7, which show their own network icon. blueman is started only when a Bluetooth adapter exists.
 
-`session/linux-environment` sets the environment variables (`GTK_USE_PORTAL`, `YesterDesk-NT` added to `XDG_CURRENT_DESKTOP`, PATH) before the supervisor. The portal configuration is `package/yesterdesk-nt.portal` and `package/yesterdesk-nt-portals.conf`. The WM is what stops middle-button paste (`../yesterdesk-shared/wm`).
+`session/linux-environment` sets the environment variables (`GTK_USE_PORTAL`, `Yesterdesk-NT` added to `XDG_CURRENT_DESKTOP`, PATH) before the supervisor. The portal configuration is `package/yesterdesk-nt.portal` and `package/yesterdesk-nt-portals.conf`. The WM is what stops middle-button paste (`../yesterdesk-shared/wm`).
 
 `GTK_PATH` and `GTK_MODULES` load a module (`../yesterdesk-shared/portal/gtk_module.c`) that gives the Windows file dialogs to GTK 3 and GTK 2 programs that make the dialog themselves. They are also passed to programs that D-Bus starts. GTK 4 loads no such modules, so GTK 4 programs that make the dialog themselves keep GTK's dialog.
 
@@ -70,7 +70,7 @@ The controls of GTK 2, 3, 4 and Qt 5, 6 programs look the same as those of the s
   - `look.exe` has Wine's uxtheme draw the parts of the selected visual style (the 3 colors of Luna, Aero, the ReactOS theme) in each state.
   - It writes them, together with the system colors, fonts and metrics, to `~/.local/state/yesterdesk-nt/look/`.
   - The pictures are made at run time from the user's Windows files; they are in neither the repository nor the packages. `look.exe` does not read .msstyles files itself.
-- Then `look-theme` writes `~/.themes/YesterDesk-*` (GTK), and `kdeglobals` and `yesterdesk-qt.ini` for Qt, from those pictures.
+- Then `look-theme` writes `~/.themes/Yesterdesk-*` (GTK), and `kdeglobals` and `yesterdesk-qt.ini` for Qt, from those pictures.
   - The code and CSS are shared with yesterdesk-9x (`../yesterdesk-shared/look`).
   - Without a visual style (Windows 2000, Classic), the controls are the same classic controls as in 98, in the selected color scheme.
   - With a style, `themed.css` and `themed.gtkrc` are applied on top.

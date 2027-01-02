@@ -24,7 +24,7 @@ int wmain(void)
     ULONGLONG until = GetTickCount64() + 20000;
     cls.lpfnWndProc = subscriber;
     cls.hInstance = GetModuleHandleW(NULL);
-    cls.lpszClassName = L"YesterDeskNtTestSubscriber";
+    cls.lpszClassName = L"YesterdeskNtTestSubscriber";
     if (!RegisterClassW(&cls)) return 1;
     shell_message = RegisterWindowMessageW(L"SHELLHOOK");
     parent = CreateWindowW(cls.lpszClassName, L"hook parent", 0, 0, 0, 1, 1, NULL, NULL, cls.hInstance, NULL);

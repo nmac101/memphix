@@ -59,7 +59,7 @@ index 0000000..5646972
 +#include "uxthemedll.h"
 +#include "wine/yesterdesk_nt.h"
 +
-+static const WCHAR clock_property[] = L"YesterDeskNtClockTheme";
++static const WCHAR clock_property[] = L"YesterdeskNtClockTheme";
 +
 +struct external_clock
 +{

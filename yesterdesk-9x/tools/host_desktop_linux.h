@@ -1574,7 +1574,7 @@ private:
     // and has none was taken out of the menu by the user, and stays out.
     std::multimap<std::string, std::string> placed;
     std::set<std::string> in_menu;
-    static constexpr const char *Listed = "Software\\YesterDesk\\Start Menu";
+    static constexpr const char *Listed = "Software\\Yesterdesk\\Start Menu";
     GAppInfoMonitor *monitor = nullptr;
     unsigned types_due = 0;
     std::string opening;
@@ -1680,7 +1680,7 @@ private:
     void AddRemovable(const std::string &id, const std::string &title)
     {
         auto &store = Registry::System();
-        char name[32]; snprintf(name, sizeof name, "YesterDesk.%08X", g_str_hash(id.c_str()));
+        char name[32]; snprintf(name, sizeof name, "Yesterdesk.%08X", g_str_hash(id.c_str()));
         removable.insert(name);
         unsigned key = 0; bool created = false;
         if (store.Open(store.roots[2], (std::string(Removable) + "\\" + name).c_str(), true, key, created)) return;
@@ -1700,7 +1700,7 @@ private:
         {
             char path[1024];
             const char *slash = store.Path(child, path, sizeof path) ? strrchr(path, '\\') : nullptr;
-            if (slash && !std::string_view(slash + 1).rfind("YesterDesk.", 0) && !removable.count(slash + 1)) gone.push_back(slash + 1);
+            if (slash && !std::string_view(slash + 1).rfind("Yesterdesk.", 0) && !removable.count(slash + 1)) gone.push_back(slash + 1);
         }
         for (const auto &name : gone) store.DeleteKey(key, name.c_str());
         removable.clear();
@@ -1827,7 +1827,7 @@ private:
         // The folder they were in once goes, unless the user has something in it.
         if (store.Open(store.roots[2], Listed, false, key, created)) { Sweep(before, true); Files::System().Remove(before.c_str(), true); }
         Sweep(menu, false);
-        if (!store.Open(store.roots[2], "Software\\YesterDesk", true, key, created)) store.DeleteKey(key, "Start Menu");
+        if (!store.Open(store.roots[2], "Software\\Yesterdesk", true, key, created)) store.DeleteKey(key, "Start Menu");
         if (!store.Open(store.roots[2], Listed, true, key, created)) for (const auto &id : in_menu) store.Set(key, id.c_str(), 1, "2", 2);
     }
     // Shortcuts of programs that are gone. Only links to the agent go: what
@@ -1940,7 +1940,7 @@ private:
         canvas = shows; canvas_id = info.info.x11.window; sdl_display = info.info.x11.display;
         root = DefaultRootWindow(display); shell = gdk_x11_window_get_xid(gtk_widget_get_window(window));
         Quiet quiet(display);
-        if (!wm_open(XGetXCBConnection(display), DefaultScreen(display)) || !wm_take("YesterDesk", 0)) return false;
+        if (!wm_open(XGetXCBConnection(display), DefaultScreen(display)) || !wm_take("Yesterdesk", 0)) return false;
         // A held key repeats without going up, as the keys of a window of
         // Windows go on to SDL one at a time.
         XkbSetDetectableAutoRepeat(display, True, nullptr);

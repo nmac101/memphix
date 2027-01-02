@@ -125,8 +125,8 @@ static void line(HWND hwnd)
     text = text_of(hwnd);
     for (WCHAR *c = text; *c; c++) if (*c < ' ') *c = ' ';
     if (is_edit(hwnd) && style & ES_PASSWORD) { free(text); text = _wcsdup(L"(password)"); }
-    /* The window around one of a Linux program has the same name in every YesterDesk. */
-    say(L"[%x] %ls \"%.200ls%ls\" at %d,%d size %dx%d", (unsigned)(UINT_PTR)hwnd, wcscmp(class, L"YesterDeskNtProxy") ? class : L"YesterDeskProxy",
+    /* The window around one of a Linux program has the same name in every Yesterdesk. */
+    say(L"[%x] %ls \"%.200ls%ls\" at %d,%d size %dx%d", (unsigned)(UINT_PTR)hwnd, wcscmp(class, L"YesterdeskNtProxy") ? class : L"YesterdeskProxy",
         text, wcslen(text) > 200 ? L"..." : L"", (int)at.x, (int)at.y, (int)(r.right - r.left), (int)(r.bottom - r.top));
     free(text);
     if (!IsWindowEnabled(hwnd)) say(L" disabled");
@@ -401,10 +401,10 @@ static void spot(const WCHAR *what, HWND hwnd, int a, int b, WCHAR *text)
     say(L"%d %d %d", (int)at.x, (int)at.y, !(keys || (types && !is_edit(hwnd))));
 }
 
-/* The balloon of YesterDesk's icon (session/tray.c); without text it goes. */
+/* The balloon of Yesterdesk's icon (session/tray.c); without text it goes. */
 static void balloon(const WCHAR *title, const WCHAR *text)
 {
-    NOTIFYICONDATAW data = {.cbSize = NOTIFYICONDATAW_V2_SIZE, .hWnd = FindWindowW(L"YesterDeskTray", NULL), .uID = 1, .uFlags = NIF_INFO, .dwInfoFlags = NIIF_INFO | NIIF_NOSOUND};
+    NOTIFYICONDATAW data = {.cbSize = NOTIFYICONDATAW_V2_SIZE, .hWnd = FindWindowW(L"YesterdeskTray", NULL), .uID = 1, .uFlags = NIF_INFO, .dwInfoFlags = NIIF_INFO | NIIF_NOSOUND};
     data.uTimeout = 15000;
     lstrcpynW(data.szInfoTitle, text[0] ? title : L"", ARRAYSIZE(data.szInfoTitle));
     lstrcpynW(data.szInfo, text, ARRAYSIZE(data.szInfo));
@@ -518,7 +518,7 @@ static void request(WCHAR *text)
     else if (!wcscmp(fields[0], L"count")) SetDlgItemTextW(question, LEFT, text);
     else if (!wcscmp(fields[0], L"start")) balloon(L"This computer is in use", text);
     else if (!wcscmp(fields[0], L"end")) { balloon(L"This computer is ready to use", text); sound(L"SystemNotification", SND_SYNC); }
-    else if (!wcscmp(fields[0], L"busy")) PostMessageW(FindWindowW(L"YesterDeskTray", NULL), RegisterWindowMessageW(L"YesterDeskBusy"), a, 0);
+    else if (!wcscmp(fields[0], L"busy")) PostMessageW(FindWindowW(L"YesterdeskTray", NULL), RegisterWindowMessageW(L"YesterdeskBusy"), a, 0);
     else if (!wcscmp(fields[0], L"ding")) MessageBeep(MB_OK);
     else if (!wcscmp(fields[0], L"clicked")) sound(L"Navigating", SND_ASYNC);
     else if (hwnd && of_other(hwnd)) say(L"!other");

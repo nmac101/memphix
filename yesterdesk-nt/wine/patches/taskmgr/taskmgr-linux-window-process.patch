@@ -2,7 +2,7 @@ From: Claude <noreply@anthropic.com>
 Subject: [PATCH] win32u, ntdll, taskmgr: Task Manager's "Go To Process" on a Linux window selects the Linux process
 
 Purpose: in an external shell's session the frames of all Linux windows are
-  windows of one process, the bridge's proxy.exe (class YesterDeskNtProxy).
+  windows of one process, the bridge's proxy.exe (class YesterdeskNtProxy).
   "Go To Process" on such a window must select the Linux application, and
   nothing Task Manager does with that window's process id may end proxy.exe,
   which every Linux window's frame would go with.
@@ -12,12 +12,12 @@ Wine before: Windows' Task Manager (XP, 7, 2000) got proxy.exe's id and
   selected proxy.exe (seen in the XP session); Wine's taskmgr (ReactOS
   shell) selected nothing for such a window.
 Change: the proxy keeps the Linux process id of each frame in the window
-  property YesterDeskNtUnixPid. ntdll: new class SystemWineUnixProcessIdInformation
+  property YesterdeskNtUnixPid. ntdll: new class SystemWineUnixProcessIdInformation
   (1002) gives the id under which Windows' Task Manager was last told a
   Linux process (the Unix id, plus 0x40000000 when a Wine process has it
   too); STATUS_INVALID_INFO_CLASS for every caller that is not it
   (is_windows_task_manager, the one test). win32u: GetWindowThreadProcessId
-  asked by that Task Manager about another process's YesterDeskNtProxy window
+  asked by that Task Manager about another process's YesterdeskNtProxy window
   gives that id, and 0x7ffffffc, an id no process has, when the property is
   missing or the process is not in its list; the thread id is unchanged.
   taskmgr: selects the Linux process from the property.
@@ -28,7 +28,7 @@ Evidence: probe (x86_64) in the chroot: as probe.exe the four windows give
   0x7ffffffc (OpenProcess fails), a window of another class its owner's id.
   Wine's taskmgr under Xvfb: "Go To Process" selects the "sleep" row.
 Scope: only a non-builtin taskmgr.exe under YESTERDESK_NT_EXTERNAL_SHELL, and only
-  windows of class YesterDeskNtProxy of another process; all other callers
+  windows of class YesterdeskNtProxy of another process; all other callers
   pay one cached check. Wine's taskmgr: only that class.
 ---
 
@@ -108,8 +108,8 @@ Scope: only a non-builtin taskmgr.exe under YESTERDESK_NT_EXTERNAL_SHELL, and on
  
 +/* yesterdesk-nt: GetWindowThreadProcessId for Windows' own Task Manager (ntdll knows
 + * it, and lists the Linux processes for it). The frames of all Linux windows
-+ * are windows of one process, the bridge's proxy.exe (class YesterDeskNtProxy),
-+ * which keeps the Linux process of each in the property YesterDeskNtUnixPid. Task
++ * are windows of one process, the bridge's proxy.exe (class YesterdeskNtProxy),
++ * which keeps the Linux process of each in the property YesterdeskNtUnixPid. Task
 + * Manager gets that process, by the id that it has in its list, so that "Go To
 + * Process" selects it; and an id that no process has when it is not known or
 + * not in the list, so that nothing Task Manager does with the id of such a
@@ -165,9 +165,9 @@ Scope: only a non-builtin taskmgr.exe under YESTERDESK_NT_EXTERNAL_SHELL, and on
 -        /* The bridge's window of a Linux application is not a process to end */
 +        /* The bridge's window of a Linux application is not a process to end:
 +         * the Linux process is, which the bridge tells in a property when it knows */
-         if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"YesterDeskNtProxy"))
+         if (!GetClassNameW(pAPLI->hWnd, wszClass, ARRAY_SIZE(wszClass)) || wcscmp(wszClass, L"YesterdeskNtProxy"))
              ProcessPage_Select(dwProcessId, FALSE);
-+        else if ((dwProcessId = HandleToULong(GetPropW(pAPLI->hWnd, L"YesterDeskNtUnixPid"))))
++        else if ((dwProcessId = HandleToULong(GetPropW(pAPLI->hWnd, L"YesterdeskNtUnixPid"))))
 +            ProcessPage_Select(dwProcessId, TRUE);
      }
  }

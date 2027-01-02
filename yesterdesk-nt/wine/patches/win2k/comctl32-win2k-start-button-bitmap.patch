@@ -10,7 +10,7 @@ the focus rectangle is 3 pixels inside the edge.
 Wine before: the bitmap started at the frame's inner edge (2 pixels left
 of Windows 2000's), did not move when pressed, and the focus rectangle was
 2 pixels inside the edge.
-Change: for the Windows 2000 Start button (YesterDeskNtStartButton), a
+Change: for the Windows 2000 Start button (YesterdeskNtStartButton), a
 2-pixel left margin for the bitmap, the label clipped to the frame's
 inside, and the pressed offset and focus rectangle as on Windows 2000.
 Evidence: the Start button at 1024x768 against the reference VM,

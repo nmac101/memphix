@@ -8,7 +8,7 @@
 // tools/hardware_setup.py) and the calls that answer for a device
 // (EnumDisplayDevices, src/x86_monitors.cpp) take their names from here, so
 // the Device Manager, the display properties and DirectX name one device.
-// YesterDesk: what a person reads is what Windows 98 calls such devices; the
+// Yesterdesk: what a person reads is what Windows 98 calls such devices; the
 // identifiers (*NEO98xx) stay, since installed drives have them in the registry.
 #pragma once
 namespace Neo98Hardware

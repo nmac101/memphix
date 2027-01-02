@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The toolkit (docs/TOOLKIT.md): windows with the controls of Windows, described
 // in a few lines of text. This reads the description and keeps the values;
-// LINUX.EXE shows each window (tools/host_devices/window.h). YesterDesk has its own
+// LINUX.EXE shows each window (tools/host_devices/window.h). Yesterdesk has its own
 // windows from it, and other programs over D-Bus or with the command yesterdesk-window.
 #pragma once
 #include "../src/host_devices_abi.h"
@@ -259,12 +259,12 @@ class Windows
         return 0;
     }
 
-    // --- For other programs: io.github.nmac101.YesterDesk.Toolkit --------------------------------
+    // --- For other programs: io.github.nmac101.Yesterdesk.Toolkit --------------------------------
     // Event goes to the program that opened the window; when that leaves the bus, its windows close.
-    static constexpr const char *Interface = "io.github.nmac101.YesterDesk.Toolkit", *Path = "/io/github/nmac101/YesterDesk/Toolkit";
+    static constexpr const char *Interface = "io.github.nmac101.Yesterdesk.Toolkit", *Path = "/io/github/nmac101/Yesterdesk/Toolkit";
     void Serve(GDBusConnection *bus)
     {
-        static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.YesterDesk.Toolkit'>"
+        static GDBusNodeInfo *node = g_dbus_node_info_new_for_xml("<node><interface name='io.github.nmac101.Yesterdesk.Toolkit'>"
             "<method name='Open'><arg name='description' type='s' direction='in'/><arg name='window' type='u' direction='out'/></method>"
             "<method name='Change'><arg name='window' type='u' direction='in'/><arg name='line' type='s' direction='in'/></method>"
             "<method name='Close'><arg name='window' type='u' direction='in'/></method>"
@@ -281,7 +281,7 @@ class Windows
     void Left(unsigned id) { if (const auto at = callers.find(id); at != callers.end()) { g_bus_unwatch_name(at->second.watch); callers.erase(at); } }
     void Asked(GDBusConnection *bus, const char *sender, const std::string &method, GVariant *arguments, GDBusMethodInvocation *call)
     {
-        const auto refuse = [&](const std::string &why) { g_dbus_method_invocation_return_dbus_error(call, "io.github.nmac101.YesterDesk.Toolkit.Error", why.c_str()); };
+        const auto refuse = [&](const std::string &why) { g_dbus_method_invocation_return_dbus_error(call, "io.github.nmac101.Yesterdesk.Toolkit.Error", why.c_str()); };
         std::string error; const char *text = ""; guint32 id = 0;
         if (method == "Open")
         {

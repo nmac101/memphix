@@ -87,7 +87,7 @@ index 3ecef3e..63a3e28 100644
          width = GetSystemMetrics(SM_CXSMSIZE) - 4;
          height = GetSystemMetrics(SM_CYSMSIZE) - 4;
      }
-@@ -427,8 +440,8 @@ LRESULT WINAPI YesterDeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
+@@ -427,8 +440,8 @@ LRESULT WINAPI YesterdeskNtNcHitTest(HWND hwnd, LPARAM coordinates, LRESULT original
      CloseThemeData(theme);
      GetWindowRect(hwnd, &window);
      point.x -= window.left; point.y -= window.top;
@@ -98,7 +98,7 @@ index 3ecef3e..63a3e28 100644
      if (original == HTSYSMENU && point.x >= border_x + GetSystemMetrics(SM_CXSMICON)
          + MulDiv(3, GetDpiForWindow(hwnd), 96)) return HTCAPTION;
      /* XP's public NC hit regions include caption padding around the images.
-@@ -486,7 +499,7 @@ BOOL WINAPI YesterDeskNtCaptionBand(HWND hwnd, RECT *band)
+@@ -486,7 +499,7 @@ BOOL WINAPI YesterdeskNtCaptionBand(HWND hwnd, RECT *band)
      GetClientRect(hwnd, &client);
      ClientToScreen(hwnd, &origin);
      OffsetRect(&client, origin.x - window.left, origin.y - window.top);
@@ -120,7 +120,7 @@ index 3ecef3e..63a3e28 100644
          part.top = border_y + 2;
 @@ -568,8 +581,8 @@ static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint)
      active = caption_active(hwnd);
-     maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterDeskNtMaximized");
+     maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterdeskNtMaximized");
      state = active ? CS_ACTIVE : CS_INACTIVE;
 -    border_x = GetSystemMetrics(style & WS_THICKFRAME ? SM_CXFRAME : SM_CXDLGFRAME);
 -    border_y = GetSystemMetrics(style & WS_THICKFRAME ? SM_CYFRAME : SM_CYDLGFRAME);

@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] win32u, user32: StickyKeys, FilterKeys, MouseKeys and ToggleKeys are kept and go to Linux
 
 Purpose: Accessibility Options (access.cpl) has to work, for Linux

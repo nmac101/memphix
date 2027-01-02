@@ -1,6 +1,6 @@
 # Documents of yesterdesk-nt
 
-yesterdesk-nt runs the real shells of Windows XP, 2000 and 7, and ReactOS's, on Linux and X11. It is a part of YesterDesk: [README](../README.md) describes the package, [WINDOWS-VERSIONS.md](WINDOWS-VERSIONS.md) says how to use it, and [AGENTS.md](../AGENTS.md) has the rules for changing it.
+yesterdesk-nt runs the real shells of Windows XP, 2000 and 7, and ReactOS's, on Linux and X11. It is a part of Yesterdesk: [README](../README.md) describes the package, [WINDOWS-VERSIONS.md](WINDOWS-VERSIONS.md) says how to use it, and [AGENTS.md](../AGENTS.md) has the rules for changing it.
 
 ## Where to start
 

@@ -136,8 +136,8 @@ public:
 // `strings` and `numbers` are of the Control Panel (LinuxControl::Panel).
 inline void Tell(Settings &settings, Display *display, const Scheme &scheme, std::map<std::string, std::string> strings, std::map<std::string, int> numbers)
 {
-    strings.insert({{"Net/ThemeName", Name(scheme)}, {"Net/IconThemeName", "YesterDesk-Icons"}, {"Gtk/FontName", scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()},
-        {"Gtk/CursorThemeName", "YesterDesk"}, {"Gtk/DecorationLayout", "icon:minimize,maximize,close"}});
+    strings.insert({{"Net/ThemeName", Name(scheme)}, {"Net/IconThemeName", "Yesterdesk-Icons"}, {"Gtk/FontName", scheme.message.face + (scheme.message.bold ? ", Bold " : ", ") + (scheme.message.italic ? "Italic " : "") + scheme.message.Points()},
+        {"Gtk/CursorThemeName", "Yesterdesk"}, {"Gtk/DecorationLayout", "icon:minimize,maximize,close"}});
     numbers.insert({{"Gtk/OverlayScrolling", 0}, {"Gtk/PrimaryButtonWarpsSlider", 0}, {"Gtk/EnableAnimations", 0}, {"Gtk/DialogsUseHeader", 0}, {"Gtk/CursorThemeSize", 32}, {"Xft/DPI", 96 * 1024}});
     settings.Publish(display, strings, numbers);
 }

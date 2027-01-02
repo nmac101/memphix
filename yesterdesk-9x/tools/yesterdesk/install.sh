@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Installs the built package to /opt/yesterdesk and adds "YesterDesk" to the login
+# Installs the built package to /opt/yesterdesk and adds "Yesterdesk" to the login
 # screen. --remove takes both away again; drive C: of the users stays.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "Run this as root: sudo $0 $*" >&2; exit 1; }
@@ -15,7 +15,7 @@ apply_types() { command -v update-desktop-database >/dev/null && update-desktop-
 if [ "${1-}" = --remove ]; then rm -rf /opt/yesterdesk "$session" "$speaker" "$serial" "$keys" "$portal/portals/yesterdesk.portal" "$portal/yesterdesk-portals.conf" "$apps"/yesterdesk-*.desktop "$apps/yesterdesk-mimeapps.list"; apply_speaker; apply_types; exit 0; fi
 bundle=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 [ -x "$bundle/AppRun" ] || { echo "Run the install.sh inside the built package (build/Neo98.AppDir/usr/share/yesterdesk)." >&2; exit 1; }
-[ "$bundle" != /opt/yesterdesk ] || { echo "YesterDesk is already installed from this folder." >&2; exit 1; }
+[ "$bundle" != /opt/yesterdesk ] || { echo "Yesterdesk is already installed from this folder." >&2; exit 1; }
 rm -rf /opt/yesterdesk.new
 cp -r --no-preserve=ownership "$bundle" /opt/yesterdesk.new
 chmod -R a+rX /opt/yesterdesk.new
@@ -33,4 +33,4 @@ if [ -d /etc/udev ]; then
     install -Dm644 "$bundle/usr/share/yesterdesk/59-yesterdesk-keyboard.hwdb" "$keys"
     apply_speaker
 fi
-echo 'Installed. Choose "YesterDesk" as the session on the login screen.'
+echo 'Installed. Choose "Yesterdesk" as the session on the login screen.'

@@ -23,7 +23,7 @@
 #include <wchar.h>
 
 /* By this w4w extras knows the files as ours. */
-__attribute__((used)) static const WCHAR mark[] = L"YesterDesk NT stand-in";
+__attribute__((used)) static const WCHAR mark[] = L"Yesterdesk NT stand-in";
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
 {

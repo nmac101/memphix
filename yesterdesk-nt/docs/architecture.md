@@ -111,7 +111,7 @@ Order in the supervisor: at the start of a login, the supervisor takes `.yesterd
 ## Parts of this document
 
 - [architecture/windows.md](architecture/windows.md): Windows on the screen. The window manager, its Win32 proxy, the files between them, frames, icons, keys, programs that hang.
-- [architecture/tray-and-notifications.md](architecture/tray-and-notifications.md): Tray icons and notifications. Tray icons of Linux programs, balloons, the YesterDesk icon.
+- [architecture/tray-and-notifications.md](architecture/tray-and-notifications.md): Tray icons and notifications. Tray icons of Linux programs, balloons, the Yesterdesk icon.
 - [architecture/session.md](architecture/session.md): The session, the login screen and the display. The supervisor, logon and lock screens, DPI, font smoothing.
 - [architecture/linux-programs.md](architecture/linux-programs.md): Linux programs in the session. Desktop services, themes, the Start menu, Windows Update, control by an AI model.
 - [architecture/linux-settings.md](architecture/linux-settings.md): Windows' settings that change Linux. Which page of the Control Panel sets what on Linux, and how.

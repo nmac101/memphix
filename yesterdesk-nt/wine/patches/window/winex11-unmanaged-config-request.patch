@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] winex11: A request from before a window was managed holds nothing back
 
 Purpose: the Start menu of Windows 7 appears the first time it is opened

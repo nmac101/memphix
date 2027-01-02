@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] user32, win32u: RegisterPowerSettingNotification
 
 Purpose: programs and Windows 7's own parts that follow the power source, the
@@ -129,13 +129,13 @@ diff --git a/dlls/user32/misc.c b/dlls/user32/misc.c
 +    notify->hwnd = recipient;
 +    if (IsEqualGUID( guid, &GUID_ACDC_POWER_SOURCE ))
 +    {
-+        notify->prop = L"YesterDeskNtPowerSource";
++        notify->prop = L"YesterdeskNtPowerSource";
 +        GetSystemPowerStatus( &power );
 +        value = power.ACLineStatus == AC_LINE_OFFLINE;  /* PoDc */
 +    }
 +    else if (IsEqualGUID( guid, &GUID_BATTERY_PERCENTAGE_REMAINING ))
 +    {
-+        notify->prop = L"YesterDeskNtBatteryPercentage";
++        notify->prop = L"YesterdeskNtBatteryPercentage";
 +        GetSystemPowerStatus( &power );
 +        value = power.BatteryLifePercent;
 +        known = value != BATTERY_PERCENTAGE_UNKNOWN;

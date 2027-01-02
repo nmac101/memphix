@@ -1,4 +1,4 @@
-# Building YesterDesk
+# Building Yesterdesk
 
 Everything goes through one script, `neo98.py`, in the top folder of the
 repository. It fetches the dependencies, builds the app and runs it.
@@ -122,7 +122,7 @@ matched text.
 
 ## Linux
 
-YesterDesk runs the x86 code of Windows programs
+Yesterdesk runs the x86 code of Windows programs
 directly on the processor, so it needs a 64-bit x86 PC and a kernel with
 Syscall User Dispatch (Linux 5.11 or newer). It has been tested on Ubuntu
 24.04.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The style "YesterDesk" for Qt 5 and 6: Qt's own "Windows" with the measures and
+// The style "Yesterdesk" for Qt 5 and 6: Qt's own "Windows" with the measures and
 // colours of Windows 98 where it departs from them (qt_style.py).
 #include "control_art.h"
 #include "qt_parts.h"
@@ -14,7 +14,7 @@
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStylePlugin>
-class YesterDeskStyle : public QProxyStyle
+class YesterdeskStyle : public QProxyStyle
 {
     // The room for tick marks above or left of the handle of a slider, or on its other side.
     static int Ticks(const QStyleOption *option, bool above)
@@ -46,7 +46,7 @@ class YesterDeskStyle : public QProxyStyle
     mutable bool bullet = false; // the menu item that is drawn is one of several
     static bool InMenu(const QStyleOption *option) { return qstyleoption_cast<const QStyleOptionMenuItem *>(option); }
 public:
-    YesterDeskStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Windows"))) {}
+    YesterdeskStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Windows"))) {}
     using QProxyStyle::polish;
     // Qt mixes the shades of a raised edge from the face; Windows has a colour for each.
     void polish(QPalette &palette) override
@@ -310,11 +310,11 @@ public:
         QProxyStyle::drawControl(element, option, painter, widget);
     }
 };
-class YesterDeskStylePlugin : public QStylePlugin
+class YesterdeskStylePlugin : public QStylePlugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QStyleFactoryInterface_iid FILE "qt_style.json")
 public:
-    QStyle *create(const QString &key) override { return key.compare(QLatin1String("YesterDesk"), Qt::CaseInsensitive) ? nullptr : new YesterDeskStyle; }
+    QStyle *create(const QString &key) override { return key.compare(QLatin1String("Yesterdesk"), Qt::CaseInsensitive) ? nullptr : new YesterdeskStyle; }
 };
 #include "qt_style.moc"

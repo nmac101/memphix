@@ -15,8 +15,8 @@ try:
     from gi.repository import Gio, GLib
 except ImportError:
     sys.exit('yesterdesk-window needs python3-gi')
-NAME = INTERFACE = 'io.github.nmac101.YesterDesk.Toolkit'
-PATH = '/io/github/nmac101/YesterDesk/Toolkit'
+NAME = INTERFACE = 'io.github.nmac101.Yesterdesk.Toolkit'
+PATH = '/io/github/nmac101/Yesterdesk/Toolkit'
 
 
 def main():

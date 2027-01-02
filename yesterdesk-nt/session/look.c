@@ -290,7 +290,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 
 int wmain(int argc, WCHAR **argv)
 {
-    WNDCLASSW class = { .lpfnWndProc = window_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"YesterDeskLook" };
+    WNDCLASSW class = { .lpfnWndProc = window_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"YesterdeskLook" };
     MSG message;
     static const WCHAR *keys[] = {L"AppEvents\\Schemes\\Apps", INTERNET_SETTINGS};
     HKEY watched[ARRAYSIZE(keys)];

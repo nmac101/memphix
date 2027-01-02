@@ -228,7 +228,7 @@ Scope: Windows 7 style (when popup menu parts exist)
 win32u, user32, uxtheme: add Windows 7 themed menus.
 
 - With the Menu class of version 4 styles, the patch draws the menu bar background, the pressed item and the item under the mouse (only in enabled windows; the text of disabled windows is gray), and the popup frame, background, gutter, selected item, check marks, submenu arrows and separators.
-- The user32 callback calls uxtheme's YesterDeskNtMenuTheme.
+- The user32 callback calls uxtheme's YesterdeskNtMenuTheme.
 - The item height and the positions of text and shortcuts follow rules measured on a real Windows 7 SP1 machine.
 - When keyboard cues are off, access key underlines appear only while the menu is used with the keyboard. The patch also implements DT_HIDEPREFIX of DrawText.
 

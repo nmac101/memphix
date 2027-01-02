@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] wtsapi32: WTSRegisterSessionNotification
 
 Purpose: programs that do something when the screen is locked or unlocked
@@ -29,7 +29,7 @@ diff --git a/dlls/wtsapi32/wtsapi32.c b/dlls/wtsapi32/wtsapi32.c
  
  WINE_DEFAULT_DEBUG_CHANNEL(wtsapi);
  
-+static const WCHAR session_notifyW[] = L"YesterDeskNtSessionNotify";
++static const WCHAR session_notifyW[] = L"YesterdeskNtSessionNotify";
 +
  static BOOL is_current_session(DWORD id)
  {

@@ -46,9 +46,18 @@ with tempfile.TemporaryDirectory() as folder:
     (old / 'Windows98.registry.memphix').unlink()
     for _ in range(2):  # the second time there is nothing to do
         subprocess.run([SCRIPT], env=environment, check=True)
-        assert (new / 'Windows98.registry').read_bytes() == journal(b'yesterdesk', b'YesterDesk', b'YDESK98', b'YDESKU.DLL')
+        assert (new / 'Windows98.registry').read_bytes() == journal(b'yesterdesk', b'Yesterdesk', b'YDESK98', b'YDESKU.DLL')
     assert (new / 'Windows98.registry.memphix').read_bytes() == before and not old.exists()
     assert (new / link).read_bytes() == b'\x1b\0yesterdesk-terminal.desktop\x18\0C:\\WINDOWS\\YDESK98\\1.ICO' and (new / 'Windows98/WINDOWS/YDESK98/1.ICO').exists()
     assert '/h/.yesterdesk/' in (home / '.config/yesterdesk/fonts.conf').read_text()
     assert (home / '.config/neo98/machine-path').read_text() == '/h/.yesterdesk/Windows98'
+
+    # Versions up to 367 wrote the name in another way.
+    pointers, spelled = home / '.icons/YesterDesk', lambda name: journal(b'yesterdesk', name, b'YDESK98', b'YDESKU.DLL')
+    (new / 'Windows98.registry').write_bytes(spelled(b'YesterDesk'))
+    (pointers / 'cursors').mkdir(parents=True)
+    for _ in range(2):
+        subprocess.run([SCRIPT], env=environment, check=True)
+        assert (new / 'Windows98.registry').read_bytes() == spelled(b'Yesterdesk') and not pointers.exists()
+    assert (new / 'Windows98.registry.367').read_bytes() == spelled(b'YesterDesk')
 print('from Memphix: ok')

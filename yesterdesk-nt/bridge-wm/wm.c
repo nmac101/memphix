@@ -4268,7 +4268,7 @@ static void setup_wm(void)
 {
     xcb_font_t font;
     xcb_cursor_t cursor;
-    if (!wm_take("YesterDesk NT", 1)) fail("Another WM already owns this X display");
+    if (!wm_take("Yesterdesk NT", 1)) fail("Another WM already owns this X display");
     support = wm_support;
     if (redirect)
     {

@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] mountmgr, mcicda: the audio tracks of a disc image
 
 Purpose: a game that is started from a mounted CD image has its music, and

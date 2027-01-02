@@ -267,7 +267,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
          int hit;
 -        if (!target) caption_region_update(hwnd, NULL, NULL, FALSE);
 +        if (!target) caption_region_update(hwnd, NULL, NULL, FALSE, FALSE);
-         if (!paint || !GetPropW(hwnd, L"YesterDeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
+         if (!paint || !GetPropW(hwnd, L"YesterdeskNtMaximized") || !(style & WS_MAXIMIZEBOX)) return FALSE;
          dc = target ? target : GetWindowDC(hwnd);
          if (!dc) return FALSE;
 @@ -764,24 +793,15 @@
@@ -294,7 +294,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
      OffsetRect(&window, -window.left, -window.top);
 -    ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
      active = caption_active(hwnd);
-     maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterDeskNtMaximized");
+     maximized = IsZoomed(hwnd) || !!GetPropW(hwnd, L"YesterdeskNtMaximized");
      state = active ? CS_ACTIVE : CS_INACTIVE;
 @@ -803,8 +823,22 @@
          background.left = border_x;

@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] ntdll: The processor's speed of the moment
 
 Purpose: programs that show the processor's speed (CPU monitors, gadgets)

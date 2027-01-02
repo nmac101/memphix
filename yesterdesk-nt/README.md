@@ -1,6 +1,6 @@
 # yesterdesk-nt
 
-This part of [YesterDesk](https://github.com/nmac101/yesterdesk) runs the real desktops of
+This part of [Yesterdesk](https://github.com/nmac101/yesterdesk) runs the real desktops of
 Windows 2000, XP and 7, and that of ReactOS, on a patched Wine, as X11 sessions beside that
 of Windows 98 (yesterdesk-9x). It is based on [win4wine](https://github.com/win4wine/win4wine) v0.22.0.
 
@@ -13,7 +13,7 @@ work is in [docs/](docs/README.md), in Japanese. [AGENTS.md](AGENTS.md) has the 
 `bin/yesterdesk-nt-{setup,session,wine}`. It builds the bridge, `w4w` and Wine from this source. Wine
 takes long, so its build stays in `build/wine` until its patches change.
 
-Not in it: the logon screens (YesterDesk has one), and what needs changes to the system
+Not in it: the logon screens (Yesterdesk has one), and what needs changes to the system
 (User Accounts, folder sharing).
 
 ## A new patch for Wine

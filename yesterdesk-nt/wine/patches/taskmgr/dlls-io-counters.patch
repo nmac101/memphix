@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] server, ntdll, taskmgr: I/O counters of processes and disks
 
 Purpose: Task Manager's I/O columns, and programs that call

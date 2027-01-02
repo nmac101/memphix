@@ -902,7 +902,7 @@ static void show(const char *lock_request, int signals)
     int depth = DefaultDepth(d, DefaultScreen(d));
     window = XCreateWindow(d, root, 0, 0, width, height, 0, depth, InputOutput, CopyFromParent,
                            CWOverrideRedirect | CWBackPixmap | CWEventMask, &attributes);
-    XClassHint hint = {NAME, "YesterDeskNtPermission"};
+    XClassHint hint = {NAME, "YesterdeskNtPermission"};
     long one = 1;
     XStoreName(d, window, NAME);
     XSetClassHint(d, window, &hint);

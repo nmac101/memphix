@@ -15,7 +15,7 @@ Change:
   option, which calls the DLL. The console goes on meanwhile, and a DLL that
   fails takes no console with it. It sends the settings back, and conhost
   applies them: font, colors, sizes, position, cursor, history and modes.
-- conhost reads what the DLL writes. The value YesterDeskNtFontPixels tells sizes in
+- conhost reads what the DLL writes. The value YesterdeskNtFontPixels tells sizes in
   pixels from Wine's own, which are for 96 DPI.
 - The console's font before Defaults is written as Windows does: an earlier
   version's width of 18 for MS Gothic at 16 left Windows 7's font page without
@@ -74,7 +74,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +        /* Windows' property sheet writes pixels (see mark_font_size) */
 +        count = sizeof(pixels);
 +        if (yesterdesk_nt_external_shell() &&
-+            !RegQueryValueExW( key, L"YesterDeskNtFontPixels", 0, &type, (BYTE *)&pixels, &count ) && pixels == val)
++            !RegQueryValueExW( key, L"YesterdeskNtFontPixels", 0, &type, (BYTE *)&pixels, &count ) && pixels == val)
 +        {
 +            dpi = USER_DEFAULT_SCREEN_DPI;
 +            config->cell_width = 0;  /* a TrueType font's comes from its height */
@@ -206,7 +206,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
          val = MAKELONG( width, height );
  
          RegSetValueExW( key, L"FontSize", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
-+        if (yesterdesk_nt_external_shell()) RegDeleteValueW( key, L"YesterDeskNtFontPixels" );
++        if (yesterdesk_nt_external_shell()) RegDeleteValueW( key, L"YesterdeskNtFontPixels" );
      }
  
      if (save_all || config->font_weight != default_config.font_weight)
@@ -327,7 +327,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +                    (wcslen( config.face_name ) + 1) * sizeof(WCHAR) );
 +    RegSetValueExW( key, L"FontFamily", 0, REG_DWORD, (BYTE *)&config.font_pitch_family, sizeof(DWORD) );
 +    RegSetValueExW( key, L"FontSize", 0, REG_DWORD, (BYTE *)&size, sizeof(size) );
-+    RegSetValueExW( key, L"YesterDeskNtFontPixels", 0, REG_DWORD, (BYTE *)&size, sizeof(size) );
++    RegSetValueExW( key, L"YesterdeskNtFontPixels", 0, REG_DWORD, (BYTE *)&size, sizeof(size) );
 +    RegCloseKey( key );
 +}
 +
@@ -406,7 +406,7 @@ diff --git a/programs/conhost/window.c b/programs/conhost/window.c
 +        if (before) window->properties_written = written;
 +        else if (CompareFileTime( &written, &window->properties_written ) &&
 +                 !RegQueryValueExW( key, L"FontSize", 0, NULL, (BYTE *)&val, &count ))
-+            RegSetValueExW( key, L"YesterDeskNtFontPixels", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
++            RegSetValueExW( key, L"YesterdeskNtFontPixels", 0, REG_DWORD, (BYTE *)&val, sizeof(val) );
 +    }
 +    RegCloseKey( key );
 +}

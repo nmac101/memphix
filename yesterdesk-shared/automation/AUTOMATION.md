@@ -1,7 +1,7 @@
 # Driving a session
 
 `yesterdesk-mcp` is an [MCP](https://modelcontextprotocol.io) server: with it an AI
-model, or any MCP client, reads and uses the programs of a running YesterDesk
+model, or any MCP client, reads and uses the programs of a running Yesterdesk
 session, of Windows 98 (yesterdesk-9x) or of Windows 2000, XP, 7 and ReactOS
 (yesterdesk-nt). Programs of Windows and Linux work alike. It posts messages to the
 controls instead of moving the mouse.
@@ -54,7 +54,7 @@ works, not even a screenshot. Only one is open at a time: another model gets an
 error until then. A session also ends when its client leaves, or makes no call for
 ten minutes.
 
-- At the start a balloon at the icon of YesterDesk says for fifteen seconds that a
+- At the start a balloon at the icon of Yesterdesk says for fifteen seconds that a
   language model uses the computer.
 - At the end, whichever it is, another says that the computer is free, with
   the Notify sound of Windows.
@@ -80,7 +80,7 @@ computer back: the session ends at once, a click on its way is not made, and the
 model's next call tells it to stop and to tell whoever gave it the task. For ten
 minutes after that every new session is asked about, also from this computer, until one is allowed.
 
-While it is used, the icon of YesterDesk in the tray is a robot with a red dot that
+While it is used, the icon of Yesterdesk in the tray is a robot with a red dot that
 flashes, and the mouse pointer has that robot at its corner. They rest when there
 was no call for half a minute. When they rest, the pointer is the user's. It slides to each control that the server
 clicks or types into, those of Linux programs too, and to the very row or icon; a
@@ -105,7 +105,7 @@ the lists of windows, and no click hits the balloon.
 ## Inside
 
 `session.h` has the rules above for both desktops and answers on the session bus, as
-`io.github.nmac101.YesterDesk`. Its method `Open` asks the user, and `Do` refuses
+`io.github.nmac101.Yesterdesk`. Its method `Open` asks the user, and `Do` refuses
 until that said yes. `hold.h` locks the mouse and the keyboard, and `robot.h` moves
 the robot. The bus belongs to the user: whoever can use it can already type into the
 session through X11. Nothing listens on a network.

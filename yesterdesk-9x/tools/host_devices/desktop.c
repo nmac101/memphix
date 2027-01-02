@@ -131,7 +131,7 @@ static void show_window(void)
         p->id=in.id;p->plain=in.flags&AH_DESK_PLAIN;for(U i=0;i<8;++i)p->limits[i]=(&in.min_w)[i];
         /* A dialog without a window to belong to belongs to the agent, which keeps it out of the taskbar. */
         making=p;
-        H hwnd=CreateWindowExA(extended,"YesterDeskProxy",in.text,style,x,place[1]-edges[2],place[2]+edges[0]+edges[1],place[3]+edges[2]+edges[3],over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
+        H hwnd=CreateWindowExA(extended,"YesterdeskProxy",in.text,style,x,place[1]-edges[2],place[2]+edges[0]+edges[1],place[3]+edges[2]+edges[3],over?over->hwnd:in.flags&AH_DESK_DIALOG?agent:0,0,instance,0);
         making=0;
         if(!hwnd){memset(p,0,sizeof *p);return;}
         p->hwnd=hwnd;sound_of(hwnd,"Open");
@@ -168,7 +168,7 @@ static void show_window(void)
     }
 }
 static void drop_window(U id){PROXY *p=proxy_for(id);if(p)DestroyWindow(p->hwnd);}
-static U own_icon[128]; /* the upper rows of the icon of YesterDesk, to find it by */
+static U own_icon[128]; /* the upper rows of the icon of Yesterdesk, to find it by */
 static ICON *icon_for(U id){for(U i=0;i<64;++i)if(icons[i].used&&icons[i].data.id==id)return &icons[i];return 0;}
 static void show_icon(void)
 {
@@ -245,7 +245,7 @@ static I __stdcall switch_proc(H hwnd,U msg,U wp,I lp)
     DrawTextA(dc,title,-1,&line,0x8824);SelectObject(dc,old);EndPaint(hwnd,&paint); /* one line, middle, no prefix, ellipsis */
     return 0;
 }
-/* Where the icon of YesterDesk is in the tray. Explorer has no call for it: its
+/* Where the icon of Yesterdesk is in the tray. Explorer has no call for it: its
    upper rows are looked for, the lower ones have the dot. */
 static I close_to(U a,U b){for(U i=0;i<24;i+=8){const I d=(I)(a>>i&255)-(I)(b>>i&255);if(d>8||d<-8)return 0;}return 1;}
 static I tray_place(void)
@@ -269,7 +269,7 @@ static I tray_place(void)
     return last=(r.left+x+8)|(r.top+y+2)<<16;
 }
 /* That somebody else uses the computer: a balloon of Windows at the icon of
-   YesterDesk, for a while. No click hits it. */
+   Yesterdesk, for a while. No click hits it. */
 enum { NOTICE_TIMER=7 };
 static void show_notice(void)
 {
@@ -300,7 +300,7 @@ static void switch_step(I step)
         /* From the desktop the first step goes to the front window, else to the one behind it. */
         if(step>0&&choices[0]!=GetForegroundWindow())step=0;
         const I rows=(I)(choice_count+ACROSS-1)/ACROSS,wide=16+CELL*ACROSS+6,high=16+CELL*rows+30+6;
-        switcher=CreateWindowExA(0x88,"YesterDeskSwitch","",0x80400000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,agent,0,instance,0);
+        switcher=CreateWindowExA(0x88,"YesterdeskSwitch","",0x80400000u,(GetSystemMetrics(0)-wide)/2,(GetSystemMetrics(1)-high)/2,wide,high,agent,0,instance,0);
         if(!switcher)return;
         ShowWindow(switcher,4);
     }
@@ -647,7 +647,7 @@ static I __stdcall agent_proc(H hwnd,U msg,U wp,I lp)
         {
             if(!dots)dot_screen();
             const I answer=MessageBoxA(dots?dots:hwnd,"Linux programs are still open. If you continue, they are closed and you lose any unsaved work in them.\n\nDo you want to continue?",
-                                       "YesterDesk",0x4|0x30|0x100|0x10000);
+                                       "Yesterdesk",0x4|0x30|0x100|0x10000);
             if(answer!=6&&dots)DestroyWindow(dots);
             return answer==6;
         }
@@ -718,15 +718,15 @@ void mainCRTStartup(void)
         if(!sent)MessageBoxA(0,"The Linux program could not be started.",own,0x10);
         ExitProcess(0);
     }
-    CreateMutexA(0,0,"YesterDeskDesktop");
+    CreateMutexA(0,0,"YesterdeskDesktop");
     if(GetLastError()==183||bridge==(H)~0u)ExitProcess(0);
     taskbar_created=RegisterWindowMessageA("TaskbarCreated");
-    CLASS c={0,agent_proc,0,0,instance,0,LoadCursorA(0,(S)32512),(H)16,0,"YesterDeskDesktop"};RegisterClassA(&c);
-    c.proc=proxy_proc;c.name="YesterDeskProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
-    c.proc=switch_proc;c.name="YesterDeskSwitch";RegisterClassA(&c);
+    CLASS c={0,agent_proc,0,0,instance,0,LoadCursorA(0,(S)32512),(H)16,0,"YesterdeskDesktop"};RegisterClassA(&c);
+    c.proc=proxy_proc;c.name="YesterdeskProxy";c.icon=LoadIconA(0,(S)32512);RegisterClassA(&c);
+    c.proc=switch_proc;c.name="YesterdeskSwitch";RegisterClassA(&c);
     c.proc=dots_proc;c.name="FakeDesktopWClass";c.brush=0;RegisterClassA(&c);
-    agent=CreateWindowExA(0x80,"YesterDeskDesktop","YesterDesk",0x80000000u,0,0,0,0,0,0,instance,0);
-    U dde=0;if(!DdeInitializeA(&dde,linked,0,0))DdeNameService(dde,DdeCreateStringHandleA(dde,"YesterDesk",1004),0,1);
+    agent=CreateWindowExA(0x80,"YesterdeskDesktop","Yesterdesk",0x80000000u,0,0,0,0,0,0,instance,0);
+    U dde=0;if(!DdeInitializeA(&dde,linked,0,0))DdeNameService(dde,DdeCreateStringHandleA(dde,"Yesterdesk",1004),0,1);
     void *folder=0;memset(&out,0,sizeof out);out.op=AH_DESK_READY;out.hwnd=(U)agent;
     if(!SHGetSpecialFolderLocation(0,2,&folder))SHGetPathFromIDListA(folder,out.text); /* CSIDL_PROGRAMS */
     if(!exchange(&out))ExitProcess(0);

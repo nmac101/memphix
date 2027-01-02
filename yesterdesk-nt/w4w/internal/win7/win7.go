@@ -245,7 +245,7 @@ func inputLanguages(p *prefix, assets string) {
 	if !shellprefix.IsFile(pypath.Join(assets, "settings/input.dll")) || !shellprefix.IsFile(program) {
 		return
 	}
-	if _, ok := shellprefix.RegistryValues(filepath.Join(p.Path, "user.reg"), `Software\\YesterDeskNt\\Profile`)["KeyboardLayout"]; ok {
+	if _, ok := shellprefix.RegistryValues(filepath.Join(p.Path, "user.reg"), `Software\\YesterdeskNt\\Profile`)["KeyboardLayout"]; ok {
 		return
 	}
 	defer p.stop()

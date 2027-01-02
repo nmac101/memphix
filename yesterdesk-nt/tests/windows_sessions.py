@@ -112,6 +112,6 @@ with tempfile.TemporaryDirectory() as folder:
         assert (done.returncode, done.stdout) == (0, 'desktop session.json\n'), done
         prefix = Path(json.loads((home / '.config/yesterdesk-nt/session.json').read_text())['prefix'])
         assert prefix == home / '.local/share/yesterdesk-nt/checkout/.local/shared' and (prefix / '.yesterdesk-nt').is_dir()
-        assert (prefix / 'user.reg').read_bytes() == b'[Software\\\\YesterDeskNt]\n"a"="\xe9 yesterdesk-nt.isoimage"\n'
+        assert (prefix / 'user.reg').read_bytes() == b'[Software\\\\YesterdeskNt]\n"a"="\xe9 yesterdesk-nt.isoimage"\n'
         assert (prefix / 'user.txt').read_text() == 'win4wine' and old.samefile(prefix)  # only its own settings; the old path works
 print('windows sessions: ok')

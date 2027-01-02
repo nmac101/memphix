@@ -17,7 +17,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 +++ b/dlls/uxtheme/window.c
 @@ -33,6 +33,7 @@
  static BOOL themed_tool_window(DWORD exstyle);
- BOOL WINAPI YesterDeskNtDrawNonClient(HWND hwnd, HDC target);
+ BOOL WINAPI YesterdeskNtDrawNonClient(HWND hwnd, HDC target);
  static BOOL draw_non_client(HWND hwnd, HDC target, BOOL paint);
 +static BOOL themed_frame(HWND hwnd);
  

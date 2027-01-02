@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-/* The window manager that every Windows of YesterDesk shares: what a Linux
+/* The window manager that every Windows of Yesterdesk shares: what a Linux
  * window wants, and what X11 (ICCCM, EWMH) has a window manager do about it.
  *
  * Windows itself draws the frames, keeps the order and owns the taskbar. How

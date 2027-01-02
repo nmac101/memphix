@@ -436,7 +436,7 @@ class Control:
     def GetCatalog(self, catalog='0', server='', platform='0', language='', filters='0', flags='0'):
         if int(catalog) == 0:   # the first call of a visit
             self.selected.clear()
-            return [[31, 'YesterDesk']]
+            return [[31, 'Yesterdesk']]
         self.scan()
         hidden = self.hidden()
         if int(filters) & 2:
@@ -470,7 +470,7 @@ class Control:
         return Table([[item['id'], item['size'], max(1, item['size'] // 1000)] for item in self.chosen()], 3)
 
     def GetInstallHistory(self, *_):
-        return Table([['YesterDesk', at, date, name, version, flags] for date, at, name, version, flags in self.manager.history()[:200]], 6)
+        return Table([['Yesterdesk', at, date, name, version, flags] for date, at, name, version, flags in self.manager.history()[:200]], 6)
 
     def GetEula(self):
         return Table([], 3)
@@ -624,7 +624,7 @@ def pages():
 INDEX = ('default.htm', 'default.html', 'index.htm', 'index.html', 'default.asp')
 # Text of the pages; a script of the server is sent as it is.
 TEXT = {'.htm', '.html', '.asp', '.js', '.vbs', '.css', '.xml', '.txt', '.inc'}
-# Programs are not handed out: the control of the pages is the one of YesterDesk.
+# Programs are not handed out: the control of the pages is the one of Yesterdesk.
 PROGRAMS = {'.cab', '.exe', '.dll', '.ocx', '.inf', '.vxd'}
 
 
@@ -682,7 +682,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         size = int(self.headers.get('Content-Length') or 0)
         # A page cannot send this header, so a form of another site changes nothing.
-        if self.path != '/yesterdesk-control' or self.headers.get('X-YesterDesk-Control') != '1' or size > 1 << 20:
+        if self.path != '/yesterdesk-control' or self.headers.get('X-Yesterdesk-Control') != '1' or size > 1 << 20:
             return self.reply(403)
         name, *arguments = self.rfile.read(size).decode('utf-16-le', 'replace').split('\0')[:-1]
         try:

@@ -106,7 +106,7 @@ def main():
             cookie, = film.call_sync('org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver', 'Inhibit',
                                      GLib.Variant('(ss)', ('test', 'film')), None, 0, 5000).unpack()
             assert cookie and idle() < 1000
-            sounds = home / 'data/sounds/YesterDesk-NT/stereo'
+            sounds = home / 'data/sounds/Yesterdesk-NT/stereo'
             until((sounds / 'bell.wav').exists)
             assert (sounds / 'dialog-error.disabled').exists()
             assert (home / 'started').exists() and not (home / 'network').exists() and not (home / 'hidden').exists()

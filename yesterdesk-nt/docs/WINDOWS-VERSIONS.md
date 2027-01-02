@@ -13,7 +13,7 @@ Windows 7 and ReactOS. None knows of the others. To change, log off and choose a
 The first time, its Setup comes before the desktop, on the same text screen as that of Windows 98. It asks for an ISO file, except for ReactOS,
 which it downloads. Nothing of Microsoft's is in the package.
 
-The login screen of YesterDesk has the logon screen of each, and a Dock to choose another
+The login screen of Yesterdesk has the logon screen of each, and a Dock to choose another
 ([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md)).
 
 | Version | What it needs |
@@ -53,6 +53,6 @@ window manager itself. Windows 98 has one.
 
 - Programs, files on drive C: and settings are not shared with Windows 98. The home folder is.
 - What yesterdesk-nt does as root is not there: User Accounts, folder sharing, updates from its Settings.
-  Updates come with YesterDesk.
+  Updates come with Yesterdesk.
 - X11 only, 64-bit x86 only.
-- Tried in YesterDesk: ReactOS. The others need an ISO of yours and were not.
+- Tried in Yesterdesk: ReactOS. The others need an ISO of yours and were not.

@@ -30,7 +30,7 @@ int wmain(void)
     parent=CreateWindowW(wc.lpszClassName,L"",WS_POPUP,0,0,300,60,NULL,NULL,wc.hInstance,NULL);
     button=CreateWindowW(L"Button",text,WS_CHILD|BS_LEFT|BS_VCENTER,0,0,112,30,parent,NULL,wc.hInstance,NULL);
     if(!parent||!button)return 2;
-    GetClassNameW(button,cls,64);check(!lstrcmpW(cls,L"YesterDeskNtStartButton"),"isolated Start class");
+    GetClassNameW(button,cls,64);check(!lstrcmpW(cls,L"YesterdeskNtStartButton"),"isolated Start class");
     native=LoadLibraryW(L"C:\\xp\\comctl32.dll");if(!native)return 2;
     create=(void*)GetProcAddress(native,"ImageList_Create");destroy=(void*)GetProcAddress(native,"ImageList_Destroy");add=(void*)GetProcAddress(native,"ImageList_Add");
     if(!create||!destroy||!add)return 2;

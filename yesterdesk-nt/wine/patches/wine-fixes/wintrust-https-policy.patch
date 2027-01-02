@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] wintrust: HTTPSPROV_ACTION checks the certificate
 
 Purpose: Internet Explorer 6 warns about a bad certificate.

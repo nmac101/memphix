@@ -119,7 +119,7 @@ static void free_bytes(BYTES *b){if(b->data)HeapFree(GetProcessHeap(),0,b->data)
 static I exchange(const BYTES *ask,BYTES *answer)
 {
     char head[256];U n=0;B part[2048];I got=0,sent=0;
-    for(S p="POST /yesterdesk-control HTTP/1.0\r\nHost: " HOST "\r\nX-YesterDesk-Control: 1\r\nContent-Length: ";*p;++p)head[n++]=*p;
+    for(S p="POST /yesterdesk-control HTTP/1.0\r\nHost: " HOST "\r\nX-Yesterdesk-Control: 1\r\nContent-Length: ";*p;++p)head[n++]=*p;
     char digits[12];U d=0,size=ask->used;do digits[d++]=(char)('0'+size%10);while(size/=10);
     while(d)head[n++]=digits[--d];
     for(S p="\r\n\r\n";*p;++p)head[n++]=*p;
@@ -240,10 +240,10 @@ static void follow(void)
     RECT r={0,0,212*6/4,140*13/8};
     const H owner=GetActiveWindow();
     InitCommonControls();stopping=0;
-    CLASS c={0,progress_proc,0,0,module,0,LoadCursorA(0,(S)32512),(H)16,0,"YesterDeskUpdate"};RegisterClassA(&c);
+    CLASS c={0,progress_proc,0,0,module,0,LoadCursorA(0,(S)32512),(H)16,0,"YesterdeskUpdate"};RegisterClassA(&c);
     AdjustWindowRectEx(&r,0x80c80000u,0,0x101);
     const I width=r.right-r.left,height=r.bottom-r.top;
-    const H window=CreateWindowExA(0x101,"YesterDeskUpdate","",0x80c80000u,(GetSystemMetrics(0)-width)/2,(GetSystemMetrics(1)-height)/2,width,height,owner,0,module,0);
+    const H window=CreateWindowExA(0x101,"YesterdeskUpdate","",0x80c80000u,(GetSystemMetrics(0)-width)/2,(GetSystemMetrics(1)-height)/2,width,height,owner,0,module,0);
     const H film=part(window,"SysAnimate32",2,0,1004,11,3,189,35);
     /* in the order of the answer to Progress */
     const H lines[TEXTS]={part(window,"STATIC",0,0,1003,11,59,112,8),part(window,"STATIC",0,0,1007,11,81,94,8),part(window,"STATIC",0,0,1005,11,96,83,8),

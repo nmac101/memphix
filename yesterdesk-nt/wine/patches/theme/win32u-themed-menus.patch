@@ -22,7 +22,7 @@ underscore.
 Wine before: XP's flat menus, with no hot bar item and the active text
 color in inactive windows; DT_HIDEPREFIX was ignored.
 Change: a MenuTheme user32 callback asks Wine's uxtheme
-(YesterDeskNtMenuTheme) for the part sizes and margins and has it draw
+(YesterdeskNtMenuTheme) for the part sizes and margins and has it draw
 the parts; win32u lays the menus out with them and draws the text;
 the keyboard menu mode shows the access keys; user32's DrawText honors
 DT_HIDEPREFIX. DefWindowProc's WM_NCMOUSEMOVE and WM_NCMOUSELEAVE follow
@@ -84,7 +84,7 @@ index b484590..56c875b 100644
 +    HMODULE module;
 +
 +    if (!menu_theme && (module = GetModuleHandleW( L"uxtheme.dll" )))
-+        menu_theme = (void *)GetProcAddress( module, "YesterDeskNtMenuTheme" );
++        menu_theme = (void *)GetProcAddress( module, "YesterdeskNtMenuTheme" );
 +    if (!menu_theme || !menu_theme( params->op, params->hwnd, params->hdc, params->part, params->state,
 +                                    &params->rect, &metrics ))
 +        return STATUS_NOT_SUPPORTED;
@@ -161,7 +161,7 @@ index 0000000..3989868
 + * win32u lays the menus out and draws their text; this gives it the sizes of
 + * the parts and draws them. Only for a version 4 style that has the parts
 + * (XP's styles have no popup menu parts). */
-+BOOL WINAPI YesterDeskNtMenuTheme(UINT op, HWND hwnd, HDC hdc, INT part, INT state, const RECT *rect,
++BOOL WINAPI YesterdeskNtMenuTheme(UINT op, HWND hwnd, HDC hdc, INT part, INT state, const RECT *rect,
 +                              struct menu_theme_metrics *metrics)
 +{
 +    HTHEME theme;
@@ -204,10 +204,10 @@ index 4a24104..286bce6 100644
 --- a/dlls/uxtheme/uxtheme.spec
 +++ b/dlls/uxtheme/uxtheme.spec
 @@ -126,3 +126,4 @@
- @ stdcall YesterDeskNtDrawNonClient(ptr ptr)
- @ stdcall YesterDeskNtCaptionBand(ptr ptr)
- @ stdcall YesterDeskNtNcHitTest(ptr long long)
-+@ stdcall YesterDeskNtMenuTheme(long ptr ptr long long ptr ptr)
+ @ stdcall YesterdeskNtDrawNonClient(ptr ptr)
+ @ stdcall YesterdeskNtCaptionBand(ptr ptr)
+ @ stdcall YesterdeskNtNcHitTest(ptr long long)
++@ stdcall YesterdeskNtMenuTheme(long ptr ptr long long ptr ptr)
 diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
 index 8655d55..a7511e1 100644
 --- a/dlls/win32u/defwnd.c

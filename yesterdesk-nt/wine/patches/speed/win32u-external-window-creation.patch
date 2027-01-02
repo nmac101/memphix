@@ -34,11 +34,11 @@ diff --git a/dlls/user32/misc.c b/dlls/user32/misc.c
          SetLastError(ERROR_INVALID_WINDOW_HANDLE);
          return FALSE;
      }
--    return SetPropW(hWnd, L"YesterDeskNtShellHook", (HANDLE)1);
-+    if (!SetPropW(hWnd, L"YesterDeskNtShellHook", (HANDLE)1)) return FALSE;
+-    return SetPropW(hWnd, L"YesterdeskNtShellHook", (HANDLE)1);
++    if (!SetPropW(hWnd, L"YesterdeskNtShellHook", (HANDLE)1)) return FALSE;
 +    /* after the property: win32u looks for the windows again (get_shell_hooks) */
-+    count = HandleToULong( GetPropW( desktop, L"YesterDeskNtShellHooks" )) + 1;
-+    SetPropW( desktop, L"YesterDeskNtShellHooks", ULongToHandle( count ? count : 1 ));
++    count = HandleToULong( GetPropW( desktop, L"YesterdeskNtShellHooks" )) + 1;
++    SetPropW( desktop, L"YesterdeskNtShellHooks", ULongToHandle( count ? count : 1 ));
 +    return TRUE;
  }
  

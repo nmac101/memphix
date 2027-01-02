@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The programs of Linux as those of file types in Windows.
-//   HKCR\YesterDesk.App.<hash>    each program that opens files, by an .exe of its
+//   HKCR\Yesterdesk.App.<hash>    each program that opens files, by an .exe of its
 //                              name in C:\WINDOWS\YDESK98: "Open with" lists it
-//   HKCR\YesterDesk.<MIME type>   opens with the default program of Linux
+//   HKCR\Yesterdesk.<MIME type>   opens with the default program of Linux
 //   HKCR\.ext                  points to that class where Windows has no program
 //                              of its own, or the user chose one in Linux; its
-//                              value "YesterDesk" keeps what was there before
+//                              value "Yesterdesk" keeps what was there before
 // What the user chose in "Open with" of Windows stays.
 #pragma once
 #include "host_volume.h"
@@ -104,7 +104,7 @@ class Types
         const auto known = classes.find(type);
         if (known != classes.end()) return known->second;
         std::string &name = classes[type];
-        name = "YesterDesk." + type;
+        name = "Yesterdesk." + type;
         for (char &c : name) if (c == '/') c = '.';
         char *text = g_content_type_get_description(type.c_str());
         char *ansi = text ? g_convert_with_fallback(text, -1, "WINDOWS-1252", "UTF-8", "_", nullptr, nullptr, nullptr) : nullptr;
@@ -161,7 +161,7 @@ class Types
         const std::string open = scheme + "\\shell\\open\\";
         if (!ours)
         {
-            for (const char *part : Parts) Put(scheme + "\\YesterDesk", Value(open + part), part);
+            for (const char *part : Parts) Put(scheme + "\\Yesterdesk", Value(open + part), part);
             // Internet Explorer would ask at every start to be the default again,
             // with Yes under the Enter key. Internet Options can turn it on.
             auto &store = Registry::System();
@@ -171,18 +171,18 @@ class Types
         Registry::System().DeleteKey(Classes(), (open + "ddeexec").c_str());
         Put(open + "command", "\"" + opener + "\" \"%1\"");
         // LINUX.EXE takes it without a new program, and at any length: a command ends at 520.
-        Put(open + "ddeexec", "%1"); Put(open + "ddeexec\\Application", "YesterDesk"); Put(open + "ddeexec\\Topic", "WWW_OpenURL");
+        Put(open + "ddeexec", "%1"); Put(open + "ddeexec\\Application", "Yesterdesk"); Put(open + "ddeexec\\Topic", "WWW_OpenURL");
     }
     static void Restore(const std::string &scheme)
     {
         Registry::System().DeleteKey(Classes(), (scheme + "\\shell\\open\\ddeexec").c_str());
         for (const char *part : Parts)
-            if (const std::string before = Value(scheme + "\\YesterDesk", part); !before.empty()) Put(scheme + "\\shell\\open\\" + part, before);
+            if (const std::string before = Value(scheme + "\\Yesterdesk", part); !before.empty()) Put(scheme + "\\shell\\open\\" + part, before);
     }
     static bool Handled(const std::string &key)
     {
-        if (key[0] != '.') return !Value(key + "\\YesterDesk", "command").empty() || !Command(key).empty();
-        const std::string now = Value(key), base = Starts(now, "YesterDesk.") ? Value(key, "YesterDesk") : now;
+        if (key[0] != '.') return !Value(key + "\\Yesterdesk", "command").empty() || !Command(key).empty();
+        const std::string now = Value(key), base = Starts(now, "Yesterdesk.") ? Value(key, "Yesterdesk") : now;
         return !base.empty() && Key(base + "\\shell");
     }
     static void Load(GKeyFile *&file, const std::string &path)
@@ -250,8 +250,8 @@ class Types
     {
         const Quiet quiet;
         char hash[16]; snprintf(hash, sizeof hash, "%08X", g_str_hash(id));
-        programs[Upper(path)] = id; programs[std::string("YesterDesk.App.") + hash] = id;
-        Put(std::string("YesterDesk.App.") + hash + "\\shell\\open\\command", "\"" + path + "\" \"%1\"");
+        programs[Upper(path)] = id; programs[std::string("Yesterdesk.App.") + hash] = id;
+        Put(std::string("Yesterdesk.App.") + hash + "\\shell\\open\\command", "\"" + path + "\" \"%1\"");
     }
     // One extension or scheme; false when all are done.
     bool Step(const std::string &icons, const std::string &opener)
@@ -262,7 +262,7 @@ class Types
         const bool scheme = key[0] != '.';
         if (!scheme) extensions.insert(key);
         const auto asks = [&](const std::string &command) { return Upper(command).find(Upper(opener)) != std::string::npos; };
-        const std::string command = Command(key), now = Value(key), seen = Value(key, "YesterDesk.Seen"), picked = Id(command);
+        const std::string command = Command(key), now = Value(key), seen = Value(key, "Yesterdesk.Seen"), picked = Id(command);
         std::string choice = First(choices, type);
         const bool automatic = now.size() > 10 && !strcasecmp(now.c_str() + now.size() - 10, "_auto_file"); // of "Open with"
         Last last = Latest(seen, choice, command, asks(command), automatic || !picked.empty() || (choice.empty() && !Stock(command)));
@@ -279,7 +279,7 @@ class Types
         const bool handled = Handled(key), windows = last == Last::Windows || !id || !strcmp(id, Own) || !strcmp(id, Guest) || (handled && Starts(id, "yesterdesk-") && strcmp(id, "yesterdesk-terminal.desktop"));
         if (windows)
         {
-            if (asks(command)) { if (scheme) Restore(key); else if (Starts(now, "YesterDesk.")) { const std::string before = Value(key, "YesterDesk"); Apply(key, now, before.empty() ? "-" : before); } }
+            if (asks(command)) { if (scheme) Restore(key); else if (Starts(now, "Yesterdesk.")) { const std::string before = Value(key, "Yesterdesk"); Apply(key, now, before.empty() ? "-" : before); } }
             if (handled && (last == Last::Windows || !id || !strcmp(id, Guest))) handed.insert(type);
         }
         else if (picked != id)
@@ -289,13 +289,13 @@ class Types
         }
         if (app) g_object_unref(app);
         const std::string after = Command(key);
-        if (!seen.empty() || !after.empty() || !choice.empty()) Put(key, Remember(choice, last == Last::Windows, after), "YesterDesk.Seen");
+        if (!seen.empty() || !after.empty() || !choice.empty()) Put(key, Remember(choice, last == Last::Windows, after), "Yesterdesk.Seen");
         return true;
     }
     static void Apply(const std::string &extension, const std::string &now, const std::string &to)
     {
         if (to.empty()) return;
-        if (Starts(to, "YesterDesk.") && !Starts(now, "YesterDesk.")) Put(extension, now, "YesterDesk");
+        if (Starts(to, "Yesterdesk.") && !Starts(now, "Yesterdesk.")) Put(extension, now, "Yesterdesk");
         Put(extension, to == "-" ? "" : to);
     }
     // What belongs to programs and types that are gone.
@@ -322,11 +322,11 @@ class Types
             if (!store.Path(key, path, sizeof path)) continue;
             const char *slash = strrchr(path, '\\');
             const std::string name = slash ? slash + 1 : path;
-            if (Starts(name, "YesterDesk.App.") && !programs.count(name)) gone.push_back(name);
-            else if (name[0] == '.' && Starts(Value(name), "YesterDesk.") && !extensions.count(name)) lost.push_back(name);
+            if (Starts(name, "Yesterdesk.App.") && !programs.count(name)) gone.push_back(name);
+            else if (name[0] == '.' && Starts(Value(name), "Yesterdesk.") && !extensions.count(name)) lost.push_back(name);
         }
         for (const auto &name : gone) store.DeleteKey(Classes(), name.c_str());
-        for (const auto &name : lost) { const std::string before = Value(name, "YesterDesk"); Apply(name, Value(name), before.empty() ? "-" : before); }
+        for (const auto &name : lost) { const std::string before = Value(name, "Yesterdesk"); Apply(name, Value(name), before.empty() ? "-" : before); }
     }
 };
 // The file on the disk behind a path of Windows.

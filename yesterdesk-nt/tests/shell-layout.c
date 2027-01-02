@@ -90,7 +90,7 @@ static void caption(void)
     for(x=0;x<256;x++)bits[x]=0xffdb19a7;
     {ICONINFO ii={TRUE,0,0,mask,color};icon=CreateIconIndirect(&ii);}
     if(!icon)goto done;
-    wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"YesterDeskNtLayoutProbe";
+    wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"YesterdeskNtLayoutProbe";
     RegisterClassW(&wc);
     hwnd=CreateWindowW(wc.lpszClassName,L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE,100,100,width,160,NULL,NULL,GetModuleHandleW(NULL),NULL);
     if(!hwnd){DestroyIcon(icon);goto done;}

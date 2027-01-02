@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] server, ntdll, kernel32, winex11: SetThreadExecutionState keeps the system or the display awake
 
 Purpose: a video player, a presentation or a long job that asks for it is not

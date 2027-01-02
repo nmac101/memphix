@@ -115,8 +115,8 @@ def main(refuse):
         assert prompt, f'nobody was asked: {got}'
         time.sleep(6)  # Explorer, still starting, would leave the keys to the next program
         x11('key', 'Return', 'space', 'Escape')
-        direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.YesterDesk', '--object-path', '/io/github/nmac101/YesterDesk',
-                                 '--method', 'io.github.nmac101.YesterDesk.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
+        direct = subprocess.run(['gdbus', 'call', '--session', '--dest', 'io.github.nmac101.Yesterdesk', '--object-path', '/io/github/nmac101/Yesterdesk',
+                                 '--method', 'io.github.nmac101.Yesterdesk.Do', 'windows', '0', '0', '0', ''], env=session_env(session, env), stdout=subprocess.PIPE, text=True).stdout
         assert 'no session is open' in direct, f'nothing goes past the question: {direct!r}'
         assert asked.is_alive(), f'typing answered: {got}'
         x11('mousemove', '--window', prompt[0], 221 if refuse else 139, 137, 'click', 1)
@@ -239,7 +239,7 @@ def main(refuse):
         call('close', window=pad)
         call('close', window=calc)
 
-        # YesterDesk's own dialog, from the menu of its icon.
+        # Yesterdesk's own dialog, from the menu of its icon.
         tray = until(r'\[(\w+)\] TrayNotifyWnd', lambda: call('inspect', element=re.search(r'\[(\w+)\] Shell_TrayWnd', call('windows'))[1]))
         x, y = map(int, re.search(rf'\[{tray}\] .* at (\d+),(\d+) ', call('inspect', element=tray)).groups())
         call('click', element=tray, x=935 - x, y=756 - y, kind='right')
@@ -298,19 +298,19 @@ def main(refuse):
         # Linux, through AT-SPI.
         call('run', program=f'{sys.executable} {home}/gtk.py', linux=True)
         gtk = until(r'\[(L\d+)\] \w+ "Test of GTK"', lambda: call('windows'))
-        proxy = until(r'\[(\w+)\] YesterDeskProxy "Test of GTK"', lambda: call('windows'))
+        proxy = until(r'\[(\w+)\] YesterdeskProxy "Test of GTK"', lambda: call('windows'))
         call('type_text', element=until(r'\[(L\d+)\] text', lambda: call('inspect', element=gtk)), text='it')
         call('click', element='Test of GTK > Press')
         until('"Got it"', lambda: call('inspect', element=gtk))
         before = place()
         call('select', element=until(r'\[(L\d+)\] list', lambda: call('inspect', element=gtk)), index=1)
-        until('YesterDeskProxy "Test of GTK row 1"', lambda: call('windows'))
+        until('YesterdeskProxy "Test of GTK row 1"', lambda: call('windows'))
         assert place() != before, 'the pointer went to the row'
         tree = call('inspect', element=gtk)
         call('menu', window=gtk, path='Tools|Do it')
-        until('YesterDeskProxy "Test of GTK did it"', lambda: call('windows'))
+        until('YesterdeskProxy "Test of GTK did it"', lambda: call('windows'))
         call('select', element=re.search(r'\[(L\d+)\] combo', tree)[1], row='three')
-        until('YesterDeskProxy "Test of GTK took three"', lambda: call('windows'))
+        until('YesterdeskProxy "Test of GTK took three"', lambda: call('windows'))
         call('close', window=proxy)
         gone(proxy)
 
@@ -321,7 +321,7 @@ def main(refuse):
         gone(box)
 
         assert 'tooltips_class32' not in call('windows'), 'the notice is no window to use'
-        # The icon of YesterDesk is a robot now, and the pointer, with the robot, is where the last click was.
+        # The icon of Yesterdesk is a robot now, and the pointer, with the robot, is where the last click was.
         def tray():
             (home / 'tray.png').write_bytes(base64.b64decode(call('screenshot', x=824, y=742, width=200, height=24)))
             pixels = read_png(home / 'tray.png')[2]
@@ -334,7 +334,7 @@ def main(refuse):
             time.sleep(.05)
         changes = sum(a != b for a, b in zip(red, red[1:]))
         assert 6 <= changes <= 9, (changes, red)
-        robot = x11('search', '--onlyvisible', '--name', '^YesterDesk robot$').split()
+        robot = x11('search', '--onlyvisible', '--name', '^Yesterdesk robot$').split()
         assert len(robot) == 1, robot
         call('click', element=until(r'\[(\w+)\] Shell_TrayWnd', lambda: call('windows')), x=500, y=14)
         spot = subprocess.check_output(['xwininfo', '-id', robot[0]], env=env, text=True)
@@ -371,7 +371,7 @@ def main(refuse):
         def other(name):
             line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': {}}}) + '\n'
             return subprocess.run([MCP], env=env, input=line, capture_output=True, text=True, timeout=30).stdout
-        robot = lambda: x11('search', '--onlyvisible', '--name', '^YesterDesk robot$')
+        robot = lambda: x11('search', '--onlyvisible', '--name', '^Yesterdesk robot$')
         told = lambda: x11('search', '--onlyvisible', '--name', 'has finished using this computer')
         sounds = lambda: (home / 'log').read_text(errors='replace').count('NOTIFY.WAV')
         assert 'only one can at a time' in other('open_session')

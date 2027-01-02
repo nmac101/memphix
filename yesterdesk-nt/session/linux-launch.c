@@ -312,7 +312,7 @@ static BOOL autorun_runs(const WCHAR *root)
 {
     WCHAR inf[16], line[8];
 
-    if (!FindWindowW(L"YesterDeskNtAutoRun", NULL)) return FALSE;
+    if (!FindWindowW(L"YesterdeskNtAutoRun", NULL)) return FALSE;
     wcscpy(inf, root);
     wcscat(inf, L"autorun.inf");
     if (GetPrivateProfileStringW(L"autorun", L"open", L"", line, ARRAYSIZE(line), inf)) return TRUE;

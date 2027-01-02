@@ -10,7 +10,7 @@ label calculation (seven fixtures). The image's rounded corners show the
 taskbar behind them. Above 96 DPI XP's Button draws the image list scaled
 to the DPI (ILD_DPISCALE), rounding down: 31x25 at 120 DPI, 37x30 at 144.
 Change: for Shell_TrayWnd's children, create Button from Wine's themed
-implementation registered as YesterDeskNtStartButton in yesterdesk-nt-controls.dll,
+implementation registered as YesterdeskNtStartButton in yesterdesk-nt-controls.dll,
 a copy of Wine's comctl32_v6 (since Wine 11 the module with Wine's v6
 controls) that leaves the native XP controls and their activation context
 alone. Native image lists stay opaque: size, count and drawing go
@@ -48,7 +48,7 @@ index 9128e52..f570783 100644
          HBITMAP bitmap;
          HANDLE  image; /* Duplicated handle used for drawing. */
      } u;
-+    BOOL             start_button; /* the external taskbar's Start button (YesterDeskNtStartButton) */
++    BOOL             start_button; /* the external taskbar's Start button (YesterdeskNtStartButton) */
  } BUTTON_INFO;
  
  static UINT BUTTON_CalcLayoutRects( const BUTTON_INFO *infoPtr, HDC hdc, RECT *labelRc, RECT *imageRc, RECT *textRc );
@@ -77,7 +77,7 @@ index 9128e52..f570783 100644
 +        {
 +            WCHAR name[64];
 +            infoPtr->start_button = yesterdesk_nt_external_shell() &&
-+                GetClassNameW(hWnd, name, ARRAY_SIZE(name)) && !wcscmp(name, L"YesterDeskNtStartButton");
++                GetClassNameW(hWnd, name, ARRAY_SIZE(name)) && !wcscmp(name, L"YesterdeskNtStartButton");
 +            if (infoPtr->start_button) SetRect(&infoPtr->text_margin, 1, 1, 1, 1);
 +        }
          infoPtr->split_style = BCSS_STRETCH;
@@ -279,12 +279,12 @@ index 9128e52..f570783 100644
 +    register_button_class(WC_BUTTONW);
 +}
 +
-+BOOL WINAPI YesterDeskNtRegisterStartButton(void)
++BOOL WINAPI YesterdeskNtRegisterStartButton(void)
 +{
 +    WNDCLASSW wc;
-+    if (GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc)) return TRUE;
-+    register_button_class(L"YesterDeskNtStartButton");
-+    return GetClassInfoW(COMCTL32_hModule, L"YesterDeskNtStartButton", &wc);
++    if (GetClassInfoW(COMCTL32_hModule, L"YesterdeskNtStartButton", &wc)) return TRUE;
++    register_button_class(L"YesterdeskNtStartButton");
++    return GetClassInfoW(COMCTL32_hModule, L"YesterdeskNtStartButton", &wc);
 +}
 diff --git a/dlls/comctl32_v6/comctl32_v6.spec b/dlls/comctl32_v6/comctl32_v6.spec
 index 73f2590..74ecd1f 100644
@@ -294,7 +294,7 @@ index 73f2590..74ecd1f 100644
  @ stdcall RegisterClassNameW(wstr)
  @ stdcall UninitializeFlatSB(long)
  @ stdcall _TrackMouseEvent(ptr)
-+@ stdcall YesterDeskNtRegisterStartButton()
++@ stdcall YesterdeskNtRegisterStartButton()
 diff --git a/dlls/user32/win.c b/dlls/user32/win.c
 index fa43b4e..86b0fff 100644
 --- a/dlls/user32/win.c
@@ -315,9 +315,9 @@ index fa43b4e..86b0fff 100644
 +        {
 +            HMODULE controls = LoadLibraryW(L"yesterdesk-nt-controls.dll");
 +            BOOL (WINAPI *register_button)(void) = controls
-+                ? (void *)GetProcAddress(controls, "YesterDeskNtRegisterStartButton") : NULL;
++                ? (void *)GetProcAddress(controls, "YesterdeskNtRegisterStartButton") : NULL;
 +            if (register_button && register_button())
-+                className = L"YesterDeskNtStartButton";
++                className = L"YesterdeskNtStartButton";
 +        }
 +    }
 +

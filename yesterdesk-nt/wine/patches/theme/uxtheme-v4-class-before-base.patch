@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] uxtheme: A class's own value comes before its base class's (format 4)
 
 Purpose: Windows 7's Show desktop button (Aero Peek) looks as in Windows 7.

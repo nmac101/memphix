@@ -22,7 +22,7 @@ int wmain(void)
     HWND hwnd;
     cls.lpfnWndProc = DefWindowProcW;
     cls.hInstance = GetModuleHandleW(NULL);
-    cls.lpszClassName = L"YesterDeskNtTitleProbe";
+    cls.lpszClassName = L"YesterdeskNtTitleProbe";
     if (!RegisterClassW(&cls)) return 1;
     hwnd = CreateWindowW(cls.lpszClassName, L"title probe", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                          100, 100, 300, 200, NULL, NULL, cls.hInstance, NULL);

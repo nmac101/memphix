@@ -1,4 +1,4 @@
-From: YesterDesk <yesterdesk@localhost>
+From: Yesterdesk <yesterdesk@localhost>
 Subject: [PATCH] ntdll: The idle process in the list for Windows' own Task Manager
 
 Purpose: the CPU column of Windows' own Task Manager shows each process's

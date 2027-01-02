@@ -1,6 +1,6 @@
 # Login screen
 
-YesterDesk can be the login screen (display manager) of the computer, in the place
+Yesterdesk can be the login screen (display manager) of the computer, in the place
 of LightDM and others. One login screen is for every Windows that is installed, and each has its own logon:
 
 | Windows | Logon | What it is |
@@ -39,7 +39,7 @@ only the owner has: Setup then comes for that user after the login.
 If the login screen cannot start three times in a row, the computer goes to
 a text console (also Ctrl+Alt+F1), where `--disable` works too.
 
-It was switched on while YesterDesk was called Memphix? Removing that package switched
+It was switched on while Yesterdesk was called Memphix? Removing that package switched
 it off: run `--enable` once more.
 
 ## Which window of Windows 98

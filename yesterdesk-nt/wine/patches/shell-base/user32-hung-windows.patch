@@ -18,7 +18,7 @@ Change:
 - With the opt-in, SwitchToThisWindow for another thread's window asks it to
   restore or raise it without waiting. A thread that does not answer WM_NULL
   within 200 ms is reported (WM_APP + 1) to the proxy's window of class
-  YesterDeskNtHungWindows, which has the WM raise it. Called as Alt+Tab
+  YesterdeskNtHungWindows, which has the WM raise it. Called as Alt+Tab
   (alt_tab set), it also makes the window the foreground window whatever
   Win32's foreground rule says, as Alt+Tab does on Windows; bridge-wm/proxy.c
   now uses that instead of attaching its input to the foreground thread's,
@@ -84,7 +84,7 @@ index 48c5ae5..d9242d3 100644
 +        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
 +        return FALSE;
 +    }
-+    if (yesterdesk_nt_external_shell() && (helper = FindWindowW( L"YesterDeskNtHungWindows", NULL )))
++    if (yesterdesk_nt_external_shell() && (helper = FindWindowW( L"YesterdeskNtHungWindows", NULL )))
 +        return PostMessageW( helper, WM_APP, (WPARAM)hwnd, force );
 +
 +    if (SendMessageTimeoutW( hwnd, WM_CLOSE, 0, 0, SMTO_ABORTIFHUNG, 5000, &result ) && !IsWindow( hwnd ))
@@ -148,7 +148,7 @@ index dd7618c..bd04574 100644
 +     * program that did not answer. Only ask for it, and have the session's
 +     * proxy raise the window of a thread that does not answer soon. */
 +    if (!SendMessageTimeoutW( hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 200, &result ))
-+        helper = FindWindowW( L"YesterDeskNtHungWindows", NULL );
++        helper = FindWindowW( L"YesterdeskNtHungWindows", NULL );
 +    if (IsIconic( hwnd )) NtUserShowWindowAsync( hwnd, SW_RESTORE );
 +    else NtUserSetWindowPos( hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS );
 +    /* Also makes it the foreground window; an external shell's taskbar

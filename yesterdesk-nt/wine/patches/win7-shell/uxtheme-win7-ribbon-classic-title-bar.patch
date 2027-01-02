@@ -58,7 +58,7 @@ diff --git a/dlls/uxtheme/window.c b/dlls/uxtheme/window.c
 +static BOOL ribbon_caption_mouse(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL classic) { return FALSE; }
  #endif
  
-+static const WCHAR ribbon_inactiveW[] = L"YesterDeskNtRibbonInactive";
++static const WCHAR ribbon_inactiveW[] = L"YesterdeskNtRibbonInactive";
 +
 +/* Paint sends itself WM_NCACTIVATE with FALSE while it is activated, and its title bar
 + * stays active on Windows, so the state is that of WM_ACTIVATE. The bar also stays

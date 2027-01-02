@@ -872,7 +872,7 @@ static gboolean open_display(void)
 {
     XSetWindowAttributes attributes;
     long one = 1;
-    XClassHint hint = {"xp-lock", "YesterDeskNtLock"};
+    XClassHint hint = {"xp-lock", "YesterdeskNtLock"};
     int major = XkbMajorVersion, minor = XkbMinorVersion;
     void *xkb = dlopen("libxkbcommon.so.0", RTLD_NOW);
 

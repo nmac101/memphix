@@ -65,7 +65,7 @@ The WM adds no frame to Wine windows and creates no proxy for them. Wine itself 
 
 ## proxy (`bridge-wm/proxy.c`)
 
-The proxy is a Win32 process that runs on Wine. For each Linux window, the proxy creates one Win32 window of class `YesterDeskNtProxy` (the proxy window).
+The proxy is a Win32 process that runs on Wine. For each Linux window, the proxy creates one Win32 window of class `YesterdeskNtProxy` (the proxy window).
 
 - The XP taskbar treats a proxy window as an ordinary Win32 window (title, minimized state, icon, shell hook notifications).
 - A proxy window has `WS_OVERLAPPEDWINDOW`, and Wine draws the XP (Luna) frame on it. The WM stacks this window immediately below the Linux window, so the Linux window appears to have an XP frame.
@@ -95,7 +95,7 @@ Each entry below gives the file, the writer and the reader, and the contents. TA
 - `pids.tsv` (WM → proxy): the process of each Linux window.
   - One line is `XID (hex) TAB PID (decimal)`; the PID is 0 when unknown.
   - The WM uses the number that the X server knows (X-Resource `QueryClientIds`; this is the number seen from outside, even for an application inside a sandbox such as Flatpak). Only when that is unavailable, the WM uses `_NET_WM_PID` from the same host.
-  - The proxy stores the PID in the frame window property `YesterDeskNtUnixPid`, and Task Manager's "Go To Process" selects that process. Without a PID, Task Manager selects nothing; it is not allowed to select proxy.exe.
+  - The proxy stores the PID in the frame window property `YesterdeskNtUnixPid`, and Task Manager's "Go To Process" selects that process. Without a PID, Task Manager selects nothing; it is not allowed to select proxy.exe.
   - The WM writes `pids.tsv` before `windows.tsv`.
 - `geometry.tsv` (WM → proxy): `XID x y width height maximized (0/1) work area x work area y work area width work area height` (the position of the contents of the Linux window).
 - `frames.tsv` (proxy → WM): `HWND XID left right top bottom maximized minimized frame width x frame width y` (the sizes of the frame margins).
@@ -185,7 +185,7 @@ A hung window gets a **ghost**, as in XP.
   - "End Task" and "Close" on the taskbar button ask the window to close, the same as the frame's close button.
   - When the WM asks, it also pings a Linux window that supports ping. If the window does not answer for 1 second, the WM lists it in `hung.tsv` with HWND 0.
   - The proxy shows "End Program" for a listed window and for a window that is still there after 5 seconds. The text says "応答していません" (not responding) if the window is listed, and otherwise says that it is waiting for a response.
-  - On "End Now", the proxy has the WM terminate the process (`kill XID PID`; PID is the frame property `YesterDeskNtUnixPid`).
+  - On "End Now", the proxy has the WM terminate the process (`kill XID PID`; PID is the frame property `YesterdeskNtUnixPid`).
   - For a window whose process is unknown, the proxy refuses with the same message as for shell windows. The proxy never terminates proxy.exe.
 - **Detection**:
   - The WM pings a Wine window when it activates it (click, Alt+Tab, taskbar) and when it asks it to close (`_NET_WM_PING`; Wine answers from the thread's message loop).
@@ -238,7 +238,7 @@ A hung window gets a **ghost**, as in XP.
   - The proxy remembers the position before snapping, and Win+↓ or Win+arrow to the opposite side restores it.
   - The proxy learns of title bar drags from the EVENT_SYSTEM_MOVESIZESTART/END events that Wine's move loop sends (patch `win32u-external-window-snap`).
   - When the pointer is at the left, right or top edge of the screen, the proxy shows the destination with the same hatched outline as the XP drag frame, and snaps the window on release.
-  - The proxy sets `YesterDeskNtSnapRestore` on a snapped window, and when the user drags the window away, Wine restores its original size.
+  - The proxy sets `YesterdeskNtSnapRestore` on a snapped window, and when the user drags the window away, Wine restores its original size.
   - When the user drags the title bar of a maximized window, Wine restores the original size and continues moving it (when `YESTERDESK_NT_WINDOW_SNAP=1`).
   - The proxy performs vertical maximize (Win+Shift+↑, or dragging the top or bottom frame edge), moving to the adjacent monitor, and minimizing the other windows (Win+Home, or a shake: reversing direction 3 times within 1 second while dragging the title bar) with `SetWindowPos` and the like.
-  - The proxy also sets `YesterDeskNtSnapRestore` on a vertically stretched window, so that a title bar drag restores the original height.
+  - The proxy also sets `YesterdeskNtSnapRestore` on a vertically stretched window, so that a title bar drag restores the original height.

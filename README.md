@@ -1,4 +1,4 @@
-# YesterDesk
+# Yesterdesk
 
 A desktop environment for X11 in which Windows 98 is the desktop and the window
 manager: its frames, Start menu, taskbar and tray hold Windows and Linux
@@ -32,7 +32,7 @@ This is for Windows 98; [yesterdesk-nt](yesterdesk-nt/docs/WINDOWS-VERSIONS.md) 
   installed Windows 98, as a folder or ZIP.
 - About 2 GB of free disk space.
 
-YesterDesk contains no Microsoft software. Setup takes it from your CD.
+Yesterdesk contains no Microsoft software. Setup takes it from your CD.
 
 ## Building and installing
 
@@ -54,13 +54,13 @@ sudo apt install ./build/yesterdesk-{login,9x}_*_amd64.deb      # Windows 98
 sudo apt install ./build/yesterdesk-{login,nt}_*_amd64.deb      # the others
 ```
 
-Then choose **Windows 98** on the login screen (or let YesterDesk be the login screen too:
+Then choose **Windows 98** on the login screen (or let Yesterdesk be the login screen too:
 [yesterdesk-shared/login/LOGIN-SCREEN.md](yesterdesk-shared/login/LOGIN-SCREEN.md)). The first time, Setup asks for the CD
 image and the product key and installs Windows.
 
 [yesterdesk-9x/docs/BUILDING.md](yesterdesk-9x/docs/BUILDING.md) has the details and the tests,
 [yesterdesk-9x/ARCHITECTURE.md](yesterdesk-9x/ARCHITECTURE.md) explains how the inside works, and
-[yesterdesk-9x/docs/KNOWN-GAPS.md](yesterdesk-9x/docs/KNOWN-GAPS.md) lists what Windows 98 does and YesterDesk does
+[yesterdesk-9x/docs/KNOWN-GAPS.md](yesterdesk-9x/docs/KNOWN-GAPS.md) lists what Windows 98 does and Yesterdesk does
 not do yet.
 
 ## Finding your way in the source
@@ -81,7 +81,7 @@ text-mode screens (`screen`), the session's helpers (`session`), and the two abo
 
 ## License
 
-YesterDesk is a fork of [Neo98](https://github.com/horvath456/neo98), which does the
+Yesterdesk is a fork of [Neo98](https://github.com/horvath456/neo98), which does the
 hard part, and like it free software under the GNU General Public License, version 2
 or (at your option) any later version. See [COPYING](COPYING). The other projects it
 builds on are in [THIRD_PARTY.md](THIRD_PARTY.md).
@@ -90,5 +90,5 @@ This license does not cover the original pages of Windows Update in
 `yesterdesk-shared/windows-update/pages`: they are (c) Microsoft
 Corporation, included for preservation.
 
-YesterDesk is an independent project and isn't affiliated with Microsoft, which owns the
+Yesterdesk is an independent project and isn't affiliated with Microsoft, which owns the
 Windows trademark.

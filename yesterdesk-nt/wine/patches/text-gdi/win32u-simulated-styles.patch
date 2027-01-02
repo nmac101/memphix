@@ -1,0 +1,41 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: Simulated italic and bold as in Windows
+
+Purpose: fonts without an italic or a bold face look as in Windows.
+Windows behavior: simulated italic moves each row by sin 20 degrees (0.342)
+of its height. Simulated bold is a pixel wider at every size.
+Wine before: 0.25 of the height; in the Windows 7 session, bold grew with
+the size.
+Evidence: Tahoma's italic and the bold of Microsoft Sans Serif and Lucida
+Console, drawn by Windows 7 SP1.
+Scope: external-shell sessions; the bold, the Windows 7 session.
+---
+ dlls/win32u/freetype.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
+index 828ab79..62a3031 100644
+--- a/dlls/win32u/freetype.c
++++ b/dlls/win32u/freetype.c
+@@ -2410,7 +2410,8 @@ static FT_Matrix *get_transform_matrices( struct gdi_font *font, BOOL vertical,
+     {
+         FT_Matrix slant_mat;
+         slant_mat.xx = (1 << 16);
+-        slant_mat.xy = (1 << 16) >> 2;
++        /* Windows slants by 20 degrees: each row moves by sin 20 of its height */
++        slant_mat.xy = yesterdesk_nt_external_shell() ? 22415 : (1 << 16) >> 2;
+         slant_mat.yx = 0;
+         slant_mat.yy = (1 << 16);
+ 
+@@ -2484,9 +2485,9 @@ static BOOL get_bold_glyph_outline(FT_GlyphSlot glyph, LONG ppem, FT_Glyph_Metri
+     if(glyph->format != FT_GLYPH_FORMAT_OUTLINE)
+         return FALSE;
+ 
+-    /* XP's simulated bold widens the glyph by one pixel to the right,
++    /* Windows' simulated bold widens the glyph by one pixel to the right,
+        whatever its size; the advance gets the same pixel. */
+-    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
++    if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP || yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7)
+     {
+         err = pFT_Outline_EmboldenXY(&glyph->outline, 1 << 6, 0);
+     }

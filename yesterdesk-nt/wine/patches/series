@@ -131,7 +131,6 @@ win7-shell/comctl32-external-win7-control-details.patch
 win7-shell/comctl32-external-win7-listview.patch
 win7-shell/user32-external-win7-system-icons.patch
 win7-shell/user32-external-win7-message-boxes.patch
-win7-shell/win32u-external-win7-cleartype.patch
 win7-shell/win32u-external-win7-linked-fonts.patch
 win7-shell/riched20-external-win7-gdi-layout.patch
 win7-shell/comdlg32-external-win7-item-dialog.patch
@@ -638,3 +637,5 @@ text-gdi/win32u-light-text-blending.patch
 theme/uxtheme-external-soft-shadow-glyph-place.patch
 window/hide-keyboard-cues.patch
 theme/comctl32-start-label-place.patch
+text-gdi/win32u-cleartype-hinting.patch
+text-gdi/win32u-simulated-styles.patch

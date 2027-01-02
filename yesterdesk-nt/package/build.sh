@@ -9,7 +9,7 @@ builds=${1:?usage: package/build.sh BUILDS OUT} out=${2:?usage: package/build.sh
 release=v0.22.0
 "$root/bridge-wm/build.sh"
 w4w=$("$root/w4w/build.sh" --path)
-key=$({ "$w4w" patch-state --digest "$root/wine/patches"; cat "$root"/wine/{build.sh,upstream.env}; } | sha256sum | cut -c1-16)
+key=$({ "$w4w" patch-state --digest "$root/wine/patches"; cat "$root"/wine/{build.sh,upstream.env,freetype.patch}; } | sha256sum | cut -c1-16)
 built=$builds/wine-$key.tar.xz
 if [[ ! -f $built ]]; then
     YESTERDESK_NT_RELEASE=1 JOBS=${JOBS:-$(nproc)} "$root/wine/build.sh"
@@ -29,7 +29,7 @@ program() {
         printf '#!/bin/bash\nset -euo pipefail\npackage=$(dirname "$(dirname "$(readlink -f "$0")")")\n'
         printf 'sources=$package/sources version=%s\n' "$release"
         printf 'w4w=$package/w4w bridge=$package/bridge wine=$package/wine\n'
-        printf 'build=%s\n' "$(cat "$out/w4w/bin/w4w" "$out/bridge/yesterdesk-nt-sources" "$out/wine/yesterdesk-nt-patches" "$root"/package/*.sh "$root/scripts/setup.sh" | sha256sum | cut -c1-16)"
+        printf 'build=%s\n' "$(cat "$out/w4w/bin/w4w" "$out/bridge/yesterdesk-nt-sources" "$out/wine/yesterdesk-nt-patches" "$root/wine/freetype.patch" "$root"/package/*.sh "$root/scripts/setup.sh" | sha256sum | cut -c1-16)"
         cat "$root/package/sync.sh" "${@:2}"
     } > "$out/bin/yesterdesk-nt-$1"
     chmod 755 "$out/bin/yesterdesk-nt-$1"

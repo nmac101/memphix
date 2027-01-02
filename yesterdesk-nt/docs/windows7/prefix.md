@@ -18,7 +18,7 @@
   - Segoe UI links to Tahoma and Meiryo.
 - The text of old-style dialogs is also in the same font as in Windows 7. With files extracted earlier (which have no MS UI Gothic and no Tahoma), the project substitutes Meiryo UI as before.
 - Appearance:
-  - ClearType (the Windows 7 default; the coloring is also the same as in Windows 7: Wine `win32u-external-win7-cleartype`).
+  - ClearType (the Windows 7 default; the shades are the same as in Windows 7: Wine `win32u-external-cleartype` and `win32u-cleartype-hinting`).
   - The Aero theme (`prefix/theme-settings.c`).
   - The project saves the theme font (Meiryo 9pt) as the user's font (`prefix/theme-fonts.c`). This is the same as applying a theme on Windows. The Japanese font name is in the theme's MUI (Multilingual User Interface resource) file, so the program runs in the prefix's language.
   - The project converts the wallpaper to `TranscodedWallpaper.bmp` and uses that file, as Windows 7 does.

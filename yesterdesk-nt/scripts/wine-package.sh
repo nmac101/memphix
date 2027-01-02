@@ -42,6 +42,9 @@ for lib in "$src"/libs/*/; do
     mkdir -p "$licenses/libs/${lib##*/}"
     cp "${notices[@]}" "$licenses/libs/${lib##*/}/"
 done
+# lib/wine/*-unix/libfreetype-yesterdesk.so
+mkdir "$licenses/libs/freetype"
+cp "$root"/.local/freetype/{LICENSE.TXT,docs/FTL.TXT} "$licenses/libs/freetype/"
 cat > "$stage/$name/README.yesterdesk-nt" <<EOF
 This is Wine $WINE_TAG ($WINE_COMMIT) with the patches of yesterdesk-nt
 (yesterdesk-nt/wine/patches of https://github.com/nmac101/yesterdesk), built by its
@@ -55,6 +58,9 @@ version 2.1 or later (LICENSES/COPYING.LIB, LICENSES/LICENSE). The libraries
 that Wine includes keep their own licenses (LICENSES/libs). Its source
 is that of Wine, at https://gitlab.winehq.org/wine/wine (tag $WINE_TAG),
 with the patches above, which wine/build.sh applies.
+
+Portions of this software are copyright (C) 2024 The FreeType Project
+(www.freetype.org), with yesterdesk-nt/wine/freetype.patch. All rights reserved.
 EOF
 tar -C "$stage" -cf - "$name" | xz -T0 -6 > "$out.new"
 mv "$out.new" "$out"

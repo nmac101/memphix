@@ -1,0 +1,148 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: Hint ClearType text with the font's own instructions
+
+Purpose: ClearType text has Windows' pixels.
+Windows behavior: the font's instructions place the strokes of a letter to
+1/16 of a pixel across, for the width that the letter has in black and white.
+Simulated bold is laid out a pixel wider, with a pixel more ink. The thin
+Courier New is drawn a sample (1/6 of a pixel) wider on either side.
+Wine before: FreeType left the strokes where the outline has them.
+Change: load FreeType from libfreetype-yesterdesk.so beside win32u.so, which
+wine/build.sh makes with wine/freetype.patch, and use its
+FT_Load_Glyph_ClearType; without it, draw as before. Embedded bitmaps count
+only in East Asian fonts: Calibri, Consolas and Courier New have a few too,
+and Windows does not use them for ClearType text.
+Evidence: 62 letters of 12 fonts in 16 sizes, drawn by Windows 7 SP1 and by
+Wine: most fonts differ by 1 to 3 % of their ink, 20 to 35 % before.
+Scope: external-shell sessions with ClearType.
+---
+ dlls/win32u/freetype.c | 51 +++++++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 39 insertions(+), 12 deletions(-)
+
+diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
+index a87249b..828ab79 100644
+--- a/dlls/win32u/freetype.c
++++ b/dlls/win32u/freetype.c
+@@ -127,6 +127,8 @@ MAKE_FUNCPTR(FT_Set_Pixel_Sizes);
+ MAKE_FUNCPTR(FT_Vector_Length);
+ MAKE_FUNCPTR(FT_Vector_Transform);
+ MAKE_FUNCPTR(FT_Vector_Unit);
++/* only in yesterdesk-nt's own FreeType (wine/freetype.patch) */
++static FT_Error (*pFT_Load_Glyph_ClearType)( FT_Face face, FT_UInt glyph, FT_Pos advance );
+ 
+ #ifdef SONAME_LIBFONTCONFIG
+ #include <fontconfig/fontconfig.h>
+@@ -1508,7 +1510,15 @@ static void load_mac_fonts(void)
+ 
+ static BOOL init_freetype(void)
+ {
+-    ft_handle = dlopen(SONAME_LIBFREETYPE, RTLD_NOW);
++    Dl_info self;
++    char path[PATH_MAX], *end;
++
++    /* yesterdesk-nt's own FreeType, next to this library, hints for ClearType as Windows does */
++    if (dladdr( init_freetype, &self ) && self.dli_fname && (end = strrchr( self.dli_fname, '/' )) &&
++        snprintf( path, sizeof(path), "%.*s/libfreetype-yesterdesk.so", (int)(end - self.dli_fname), self.dli_fname ) < sizeof(path) &&
++        (ft_handle = dlopen( path, RTLD_NOW )))
++        pFT_Load_Glyph_ClearType = dlsym( ft_handle, "FT_Load_Glyph_ClearType" );
++    if (!ft_handle) ft_handle = dlopen(SONAME_LIBFREETYPE, RTLD_NOW);
+     if(!ft_handle) {
+         WINE_MESSAGE(
+       "Wine cannot find the FreeType font library.  To enable Wine to\n"
+@@ -2198,6 +2208,8 @@ static BOOL has_bitmap_strike( struct gdi_font *font )
+     My_FT_Bitmap_Size *size = (My_FT_Bitmap_Size *)ft_face->available_sizes;
+ 
+     if (!FT_IS_SCALABLE( ft_face ) || !ft_face->size) return FALSE;
++    /* only those of East Asian fonts count: Calibri, Consolas and Courier New have some too */
++    if (!(font->fs.fsCsb[0] & (FS_JISJAPAN | FS_CHINESESIMP | FS_WANSUNG | FS_CHINESETRAD | FS_JOHAB))) return FALSE;
+     for (int i = 0; i < ft_face->num_fixed_sizes; i++)
+         if ((size[i].y_ppem + 32) >> 6 == ft_face->size->metrics.y_ppem) return TRUE;
+     return FALSE;
+@@ -3032,22 +3044,31 @@ static DWORD get_subpixel_glyph_bitmap( FT_GlyphSlot glyph, FT_BBox bbox, UINT f
+  * the share of the six samples set around it (its own two and two on either
+  * side), so it has one of seven levels. */
+ static DWORD get_xp_cleartype_bitmap( struct gdi_font *font, FT_Face ft_face, UINT glyph, UINT format,
+-                                      const FT_Matrix *matrices, GLYPHMETRICS *gm, DWORD buflen, BYTE *buf )
++                                      FT_Pos advance, const FT_Matrix *matrices, GLYPHMETRICS *gm, DWORD buflen, BYTE *buf )
+ {
+     static const FT_Matrix six = {6 << 16, 0, 0, 1 << 16};
+     FT_Bitmap *bitmap;
+-    int left, first, last, width, height, x, y, c, s;
++    int left, first, last, width, height, x, y, c, s, t;
+     DWORD pitch, needed;
+     BOOL bgr = format == WINE_GGO_HBGR_BITMAP;
++    /* samples that the ink reaches further to the left and right */
++    int more_left = 0, more_right = 0;
+ 
+-    /* Hinted vertically only, as FreeType does for LCD rendering. */
+-    if (pFT_Load_Glyph( ft_face, glyph, FT_LOAD_TARGET_LCD | FT_LOAD_NO_BITMAP | FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH ))
+-        return GDI_ERROR;
++    /* Windows lays simulated bold out for its advance, a pixel wider, and adds a pixel of ink;
++     * it draws the thin Courier New a sample wider on either side. */
+     if (font->fake_bold)
+     {
+-        FT_Glyph_Metrics metrics = ft_face->glyph->metrics;
+-        get_bold_glyph_outline( ft_face->glyph, font->ppem, &metrics );
++        advance += 1 << 6;
++        more_left = 1;
++        more_right = 5;
+     }
++    else if (ft_face->family_name && !strcmp( ft_face->family_name, "Courier New" ) &&
++             !(ft_face->style_flags & FT_STYLE_FLAG_BOLD))
++        more_left = more_right = 1;
++
++    /* Without our FreeType: hinted vertically only, as for LCD rendering. */
++    if (pFT_Load_Glyph_ClearType ? pFT_Load_Glyph_ClearType( ft_face, glyph, advance ) : pFT_Load_Glyph( ft_face, glyph, FT_LOAD_TARGET_LCD | FT_LOAD_NO_BITMAP | FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH ))
++        return GDI_ERROR;
+     if (matrices) pFT_Outline_Transform( &ft_face->glyph->outline, &matrices[matrix_vert] );
+     pFT_Outline_Transform( &ft_face->glyph->outline, &six );
+     if (pFT_Render_Glyph( ft_face->glyph, FT_RENDER_MODE_MONO )) return GDI_ERROR;
+@@ -3061,8 +3082,8 @@ static DWORD get_xp_cleartype_bitmap( struct gdi_font *font, FT_Face ft_face, UI
+         return GDI_ERROR;
+     }
+     /* Subpixel j covers samples 2j and 2j + 1 and sees 2j - 2 to 2j + 3. */
+-    first = (left - 3) >> 1;
+-    last = (left + (int)bitmap->width + 1) >> 1;
++    first = (left - more_left - 3) >> 1;
++    last = (left + (int)bitmap->width + more_right + 1) >> 1;
+     first = first >= 0 ? first / 3 : -((2 - first) / 3);
+     last = last >= 0 ? last / 3 : -((2 - last) / 3);
+     width = last - first + 1;
+@@ -3089,7 +3110,11 @@ static DWORD get_xp_cleartype_bitmap( struct gdi_font *font, FT_Face ft_face, UI
+                 int j = 3 * (first + x) + c, count = 0;
+ 
+                 for (s = 2 * j - 2 - left; s < 2 * j + 4 - left; s++)
+-                    if (s >= 0 && s < (int)bitmap->width && (src[s >> 3] & (0x80 >> (s & 7)))) count++;
++                {
++                    for (t = s - more_right; t <= s + more_left; t++)
++                        if (t >= 0 && t < (int)bitmap->width && (src[t >> 3] & (0x80 >> (t & 7)))) break;
++                    count += t <= s + more_left;
++                }
+                 pixel |= (count * 255 + 3) / 6 << (bgr ? 8 * c : 16 - 8 * c);
+             }
+             dst[x] = pixel;
+@@ -3341,6 +3366,7 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     FT_Int load_flags = get_load_flags(format);
+     FT_Matrix transform_matrices[3], *matrices = NULL;
+     BOOL vertical_metrics, xp_cleartype, external_gray = FALSE;
++    FT_Pos advance;
+ 
+     TRACE("%p, %04x, %08x, %p, %08x, %p, %p\n", font, glyph, format, lpgm, buflen, buf, lpmat);
+ 
+@@ -3401,6 +3427,7 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     if (yesterdesk_nt_external_shell() && !matrices && !vertical_metrics && FT_IS_SCALABLE( ft_face ) &&
+         metrics.horiAdvance == ((((ft_face->glyph->linearHoriAdvance + 512) >> 10) + 32) & -64))
+         metrics.horiAdvance = ((ft_face->glyph->linearHoriAdvance + 0x8000) >> 16) << 6;
++    advance = metrics.horiAdvance;
+     /* XP measures the black box of a size that has embedded bitmaps, which it
+      * draws with them, from the bitmap, and the advance from the outline:
+      * MS UI Gothic -12's "f" and "j" have no negative A or C width there and
+@@ -3493,7 +3520,7 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     case WINE_GGO_HBGR_BITMAP:
+     case WINE_GGO_VRGB_BITMAP:
+     case WINE_GGO_VBGR_BITMAP:
+-        if (xp_cleartype) return get_xp_cleartype_bitmap( font, ft_face, glyph, format, matrices, lpgm, buflen, buf );
++        if (xp_cleartype) return get_xp_cleartype_bitmap( font, ft_face, glyph, format, advance, matrices, lpgm, buflen, buf );
+         return get_subpixel_glyph_bitmap( ft_face->glyph, bbox, format, font->fake_bold,
+                                           matrices, lpgm, buflen, buf );
+ 

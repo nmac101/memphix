@@ -383,12 +383,6 @@ user32, comctl32: implements the following, measured on a real Windows 7 SP1 mac
 - The Windows 7 message box (white background and button band at the bottom; placement of the icon, text and right-aligned buttons).
 - The pulsing of the default button and the glow of the progress bar (both with a 2-second period).
 
-## `win32u-external-win7-cleartype`
-
-Scope: `YESTERDESK_NT_SHELL=win7`
-
-win32u: implements Windows 7 ClearType. It uses the same 7-level sampling as XP and blends without applying gamma. Black text on white then has only the values 0, 43, 85, 128, 170, 212, 255 (confirmed on a real machine).
-
 ## `win32u-external-win7-linked-fonts`
 
 Scope: `YESTERDESK_NT_SHELL=win7`

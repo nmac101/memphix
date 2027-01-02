@@ -95,6 +95,28 @@ else
     make install "${install_flags[@]}"
     waiting=
 fi
+# Wine's own FreeType, which hints ClearType text as Windows does. It has its own
+# name and binds to itself: fontconfig loads the system's into the same process.
+echo '>>> Building FreeType'
+freetype=$root/.local/freetype archive=$root/.local/${FREETYPE_URL##*/}
+if ! sha256sum --status -c - <<< "$FREETYPE_SHA256  $archive" 2>/dev/null; then
+    curl -fsSL --retry 3 -o "$archive" "$FREETYPE_URL"
+    sha256sum --status -c - <<< "$FREETYPE_SHA256  $archive" ||
+        { echo "$FREETYPE_URL is not the expected file" >&2; exit 1; }
+fi
+rm -rf "$freetype"
+mkdir "$freetype"
+tar -C "$freetype" --strip-components=1 -xJf "$archive"
+patch -d "$freetype" -p1 -s < "$root/wine/freetype.patch"
+(
+    cd "$freetype"
+    ./configure -q --enable-static --disable-shared --with-pic --with-{zlib,bzip2,png,harfbuzz,brotli}=no \
+        CFLAGS='-O2 -DFT_CONFIG_OPTION_SUBPIXEL_RENDERING' > /dev/null 2>&1
+    make -j"${JOBS:-6}" > /dev/null
+    ${CC:-cc} -shared -s -Wl,-soname,libfreetype-yesterdesk.so -Wl,-Bsymbolic \
+        -Wl,--whole-archive objs/.libs/libfreetype.a -Wl,--no-whole-archive -lm \
+        -o "$install/lib/wine/$(uname -m | sed 's/i.86/i386/')-unix/libfreetype-yesterdesk.so"
+)
 # Isolate Wine's themed controls from the XP common-control module. Since
 # Wine 11 they are in comctl32_v6; comctl32 is the version 5 module.
 # Every architecture: 64-bit applications in the session load it too.

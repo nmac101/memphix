@@ -54,6 +54,7 @@ So are the programs with code of yesterdesk-9x that its sessions start: `linux-d
 The blue screen (`stop-screen`, in both packages) has the font of [ReactOS](https://github.com/reactos/reactos)'s boot video driver (`yesterdesk-shared/screen/boot_font.h`, GPL version 2 or later,
 Copyright 2016 Roy Tam; the glyphs are Plan 9's, by Markus Kuhn) and the 8x8 font of DOSBox Pure. Microsoft's wording is not in it: setup reads that from the user's disc.
 The source of that Wine is [Wine 11.0](https://gitlab.winehq.org/wine/wine/-/tree/wine-11.0) with the patches in `yesterdesk-nt/wine/patches`; `yesterdesk-nt/wine/build.sh` gets it, applies them and builds it.
+It includes a copy of [FreeType](https://freetype.org) 2.13.3 with `yesterdesk-nt/wine/freetype.patch`, under the FreeType License; its text is in the package (`LICENSES/libs/freetype`).
 The patches in `yesterdesk-nt/wine/patches/backports` are from newer versions of [Wine](https://gitlab.winehq.org/wine/wine), from [Wine Staging](https://gitlab.winehq.org/wine/wine-staging) and from [Proton](https://github.com/ValveSoftware/wine), all under the LGPL 2.1 or later; each patch names the authors.
 Some of its patches are from [LiberNT](https://github.com/LiberNT/LiberNT), to files that are under the LGPL.
 The Dock of the login screen (yesterdesk-login) has the [logo of ReactOS](https://commons.wikimedia.org/wiki/File:ReactOS_logo.svg) without its letters

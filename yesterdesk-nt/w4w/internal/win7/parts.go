@@ -17,6 +17,7 @@ import (
 	"yesterdesk-nt/w4w/internal/pyjson"
 	"yesterdesk-nt/w4w/internal/pypath"
 	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/regional"
 	"yesterdesk-nt/w4w/internal/shellprefix"
 	"yesterdesk-nt/w4w/internal/textenc"
 	"yesterdesk-nt/w4w/internal/winerun"
@@ -621,6 +622,22 @@ func edition(assets string) any {
 // accessoryLicenses: the license values without which Sticky Notes and
 // Snipping Tool end at once.
 var accessoryLicenses = []string{"StickyNotesLicensing-Enabled", "SnippingToolLicensing-Enabled"}
+
+// regionalFormats gives Wine Windows 7's date, time and number formats, and the
+// words of its system messages (Wine patch kernelbase-external-system-messages).
+func regionalFormats(p *prefix, assets string) {
+	defer p.stop()
+	for _, name := range []string{"messages.dll", "netmsg.dll"} {
+		if source := pypath.Join(assets, "locale", name); shellprefix.IsFile(source) {
+			p.place(source, filepath.Join(p.Path, "drive_c/w7", name))
+		}
+	}
+	changed, err := regional.Install(p.WineRoot(), p.Path, pypath.Join(assets, "locale/locale.nls"))
+	shellprefix.Must(err)
+	for name, value := range changed {
+		p.reg(`HKCU\`+regional.Key, name, value)
+	}
+}
 
 func licenses(p *prefix, assets string) {
 	if !shellprefix.IsFile(pypath.Join(assets, "apps/accessories.json")) {

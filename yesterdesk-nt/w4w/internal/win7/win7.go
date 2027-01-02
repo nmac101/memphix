@@ -371,6 +371,7 @@ func stage(dest, wine string) {
 		licenses(p, assets)
 		registerFonts(p, assets)
 		inputLanguages(p, assets)
+		regionalFormats(p, assets)
 		network(p, assets)
 		branding(p, assets)
 		classicStyle(p, assets)

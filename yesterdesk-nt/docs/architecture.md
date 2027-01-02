@@ -24,6 +24,7 @@ The preparation stage creates the following things. Each subsection describes on
 - If the installation media is not XP SP3 (Service Pack 3), `w4w extract` detects this from the file versions of explorer.exe and shell32.dll and stops without writing anything. `w4w media --check` does the same.
 - `w4w media` determines the XP language (Japanese or English) from the language of the shell32.dll resources.
 - For the English edition, `w4w extract` also extracts the fonts that exist only in the English edition.
+- The group `locale` holds `locale.nls`, `kernel32.dll` and `netmsg.dll`. Setup makes the regional data of the prefix from `locale.nls` (`w4w/internal/regional`). It places the other two as `C:\xp\messages.dll` and `C:\xp\netmsg.dll`, and Wine reads only their system messages (patches `ntdll-external-locale-data` and `kernelbase-external-system-messages`).
 - XP in any other language is treated as the English edition (this is untested).
 
 ### `wine/build.sh`

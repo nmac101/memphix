@@ -29,6 +29,7 @@ import (
 	"yesterdesk-nt/w4w/internal/pypath"
 	"yesterdesk-nt/w4w/internal/pyshutil"
 	"yesterdesk-nt/w4w/internal/pystr"
+	"yesterdesk-nt/w4w/internal/regional"
 	"yesterdesk-nt/w4w/internal/samefile"
 	"yesterdesk-nt/w4w/internal/shellprefix"
 	"yesterdesk-nt/w4w/internal/textenc"
@@ -1219,6 +1220,24 @@ func regedit(wine, prefix, text string, programs ...string) {
 	xputil.Regedit(wine, env(prefix), "extras.reg", programs, text)
 }
 
+// regionalFormats gives Wine XP's date, time and number formats, and the words of
+// its system messages (Wine patch kernelbase-external-system-messages).
+func regionalFormats(assets, prefix, wine string) {
+	stop(wine, prefix)
+	for source, target := range map[string]string{"kernel32.dll": "messages.dll", "netmsg.dll": "netmsg.dll"} {
+		if source = filepath.Join(assets, "locale", source); pyshutil.IsFile(source) {
+			must(pyshutil.CopyFile(source, filepath.Join(prefix, "drive_c/xp", target)))
+		}
+	}
+	changed, err := regional.Install(filepath.Dir(filepath.Dir(wine)), prefix, filepath.Join(assets, "locale/locale.nls"))
+	must(err)
+	text := "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\" + regional.Key + "]\r\n"
+	for name, value := range changed {
+		text += `"` + name + `"=` + xpnetwork.RegString(value) + "\r\n"
+	}
+	regedit(wine, prefix, text)
+}
+
 var mapID = regexp.MustCompile(`Time Zones\\([^"]+)","MapID",0x00000002,"([^"]*)"`)
 
 // timeZones is XP's Date and Time Properties with Wine's time zones: their
@@ -1643,6 +1662,7 @@ func apply(prefix, wine string) error {
 	regedit(wine, prefix, removals())
 	regedit(wine, prefix, registry(language).Text())
 	regedit(wine, prefix, xpprefix.XPRegistrations(assets))
+	regionalFormats(assets, prefix, wine)
 	if pyshutil.IsFile(filepath.Join(assets, "network", sharing)) {
 		regedit(wine, prefix, sharingRegistry().Text())
 	}

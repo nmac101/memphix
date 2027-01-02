@@ -177,6 +177,8 @@ var files = concat(
 	fromKeys(accessories(), "accessories"),
 	// XP's General MIDI sound set (Roland GS), for MIDI and DirectMusic.
 	group("midi", "gm.dls"),
+	// XP's regional formats and names (internal/regional), and its system messages.
+	group("locale", "locale.nls", "kernel32.dll", "netmsg.dll"),
 	// XP's Search Companion (srchasst.inf), Microsoft Agent, which shows its
 	// characters, the XML parser that reads its pages, and the filters that read
 	// the files searched for a word (`w4w extras`).
@@ -240,7 +242,7 @@ const serviceCab = "sp3.cab"
 // them to an earlier extraction (--only).
 var AddedGroups = []string{"cpl", "tray", "ie", "wmp", "inf", "shell", "media", "duser", "intl", "themes",
 	"screensavers", "com", "network", "credui", "print", "settings", "connections", "fonts", "data", "accessories",
-	"midi", "search", HelpGroup}
+	"midi", "locale", "search", HelpGroup}
 
 // HelpGroup holds the .hlp files (HelpFiles). setup.sh leaves it out when the
 // medium is gone: only the help of the dialogs needs it.
@@ -391,7 +393,7 @@ func missingGroups(output string) []string {
 		"data":        {"data/msado15.dll", "data/msjet40.dll", "data/msjetoledb40.dll"},
 		"accessories": {"accessories/accessor.inf", "accessories/mspaint.exe", "accessories/appwiz.cpl",
 			"accessories/eudcedit.exe", "accessories/banana.ani", "accessories/cmd.exe", "accessories/taskmgr.exe"},
-		"midi": {"midi/gm.dls"}, "search": {"search/srchui.dll", "search/agentsvr.exe", "search/msxml3.dll", "search/query.dll"},
+		"midi": {"midi/gm.dls"}, "locale": {"locale/locale.nls", "locale/kernel32.dll", "locale/netmsg.dll"}, "search": {"search/srchui.dll", "search/agentsvr.exe", "search/msxml3.dll", "search/query.dll"},
 		HelpGroup: {"help/windows.hlp"},
 	}
 	var out []string

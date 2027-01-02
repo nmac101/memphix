@@ -357,9 +357,8 @@ type appGroup struct {
 // console: the management console with Services (servdeps.dll: the
 // Dependencies tab of a service) and Device Manager.
 // shortcuts: only the Start menu items of these components that open
-// these programs (Notepad and Windows Explorer in Accessories), which are
-// Wine's own program of the same name or the session's shell: none of
-// their files or registry entries (shortcutsGroup). The shell's component
+// these programs (Windows Explorer in Accessories), which are the session's
+// shell: none of their files or registry entries (shortcutsGroup). The shell's component
 // has other items too (Run, Help, Control Panel), which open shell
 // objects; they are left out.
 var apps = []appGroup{
@@ -382,8 +381,14 @@ var apps = []appGroup{
 		"msrd2x40.dll", "msrd3x40.dll", "msrepl40.dll", "msexch40.dll", "msexcl40.dll", "msltus40.dll",
 		"mspbde40.dll", "mstext40.dll", "msxbde40.dll", "expsrv.dll", "vbajet32.dll")},
 	{"console", archApps("amd64", "mmc.exe", "mmcndmgr.dll", "filemgmt.dll", "services.msc", "servdeps.dll", "devmgr.dll")},
-	{shortcutsGroup, archApps("amd64", "notepad.exe", "explorer.exe")},
+	{toolsGroup, append(archApps("amd64", "notepad.exe", "regedit.exe", "clb.dll", "ulib.dll", "winver.exe"),
+		archApps("wow64", "notepad.exe", "regedit.exe", "clb.dll", "ulib.dll")...)},
+	{shortcutsGroup, archApps("amd64", "explorer.exe")},
 }
+
+// toolsGroup is Notepad, Registry Editor and "About Windows". Notepad is in two components
+// (C:\windows and system32), and both are installed.
+const toolsGroup = "tools"
 
 // shortcutsGroup is the group of apps whose components give their Start menu
 // items only.
@@ -577,11 +582,9 @@ func appComponents(paths *omap.Map[string, string], langDir string) *omap.Map[ap
 					}
 				}
 				stems = sortByVersion(stems)
-				if g.group == shortcutsGroup && !item.strings && len(stems) > 0 {
+				if (g.group == toolsGroup || g.group == shortcutsGroup && !item.strings) && len(stems) > 0 {
 					// Every component with the file, the newest of each: the
-					// item can be in another than the program's own
-					// (Notepad's is in microsoft-windows-notepad, whose
-					// notepad.exe is C:\windows's, not notepadwin's).
+					// Start menu item can be in another than the program's own.
 					newest := map[string]string{}
 					var names []string
 					for _, stem := range stems {
@@ -709,6 +712,9 @@ func selectFiles(paths *omap.Map[string, string], langDir, lang string) (*omap.M
 	for _, name := range []string{"winlogon.exe", "wininit.exe"} {
 		s.want("Windows/System32/"+langDir+"/"+name+".mui", "system32/"+langDir+"/"+name+".mui", false)
 	}
+	s.want("Windows/System32/locale.nls", "locale/locale.nls", false) // regional formats (internal/regional)
+	s.want("Windows/System32/"+langDir+"/kernel32.dll.mui", "locale/messages.dll", false) // the system's messages
+	s.want("Windows/System32/"+langDir+"/netmsg.dll.mui", "locale/netmsg.dll", false)
 	s.want("Windows/System32/ntoskrnl.exe", "strings/ntoskrnl.exe", false) // for the stop screen
 	s.want("Windows/"+langDir+"/explorer.exe.mui", "shell/"+langDir+"/explorer.exe.mui", true)
 	for _, name := range system32 {

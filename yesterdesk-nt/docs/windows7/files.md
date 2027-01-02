@@ -88,8 +88,10 @@ Placement: the project puts these in `system32`, the same as `devices` (`.local/
 
 - The 32-bit versions (`SysWOW64`) of the DLLs above and of `imageres`: the file dialogs, icons and names of 32-bit programs.
 - Common Controls 6 (amd64 and x86): the comctl32 that only the Windows 7 DLLs use. `C:\w7\comctl32.dll` (32-bit: `C:\w7\wow64\comctl32.dll`).
+- `locale.nls` (data): the formats and names of every region. Setup merges it with Wine's own file into `yesterdesk-locale.nls` in the prefix (`w4w/internal/regional`, Wine `ntdll-external-locale-data`). Setup changes the user's formats only where they still have the value that Wine gave them.
+- `kernel32.dll.mui` and `netmsg.dll.mui` (data): only the texts of the system's error messages are read. `C:\w7\messages.dll` and `C:\w7\netmsg.dll` (Wine `kernelbase-external-system-messages`).
 - user32.dll (data): only the system icons are read. `C:\w7\res\user32-w7.dll` (Wine `user32-external-win7-system-icons`).
-- `ja-JP\notepad.exe.mui` (data): only the text file type names ("テキスト ドキュメント" (Text Document), and the name used by "New") are read. `C:\w7\res\notepad.exe.mui`. Notepad itself is Wine's.
+- `ja-JP\notepad.exe.mui` (data): only the text file type names ("テキスト ドキュメント" (Text Document), and the name used by "New") are read. `C:\w7\res\notepad.exe.mui`.
 - Segoe UI (also Segoe UI Symbol), Consolas, Tahoma, Microsoft Sans Serif, and Meiryo and MS UI Gothic (for Japanese): the fonts of the Windows 7 UI and dialogs. Calculator uses Segoe UI Symbol and Consolas for the "←" and "1/x" keys and for the display.
 - Marlett: the symbols of the window buttons and of the Start menu arrow (Classic).
 
@@ -124,6 +126,9 @@ Files:
   - The pcwum.dll of Wine's `pcwum-processor-counters` answers the CPU usage.
   - The "Services" button opens the Windows 7 "Services".
   - "Resource Monitor" opens nothing, because the project does not include the program it would open.
+- "About Windows" `winver.exe` (64-bit).
+- Notepad `notepad.exe` and Registry Editor `regedit.exe` with its `clb.dll` and `ulib.dll` (64-bit and 32-bit).
+  - `w4w win7` and the session import registry files with this Registry Editor (`regedit /s`).
 - Magnifier `Magnify.exe` (in the "Ease of Access" folder).
   - Wine's magnification.dll (Wine `dlls-win7-magnifier`) does the drawing. The project does not use the Windows 7 Magnification.dll, because it draws with win32k calls that Wine's user32 does not have.
   - Magnifier is shown the Windows 7 version, so there is no desktop composition. As in Windows 7 Basic and Classic, Magnifier docks at the top of the screen. Full screen and lens modes cannot be used.
@@ -176,7 +181,7 @@ Windows 7 writes the files and registry values of each component in a manifest (
 - The project does not move the whole registry of an installed Windows. It adds only what the components of the used files register.
 - The project changes values that point to an icon by index (`shell32.dll,3`) to the resource ID (`shell32.dll,-4`). The IDs are the same in the Windows 7 and Wine shell32, but the order differs.
 - 32-bit components have their own manifests (`wow64_`), so the project builds the 32-bit registration (`registry-wow64.reg`) in the same way and imports it with the 32-bit regedit.
-- The project takes the text file type and icon from the notepad component (Wine's Notepad is what opens the files).
+- The project takes the text file type and icon from the notepad component (Windows 7's Notepad opens the files).
 - `w4w win7` points the `FileOpenDialog` that the Windows 7 comdlg32 component registers (the dialog that the shell's "Browse" opens) to the dialog of Wine's comdlg32. The component's files are Wine's, so the project does not extract them.
 
 Network components (clients, services, protocols) are installed by Setup from INF files, and the manifests have no registration for them.

@@ -326,6 +326,17 @@ func (p *prefix) registrations() {
 			p.Run("reg", "add", nt, "/v", "RegisteredOwner", "/d", winerun.LoginName(), "/f", view)
 		}
 	}
+	// The console's raster font, 8x12, as on Windows 7 SP1. Wine's conhost would take a TrueType font.
+	// shortcut: a Japanese console keeps Wine's choice, until it is compared with a Japanese Windows 7.
+	// Once: conhost itself writes a font there, and the user can choose another.
+	if marker := filepath.Join(p.Path, ".w7-console-font"); p.Lang != "ja" && !shellprefix.Exists(marker) {
+		console := `HKCU\Console`
+		p.reg(console, "FaceName", "Terminal")
+		p.regDword(console, "FontSize", 0x000c0008)
+		p.regDword(console, "FontFamily", 0x30)
+		p.regDword(console, "FontWeight", 400)
+		shellprefix.WriteText(marker, "1\n")
+	}
 	if p.Lang == "ja" && windowsFonts(p.Path) {
 		for _, name := range []string{"MS Shell Dlg", "MS Shell Dlg 2"} {
 			p.Try("reg", "delete", nt+`\FontLink\SystemLink`, "/v", name, "/f")

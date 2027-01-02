@@ -22,7 +22,7 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 
-#include "res.h"
+#include "pixbuf.h"
 
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 enum { MOST = 8, STEP = 16 /* ms between two pictures */ };
@@ -190,21 +190,30 @@ static cairo_surface_t *real_xp(void)
     return s;
 }
 
-/* The Start button, without the light that it throws on the taskbar around it. */
+/* The flag in its largest icon. */
 static cairo_surface_t *real_7(void)
 {
-    cairo_surface_t *s = bitmap("screens/win7/shell/explorer.exe", 6804, 106, 318, 21, 23, 64, 64);
-    if (!s)
-        return NULL;
-    cairo_surface_mark_dirty(s);
-    cairo_t *c = cairo_create(s);
-    cairo_rectangle(c, 0, 0, 64, 64);
-    cairo_new_sub_path(c);
-    cairo_arc(c, 32, 32, 32, 0, 2 * M_PI);
-    cairo_set_fill_rule(c, CAIRO_FILL_RULE_EVEN_ODD);
-    cairo_set_operator(c, CAIRO_OPERATOR_DEST_OUT);
-    cairo_fill(c);
-    cairo_destroy(c);
+    char *file = copy_of("screens/win7/branding/shellbrd.dll");
+    Resources *resources = file ? res_open(file) : NULL;
+    GdkPixbuf *icon = resources ? pixbuf_icon(resources, 1077, 256) : NULL;
+    cairo_surface_t *s = icon ? pixbuf_surface(icon) : NULL;
+    g_free(file);
+    if (icon)
+        g_object_unref(icon);
+    if (resources)
+        res_free(resources);
+    return s;
+}
+
+/* ReactOS is free software, so its logo is beside this program. */
+static cairo_surface_t *real_reactos(void)
+{
+    char *program = g_file_read_link("/proc/self/exe", NULL), *folder = g_path_get_dirname(program ? program : "."), *file = g_build_filename(folder, "reactos.png", NULL);
+    GdkPixbuf *picture = gdk_pixbuf_new_from_file(file, NULL);
+    cairo_surface_t *s = picture ? pixbuf_surface(picture) : NULL;
+    g_free(program), g_free(folder), g_free(file);
+    if (picture)
+        g_object_unref(picture);
     return s;
 }
 
@@ -305,66 +314,17 @@ static void logo_xp(cairo_t *c)
     panes(c, &f, 0, .05, colors, ACROSS);
 }
 
-static void ball(cairo_t *c, unsigned light, unsigned dark)
-{
-    cairo_pattern_t *p = cairo_pattern_create_radial(.5, .92, .02, .5, .62, .5);
-    color(p, 0, light, 1), color(p, .85, dark, 1), color(p, 1, dark, 1);
-    cairo_arc(c, .5, .5, .45, 0, 2 * M_PI);
-    cairo_set_source(c, p);
-    cairo_fill_preserve(c);
-    cairo_pattern_destroy(p);
-    cairo_set_source_rgba(c, .05, .2, .35, .9);
-    cairo_set_line_width(c, .018);
-    cairo_stroke(c);
-    cairo_arc(c, .5, .5, .43, 0, 2 * M_PI);
-    cairo_set_source_rgba(c, 1, 1, 1, .35);
-    cairo_set_line_width(c, .014);
-    cairo_stroke(c);
-}
-
-/* The sky in the upper half of the glass. */
-static void gloss(cairo_t *c)
-{
-    cairo_pattern_t *p = cairo_pattern_create_linear(0, .07, 0, .5);
-    color(p, 0, 0xffffff, .8), color(p, 1, 0xdfe8f2, .32);
-    cairo_arc(c, .5, .5, .42, M_PI, 0);
-    cairo_curve_to(c, .75, .43, .25, .43, .08, .5);
-    cairo_close_path(c);
-    cairo_set_source(c, p);
-    cairo_fill(c);
-    cairo_pattern_destroy(p);
-}
-
 static void logo_7(cairo_t *c)
 {
     static const unsigned colors[4][3] = {{0xe0571f, 0xf8b04a, 0xb9301a}, {0x86b93c, 0xcfe39a, 0x3f8436}, {0x3f9ad6, 0xaadcf5, 0x1a5fa8}, {0xfbb62a, 0xffeaa0, 0xe68a10}};
-    Flag f = {.24, .26, .52, .48, .13, .09};
-    if (paint_real(c, real_7, .02, .02, .96))
-        return;
-    ball(c, 0x16dcff, 0x0a3a66);
-    gloss(c);
-    cloth(c, &f, -.03, -.03, 1.03, 1.03);
-    cairo_set_source_rgba(c, .03, .17, .33, .55);
-    cairo_fill(c);
-    panes(c, &f, 0, .06, colors, FROM_CENTER);
+    Flag f = {.1, .12, .8, .76, .2, .09};
+    if (!paint_real(c, real_7, 0, 0, 1))
+        panes(c, &f, 0, .05, colors, FROM_CENTER);
 }
 
 static void logo_reactos(cairo_t *c)
 {
-    ball(c, 0x5a8fd8, 0x14244f);
-    cairo_set_line_width(c, .035);
-    for (int i = 0; i < 3; i++) {
-        cairo_save(c);
-        cairo_translate(c, .5, .5);
-        cairo_rotate(c, i * M_PI / 3);
-        cairo_scale(c, .37, .14);
-        cairo_arc(c, 0, 0, 1, 0, 2 * M_PI);
-        cairo_restore(c);
-        cairo_set_source_rgb(c, .93, .96, 1);
-        cairo_stroke(c);
-    }
-    cairo_arc(c, .5, .5, .075, 0, 2 * M_PI);
-    shade(c, .42, .58, 0xffffff, 0x9fc4f5);
+    paint_real(c, real_reactos, 0, 0, 1);
 }
 
 static void logo_folder(cairo_t *c)

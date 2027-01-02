@@ -99,8 +99,8 @@ which has no rights, and pass on only what was typed. Changing the Windows ends 
   only root can change. It is done at `--enable` and before a login screen whenever a Windows is new or has changed.
 - **`dock.c`** is the Dock. It holds the Windows key and Ctrl+Tab for itself, and writes `go NAME` or `install NAME` for
   `yesterdesk-dm`. The logos are pictures in the owner's own Windows: for 98 and 2000
-  `WINDOWS/OPTIONS/CABS/TOUR/COMPESS/IMAGES/LOGO.GIF` of Windows 98, for XP the flag in `logon.scr`, for 7 the Start button in `explorer.exe`.
-  It draws a logo itself when that Windows is not installed, and always for ReactOS. There is no compositor, so it copies what is under its glass.
+  `WINDOWS/OPTIONS/CABS/TOUR/COMPESS/IMAGES/LOGO.GIF` of Windows 98, for XP the flag in `logon.scr`, for 7 the flag in `shellbrd.dll`.
+  It draws a logo itself when that Windows is not installed. The logo of ReactOS is free, and comes with the package. There is no compositor, so it copies what is under its glass.
 - **`setup-logon.cpp`** asks for the user before an installation, on the text screen of Setup. The session that follows is
   that of the chosen Windows, which begins with its Setup.
 - **A logon that ends by itself** twice within a minute is passed over, and another Windows is shown, until it is chosen again.

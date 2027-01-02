@@ -37,7 +37,7 @@ SYSTEMS = {
     'xp': System('Windows XP', 'yesterdesk-xp', 'session.json', 'assets', 'system32/logonui.exe', 'system32/msgina.dll', 'system32/winlogon.exe',
                  'cpl/logon.scr', 'themes/Luna/luna.msstyles', 'pictures/*.bmp', *(f'fonts/{name}' for name in ('msgothic.ttc', 'arial*.ttf', 'tahoma*.ttf', 'framd*.ttf', 'micross.ttf'))),
     'win7': System('Windows 7', 'yesterdesk-win7', 'win7-session.json', 'assets-win7', 'system32/authui.dll', 'system32/*/authui.dll.mui', 'system32/imageres.dll',
-                   'shell/explorer.exe', 'branding/basebrd.dll', 'pictures/user.bmp', 'fonts/*.tt?'),
+                   'branding/shellbrd.dll', 'branding/basebrd.dll', 'pictures/user.bmp', 'fonts/*.tt?'),
     'reactos': System('ReactOS', 'yesterdesk-reactos', 'reactos-session.json', 'assets-reactos', 'system32/msgina.dll', 'wallpaper/Nebula.bmp',
                       'fonts/tahoma*.ttf', 'fonts/DroidSansFallback.ttf'),
 }

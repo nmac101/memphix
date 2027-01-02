@@ -208,7 +208,7 @@ static void letters(cairo_t *c, const char *version, double x, double y, double 
     cairo_move_to(c, (x < 0 ? (1 - e.width) / 2 : x - e.width) - e.x_bearing, y);
     cairo_text_path(c, version);
     cairo_set_line_join(c, CAIRO_LINE_JOIN_ROUND);
-    cairo_set_line_width(c, .05);
+    cairo_set_line_width(c, fmin(.05, high * .2));
     cairo_set_source_rgb(c, 1, 1, 1);
     cairo_stroke_preserve(c);
     cairo_set_source_rgb(c, .05, .05, .07);
@@ -224,7 +224,7 @@ static void only_version(cairo_t *c, const char *version)
 static void logo_98(cairo_t *c)
 {
     if (paint_real(c, real_98, 1, 1))
-        letters(c, "98", .97, .24, .9, .28);
+        letters(c, "98", .98, .165, .9, .2);
     else
         only_version(c, "98");
 }
@@ -233,7 +233,7 @@ static void logo_98(cairo_t *c)
 static void logo_2000(cairo_t *c)
 {
     if (paint_real(c, real_98, 1, 1))
-        letters(c, "2K", .97, .24, .9, .28);
+        letters(c, "2K", .98, .165, .9, .2);
     else
         only_version(c, "2K");
 }

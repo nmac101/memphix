@@ -176,8 +176,8 @@ static cairo_surface_t *real_reactos(void)
     return s;
 }
 
-/* Paints what FIND finds, as large as fits; false when it is not there. */
-static int paint_real(cairo_t *c, cairo_surface_t *(*find)(void), double x, double y, double largest)
+/* Paints what FIND finds, LARGEST wide or high, in the middle and with its foot at FOOT; false when it is not there. */
+static int paint_real(cairo_t *c, cairo_surface_t *(*find)(void), double foot, double largest)
 {
     cairo_surface_t *s = find();
     if (!s)
@@ -185,7 +185,7 @@ static int paint_real(cairo_t *c, cairo_surface_t *(*find)(void), double x, doub
     int w = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s);
     double scale = largest / MAX(w, h);
     cairo_save(c);
-    cairo_translate(c, x + (largest - w * scale) / 2, y);
+    cairo_translate(c, (1 - w * scale) / 2, foot - h * scale);
     cairo_scale(c, scale, scale);
     cairo_set_source_surface(c, s, 0, 0);
     cairo_pattern_set_filter(cairo_get_source(c), CAIRO_FILTER_BEST);
@@ -218,12 +218,12 @@ static void letters(cairo_t *c, const char *version, double x, double y, double 
 /* Only the version: for a logo that is not there. */
 static void only_version(cairo_t *c, const char *version)
 {
-    letters(c, version, -1, .78, .92, .8);
+    letters(c, version, -1, .95, .92, .8);
 }
 
 static void logo_98(cairo_t *c)
 {
-    if (paint_real(c, real_98, 0, 0, 1))
+    if (paint_real(c, real_98, .86, 1))
         letters(c, "98", .03, .97, .9, .24);
     else
         only_version(c, "98");
@@ -232,41 +232,75 @@ static void logo_98(cairo_t *c)
 /* It has the same flag. */
 static void logo_2000(cairo_t *c)
 {
-    if (paint_real(c, real_98, 0, 0, 1))
-        letters(c, "2000", .03, .97, .9, .24);
+    if (paint_real(c, real_98, .86, 1))
+        letters(c, "2K", .03, .97, .9, .24);
     else
-        only_version(c, "2000");
+        only_version(c, "2K");
 }
 
 static void logo_xp(cairo_t *c)
 {
-    if (!paint_real(c, real_xp, .02, .06, .96))
+    if (!paint_real(c, real_xp, .98, .96))
         only_version(c, "XP");
 }
 
 static void logo_7(cairo_t *c)
 {
-    if (!paint_real(c, real_7, 0, 0, 1))
+    if (!paint_real(c, real_7, 1.065, 1)   /* there is a margin in the icon */)
         only_version(c, "7");
 }
 
 static void logo_reactos(cairo_t *c)
 {
-    paint_real(c, real_reactos, 0, 0, 1);
+    paint_real(c, real_reactos, 1, 1);
+}
+
+static void arrow(cairo_t *c, double x, double y, double r)
+{
+    cairo_move_to(c, x - r * .3, y - r), cairo_line_to(c, x + r * .3, y - r), cairo_line_to(c, x + r * .3, y);
+    cairo_line_to(c, x + r * .85, y), cairo_line_to(c, x, y + r), cairo_line_to(c, x - r * .85, y), cairo_line_to(c, x - r * .3, y);
+    cairo_close_path(c);
 }
 
 static void logo_folder(cairo_t *c)
 {
-    box(c, .07, .17, .4, .3, .05);
-    shade(c, .17, .5, 0x8fbbe0, 0x6a9ccb);
-    box(c, .07, .24, .86, .6, .05);
-    shade(c, .24, .84, 0x7fb0da, 0x5f93c4);
-    box(c, .05, .32, .9, .54, .05);
-    shade(c, .32, .86, 0xbcdcf4, 0x6ea5d5);
-    box(c, .06, .33, .88, .52, .045);
-    cairo_set_source_rgba(c, 1, 1, 1, .5);
-    cairo_set_line_width(c, .012);
+    /* Its back, with the tab. */
+    cairo_new_path(c);
+    cairo_arc(c, .11, .2, .05, M_PI, M_PI * 1.5);
+    cairo_line_to(c, .36, .15);
+    cairo_curve_to(c, .42, .15, .41, .22, .47, .22);
+    cairo_arc(c, .89, .27, .05, -M_PI / 2, 0);
+    cairo_line_to(c, .94, .9), cairo_line_to(c, .06, .9);
+    cairo_close_path(c);
+    cairo_path_t *back = cairo_copy_path(c);
+    shade(c, .15, .5, 0x86b4dc, 0x5c8fc0);
+    cairo_append_path(c, back), cairo_path_destroy(back);
+    cairo_set_source_rgba(c, .2, .36, .54, .7);
+    cairo_set_line_width(c, .01);
     cairo_stroke(c);
+    /* A sheet in it, then its front. */
+    box(c, .1, .26, .8, .3, .02);
+    shade(c, .26, .4, 0xffffff, 0xd3dfea);
+    box(c, .035, .31, .93, .66, .045);
+    cairo_pattern_t *p = cairo_pattern_create_linear(0, .31, 0, .97);
+    color(p, 0, 0xc3dff5, 1), color(p, .06, 0xa9cfed, 1), color(p, .55, 0x86b6df, 1), color(p, 1, 0x6199cb, 1);
+    cairo_set_source(c, p);
+    cairo_fill_preserve(c);
+    cairo_pattern_destroy(p);
+    cairo_set_source_rgba(c, .2, .36, .54, .75);
+    cairo_stroke(c);
+    box(c, .048, .323, .904, .634, .036);
+    p = cairo_pattern_create_linear(0, .32, 0, .6);
+    color(p, 0, 0xffffff, .85), color(p, 1, 0xffffff, .12);
+    cairo_set_source(c, p);
+    cairo_stroke(c);
+    cairo_pattern_destroy(p);
+    /* What can be installed is in it: an arrow pressed into the front. */
+    arrow(c, .5, .655, .19);
+    cairo_set_source_rgba(c, 1, 1, 1, .5);
+    cairo_fill(c);
+    arrow(c, .5, .643, .19);
+    shade(c, .45, .84, 0x4a7fb3, 0x5f97ca);
 }
 
 /* That it can be installed: an arrow down, on the corner of its icon. */
@@ -277,9 +311,7 @@ static void badge(cairo_t *c)
     cairo_fill(c);
     cairo_arc(c, .8, .8, .16, 0, 2 * M_PI);
     shade(c, .64, .96, 0x5fb2ff, 0x1257c9);
-    cairo_rectangle(c, .77, .69, .06, .11);
-    cairo_move_to(c, .7, .79), cairo_line_to(c, .9, .79), cairo_line_to(c, .8, .9);
-    cairo_close_path(c);
+    arrow(c, .8, .805, .1);
     cairo_set_source_rgb(c, 1, 1, 1);
     cairo_fill(c);
 }
@@ -450,42 +482,82 @@ static void draw(cairo_t *c)
     cairo_save(c);
     cairo_translate(c, 0, (1 - slide) * (size * 1.5));
 
-    /* The shelf of glass. */
-    double x0 = left_edge[0] - size * .25, x1 = left_edge[icons] + size * .25, back = FLOOR - size * .2, lip = height - 4;
-    cairo_move_to(c, x0 + size * .22, back), cairo_line_to(c, x1 - size * .22, back);
-    cairo_line_to(c, x1 + size * .1, lip), cairo_line_to(c, x0 - size * .1, lip);
+    /* The shelf: the glass, the light on it, and its front edge. */
+    double x0 = left_edge[0] - size * .42, x1 = left_edge[icons] + size * .42, back = FLOOR - size * .24, lip = height - 6, lean = size * .34, wide = x1 - x0;
+    cairo_move_to(c, x0 + lean, back), cairo_line_to(c, x1 - lean, back), cairo_line_to(c, x1, lip), cairo_line_to(c, x0, lip);
     cairo_close_path(c);
-    cairo_pattern_t *glass = cairo_pattern_create_linear(0, back, 0, lip);
-    color(glass, 0, 0xd8dce6, .35), color(glass, .6, 0xeef1f7, .62), color(glass, 1, 0xffffff, .78);
-    cairo_set_source(c, glass);
+    cairo_pattern_t *p = cairo_pattern_create_linear(0, back, 0, lip);
+    color(p, 0, 0x8f98a8, .5), color(p, .45, 0xc3cad6, .58), color(p, 1, 0xf3f5f9, .74);
+    cairo_set_source(c, p);
+    cairo_fill_preserve(c);
+    cairo_pattern_destroy(p);
+    cairo_save(c);
+    cairo_clip(c);
+    p = cairo_pattern_create_linear(x0, lip, x0 + wide, back - wide * .3);
+    color(p, .0, 0xffffff, .0), color(p, .3, 0xffffff, .2), color(p, .31, 0xffffff, .04), color(p, .62, 0xffffff, .0), color(p, .63, 0xffffff, .14), color(p, 1, 0xffffff, .0);
+    cairo_set_source(c, p);
+    cairo_paint(c);
+    cairo_pattern_destroy(p);
+    cairo_restore(c);
+    cairo_rectangle(c, x0 + lean, back, wide - 2 * lean, 1);
+    cairo_set_source_rgba(c, 1, 1, 1, .55);
     cairo_fill(c);
-    cairo_pattern_destroy(glass);
-    cairo_rectangle(c, x0 - size * .1, lip, x1 - x0 + size * .2, 2);
-    cairo_set_source_rgba(c, 1, 1, 1, .95);
+    cairo_rectangle(c, x0, lip, wide, 1.5);
+    cairo_set_source_rgba(c, 1, 1, 1, 1);
     cairo_fill(c);
+    p = cairo_pattern_create_linear(0, lip + 1.5, 0, lip + 5);
+    color(p, 0, 0xb9c1ce, .95), color(p, 1, 0x5c6575, .9);
+    cairo_move_to(c, x0, lip + 1.5), cairo_line_to(c, x1, lip + 1.5), cairo_line_to(c, x1 - 2, lip + 5), cairo_line_to(c, x0 + 2, lip + 5);
+    cairo_close_path(c);
+    cairo_set_source(c, p);
+    cairo_fill(c);
+    cairo_pattern_destroy(p);
 
     for (int i = 0; i < icons; i++) {
-        double x = left_edge[i] + GAP / 2, y = FLOOR - drawn[i];
-        if (i == installed_count && i) {   /* between the systems and the folder */
-            cairo_set_source_rgba(c, .25, .27, .33, .7);
-            cairo_rectangle(c, floor(left_edge[i]), back + 3, 1, lip - back - 6);
-            cairo_fill(c);
-        }
+        double x = left_edge[i] + GAP / 2, y = FLOOR - drawn[i], middle = x + drawn[i] / 2;
+        if (i == installed_count && i)   /* between the systems and the folder: a path that comes nearer */
+            for (int stripe = 0; stripe < 5; stripe++) {
+                double near = (stripe + .5) / 5, at = back + (lip - back) * near * (.7 + .3 * near), half = size * (.03 + .03 * near);
+                double leaning = lean * (left_edge[i] - width / 2.) / (wide / 2) * (near - .4);
+                cairo_rectangle(c, left_edge[i] + leaning - half, at, 2 * half, size * (.022 + .02 * near));
+                cairo_set_source_rgba(c, .2, .23, .3, .6);
+                cairo_fill(c);
+            }
         cairo_save(c);   /* in the glass it stands on */
         cairo_rectangle(c, x, FLOOR, drawn[i], lip - FLOOR);
         cairo_clip(c);
+        cairo_push_group(c);
         cairo_translate(c, 0, 2 * FLOOR);
         cairo_scale(c, 1, -1);
-        picture(c, installed[i].picture, x, y, drawn[i], .28);
+        picture(c, installed[i].picture, x, y, drawn[i], 1);
+        cairo_pop_group_to_source(c);
+        p = cairo_pattern_create_linear(0, FLOOR, 0, lip);
+        color(p, 0, 0, .5), color(p, 1, 0, .06);
+        cairo_mask(c, p);
+        cairo_pattern_destroy(p);
+        cairo_restore(c);
+        cairo_save(c);   /* its shadow */
+        cairo_translate(c, middle, FLOOR);
+        cairo_scale(c, drawn[i] * .46, size * .07);
+        p = cairo_pattern_create_radial(0, 0, 0, 0, 0, 1);
+        color(p, 0, 0, .42), color(p, .6, 0, .2), color(p, 1, 0, 0);
+        cairo_arc(c, 0, 0, 1, 0, 2 * M_PI);
+        cairo_set_source(c, p);
+        cairo_fill(c);
+        cairo_pattern_destroy(p);
         cairo_restore(c);
         picture(c, installed[i].picture, x, y, drawn[i], 1);
-        if (installed[i].name && !strcmp(installed[i].name, current)) {
-            cairo_pattern_t *glow = cairo_pattern_create_radial(x + drawn[i] / 2, lip - 3, 0, x + drawn[i] / 2, lip - 3, 7);
-            color(glow, 0, 0xffffff, 1), color(glow, .35, 0x7fd0ff, .95), color(glow, 1, 0x3fa0ff, 0);
-            cairo_set_source(c, glow);
-            cairo_rectangle(c, x, lip - 10, drawn[i], 14);
+        if (installed[i].name && !strcmp(installed[i].name, current)) {   /* the lamp of the one that is there */
+            cairo_save(c);
+            cairo_translate(c, middle, lip - 1);
+            cairo_scale(c, size * .17, size * .1);
+            p = cairo_pattern_create_radial(0, 0, 0, 0, 0, 1);
+            color(p, 0, 0xffffff, 1), color(p, .25, 0xd6f1ff, 1), color(p, .5, 0x58bdff, .75), color(p, 1, 0x2a90ff, 0);
+            cairo_arc(c, 0, 0, 1, 0, 2 * M_PI);
+            cairo_set_source(c, p);
             cairo_fill(c);
-            cairo_pattern_destroy(glow);
+            cairo_pattern_destroy(p);
+            cairo_restore(c);
         }
     }
     if (over >= 0 && !(folder_open && over == icons - 1))
@@ -497,9 +569,12 @@ static void draw(cairo_t *c)
         box(c, x, y, w, h, 12);
         cairo_move_to(c, tip - 12, y + h), cairo_line_to(c, tip, y + h + 12), cairo_line_to(c, tip + 12, y + h);
         cairo_close_path(c);
-        cairo_set_source_rgba(c, .1, .11, .14, .82);
+        p = cairo_pattern_create_linear(0, y, 0, y + h);
+        color(p, 0, 0x3c414c, .9), color(p, .45, 0x1f232b, .9), color(p, 1, 0x14171d, .92);
+        cairo_set_source(c, p);
         cairo_fill_preserve(c);
-        cairo_set_source_rgba(c, 1, 1, 1, .35);
+        cairo_pattern_destroy(p);
+        cairo_set_source_rgba(c, 1, 1, 1, .45);
         cairo_set_line_width(c, 1);
         cairo_stroke(c);
         for (int i = 0; i < missing_count; i++) {

@@ -250,11 +250,12 @@ int greeter_run(const GreeterScreen *given_screen, int argc, char **argv)
     }
 
     /* The files and the configuration; without them the usual greeter. */
-    if (g_file_get_contents(screen->config, &config, NULL, NULL)) {
+    if (assets)
+        root = assets;
+    else if (g_file_get_contents(screen->config, &config, NULL, NULL)) {
         root = json_value(config, "assets");
         theme = json_value(config, "cursor_theme");
-    } else
-        root = assets;
+    }
     const char *home = g_getenv("HOME");
     char *cache = g_build_filename(home && *home ? home : "/var/lib/lightdm", ".cache", screen->name, NULL);
     if (!root || !screen->open(root, config, cache, &problem)) {

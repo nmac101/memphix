@@ -16,7 +16,7 @@ How it works, how to try it in a window and what it cannot do is in
 
 | Folder and package | What it is | Based on |
 | --- | --- | --- |
-| [`yesterdesk-9x`](yesterdesk-9x/ARCHITECTURE.md) | Windows 98 as the desktop, and the login screen | [Neo98](https://github.com/horvath456/neo98) |
+| [`yesterdesk-9x`](yesterdesk-9x/ARCHITECTURE.md) | Windows 98 as the desktop | [Neo98](https://github.com/horvath456/neo98) |
 | [`yesterdesk-nt`](yesterdesk-nt/README.md) | Windows 2000, XP, 7 and ReactOS as desktops | [win4wine](https://github.com/win4wine/win4wine) and [Wine](https://www.winehq.org) |
 
 Install one or both: neither needs the other. `tools/` has what is for both: the packages and the checks.

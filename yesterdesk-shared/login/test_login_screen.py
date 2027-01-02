@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Installs the packages in containers with systemd and real accounts, and
 logs in through each logon of Windows 98 (LOGIN-SCREEN.md). Needs podman and a
-folder with Windows98 and Windows98.registry, which is only read:
+folder with Windows98 and Windows98.registry, which is only read. Its folder nt, if there is
+one, is a home folder in which yesterdesk-nt has installed Windows XP and 7:
   python3 yesterdesk-shared/login/test_login_screen.py FOLDER [CASE...]"""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,7 +16,7 @@ CONTAINERFILE = '''FROM debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
  systemd systemd-sysv libpam-systemd dbus dbus-user-session dbus-daemon xvfb xauth xdotool xterm lightdm procps python3 cabextract sudo imagemagick libglib2.0-bin \
  libgtk-3-0t64 libxss1 libxcursor1 libxi6 libxcomposite1 libxdamage1 libxtst6 libx11-xcb1 libxrandr2 libxfixes3 libpulse0 libasound2t64 libgl1 libgl1-mesa-dri \
- libudev1 libxkbcommon0 libvulkan1 zlib1g x11-common x11-xkb-utils x11-xserver-utils xkb-data
+ libsdl2-2.0-0 libudev1 libxkbcommon0 libvulkan1 zlib1g x11-common x11-xkb-utils x11-xserver-utils xkb-data
 RUN useradd -m -s /bin/bash tester && echo 'tester:a pass "word"' | chpasswd && useradd -m -s /bin/bash second && echo second:two | chpasswd
 '''
 PASSWORD = 'a pass "word"'
@@ -260,6 +261,114 @@ def case_computer():
     assert not Path('/var/lib/yesterdesk-dm').exists()
 
 
+def dock(*names):
+    """Opens the Dock, and chooses with the keyboard."""
+    keys('super')
+    wait('Dock', lambda: run('xdotool', 'search', '--onlyvisible', '--name', '^YesterDesk Dock$'))
+    time.sleep(.4)
+    keys(*names)
+
+
+def screen(name, seconds=25):
+    """Waits until the logon of this system is there."""
+    wait(name, lambda: run('pgrep', '-u', 'yesterdesk-dm', '-f', name), seconds)
+    time.sleep(2)
+
+
+def case_dock():
+    """All of them in one login screen: the Dock, Ctrl+Tab, an installation, and another desktop."""
+    begin()
+    for name in ('xp', 'win7', 'win2k', 'reactos'):
+        Path(f'/usr/share/xsessions/yesterdesk-{name}.desktop').write_text(f'[Desktop Entry]\nName={name}\nExec=xterm -T {name}\n')
+    window(WINDOWS)
+    session = lambda user='tester': Path(f'/proc/{inside(user)}/cmdline').read_text().split('\0')[2]
+    keys('super')
+    time.sleep(1)
+    run('import', '-window', 'root', '/tmp/dock-98.png')
+    keys('super')  # away again, and the logon below has the keyboard
+    time.sleep(.5)
+    password(PASSWORD)
+    assert session() == 'session'
+    leave('tester')
+    window(WINDOWS)
+    if Path('/windows/nt').is_dir():
+        keys('ctrl+Tab')
+        screen('xp-greeter')
+        run('import', '-window', 'root', '/tmp/dock-xp.png')
+        dock('Right', 'Right', 'Right', 'Return')  # Windows 98, XP, 7
+        screen('win7-greeter')
+        keys('super')
+        time.sleep(1)
+        run('import', '-window', 'root', '/tmp/dock-7.png')
+        keys('Escape')
+        time.sleep(.5)
+        Path('/home/tester/.dmrc').write_text('[Desktop]\nSession=other\n')
+        # The tiles are in the order of the names; the first is chosen.
+        keys('Return')
+        time.sleep(.7)
+        run('xdotool', 'type', '--delay', '30', 'wrong')
+        keys('Return')
+        time.sleep(4)
+        outside()
+        keys('Return')
+        time.sleep(.7)
+        who = 'second'
+        run('import', '-window', 'root', '/tmp/dock-7b.png')
+        run('xdotool', 'type', '--delay', '30', 'two')
+        keys('Return')
+        assert session(who) == 'win7'
+        leave(who)
+        screen('win7-greeter')  # the one that was used last
+        assert Path('/var/lib/yesterdesk-dm/system').read_text() == 'win7'
+        for file in Path('/var/lib/yesterdesk-dm/screens').rglob('*'):
+            assert not file.stat().st_uid and not file.stat().st_mode & 0o7, f'{file} can be read or changed by others'
+    # What is not installed is in the folder at the end.
+    dock('Left', 'Return', 'Left', 'Return')
+    screen('^/opt/yesterdesk-login/setup-logon ReactOS')
+    keys(*['BackSpace'] * 6)  # who logged in last
+    run('xdotool', 'type', '--delay', '30', 'tester')
+    run('import', '-window', 'root', '/tmp/dock-setup.png')
+    keys('Return')
+    run('xdotool', 'type', 'wrong')
+    keys('Return')
+    time.sleep(4)
+    outside()
+    run('xdotool', 'type', '--delay', '30', PASSWORD)
+    keys('Return')
+    assert session() == 'reactos'
+    leave('tester')
+    keys('ctrl+Tab')
+    dock('Left', 'Return', 'Left', 'Return')
+    screen('^/opt/yesterdesk-login/setup-logon ReactOS')
+    keys('F3', 'F3')  # leave Setup: back to where it was
+    wait('a logon', lambda: not run('pgrep', '-f', '^/opt/yesterdesk-login/setup-logon'))
+
+
+def case_empty():
+    """Without any Windows the Dock stays, and a click leads to Setup. What Setup made has its logon then."""
+    drive = Path('/home/tester/.yesterdesk')
+    (drive / 'Windows98').rename(drive / 'away')
+    begin()
+    shown = lambda: run('xdotool', 'search', '--onlyvisible', '--name', '^YesterDesk Dock$')
+    wait('Dock', shown)
+    time.sleep(.5)
+    keys('super', 'Escape')
+    time.sleep(.5)
+    assert shown(), 'the Dock went, and nothing is there'
+    keys('super')
+    if not run('pgrep', '-f', 'setup-logon'):
+        run('xdotool', 'mousemove', '512', '740', 'click', '1')  # the folder: Esc has closed it
+        time.sleep(.5)
+        run('import', '-window', 'root', '/tmp/empty.png')
+        run('xdotool', 'mousemove', '512', '564', 'click', '1')
+    screen('^/opt/yesterdesk-login/setup-logon Windows 98')
+    (drive / 'away').rename(drive / 'Windows98')
+    keys('F3', 'F3')
+    window(WINDOWS)
+    password(PASSWORD)
+    inside('tester')
+
+
 def case_guest():
     """The real session of a guest: sees nothing of the user and leaves nothing."""
     guest, drive, registry = 'guest', Path('/home/tester/.yesterdesk/Windows98'), Path('/home/tester/.yesterdesk/Windows98.registry')
@@ -327,12 +436,13 @@ def container(case, folder, packages):
             if run('podman', 'exec', name, 'systemctl', 'is-system-running') in ('running', 'degraded'):
                 break
             time.sleep(.3)
-        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends {' '.join(f'/packages/{package.name}' for package in packages)} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
+        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends {' '.join(f'/packages/{package.name}' for package in packages if case == 'dock' or '-nt_' not in package.name)} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
             mkdir /home/tester/.yesterdesk && mount -t tmpfs windows /home/tester/.yesterdesk && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.yesterdesk/ && chown -R tester: /home/tester/.yesterdesk
+            [ {case} != dock ] || [ ! -d /windows/nt ] || {{ cp -rL /windows/nt/. /home/tester/; chown -R tester: /home/tester; }}
             timeout 150 python3 /work/yesterdesk-shared/login/test_login_screen.py --inside {case}
             code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/yesterdesk-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
-        if case == 'guest':
-            run('podman', 'cp', f'{name}:/tmp/guest.png', str(ROOT / 'build/guest.png'))  # to look at
+        for picture in {'guest': ('guest',), 'dock': ('dock-98', 'dock-xp', 'dock-7', 'dock-7b', 'dock-setup'), 'empty': ('empty',)}.get(case, ()):
+            run('podman', 'cp', f'{name}:/tmp/{picture}.png', str(ROOT / f'build/{picture}.png'))  # to look at
         if result.returncode:
             run('podman', 'cp', f'{name}:/tmp/failed.png', str(ROOT / f'build/login-{case}.png'))
         return case, result.returncode, result.stdout + result.stderr
@@ -346,7 +456,7 @@ def main():
         return
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    packages = [max((ROOT / 'build').glob(f'yesterdesk-{part}_*.deb'), key=lambda path: path.stat().st_mtime) for part in ('login', '9x')]
+    packages = [max((ROOT / 'build').glob(f'yesterdesk-{part}_*.deb'), key=lambda path: path.stat().st_mtime) for part in ('login', '9x', 'nt')]
     subprocess.run(['podman', 'build', '-q', '-t', IMAGE, '-'], input=CONTAINERFILE, text=True, check=True, stdout=subprocess.DEVNULL)
     cases = sys.argv[2:] or [name[5:] for name in globals() if name.startswith('case_')]
     with ThreadPoolExecutor(6) as pool:

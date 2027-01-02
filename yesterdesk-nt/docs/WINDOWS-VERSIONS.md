@@ -13,8 +13,8 @@ Windows 7 and ReactOS. None knows of the others. To change, log off and choose a
 The first time, its Setup comes before the desktop, on the same text screen as that of Windows 98. It asks for an ISO file, except for ReactOS,
 which it downloads. Nothing of Microsoft's is in the package.
 
-The login screen of YesterDesk has no list to choose from yet; LightDM and others do
-([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md) tells how to name one in `~/.dmrc`).
+The login screen of YesterDesk has the logon screen of each, and a Dock to choose another
+([LOGIN-SCREEN.md](../../yesterdesk-shared/login/LOGIN-SCREEN.md)).
 
 | Version | What it needs |
 | --- | --- |

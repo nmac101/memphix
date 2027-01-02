@@ -1,16 +1,16 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The login screen of YesterDesk, a display manager (LOGIN-SCREEN.md):
-starts the X server and in it Windows 98 with its own logon, asks
-PAM about the password and runs the session of the user.
+starts the X server and in it the logon of one Windows, with the Dock to choose
+another, asks PAM about the password and runs the session of the user.
   yesterdesk-dm --enable    be the login screen of this computer from its next start
   yesterdesk-dm --disable   give that back to the one before
   yesterdesk-dm             what yesterdesk-dm.service runs
 """
-import configparser, ctypes, fcntl, json, os, pwd, secrets, shlex, shutil, signal, socket, subprocess, sys, time
+import configparser, ctypes, fcntl, json, os, pwd, secrets, select, shlex, shutil, signal, socket, subprocess, sys, time
 from pathlib import Path
 
-USER = 'yesterdesk-dm'  # Windows has no rights here: it only knows what was typed
+USER = 'yesterdesk-dm'  # the logons have no rights here: they only know what was typed
 GUEST = 'guest'  # who closes the logon without a password
 HERE = Path(__file__).resolve().parent
 RUN, STATE = Path('/run/yesterdesk-dm'), Path('/var/lib/yesterdesk-dm')
@@ -18,6 +18,28 @@ SESSIONS = Path('/usr/share/xsessions')
 APP = Path('/opt/yesterdesk/usr')
 NEW_USER = STATE / 'guest'  # what Windows sets up for a new user, which every guest starts with
 KEPT = STATE / 'kept/windows'  # for root alone: nobody can change the Windows that will see passwords
+SCREENS = STATE / 'screens'  # the files of the other logons, which nobody can change either
+NT = Path('/opt/yesterdesk-nt')
+
+
+class System:
+    """A Windows. The logon of one of yesterdesk-nt is drawn from these files of that Windows
+    (yesterdesk-nt/greeter), which its setup keeps in assets in the home folder of its user."""
+    def __init__(self, title, session, settings='', assets='', *files):
+        self.title, self.session, self.settings, self.assets, self.files = title, session, settings, assets, files
+
+
+SYSTEMS = {
+    'win98': System('Windows 98', 'yesterdesk'),
+    'win2k': System('Windows 2000', 'yesterdesk-win2k', 'win2k-session.json', 'assets-win2k', 'media.json', 'system32/msgina.dll', 'system32/winlogon.exe',
+                    'fonts/tahoma*.ttf', 'fonts/msgothic.ttc'),
+    'xp': System('Windows XP', 'yesterdesk-xp', 'session.json', 'assets', 'system32/logonui.exe', 'system32/msgina.dll', 'system32/winlogon.exe',
+                 'themes/Luna/luna.msstyles', 'pictures/*.bmp', *(f'fonts/{name}' for name in ('msgothic.ttc', 'arial*.ttf', 'tahoma*.ttf', 'framd*.ttf', 'micross.ttf'))),
+    'win7': System('Windows 7', 'yesterdesk-win7', 'win7-session.json', 'assets-win7', 'system32/authui.dll', 'system32/*/authui.dll.mui', 'system32/imageres.dll',
+                   'branding/basebrd.dll', 'pictures/user.bmp', 'fonts/*.tt?'),
+    'reactos': System('ReactOS', 'yesterdesk-reactos', 'reactos-session.json', 'assets-reactos', 'system32/msgina.dll', 'wallpaper/Nebula.bmp',
+                      'fonts/tahoma*.ttf', 'fonts/DroidSansFallback.ttf'),
+}
 CHOSEN, LINK = Path('/etc/X11/default-display-manager'), Path('/etc/systemd/system/display-manager.service')
 PATH = '/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games'
 LANGUAGE = {name: value for name, value in os.environ.items() if name == 'LANG' or name.startswith('LC_')}
@@ -110,10 +132,11 @@ class Pam:
 
 
 # --- Sessions ---
-def session_of(person):
-    """(id, command, desktop names): YesterDesk, or another desktop that the user has
-    named in ~/.dmrc."""
-    wanted = 'yesterdesk'
+def session_of(person, system, picked):
+    """(id, command, desktop names): that of the Windows whose logon it was, or another desktop
+    that the user has named in ~/.dmrc and not passed over in the Dock."""
+    windows = SYSTEMS[system].session
+    wanted = windows
     os.seteuid(person.pw_uid)  # the file is of the user, and so may be a link to anything
     try:
         with open(Path(person.pw_dir) / '.dmrc', encoding='utf-8') as file:
@@ -124,7 +147,10 @@ def session_of(person):
         pass
     finally:
         os.seteuid(0)
-    for name in (wanted, 'yesterdesk'):
+    # LightDM writes there which Windows it was last; here the logon says it.
+    if picked or wanted in [one.session for one in SYSTEMS.values()]:
+        wanted = windows
+    for name in (wanted, windows):
         entry = configparser.RawConfigParser(strict=False)
         try:
             entry.read(SESSIONS / f'{name}.desktop', encoding='utf-8')
@@ -132,7 +158,7 @@ def session_of(person):
             return name, entry['Exec'], entry.get('DesktopNames', entry.get('Name', name)).strip(';').replace(';', ':')
         except (configparser.Error, KeyError, UnicodeError, OSError) as error:
             log(f'session {name}: {error!r}')
-    raise PamError('This computer has no session of YesterDesk.')
+    raise PamError(f'This computer has no session of {SYSTEMS[system].title}.')
 
 
 def users():
@@ -230,7 +256,7 @@ def in_child(work, meanwhile=None):
         raise
 
 
-def run_session(server, window, user, password, command=None):
+def run_session(server, window, user, password, command=None, system='win98', picked=False):
     """In a process of its own, which is the session for PAM. True when there was one.
     The guest has no window to answer any more, and no password."""
     given, said = [password] if window else [], []
@@ -259,7 +285,7 @@ def run_session(server, window, user, password, command=None):
                 raise
             pam('chauthtok', 0x20)  # PAM_CHANGE_EXPIRED_AUTHTOK
         person = pwd.getpwnam(pam.user())
-        session, chosen, desktops = session_of(person)
+        session, chosen, desktops = session_of(person, system, picked)
         os.initgroups(person.pw_name, person.pw_gid)
         pam('setcred', 2)  # PAM_ESTABLISH_CRED
         for text in ('XDG_SESSION_TYPE=x11', 'XDG_SESSION_CLASS=user', f'XDG_SESSION_DESKTOP={session}', f'DESKTOP_SESSION={session}',
@@ -274,6 +300,7 @@ def run_session(server, window, user, password, command=None):
     try:
         if window:
             (STATE / 'last').write_text(person.pw_name)
+            (STATE / 'system').write_text(system)
             send(window, 'done')
             window.recv(1)  # it has gone
             window.close()
@@ -363,12 +390,129 @@ def throwaway_windows():
     return drive / 'Windows98'
 
 
+def owner():
+    """Who switched the login screen on. Only the Windows files of this administrator are used
+    here, as they see the passwords of all."""
+    try:
+        return pwd.getpwnam((STATE / 'owner').read_text())
+    except OSError:  # switched on before January 2027
+        return pwd.getpwuid(Path((STATE / 'windows').read_text()).stat().st_uid)
+
+
+def refresh(name, system):
+    """Takes the files of a logon from the Windows of the owner, when that one is new or has changed.
+    False when it is not installed."""
+    # shortcut: a Windows that only another user has counts as not installed, and Setup lets that
+    # user in to it; when a computer with several administrators needs more.
+    person = owner()
+    home = Path(person.pw_dir)
+    if name == 'win98':
+        return KEPT.is_dir() or copy_windows(person)
+    kept, source, icons = SCREENS / name, home / '.local/share/yesterdesk-nt/checkout/.local' / system.assets, home / '.local/share/icons'
+    if not (home / '.config/yesterdesk-nt' / system.settings).is_file():
+        shutil.rmtree(kept, ignore_errors=True)
+        return False
+    folders = [(source, sorted({path.relative_to(source) for pattern in system.files for path in source.glob(pattern) if path.is_file()})),
+               (icons, sorted(path.relative_to(icons) for path in (icons / f'yesterdesk-nt-{name}').rglob('*') if path.is_file()))]
+    state = json.dumps([[str(file), (folder / file).stat().st_size, (folder / file).stat().st_mtime_ns] for folder, files in folders for file in files])
+    signature = kept / 'state'
+    if signature.is_file() and signature.read_text() == state:
+        return True
+    account, new = pwd.getpwnam(USER), SCREENS / 'new'
+    shutil.rmtree(new, ignore_errors=True)
+    for folder, files in folders:
+        into = new if folder == source else new / 'icons'
+        into.mkdir(parents=True)
+        if files:  # read as the owner, so that a link cannot bring in what only root may read
+            read = subprocess.Popen(['tar', '-c', '--dereference', '-C', folder, '--null', '-T', '-'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    user=person.pw_uid, group=person.pw_gid, extra_groups=[], cwd='/')
+            with read:
+                write = subprocess.Popen(['tar', '-x', '--no-same-owner', '--no-same-permissions', '-C', into], stdin=read.stdout)
+                read.stdin.write(b''.join(bytes(file) + b'\0' for file in files))
+                read.stdin.close()
+                if write.wait() or read.wait():
+                    raise OSError(f'{folder} cannot be copied')
+    (new / 'state').write_text(state)
+    for path in (new, *new.rglob('*')):
+        os.chown(path, 0, account.pw_gid)
+        path.chmod(0o750 if path.is_dir() else 0o640)
+    shutil.rmtree(kept, ignore_errors=True)
+    new.rename(kept)
+    return True
+
+
+def systems():
+    """Which there are in this computer's packages, and whether each is installed."""
+    there = {}
+    SCREENS.mkdir(mode=0o755, exist_ok=True)
+    for name, system in SYSTEMS.items():
+        program = APP.parent / 'AppRun' if name == 'win98' else NT / f'bridge/{name}-greeter'
+        if not program.is_file() or not (SESSIONS / f'{system.session}.desktop').is_file():
+            continue
+        try:
+            there[name] = refresh(name, system)
+        except (OSError, KeyError, ValueError) as error:
+            log(f'{system.title}: {error!r}')
+            there[name] = False
+    return there
+
+
+def command_of(name, install, environment):
+    """The program that shows the logon."""
+    system = SYSTEMS[name]
+    if install:
+        return [HERE / 'setup-logon', system.title]
+    if name == 'win98':
+        return [APP.parent / 'AppRun', '--desktop-session', '--drive-c', throwaway_windows()]
+    screen = SCREENS / name
+    environment.update(XCURSOR_PATH=f'{screen}/icons:/usr/share/icons', XCURSOR_THEME=f'yesterdesk-nt-{name}')
+    words = [NT / f'bridge/{name}-greeter', '--assets', screen]
+    if name in ('win2k', 'reactos'):
+        try:
+            words += ['--lang', json.loads((screen / 'media.json').read_text())['lang']]
+        except (OSError, ValueError, KeyError):
+            words += ['--lang', 'en']
+    return words
+
+
+broken = {}  # how often the logon of each has ended by itself
+
+
 def one_login(server):
-    """From the logon of Windows to the end of the session. True when somebody was in,
-    'guest' when the logon was closed without a password."""
-    ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    """From the first logon to the end of the session. True when somebody was in,
+    'guest' when the logon of Windows 98 was closed without a password."""
     account = pwd.getpwnam(USER)
     who = dict(user=account.pw_uid, group=account.pw_gid, extra_groups=[], cwd='/')
+    try:
+        shown = (STATE / 'system').read_text()
+    except OSError:
+        shown = 'win98'
+    picked, install = False, None  # install: the one that Setup is asked for
+    while True:
+        there = systems()
+        if not there:
+            log('Neither yesterdesk-9x nor yesterdesk-nt is installed.')
+            return False
+        ready = [name for name in there if there[name]]
+        sound = [name for name in ready if broken.get(name, 0) < 2] or ready
+        if shown not in sound:
+            shown = sound[0] if sound else None  # nothing is installed: only the Dock
+        done = one_screen(server, there, install or shown, bool(install), picked, account, who)
+        if not isinstance(done, tuple):
+            return done
+        what, name = done
+        if what == 'install' and there.get(name) is False:
+            install = name
+        elif what == 'go' and there.get(name):
+            shown, picked, install = name, True, None
+            broken.pop(name, None)
+        elif what == 'back':
+            install = None
+
+
+def one_screen(server, there, name, install, picked, account, who):
+    """One logon with the Dock. A pair when another is to be shown, else what one_login gives."""
+    ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     home = RUN / 'windows'
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(mode=0o700)
@@ -379,31 +523,60 @@ def one_login(server):
                    'XCURSOR_PATH': f'{home}/.icons:/usr/share/icons', 'XCURSOR_THEME': 'YesterDesk', 'XCURSOR_SIZE': '32', 'YESTERDESK_CONFIG': str(home),
                    'NEO98_SETTINGS_FILE': str(home / 'settings.ini'), 'YESTERDESK_LOGON': ''.join(name + '\n' for name in people), 'YESTERDESK_LOGON_PRIMARY': primary_logon(people[0]) if people else '', 'YESTERDESK_LOGON_SOCKET': str(theirs.fileno())}
     cookie(home / 'authority', server.display, server.cookie, env=environment, **who)
-    subprocess.run(['xsetroot', '-solid', '#008080'], env=environment, **who)
-    process = subprocess.Popen([APP.parent / 'AppRun', '--desktop-session', '--drive-c', throwaway_windows()], env=environment, pass_fds=[theirs.fileno()], stdin=subprocess.DEVNULL, **who)
+    subprocess.run(['xsetroot', '-solid', '#008080' if name == 'win98' and not install else '#000000'], env=environment, **who)
+    began = time.monotonic()
+    command = command_of(name, install, environment) if name else None
+    dock = subprocess.Popen([HERE / 'dock', 'setup' if install else name or '-', *(f'{one}={int(is_there)}' for one, is_there in there.items())],
+                            env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0, **who)
+    process = subprocess.Popen(command, env=environment, pass_fds=[theirs.fileno()], stdin=subprocess.DEVNULL, **who) if command else None
     theirs.close()
+    listen = [ours, dock.stdout] if process else [dock.stdout]
     try:
         while True:
+            if dock.stdout in select.select(listen, [], [])[0]:
+                words = dock.stdout.readline(200).decode(errors='replace').split()
+                if len(words) == 2:
+                    if install:  # the monitor gets its mode back
+                        process.terminate()
+                        process.wait(5)
+                    return tuple(words)
+                log('The Dock has ended.')
+                listen.remove(dock.stdout)
+                if not process:
+                    return False
+                continue
             kind, *rest = receive(ours)
+            if kind == 'suspend':
+                subprocess.run(['systemctl', 'suspend'])
+                continue
             if kind != 'login' or len(rest) != 2:
-                break  # Windows has ended
-            status = in_child(lambda: run_session(server, ours, *rest))
+                break  # the logon has ended
+            status = in_child(lambda: run_session(server, ours, *rest, system=name, picked=picked or install))
             rest = None
             if not status:
                 return True
-            if status != 1:  # it broke, so nobody has told Windows
+            if status != 1:  # it broke, so nobody has told the logon
                 send(ours, 'fail', 'The session could not be started.')
-        # As in a session (tools/yesterdesk/yesterdesk-session): Shut Down and Restart.
+        # As in a session (yesterdesk-9x/tools/yesterdesk/yesterdesk-session): Shut Down and Restart.
         code = process.wait(20)
         if code in (10, 11):
             subprocess.run(['systemctl', 'poweroff' if code == 10 else 'reboot'])
-        return 'guest' if not code else code == 11
+            return code == 11
+        if install:
+            return 'back', ''
+        if name == 'win98' and not code:
+            return 'guest'
+        if time.monotonic() - began < 60:
+            broken[name] = broken.get(name, 0) + 1
+        return False
     except (ConnectionError, subprocess.TimeoutExpired):
         return False
     finally:
         ours.close()
         clear(account)
-        process.wait()
+        for one in (process, dock):
+            if one: one.wait()
+        dock.stdout.close()
 
 
 # --- The guest ---
@@ -615,11 +788,10 @@ def ours():
     return LINK.is_symlink() and os.path.basename(os.readlink(LINK)) == 'yesterdesk-dm.service'
 
 
-def copy_windows():
-    """What the logon needs, from the Windows of who asks. No other user can put
-    anything there: it sees every password."""
-    name = os.environ.get('SUDO_USER') or 'root'
-    home = Path(pwd.getpwnam(name).pw_dir)
+def copy_windows(person):
+    """What the logon of Windows 98 needs, from the Windows of the owner. No other user can put
+    anything there: it sees every password. False when there is none."""
+    home = Path(person.pw_dir)
     places = [home / '.yesterdesk/Windows98', home / '.memphix/Windows98', home / '.local/share/neo98/Machines/Windows98']
     try:
         places.insert(0, Path((home / '.config/neo98/machine-path').read_text().strip()))
@@ -627,7 +799,7 @@ def copy_windows():
         pass
     source = next((place for place in places if (place / 'WINDOWS/SYSTEM/MSLOCUSR.DLL').is_file()), None)
     if not source:
-        sys.exit(f'yesterdesk-dm: {name} has no Windows 98 yet, and the login screen is that of Windows. Log in to YesterDesk once, then try again.')
+        return False
     new = STATE / 'kept/new'
     shutil.rmtree(new, ignore_errors=True)
     new.parent.mkdir(mode=0o700, exist_ok=True)
@@ -657,6 +829,7 @@ def copy_windows():
     new.rename(KEPT)
     (STATE / 'windows').write_text(str(source.resolve()))  # also that of guests
     shutil.rmtree(NEW_USER, ignore_errors=True)
+    return True
 
 
 def enable():
@@ -665,7 +838,13 @@ def enable():
     if not ours():
         (STATE / 'before').write_text(json.dumps({'link': os.readlink(LINK) if LINK.is_symlink() else None,
                                                   'program': CHOSEN.read_text() if CHOSEN.exists() else None}))
-    copy_windows()
+    (STATE / 'owner').write_text(os.environ.get('SUDO_USER') or 'root')
+    shutil.rmtree(STATE / 'kept', ignore_errors=True)
+    shutil.rmtree(SCREENS, ignore_errors=True)
+    there = systems()
+    if not there:
+        sys.exit('yesterdesk-dm: install yesterdesk-9x or yesterdesk-nt first.')
+    print('Logon screens:', ', '.join(SYSTEMS[name].title for name in there if there[name]) or 'none yet; the Dock shows what can be installed')
     CHOSEN.parent.mkdir(exist_ok=True)
     CHOSEN.write_text('/usr/sbin/yesterdesk-dm\n')
     subprocess.run(['systemctl', 'enable', '--force', '--quiet', 'yesterdesk-dm.service'], check=True)

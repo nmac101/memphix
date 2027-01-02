@@ -25,7 +25,7 @@ DEPENDS_NT = ('libsdl2-2.0-0', 'libfreetype6', 'libfontconfig1', 'libgnutls30t64
               'xvfb', 'x11-xkb-utils', 'xinput', 'xterm', 'cabextract', '7zip', 'curl', 'ca-certificates', 'locales')
 RECOMMENDS = ('udisks2', 'libglib2.0-bin', 'xserver-xorg', 'xserver-xephyr', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk', 'pipewire',
               'lightdm | x-display-manager', 'polkitd', 'pkexec', 'libgl1-mesa-dri', 'libcanberra-gtk3-module', 'libcanberra-pulse')
-DEPENDS_LOGIN = ('x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3')
+DEPENDS_LOGIN = ('libc6 (>= 2.38)', 'libstdc++6 (>= 13.2)', 'libgtk-3-0t64', 'libsdl2-2.0-0', 'libcairo2', 'libx11-6', 'libxcursor1', 'libxrandr2', 'x11-xserver-utils', 'xauth', 'libpam-runtime', 'python3')
 # What Setup needs to install Windows from an ISO.
 RECOMMENDS_9X = ('nasm', 'cabextract', 'alsa-utils', 'desktop-file-utils')
 # Sound and film formats, network drives, printers, and the look of GTK 2 programs.
@@ -94,6 +94,7 @@ def files_login(root):
     top = root / 'opt/yesterdesk-login'
     top.mkdir(parents=True)
     shutil.copy2(LOGIN / 'yesterdesk-dm', top)
+    subprocess.run([LOGIN / 'build.sh', top], check=True)
     for source, target in ((LOGIN / 'yesterdesk-dm.service', 'usr/lib/systemd/system/yesterdesk-dm.service'),
                            (LOGIN / 'yesterdesk-dm.sysusers', 'usr/lib/sysusers.d/yesterdesk-dm.conf'),
                            (LOGIN / 'yesterdesk-dm.pam', 'etc/pam.d/yesterdesk-dm'),

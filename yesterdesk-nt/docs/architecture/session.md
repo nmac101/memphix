@@ -38,6 +38,7 @@
 ## Login screen (`greeter/`)
 
 - `xp-greeter` (`greeter/xp-greeter.c`) is a LightDM greeter. It reads images and strings as PE (Portable Executable) resources from the user's XP logonui.exe, msgina.dll, winlogon.exe and others (it does not run their code). `greeter/welcome.c` draws the screen with cairo and Pango.
+- The greeters also run under YesterDesk's own login manager, which starts them with a socket in place of LightDM (`../../../yesterdesk-shared/login/LOGIN-SCREEN.md`).
 - If a required file is missing, `xp-greeter` switches to the ordinary greeter (lightdm-gtk-greeter) before it connects to LightDM.
 - The XP screens during logon and logoff are shown inside the session by `xp-splash` (`greeter/xp-splash.c`). Until the shell starts, it is the screen with only the large "welcome" that XP shows during startup. If the greeter is not installed, `xp-splash` draws from `.local/assets` of this checkout.
 - Windows 7 uses `w7-splash`, Windows 2000 uses `w2k-splash`, and ReactOS uses `ros-splash`. Each draws from the original files of the prefix.

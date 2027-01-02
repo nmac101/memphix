@@ -235,6 +235,7 @@ private:
 
 public:
     enum class Answer { Next, Back, Exit };
+    enum class Kind { Folder, Key, Name, Password };
 
     Answer Welcome()
     {
@@ -352,9 +353,9 @@ public:
     }
     // One line of input in a box, as the setup of Windows 3.1 has it. A key is
     // shown in its five groups.
-    Answer Ask(const std::string &title, const std::vector<std::string> &help, const std::string &last, std::string &value, bool key_groups, bool may_be_empty)
+    Answer Ask(const std::string &title, const std::vector<std::string> &help, const std::string &last, std::string &value, Kind kind, bool may_be_empty, std::string note = "")
     {
-        std::string note;
+        const bool key_groups = kind == Kind::Key;
         while (true)
         {
             Page("ENTER=Continue  F3=Exit  ESC=Back");
@@ -375,7 +376,7 @@ public:
             }
             else
             {
-                const std::string shown = Fit(value, 65);
+                const std::string shown = kind == Kind::Password ? "" : Fit(value, 65);
                 Put(line, 7, std::string(66, ' '), Input); Put(line, 7, shown, Input);
                 cursor_column = 7 + int(Length(shown));
             }
@@ -391,8 +392,8 @@ public:
                 value.resize(size_t(g_utf8_find_prev_char(value.c_str(), value.c_str() + value.size()) - value.c_str()));
             else if (Enter(key))
             {
-                if (key_groups ? value.size() == 25 || (value.empty() && may_be_empty) : value.size() > 1 && value[0] == '/') return Answer::Next;
-                note = key_groups ? "The product key has 25 letters and numbers." : "Type a folder that starts with /.";
+                if (key_groups ? value.size() == 25 || (value.empty() && may_be_empty) : kind == Kind::Folder ? value.size() > 1 && value[0] == '/' : may_be_empty || !value.empty()) return Answer::Next;
+                note = key_groups ? "The product key has 25 letters and numbers." : kind == Kind::Name ? "Type a name." : "Type a folder that starts with /.";
                 Beep();
             }
             else if (key.state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) Beep();
@@ -518,13 +519,13 @@ inline bool DosForm(std::string &chosen)
             std::vector<std::string> help{"The product key has 25 letters and numbers. It is on the back of the CD case or on the Certificate of Authenticity.",
                                           "To correct a mistake, press the BACKSPACE key. Then type the right letter or number."};
             if (zip) help.push_back("If the archive holds an installed Windows 98, leave the key empty.");
-            answer = screen.Ask("Type the product key for your copy of Windows 98:", help, "When the product key shown above is correct, press ENTER to continue Setup.", key, true, zip);
+            answer = screen.Ask("Type the product key for your copy of Windows 98:", help, "When the product key shown above is correct, press ENTER to continue Setup.", key, DosScreen::Kind::Key, zip);
         }
         else if (page == 3)
             answer = screen.Ask("Setup is ready to set up Windows 98 in the following folder, which becomes drive C: of Windows:",
                                 {"To use another folder, press the BACKSPACE key to erase the name shown. Then type the name of the folder.",
                                  "The file or folder you chose before is not changed."},
-                                "When the folder shown above is where you want to set up Windows, press ENTER to continue Setup.", to, false, false);
+                                "When the folder shown above is where you want to set up Windows, press ENTER to continue Setup.", to, DosScreen::Kind::Folder, false);
         else if (page == 4)
         {
             screen.Begin();

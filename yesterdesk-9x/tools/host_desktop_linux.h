@@ -1301,8 +1301,8 @@ private:
             if (MediaKeys::Find(XkbKeycodeToKeysym(display, KeyCode(code), 0, 0))) XGrabKey(display, code, AnyModifier, root, False, GrabModeAsync, GrabModeAsync);
         for (const unsigned locks : {0u, unsigned(LockMask), unsigned(Mod2Mask), unsigned(LockMask | Mod2Mask)})
         {
-            XGrabKey(display, XKeysymToKeycode(display, XK_Super_L), locks, root, False, GrabModeAsync, GrabModeAsync);
-            XGrabKey(display, XKeysymToKeycode(display, XK_Super_R), locks, root, False, GrabModeAsync, GrabModeAsync);
+            for (const KeySym super : {XK_Super_L, XK_Super_R})
+                if (!LinuxLogon::On()) XGrabKey(display, XKeysymToKeycode(display, super), locks, root, False, GrabModeAsync, GrabModeAsync); // there it opens the Dock
             for (const unsigned shift : {0u, unsigned(ShiftMask)})
                 XGrabKey(display, XKeysymToKeycode(display, XK_Tab), locks | shift | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);
             XGrabKey(display, XKeysymToKeycode(display, XK_t), locks | ControlMask | Mod1Mask, root, False, GrabModeAsync, GrabModeAsync);

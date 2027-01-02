@@ -1,20 +1,48 @@
 # Login screen
 
 YesterDesk can be the login screen (display manager) of the computer, in the place
-of LightDM and others. It is the logon of Windows 98 itself, not a copy of its look.
+of LightDM and others. One login screen is for every Windows that is installed, and each has its own logon:
+
+| Windows | Logon | What it is |
+| --- | --- | --- |
+| Windows 98 | Welcome to Windows, or another ([below](#which-window-of-windows-98)) | The real one: Windows 98 runs it |
+| Windows 2000, ReactOS | The logon dialog | Drawn from the `msgina.dll` of that Windows |
+| Windows XP | The Welcome screen | Drawn from its `logonui.exe` |
+| Windows 7 | The logon screen with the pictures | Drawn from its `authui.dll` |
+
+The last three are programs of ours that use the pictures, texts and fonts in those files. Microsoft's own
+`logonui.exe` does not run: it works only together with the `winlogon.exe` of Windows.
+
+## Choosing a Windows
+
+- **The Windows key** opens the Dock at the bottom of the screen. Click a logo, and its logon screen comes.
+  The Windows key, Esc or a click beside the Dock closes it. The arrow keys and Enter work too.
+- **Ctrl+Tab** goes to the next installed Windows without the Dock, Ctrl+Shift+Tab to the one before.
+- **Not installed** is the folder at the right end. In it are the others, gray, with an arrow on the corner.
+  Click one to install it. Setup puts a Windows in the home folder of a user, so it asks for the
+  user name and password first, and then starts.
+
+The login screen shows the Windows that was used last. When none is installed, the Dock is open and stays so.
+Only Windows versions whose package is there are in the Dock: yesterdesk-9x has Windows 98, yesterdesk-nt the others.
+
+## Switching it on
 
     sudo yesterdesk-dm --enable     from the next start of the computer
     sudo yesterdesk-dm --disable    back to the login screen before it
 
 Installing the package does not switch it on, and removing the package switches it
-off. `--enable` needs a Windows that is set up already: that of the user who runs
-`sudo`. If the login screen cannot start three times in a row, the computer goes to
+off. Who runs `sudo` is from then on the **owner** of the login screen: it uses the files of this
+user's Windows versions, and "installed" means installed for this user. Another user's count as
+not installed, because the logon screens see every password. Another user can choose a Windows that
+only the owner has: Setup then comes for that user after the login.
+
+If the login screen cannot start three times in a row, the computer goes to
 a text console (also Ctrl+Alt+F1), where `--disable` works too.
 
 It was switched on while YesterDesk was called Memphix? Removing that package switched
 it off: run `--enable` once more.
 
-## Which window
+## Which window of Windows 98
 
 The one that **Control Panel > Network > Primary Network Logon** is set to, in the
 Windows of whoever was logged in last:
@@ -30,7 +58,7 @@ in Windows 98.
 
 ## Guests
 
-Cancel, Esc or the X of the window lets you in without a password, as in Windows 98,
+They are in Windows 98 only. Cancel, Esc or the X of the window lets you in without a password, as in Windows 98,
 but as a guest: nothing that a guest saves or changes stays after the log off.
 
 - Guests have the installed programs, and Windows with the settings of a new user. They
@@ -50,10 +78,9 @@ need Linux 6.6 or later and a file system that can show its files to another use
 
 ## After it
 
-- The session is YesterDesk, without a question. Who wants another desktop names it in
+- The session is the Windows whose logon it was, without a question. Who wants a desktop that is no Windows names it in
   `~/.dmrc`: `Session=` under `[Desktop]`, with the name of a file in
-  `/usr/share/xsessions` without `.desktop`. Other versions of Windows are
-  `yesterdesk-win2k`, `yesterdesk-xp`, `yesterdesk-win7` and `yesterdesk-reactos` (the package yesterdesk-nt: [WINDOWS-VERSIONS.md](../../yesterdesk-nt/docs/WINDOWS-VERSIONS.md)).
+  `/usr/share/xsessions` without `.desktop`. A Windows chosen in the Dock or with Ctrl+Tab counts more than that.
 - Logging off ends the X server and brings the window back. When a program of Windows
   asks for a restart, only Windows starts again, in the same session and without a logon.
 - A login that needs more than a password (a code, a new password because the old one
@@ -62,10 +89,23 @@ need Linux 6.6 or later and a file system that can show its files to another use
 ## How it works
 
 `yesterdesk-dm` runs as root: it starts the X server, asks PAM (service
-`yesterdesk-dm`) and starts the session. Windows runs beside it as the user `yesterdesk-dm`,
-which has no rights, and passes on only what was typed.
+`yesterdesk-dm`) and starts the session. The logon and the Dock run beside it as the user `yesterdesk-dm`,
+which has no rights, and pass on only what was typed. Changing the Windows ends both and starts the next, on the same X server.
 
-- `--enable` copies the parts of Windows that the logon needs (about 125 MB) to
+- **The logons of yesterdesk-nt** are its LightDM greeters (`yesterdesk-nt/greeter`). With `YESTERDESK_LOGON_SOCKET`
+  in the environment `ldm.c` talks to `yesterdesk-dm` instead of LightDM, with the same packets as Windows 98:
+  `login USER PASSWORD`, then `done` or `fail REASON`. The exit codes 10 and 11 turn the computer off and restart it.
+- **Their files** are copied from the owner's `~/.local/share/yesterdesk-nt` to `/var/lib/yesterdesk-dm/screens`, which
+  only root can change. It is done at `--enable` and before a login screen whenever a Windows is new or has changed.
+- **`dock.c`** is the Dock. It holds the Windows key and Ctrl+Tab for itself, and writes `go NAME` or `install NAME` for
+  `yesterdesk-dm`. It draws the logos itself. There is no compositor, so it copies what is under its glass.
+- **`setup-logon.cpp`** asks for the user before an installation, on the text screen of Setup. The session that follows is
+  that of the chosen Windows, which begins with its Setup.
+- **A logon that ends by itself** twice within a minute is passed over, and another Windows is shown, until it is chosen again.
+
+For Windows 98:
+
+- The parts of Windows that the logon needs are copied (about 125 MB) to
   `/var/lib/yesterdesk-dm`, where only root can change them, because they see every
   password. Each login screen gets a layer over it that is thrown away.
 - In that copy `YDESKL.DLL` (`yesterdesk-9x/tools/host_devices/logon.c`) stands for `MSPWL32.DLL`, the

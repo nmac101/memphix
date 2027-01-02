@@ -15,9 +15,12 @@
 
 #include <dlfcn.h>
 #include <glib-object.h>
+#include <glib-unix.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static const LdmCallbacks *callbacks;
@@ -142,6 +145,88 @@ static gboolean fake_complete(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
+/* ---- yesterdesk-dm ---------------------------------------------------------------------------
+ *
+ * yesterdesk-shared/login/yesterdesk-dm: the users' names are in YESTERDESK_LOGON, the one who
+ * logged in last first. Packets of fields with a zero between them go over the socket: login
+ * USER PASSWORD; then done, or fail REASON, comes back. It starts the session when this program
+ * ends, and turns the computer off or restarts it for the exit codes 10 and 11. */
+
+static int dm = -1;
+static char *dm_last;
+static gboolean dm_asking, dm_in;
+
+static gboolean dm_prompt(gpointer unused)
+{
+    (void)unused;
+    if (dm_asking && callbacks->prompt)
+        callbacks->prompt("Password: ", TRUE, callback_data);
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean dm_reply(gint fd, GIOCondition condition, gpointer unused)
+{
+    char reply[1024] = {0};
+    (void)condition;
+    (void)unused;
+    if (recv(fd, reply, sizeof(reply) - 1, 0) <= 0)
+        exit(0);   /* it is gone */
+    dm_asking = FALSE;
+    dm_in = !strcmp(reply, "done");
+    const char *reason = reply + strlen(reply) + 1;
+    if (!dm_in && reason < reply + sizeof(reply) && *reason && callbacks->message)
+        callbacks->message(reason, callback_data);
+    if (callbacks->complete)
+        callbacks->complete(callback_data);
+    return G_SOURCE_CONTINUE;
+}
+
+static void dm_send(const char *user, const char *password)
+{
+    GString *packet = g_string_new("login");
+    g_string_append_c(packet, 0);
+    g_string_append(packet, user);
+    g_string_append_c(packet, 0);
+    g_string_append(packet, password);
+    if (send(dm, packet->str, packet->len, MSG_NOSIGNAL) < 0)
+        exit(0);
+    explicit_bzero(packet->str, packet->len);
+    g_string_free(packet, TRUE);
+}
+
+static int dm_by_name(const void *a, const void *b)
+{
+    return g_ascii_strcasecmp(((const LdmUser *)a)->name, ((const LdmUser *)b)->name);
+}
+
+static gboolean dm_open(const char *number, char **problem)
+{
+    char **names = g_strsplit(g_getenv("YESTERDESK_LOGON") ? g_getenv("YESTERDESK_LOGON") : "", "\n", -1);
+    GArray *found = g_array_new(FALSE, TRUE, sizeof(LdmUser));
+    for (char **name = names; *name && **name; name++) {
+        const struct passwd *person = getpwnam(*name);
+        char *full = g_strndup(person ? person->pw_gecos : "", person ? strcspn(person->pw_gecos, ",") : 0);
+        char *image = g_build_filename("/var/lib/AccountsService/icons", *name, NULL);
+        LdmUser user = {g_strdup(*name), g_strdup(*full && g_utf8_validate(full, -1, NULL) ? full : *name),
+                        access(image, R_OK) ? NULL : g_strdup(image), NULL};
+        g_array_append_val(found, user);
+        g_free(full);
+        g_free(image);
+    }
+    dm_last = found->len ? g_strdup(names[0]) : NULL;
+    g_strfreev(names);
+    g_array_sort(found, dm_by_name);
+    user_count = found->len;
+    users = (LdmUser *)g_array_free(found, FALSE);
+    if (!user_count && !no_users_allowed) {
+        *problem = g_strdup("yesterdesk-dm lists no users");
+        return FALSE;
+    }
+    dm = atoi(number);
+    g_unix_fd_add(dm, G_IO_IN | G_IO_HUP | G_IO_ERR, dm_reply, NULL);
+    return TRUE;
+}
+
 /* ---- the library ---------------------------------------------------------------------------- */
 
 static void *greeter;
@@ -205,6 +290,8 @@ gboolean ldm_open(const LdmCallbacks *given, void *data, char **problem)
     *problem = NULL;
     if (file && *file)
         return fake_open(file, problem);
+    if (g_getenv("YESTERDESK_LOGON_SOCKET"))
+        return dm_open(g_getenv("YESTERDESK_LOGON_SOCKET"), problem);
 
     void *library = dlopen("liblightdm-gobject-1.so.0", RTLD_NOW | RTLD_GLOBAL);
     if (!library) {
@@ -294,18 +381,26 @@ void ldm_authenticate(const char *user)
         g_idle_add(fake_prompt, NULL);
         return;
     }
+    if (dm >= 0) {
+        dm_asking = TRUE;
+        dm_in = FALSE;
+        g_idle_add(dm_prompt, NULL);
+        return;
+    }
     l.authenticate(greeter, user, NULL);
 }
 
 gboolean ldm_in_authentication(void)
 {
-    return fake ? fake_authenticating : l.get_in_authentication(greeter);
+    return fake ? fake_authenticating : dm >= 0 ? dm_asking : l.get_in_authentication(greeter);
 }
 
 void ldm_cancel(void)
 {
     if (fake)
         fake_authenticating = FALSE;
+    else if (dm >= 0)
+        dm_asking = FALSE;
     else
         l.cancel_authentication(greeter, NULL);
 }
@@ -321,12 +416,15 @@ void ldm_respond(const char *text)
         g_idle_add(fake_complete, NULL);
         return;
     }
-    l.respond(greeter, text, NULL);
+    if (dm >= 0)
+        dm_send(auth_user, text);
+    else
+        l.respond(greeter, text, NULL);
 }
 
 gboolean ldm_is_authenticated(void)
 {
-    return fake ? fake_authenticated : l.get_is_authenticated(greeter);
+    return fake ? fake_authenticated : dm >= 0 ? dm_in : l.get_is_authenticated(greeter);
 }
 
 char *ldm_login_session(const char *saved, char **installed, const char *default_session)
@@ -366,6 +464,8 @@ char *ldm_session_for(const char *saved)
 {
     if (fake)
         return ldm_login_session(saved, fake_sessions, fake_default);
+    if (dm >= 0)
+        return NULL;   /* yesterdesk-dm knows it */
     GPtrArray *installed = g_ptr_array_new_with_free_func(g_free);
     for (GList *item = l.get_sessions(); item; item = item->next)
         g_ptr_array_add(installed, g_strdup(l.session_get_key(item->data)));
@@ -403,6 +503,8 @@ static void remember_user(void)
 gboolean ldm_start_session(const char *session, char **problem)
 {
     *problem = NULL;
+    if (dm >= 0)
+        exit(0);
     remember_user();
     if (fake) {
         if (session && g_str_has_prefix(session, "refused")) {
@@ -422,7 +524,7 @@ gboolean ldm_start_session(const char *session, char **problem)
 
 const char *ldm_select_user_hint(void)
 {
-    const char *hint = fake ? fake_select : l.get_select_user_hint(greeter);
+    const char *hint = fake ? fake_select : dm >= 0 ? NULL : l.get_select_user_hint(greeter);
     return hint && *hint ? hint : NULL;
 }
 
@@ -432,6 +534,8 @@ const char *ldm_last_user(void)
     const char *hint = ldm_select_user_hint();
     if (hint)
         return hint;
+    if (dm >= 0)
+        return dm_last;
     if (!last) {
         char *file = last_user_file();
         if (!file || !g_file_get_contents(file, &last, NULL, NULL) || !*g_strstrip(last))
@@ -448,12 +552,18 @@ void ldm_allow_no_users(void)
 
 gboolean ldm_can_suspend(void)
 {
-    return fake ? fake_can_suspend : l.get_can_suspend();
+    char *states = NULL;
+    if (fake || dm < 0)
+        return fake ? fake_can_suspend : l.get_can_suspend();
+    gboolean can = g_file_get_contents("/sys/power/state", &states, NULL, NULL) && strstr(states, "mem");
+    g_free(states);
+    return can;
 }
 
 gboolean ldm_can_hibernate(void)
 {
-    return fake ? fake_can_hibernate : l.get_can_hibernate();
+    /* shortcut: not from yesterdesk-dm, as only systemd knows whether it works; when somebody misses it. */
+    return fake ? fake_can_hibernate : dm < 0 && l.get_can_hibernate();
 }
 
 void ldm_hibernate(void)
@@ -468,6 +578,8 @@ void ldm_suspend(void)
 {
     if (fake)
         fake_note("suspend");
+    else if (dm >= 0)
+        send(dm, "suspend", 7, MSG_NOSIGNAL);
     else
         l.suspend(NULL);
 }
@@ -476,6 +588,8 @@ void ldm_shutdown(void)
 {
     if (fake)
         fake_note("shutdown");
+    else if (dm >= 0)
+        exit(10);
     else
         l.shutdown(NULL);
 }
@@ -484,6 +598,8 @@ void ldm_restart(void)
 {
     if (fake)
         fake_note("restart");
+    else if (dm >= 0)
+        exit(11);
     else
         l.restart(NULL);
 }
@@ -493,6 +609,10 @@ void ldm_fallback(const char *program, const char *config, const char *reason)
     char *text = NULL, *name = NULL, *desktop, *found;
     char **command = NULL;
 
+    if (g_getenv("YESTERDESK_LOGON_SOCKET")) {   /* yesterdesk-dm shows another logon */
+        fprintf(stderr, "%s: %s\n", program, reason);
+        exit(1);
+    }
     if (g_file_get_contents(config, &text, NULL, NULL))
         name = member(text, "fallback");
     g_free(text);

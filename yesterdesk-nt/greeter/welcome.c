@@ -684,8 +684,19 @@ static void wrap(GPtrArray *lines, const char *paragraph, PangoFontDescription *
             GString *longer = g_string_new(line->str);
             g_string_append_len(longer, p, n);
             if (line_width(longer->str, font, bold) > width) {
-                g_ptr_array_add(lines, g_strdup(line->str));
-                g_string_truncate(line, 0);
+                /* As DrawText: between words; within one that is longer than the line; and between wide characters. */
+                const char *cut = line->str + line->len, *word = cut;
+                if (!g_unichar_isspace(g_utf8_get_char(p)) && !wide(g_utf8_get_char(p)))
+                    while (word > line->str && !g_unichar_isspace(g_utf8_get_char(g_utf8_prev_char(word))) &&
+                           !wide(g_utf8_get_char(g_utf8_prev_char(word))))
+                        word = g_utf8_prev_char(word);
+                if (word > line->str)
+                    cut = word;
+                char *rest = g_strdup(cut);
+                g_string_truncate(line, cut - line->str);
+                g_ptr_array_add(lines, g_strchomp(g_strdup(line->str)));
+                g_string_assign(line, rest);
+                g_free(rest);
                 if (!g_unichar_isspace(g_utf8_get_char(p)))
                     g_string_append_len(line, p, n);
                 g_string_free(longer, TRUE);

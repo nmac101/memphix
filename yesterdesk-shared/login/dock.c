@@ -215,10 +215,12 @@ static void letters(cairo_t *c, const char *version, double x, double y, double 
     cairo_fill(c);
 }
 
+static int on_shelf = 1;   /* or in the folder, where nothing stands */
+
 /* Only the version: for a logo that is not there. */
 static void only_version(cairo_t *c, const char *version)
 {
-    letters(c, version, -1, .95, .92, .8);
+    letters(c, version, -1, on_shelf ? .95 : .76, .92, .8);
 }
 
 static void logo_98(cairo_t *c)
@@ -336,6 +338,7 @@ static cairo_surface_t *paint_logo(void (*logo)(cairo_t *), int gray)
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pixels, pixels);
     cairo_t *c = cairo_create(s);
     cairo_scale(c, pixels, pixels);
+    on_shelf = !gray;
     logo(c);
     if (gray) {
         cairo_surface_flush(s);

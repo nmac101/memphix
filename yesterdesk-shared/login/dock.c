@@ -566,8 +566,13 @@ static void draw(cairo_t *c)
     if (folder_open) {
         double x, y, w, h, tip = (left_edge[icons - 1] + left_edge[icons]) / 2;
         panel(&x, &y, &w, &h);
-        box(c, x, y, w, h, 12);
-        cairo_move_to(c, tip - 12, y + h), cairo_line_to(c, tip, y + h + 12), cairo_line_to(c, tip + 12, y + h);
+        x = floor(x) + .5, y = floor(y) + .5, w = floor(w), h = floor(h);
+        cairo_new_path(c);   /* one outline, with the arrow in it */
+        cairo_arc(c, x + 12, y + 12, 12, M_PI, M_PI * 1.5);
+        cairo_arc(c, x + w - 12, y + 12, 12, -M_PI / 2, 0);
+        cairo_arc(c, x + w - 12, y + h - 12, 12, 0, M_PI / 2);
+        cairo_line_to(c, tip + 13, y + h), cairo_line_to(c, tip, y + h + 12), cairo_line_to(c, tip - 13, y + h);
+        cairo_arc(c, x + 12, y + h - 12, 12, M_PI / 2, M_PI);
         cairo_close_path(c);
         p = cairo_pattern_create_linear(0, y, 0, y + h);
         color(p, 0, 0x3c414c, .9), color(p, .45, 0x1f232b, .9), color(p, 1, 0x14171d, .92);

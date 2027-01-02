@@ -18,6 +18,7 @@ SESSIONS = Path('/usr/share/xsessions')
 APP = Path('/opt/yesterdesk/usr')
 NEW_USER = STATE / 'guest'  # what Windows sets up for a new user, which every guest starts with
 KEPT = STATE / 'kept/windows'  # for root alone: nobody can change the Windows that will see passwords
+KEPT_XP = STATE / 'kept/xp'  # the same for LogonUI.exe of Windows XP
 SCREENS = STATE / 'screens'  # the files of the other logons, which nobody can change either
 LOGO = STATE / 'logo.gif'
 NT = Path('/opt/yesterdesk-nt')
@@ -34,7 +35,7 @@ SYSTEMS = {
     'win98': System('Windows 98', 'yesterdesk'),
     'win2k': System('Windows 2000', 'yesterdesk-win2k', 'win2k-session.json', 'assets-win2k', 'media.json', 'system32/msgina.dll', 'system32/winlogon.exe',
                     'fonts/tahoma*.ttf', 'fonts/msgothic.ttc'),
-    'xp': System('Windows XP', 'yesterdesk-xp', 'session.json', 'assets', 'system32/logonui.exe', 'system32/msgina.dll', 'system32/winlogon.exe',
+    'xp': System('Windows XP', 'yesterdesk-xp', 'session.json', 'assets', 'system32/logonui.exe', 'system32/duser.dll', 'system32/msgina.dll', 'system32/winlogon.exe',
                  'cpl/logon.scr', 'themes/Luna/luna.msstyles', 'pictures/*.bmp', *(f'fonts/{name}' for name in ('msgothic.ttc', 'arial*.ttf', 'tahoma*.ttf', 'framd*.ttf', 'micross.ttf'))),
     'win7': System('Windows 7', 'yesterdesk-win7', 'win7-session.json', 'assets-win7', 'system32/authui.dll', 'system32/*/authui.dll.mui', 'system32/imageres.dll',
                    'branding/shellbrd.dll', 'branding/basebrd.dll', 'pictures/user.bmp', 'fonts/*.tt?'),
@@ -371,24 +372,22 @@ def unmount():
         pass
 
 
-def throwaway_windows():
-    """The kept Windows to write to, until the login screen is gone."""
-    # Of this version of Yesterdesk, which may be newer than the kept Windows.
-    shutil.copyfile(APP / 'share/neo98/YDESKL.DLL', KEPT / 'Windows98/WINDOWS/SYSTEM/MSPWL32.DLL')
+def throwaway(kept):
+    """A kept Windows to write to, until the login screen is gone."""
     unmount()
     for name in ('drive', 'layer'):
         shutil.rmtree(RUN / name, ignore_errors=True)
     drive, upper, work = RUN / 'drive', RUN / 'layer/upper', RUN / 'layer/work'
     for folder in (drive, upper, work):
         folder.mkdir(parents=True)
-    os.chown(upper, KEPT.stat().st_uid, KEPT.stat().st_gid)
-    if subprocess.run(['mount', '-t', 'overlay', 'yesterdesk-dm', '-o', f'lowerdir={KEPT},upperdir={upper},workdir={work}', drive]).returncode:
+    os.chown(upper, kept.stat().st_uid, kept.stat().st_gid)
+    if subprocess.run(['mount', '-t', 'overlay', 'yesterdesk-dm', '-o', f'lowerdir={kept},upperdir={upper},workdir={work}', drive]).returncode:
         log('No overlay in this kernel: Windows is copied.')
-        shutil.copytree(KEPT, drive, dirs_exist_ok=True, symlinks=True)
+        shutil.copytree(kept, drive, dirs_exist_ok=True, symlinks=True)
         for path in (drive, *drive.rglob('*')):
-            os.chown(path, KEPT.stat().st_uid, KEPT.stat().st_gid, follow_symlinks=False)
+            os.chown(path, kept.stat().st_uid, kept.stat().st_gid, follow_symlinks=False)
     drive.chmod(0o700)
-    return drive / 'Windows98'
+    return drive
 
 
 def owner():
@@ -442,6 +441,53 @@ def refresh(name, system):
     return True
 
 
+# LogonUI.exe of Windows XP with its library duser.dll, and our shgina.dll, which it asks about users and passwords.
+WINE = {'WINEDEBUG': '-all', 'WINEDLLOVERRIDES': 'duser,msgina,shgina=n;mscoree,mshtml,winemenubuilder.exe,winedbg.exe=d',
+        'YESTERDESK_NT_EXTERNAL_SHELL': '1', 'YESTERDESK_NT_SMOOTHING': '0'}
+
+
+def keep_xp():
+    """Makes the Wine folder in which LogonUI.exe runs, when its files or Wine are new."""
+    screen, library, wine = SCREENS / 'xp', NT / 'bridge/shgina.dll', NT / 'wine/bin/wine'
+    state = (screen / 'state').read_text() + ''.join(f'{file.stat().st_mtime_ns} ' for file in (library, wine, NT / 'wine/yesterdesk-nt-patches'))
+    signature = KEPT_XP.with_name('xp-state')
+    if KEPT_XP.is_dir() and signature.is_file() and signature.read_text() == state:
+        return
+    account, new = pwd.getpwnam(USER), STATE / 'new-xp'
+    who = dict(user=account.pw_uid, group=account.pw_gid, extra_groups=[], cwd='/', stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir(mode=0o700)
+    os.chown(new, account.pw_uid, account.pw_gid)
+    environment = {**LANGUAGE, **WINE, 'PATH': PATH, 'HOME': str(new), 'WINEPREFIX': str(new / 'wine')}
+    subprocess.run([wine, 'wineboot', '--init'], env=environment, **who)
+    windows = new / 'wine/drive_c/windows'
+    for file in (*(screen / 'system32' / name for name in ('logonui.exe', 'duser.dll', 'msgina.dll')), library):
+        shutil.copyfile(file, windows / 'syswow64' / file.name)
+    for file in (screen / 'fonts').iterdir():
+        shutil.copyfile(file, windows / 'Fonts' / file.name)
+    for entry in (*((f'HKLM\\Software\\Classes\\CLSID\\{{60664caf-af0d-000{kind}-a300-5c7d25ff22a0}}\\InprocServer32', '/ve', '/d', 'shgina.dll', '/reg:32') for kind in '3457'),
+                  *(('HKCU\\Control Panel\\Colors', '/v', name, '/d', color) for name, color in (('InfoWindow', '255 255 225'), ('ButtonFace', '236 233 216')))):
+        subprocess.run([wine, 'reg', 'add', *entry, '/f'], env=environment, **who)
+    subprocess.run([wine.with_name('wineserver'), '-k', '-w'], env=environment, **{**who, 'check': False})
+    for path in (windows / 'syswow64', windows / 'Fonts'):
+        for file in path.iterdir():
+            if not file.is_symlink(): os.chown(file, account.pw_uid, account.pw_gid)
+    KEPT_XP.parent.mkdir(mode=0o700, exist_ok=True)
+    shutil.rmtree(KEPT_XP, ignore_errors=True)
+    (new / 'wine').rename(KEPT_XP)
+    signature.write_text(state)
+    shutil.rmtree(new)
+
+
+def people_of_xp():
+    """A line for each user: name, full name, picture."""
+    lines = []
+    for name in sorted(users(), key=str.casefold):
+        full, picture = pwd.getpwnam(name).pw_gecos.split(',')[0].replace('\t', ' '), Path('/var/lib/AccountsService/icons') / name
+        lines.append(f'{name}\t{full}\t' + (f'Z:{picture}'.replace('/', '\\') if picture.is_file() else '') + '\n')
+    return ''.join(lines)
+
+
 def systems():
     """Which there are in this computer's packages, and whether each is installed."""
     there = {}
@@ -464,9 +510,18 @@ def command_of(name, install, environment):
     if install:
         return [HERE / 'setup-logon', system.title]
     if name == 'win98':
-        return [APP.parent / 'AppRun', '--desktop-session', '--drive-c', throwaway_windows()]
+        # Of this version of Yesterdesk, which may be newer than the kept Windows.
+        shutil.copyfile(APP / 'share/neo98/YDESKL.DLL', KEPT / 'Windows98/WINDOWS/SYSTEM/MSPWL32.DLL')
+        return [APP.parent / 'AppRun', '--desktop-session', '--drive-c', throwaway(KEPT) / 'Windows98']
     screen = SCREENS / name
     environment.update(XCURSOR_PATH=f'{screen}/icons:/usr/share/icons', XCURSOR_THEME=f'yesterdesk-nt-{name}')
+    if name == 'xp' and not broken.get(name):  # else the drawn one
+        try:
+            keep_xp()
+            environment.update(WINE, WINEPREFIX=str(throwaway(KEPT_XP)), YESTERDESK_LOGON=people_of_xp())
+            return [NT / 'wine/bin/wine', 'C:/windows/syswow64/logonui.exe']
+        except (OSError, KeyError, subprocess.SubprocessError) as error:
+            log(f'LogonUI.exe: {error!r}')
     words = [NT / f'bridge/{name}-greeter', '--assets', screen]
     if name in ('win2k', 'reactos'):
         try:
@@ -529,7 +584,8 @@ def one_screen(server, there, name, install, picked, account, who):
     command = command_of(name, install, environment) if name else None
     dock = subprocess.Popen([HERE / 'dock', 'setup' if install else name or '-', *(f'{one}={int(is_there)}' for one, is_there in there.items())],
                             env={**environment, 'YESTERDESK_LOGOS': str(STATE)}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0, **who)
-    process = subprocess.Popen(command, env=environment, pass_fds=[theirs.fileno()], stdin=subprocess.DEVNULL, **who) if command else None
+    talk = dict(stdin=theirs, stdout=theirs) if 'WINEPREFIX' in environment else dict(stdin=subprocess.DEVNULL)  # a program of Windows has no other descriptors
+    process = subprocess.Popen(command, env=environment, pass_fds=[theirs.fileno()], **talk, **who) if command else None
     theirs.close()
     listen = [ours, dock.stdout] if process else [dock.stdout]
     try:

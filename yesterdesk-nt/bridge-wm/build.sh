@@ -422,6 +422,9 @@ def64=$work/swsynth64.def
 sed 's/@[0-9]*$//' "$helpers/swsynth.def" > "$def64"
 MINGW_CC=x86_64-w64-mingw32-gcc job compile swsynth64.dll -std=gnu11 -shared \
     -D_WIN32_WINNT=0x0602 "$helpers/swsynth.c" "$def64" -static-libgcc -lwinmm -lole32 -luuid
+# What XP's own LogonUI.exe asks on the login screen (yesterdesk-shared/login).
+job compile shgina.dll -std=gnu11 -shared "$root/greeter/shgina.c" "$root/greeter/shgina.def" \
+    -Wl,--kill-at -static-libgcc -lole32 -loleaut32 -lgdiplus -luuid
 # Stand-ins for XP programs that the prefix lacks: one source under two names;
 # w4w extras installs each only where XP has none.
 for name in hnetwiz.dll wzcdlg.dll; do

@@ -65,7 +65,8 @@ def outside():
     time.sleep(1.5)
     for user in ('tester', 'second', 'guest'):
         assert not run('pgrep', '-u', user, '-f', '^xterm -T'), f'{user} got in'
-    assert not run('pgrep', '-i', 'explorer'), 'the desktop runs at the login screen'
+    # Wine has a program of this name for the screen itself: explorer.exe /desktop.
+    assert all('/desktop' in line for line in run('pgrep', '-ia', 'explorer').splitlines()), 'the desktop runs at the login screen'
 
 
 def leave(user):
@@ -294,7 +295,7 @@ def case_dock():
     window(WINDOWS)
     if Path('/windows/nt').is_dir():
         keys('ctrl+Tab')
-        screen('xp-greeter')
+        screen('logonui.exe')  # Microsoft's, in Wine
         run('import', '-window', 'root', '/tmp/dock-xp.png')
         dock('Right', 'Right', 'Right', 'Return')  # Windows 98, XP, 7
         screen('win7-greeter')
@@ -343,6 +344,42 @@ def case_dock():
     screen('^/opt/yesterdesk-login/setup-logon ReactOS')
     keys('F3', 'F3')  # leave Setup: back to where it was
     wait('a logon', lambda: not run('pgrep', '-f', '^/opt/yesterdesk-login/setup-logon'))
+
+
+def case_xp():
+    """Microsoft's LogonUI.exe and "Turn off computer", with the passwords of Linux."""
+    def click(x, y, picture):
+        run('xdotool', 'mousemove', str(x), str(y), 'sleep', '.2', 'click', '1')
+        time.sleep(1.5)
+        run('import', '-window', 'root', f'/tmp/xp-{picture}.png')
+
+    Path('/usr/share/xsessions/yesterdesk-xp.desktop').write_text('[Desktop Entry]\nName=XP\nExec=xterm -T xp\n')
+    Path('/var/lib/AccountsService/icons').mkdir(parents=True)
+    run('convert', '-size', '96x96', 'xc:#20c040', 'PNG24:/var/lib/AccountsService/icons/tester')
+    run('usermod', '-c', 'Tester Example,,,', 'tester')
+    begin()
+    window(WINDOWS)
+    keys('ctrl+Tab')
+    began = time.monotonic()
+    wait('LogonUI', lambda: run('xdotool', 'search', '--onlyvisible', '--class', 'logonui.exe'))
+    print(f'the desktop of XP is there after {time.monotonic() - began:.1f} s')
+    time.sleep(3)
+    click(36, 706, 'off')
+    process = run('pgrep', '-u', 'yesterdesk-dm', '-f', 'logonui.exe')
+    keys('Escape')
+    time.sleep(1)
+    click(573, 412, 'user')  # the second in the order of the names
+    run('xdotool', 'type', '--delay', '60', 'wrong')
+    keys('Return')
+    time.sleep(4)
+    run('import', '-window', 'root', '/tmp/xp-wrong.png')
+    outside()
+    assert process == run('pgrep', '-u', 'yesterdesk-dm', '-f', 'logonui.exe'), 'LogonUI has ended'
+    password(PASSWORD)
+    assert 'xp' in Path(f'/proc/{inside("tester")}/cmdline').read_text()
+    assert not run('pgrep', '-r', 'R,S,D', '-u', 'yesterdesk-dm') and not Path('/run/yesterdesk-dm/drive').is_mount()
+    leave('tester')
+    screen('logonui.exe')  # the one that was used last
 
 
 def case_empty():
@@ -437,12 +474,12 @@ def container(case, folder, packages):
             if run('podman', 'exec', name, 'systemctl', 'is-system-running') in ('running', 'degraded'):
                 break
             time.sleep(.3)
-        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends {' '.join(f'/packages/{package.name}' for package in packages if case == 'dock' or '-nt_' not in package.name)} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
+        result = subprocess.run(['podman', 'exec', name, 'sh', '-c', f'''dpkg -i --force-depends {' '.join(f'/packages/{package.name}' for package in packages if case in ('dock', 'xp') or '-nt_' not in package.name)} >/tmp/dpkg 2>&1 || {{ cat /tmp/dpkg; exit 1; }}
             mkdir /home/tester/.yesterdesk && mount -t tmpfs windows /home/tester/.yesterdesk && cp -r /windows/Windows98 /windows/Windows98.registry /home/tester/.yesterdesk/ && chown -R tester: /home/tester/.yesterdesk
-            [ {case} != dock ] || [ ! -d /windows/nt ] || {{ cp -rL /windows/nt/. /home/tester/; chown -R tester: /home/tester; }}
+            case {case} in dock|xp) false;; esac || [ ! -d /windows/nt ] || {{ cp -rL /windows/nt/. /home/tester/; chown -R tester: /home/tester; }}
             timeout 150 python3 /work/yesterdesk-shared/login/test_login_screen.py --inside {case}
             code=$?; [ $code = 0 ] || DISPLAY=:0 XAUTHORITY=/run/yesterdesk-dm/server import -window root /tmp/failed.png; exit $code'''], capture_output=True, text=True)
-        for picture in {'guest': ('guest',), 'dock': ('dock-98', 'dock-xp', 'dock-7', 'dock-7b', 'dock-setup'), 'empty': ('empty',)}.get(case, ()):
+        for picture in {'guest': ('guest',), 'dock': ('dock-98', 'dock-xp', 'dock-7', 'dock-7b', 'dock-setup'), 'empty': ('empty',), 'xp': ('xp-off', 'xp-user', 'xp-wrong')}.get(case, ()):
             run('podman', 'cp', f'{name}:/tmp/{picture}.png', str(ROOT / f'build/{picture}.png'))  # to look at
         if result.returncode:
             run('podman', 'cp', f'{name}:/tmp/failed.png', str(ROOT / f'build/login-{case}.png'))

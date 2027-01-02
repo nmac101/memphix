@@ -7,11 +7,10 @@ of LightDM and others. One login screen is for every Windows that is installed, 
 | --- | --- | --- |
 | Windows 98 | Welcome to Windows, or another ([below](#which-window-of-windows-98)) | The real one: Windows 98 runs it |
 | Windows 2000, ReactOS | The logon dialog | Drawn from the `msgina.dll` of that Windows |
-| Windows XP | The Welcome screen | Drawn from its `logonui.exe` |
+| Windows XP | The Welcome screen, and Turn off computer | The real ones: its `LogonUI.exe` and `msgina.dll` run in Wine |
 | Windows 7 | The logon screen with the pictures | Drawn from its `authui.dll` |
 
-The last three are programs of ours that use the pictures, texts and fonts in those files. Microsoft's own
-`logonui.exe` does not run: it works only together with the `winlogon.exe` of Windows.
+The logons that are drawn are programs of ours that use the pictures, texts and fonts in those files.
 
 ## Choosing a Windows
 
@@ -104,6 +103,19 @@ which has no rights, and pass on only what was typed. Changing the Windows ends 
 - **`setup-logon.cpp`** asks for the user before an installation, on the text screen of Setup. The session that follows is
   that of the chosen Windows, which begins with its Setup.
 - **A logon that ends by itself** twice within a minute is passed over, and another Windows is shown, until it is chosen again.
+
+For Windows XP:
+
+- `LogonUI.exe` draws and runs the whole screen. It asks an object of `shgina.dll` for the users and whether a
+  password is right. Ours (`yesterdesk-nt/greeter/shgina.c`) answers for Linux. It talks to `yesterdesk-dm`
+  over its standard input and output, which are the socket, with the same packets as the others.
+- "Turn off computer" is function 9 of `msgina.dll`.
+- It runs in a Wine folder of its own, `/var/lib/yesterdesk-dm/kept/xp` (about 300 MB), with the fonts of Windows XP.
+  `keep_xp` in `yesterdesk-dm` makes it at the first logon screen of XP, and again when Wine or the files are new.
+  Each login screen gets a layer over it that is thrown away, as for Windows 98.
+- A user's picture is that of AccountsService, in any format. Without one LogonUI shows its own.
+- When LogonUI ends by itself, or its `duser.dll` is not there, the drawn screen (`xp-greeter`) comes in its place.
+  LightDM shows the drawn one too.
 
 For Windows 98:
 

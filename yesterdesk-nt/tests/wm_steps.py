@@ -305,6 +305,13 @@ try:
     dump('popup closed as it is activated')
     popup.map()
     dump('popup opened again')
+    # XP's Start menu is activated after its balloon is shown: the balloon stays over it.
+    balloon = make('balloon', 250, 250, 60, 30, 'tooltips_class32', hwnd=0x41, owner=popup)
+    message(popup, '_NET_ACTIVE_WINDOW', [1])
+    dump('balloon of the popup')
+    balloon.destroy()
+    settle()
+    message(popup, '_NET_ACTIVE_WINDOW', [1])
     overlay = make('start-button', 0, g.height - 30, 50, 30, 'YesterdeskNtStartButton', override=True)
     dump('overlay')
     menu = make('menu', 10, 300, 100, 200, override=True)

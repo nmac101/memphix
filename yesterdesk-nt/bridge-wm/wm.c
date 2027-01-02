@@ -1594,14 +1594,7 @@ static void focus(xcb_window_t w)
          * the meantime would be on the screen again, and its UnmapNotify then
          * unmanaged it. Wine's next XMapWindow asked for nothing, and the
          * Start menu stayed behind the windows. */
-        int before_count;
-        xcb_window_t *before;
-        before = stacking(&before_count);
-        configure_stack(w, XCB_STACK_MODE_ABOVE);
-        keep_unmanaged_above(before, before_count, &w, 1);
-        free(before);
-        raise_overlays();
-        keep_lock();
+        restack();
         if (wm_has(w, A.WM_PROTOCOLS, A.WM_TAKE_FOCUS)) wm_tell(w, A.WM_TAKE_FOCUS, XCB_CURRENT_TIME);
         xcb_set_input_focus(conn, REVERT_TO_POINTER_ROOT, w, XCB_CURRENT_TIME);
         return;
@@ -2138,6 +2131,14 @@ static void restack(void)
             configure_stack(clients[i]->id, XCB_STACK_MODE_ABOVE);
             if (!in_list(raised, raised_count, clients[i]->id)) raised[raised_count++] = clients[i]->id;
         }
+    /* What a popup owns stays above it: the balloon at All Programs in XP's Start menu. */
+    for (int i = 0; i < client_count; i++)
+    {
+        struct client *c = clients[i], *owner = c->owner ? find_client(c->owner) : NULL;
+        if (c->kind != KIND_NORMAL || c->hidden || !owner || owner->kind != KIND_POPUP || owner->hidden) continue;
+        configure_stack(c->id, XCB_STACK_MODE_ABOVE);
+        if (!in_list(raised, raised_count, c->id)) raised[raised_count++] = c->id;
+    }
     keep_unmanaged_above(before, before_count, raised, raised_count);
     raise_overlays();
     keep_lock();

@@ -35,9 +35,9 @@ SYSTEMS = {
     'win2k': System('Windows 2000', 'yesterdesk-win2k', 'win2k-session.json', 'assets-win2k', 'media.json', 'system32/msgina.dll', 'system32/winlogon.exe',
                     'fonts/tahoma*.ttf', 'fonts/msgothic.ttc'),
     'xp': System('Windows XP', 'yesterdesk-xp', 'session.json', 'assets', 'system32/logonui.exe', 'system32/msgina.dll', 'system32/winlogon.exe',
-                 'themes/Luna/luna.msstyles', 'pictures/*.bmp', *(f'fonts/{name}' for name in ('msgothic.ttc', 'arial*.ttf', 'tahoma*.ttf', 'framd*.ttf', 'micross.ttf'))),
+                 'cpl/logon.scr', 'themes/Luna/luna.msstyles', 'pictures/*.bmp', *(f'fonts/{name}' for name in ('msgothic.ttc', 'arial*.ttf', 'tahoma*.ttf', 'framd*.ttf', 'micross.ttf'))),
     'win7': System('Windows 7', 'yesterdesk-win7', 'win7-session.json', 'assets-win7', 'system32/authui.dll', 'system32/*/authui.dll.mui', 'system32/imageres.dll',
-                   'branding/basebrd.dll', 'pictures/user.bmp', 'fonts/*.tt?'),
+                   'shell/explorer.exe', 'branding/basebrd.dll', 'pictures/user.bmp', 'fonts/*.tt?'),
     'reactos': System('ReactOS', 'yesterdesk-reactos', 'reactos-session.json', 'assets-reactos', 'system32/msgina.dll', 'wallpaper/Nebula.bmp',
                       'fonts/tahoma*.ttf', 'fonts/DroidSansFallback.ttf'),
 }
@@ -528,7 +528,7 @@ def one_screen(server, there, name, install, picked, account, who):
     began = time.monotonic()
     command = command_of(name, install, environment) if name else None
     dock = subprocess.Popen([HERE / 'dock', 'setup' if install else name or '-', *(f'{one}={int(is_there)}' for one, is_there in there.items())],
-                            env={**environment, 'YESTERDESK_LOGO': str(LOGO)}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0, **who)
+                            env={**environment, 'YESTERDESK_LOGOS': str(STATE)}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0, **who)
     process = subprocess.Popen(command, env=environment, pass_fds=[theirs.fileno()], stdin=subprocess.DEVNULL, **who) if command else None
     theirs.close()
     listen = [ours, dock.stdout] if process else [dock.stdout]

@@ -22,12 +22,23 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 
+#include "res.h"
+
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 enum { MOST = 8, STEP = 16 /* ms between two pictures */ };
 #define GROWTH 0.7   /* an icon under the pointer is this much larger */
 
 static double size;   /* of an icon at rest */
 static int width, height, top;   /* of the strip at the bottom of the screen that the Dock has */
+
+typedef struct {   /* BITMAPINFOHEADER */
+    guint32 size;
+    gint32 width, height;
+    guint16 planes, bits;
+    guint32 compression, bytes;
+    gint32 across, down;
+    guint32 used, important;
+} BitmapHeader;
 
 /* ---- the logos, in a square of 1 ------------------------------------------------------------ */
 
@@ -97,19 +108,23 @@ static void panes(cairo_t *c, const Flag *f, double edge, double gap, const unsi
     }
 }
 
-/* The logo in the files of Windows 98 ($YESTERDESK_LOGO), or NULL. */
-static cairo_surface_t *real_flag(void)
+/* The file NAME of the login screen's own copies of Windows files, or NULL. */
+static char *copy_of(const char *name)
 {
-    static cairo_surface_t *flag;
-    static int tried;
-    const char *file = getenv("YESTERDESK_LOGO");
-    if (tried++ || !file)
-        return flag;
-    GdkPixbuf *given = gdk_pixbuf_new_from_file(file, NULL), *pixbuf = given ? gdk_pixbuf_add_alpha(given, FALSE, 0, 0, 0) : NULL;
+    const char *folder = getenv("YESTERDESK_LOGOS");
+    return folder ? g_build_filename(folder, name, NULL) : NULL;
+}
+
+/* The logo in the files of Windows 98, or NULL. */
+static cairo_surface_t *real_98(void)
+{
+    char *file = copy_of("logo.gif");
+    GdkPixbuf *given = file ? gdk_pixbuf_new_from_file(file, NULL) : NULL, *pixbuf = given ? gdk_pixbuf_add_alpha(given, FALSE, 0, 0, 0) : NULL;
+    g_free(file);
     if (!pixbuf)
         return NULL;
     int w = gdk_pixbuf_get_width(pixbuf), h = gdk_pixbuf_get_height(pixbuf);
-    flag = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    cairo_surface_t *flag = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
     for (int y = 0; y < h; y++) {
         const guchar *from = gdk_pixbuf_get_pixels(pixbuf) + y * gdk_pixbuf_get_rowstride(pixbuf);
         unsigned *to = (unsigned *)(cairo_image_surface_get_data(flag) + y * cairo_image_surface_get_stride(flag));
@@ -124,6 +139,92 @@ static cairo_surface_t *real_flag(void)
     cairo_surface_mark_dirty(flag);
     g_object_unref(given), g_object_unref(pixbuf);
     return flag;
+}
+
+/* The W x H pixels at X, Y of bitmap NUMBER in FILE, or NULL if it is not one of FULL_W x FULL_H. */
+static cairo_surface_t *bitmap(const char *name, guint32 number, int full_w, int full_h, int x0, int y0, int w, int h)
+{
+    char *file = copy_of(name);
+    Resources *resources = file ? res_open(file) : NULL;
+    gsize length = 0;
+    const guint8 *data = resources ? res_find(resources, RT_BITMAP, number, &length) : NULL;
+    cairo_surface_t *s = NULL;
+    BitmapHeader head;
+    g_free(file);
+    if (data && length > sizeof head) {
+        memcpy(&head, data, sizeof head);
+        gsize colors = head.bits == 8 ? head.used ? head.used : 256 : 0, line = ((gsize)full_w * head.bits / 8 + 3) & ~(gsize)3;
+        if (head.size == sizeof head && head.width == full_w && head.height == full_h && !head.compression && (head.bits == 8 || head.bits == 32) &&
+            colors <= 256 && length >= sizeof head + colors * 4 + line * full_h) {
+            s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+            for (int y = 0; y < h; y++) {
+                const guint8 *from = data + sizeof head + colors * 4 + line * (full_h - 1 - y0 - y);
+                unsigned *to = (unsigned *)(cairo_image_surface_get_data(s) + y * cairo_image_surface_get_stride(s));
+                for (int x = 0; x < w; x++)
+                    if (colors)
+                        memcpy(to + x, data + sizeof head + MIN(from[x0 + x], colors - 1) * 4, 4);
+                    else
+                        memcpy(to + x, from + (x0 + x) * 4, 4);
+            }
+        }
+    }
+    if (resources)
+        res_free(resources);
+    return s;
+}
+
+/* The flag of its logon screen saver, where it is on black. */
+static cairo_surface_t *real_xp(void)
+{
+    cairo_surface_t *s = bitmap("screens/xp/cpl/logon.scr", 201, 275, 174, 94, 0, 113, 99);
+    for (int y = 0; s && y < 99; y++) {
+        unsigned *row = (unsigned *)(cairo_image_surface_get_data(s) + y * cairo_image_surface_get_stride(s));
+        for (int x = 0; x < 113; x++) {
+            unsigned r = row[x] >> 16 & 255, g = row[x] >> 8 & 255, b = row[x] & 255, most = MAX(r, MAX(g, b)), least = MIN(r, MIN(g, b));
+            /* What is gray is the TM sign. The darkest color of the flag has about 85; less is an edge. */
+            row[x] = most - least < 12 ? 0 : MIN(most * 3, 255) << 24 | (row[x] & 0xffffff);
+        }
+    }
+    if (s)
+        cairo_surface_mark_dirty(s);
+    return s;
+}
+
+/* The Start button, without the light that it throws on the taskbar around it. */
+static cairo_surface_t *real_7(void)
+{
+    cairo_surface_t *s = bitmap("screens/win7/shell/explorer.exe", 6804, 106, 318, 21, 23, 64, 64);
+    if (!s)
+        return NULL;
+    cairo_surface_mark_dirty(s);
+    cairo_t *c = cairo_create(s);
+    cairo_rectangle(c, 0, 0, 64, 64);
+    cairo_new_sub_path(c);
+    cairo_arc(c, 32, 32, 32, 0, 2 * M_PI);
+    cairo_set_fill_rule(c, CAIRO_FILL_RULE_EVEN_ODD);
+    cairo_set_operator(c, CAIRO_OPERATOR_DEST_OUT);
+    cairo_fill(c);
+    cairo_destroy(c);
+    return s;
+}
+
+/* Paints what FIND finds, as large as fits; false when it is not there. */
+static int paint_real(cairo_t *c, cairo_surface_t *(*find)(void), double x, double y, double largest)
+{
+    cairo_surface_t *s = find();
+    if (!s)
+        return 0;
+    int w = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s);
+    double scale = largest / MAX(w, h);
+    cairo_save(c);
+    cairo_translate(c, x + (largest - w * scale) / 2, y);
+    cairo_scale(c, scale, scale);
+    cairo_set_source_surface(c, s, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(c), CAIRO_FILTER_BEST);
+    cairo_paint(c);
+    cairo_restore(c);
+    cairo_surface_destroy(s);
+    return 1;
 }
 
 /* A piece of the same logo, in its pixels: ROUND is how much its edges bend. */
@@ -160,19 +261,12 @@ static void drawn_flag(cairo_t *c)
 /* The flag up to Windows 2000, and which of them it is. */
 static void old_flag(cairo_t *c, const char *version)
 {
-    cairo_surface_t *real = real_flag();
-    cairo_save(c);
-    if (real) {
-        double across = 1. / MAX(cairo_image_surface_get_width(real), cairo_image_surface_get_height(real));
-        cairo_scale(c, across, across);
-        cairo_set_source_surface(c, real, 0, 0);
-        cairo_pattern_set_filter(cairo_get_source(c), CAIRO_FILTER_BEST);
-        cairo_paint(c);
-    } else {
+    if (!paint_real(c, real_98, 0, 0, 1)) {
+        cairo_save(c);
         cairo_scale(c, 1 / 233., 1 / 233.);
         drawn_flag(c);
+        cairo_restore(c);
     }
-    cairo_restore(c);
     cairo_select_font_face(c, "Arial", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(c, .24);
     cairo_move_to(c, .02, .97);
@@ -199,6 +293,8 @@ static void logo_xp(cairo_t *c)
 {
     static const unsigned colors[4][3] = {{0xe2501c, 0xff8a4a, 0xc62f0a}, {0x6bb51c, 0x9be04a, 0x3f8a0c}, {0x4a6ff0, 0xa3b8ff, 0x2c48cf}, {0xe8b400, 0xffdf5a, 0xc98d00}};
     Flag f = {.1, .12, .8, .76, .2, .09}, shadow = f;
+    if (paint_real(c, real_xp, .02, .06, .96))
+        return;
     shadow.x += .018, shadow.y += .022;
     for (int i = 0; i < 4; i++) {
         double x0 = i % 2 ? .525 : 0, y0 = i / 2 ? .525 : 0;
@@ -243,6 +339,8 @@ static void logo_7(cairo_t *c)
 {
     static const unsigned colors[4][3] = {{0xe0571f, 0xf8b04a, 0xb9301a}, {0x86b93c, 0xcfe39a, 0x3f8436}, {0x3f9ad6, 0xaadcf5, 0x1a5fa8}, {0xfbb62a, 0xffeaa0, 0xe68a10}};
     Flag f = {.24, .26, .52, .48, .13, .09};
+    if (paint_real(c, real_7, .02, .02, .96))
+        return;
     ball(c, 0x16dcff, 0x0a3a66);
     gloss(c);
     cloth(c, &f, -.03, -.03, 1.03, 1.03);

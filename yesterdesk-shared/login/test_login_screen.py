@@ -380,6 +380,8 @@ def case_xp():
     assert not run('pgrep', '-r', 'R,S,D', '-u', 'yesterdesk-dm') and not Path('/run/yesterdesk-dm/drive').is_mount()
     leave('tester')
     screen('logonui.exe')  # the one that was used last
+    run('pkill', '-KILL', '-u', 'yesterdesk-dm', '-f', 'logonui.exe')  # a crash: the drawn one comes
+    screen('xp-greeter')
 
 
 def case_empty():

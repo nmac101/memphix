@@ -1,0 +1,225 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: where popup menus open, how wide they are, and grayed bitmaps
+
+Windows behavior, measured on Windows 7 SP1:
+- A menu that does not fit below its point opens above it, if it fits there.
+- A point outside the work area (on the taskbar) lets the menu cover all of the
+  screen. TPM_WORKAREA keeps it in the work area.
+- In a themed menu, an item with a bitmap asks for 14 pixels less than the
+  longest text until then, and its bitmap replaces the check mark's size.
+- A grayed item's alpha bitmap is drawn in grays at 40 %. The weights for red
+  and blue are swapped.
+Wine before: the menu slid up to fit and never covered the taskbar,
+TPM_WORKAREA ended the menu (it has the value of TF_ENDMENU), the desktop's menu
+was 14 pixels too wide, and the grayed bitmap kept its colors.
+Evidence: tests/menu-place.c (84 places) and tests/menu-width.c give the same
+lines on Windows 7 SP1; Microsoft's page on CalculatePopupWindowPosition.
+Scope: all programs; sizes in themed menus and grayed bitmaps, the Windows 7 session.
+---
+diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
+--- a/dlls/win32u/menu.c
++++ b/dlls/win32u/menu.c
+@@ -2033,6 +2033,8 @@ static BOOL xp_popup_menus(void)
+  * items fill the bar's height from its top. */
+ #define THEME_TAB_GAP  33
+ #define THEME_TEXT_END 19
++/* an item with a bitmap asks for so much less width than the longest text until then, as measured on Windows 7 */
++#define THEME_BITMAP_GAIN 14
+ 
+ static struct menu_theme_metrics menu_theme;
+ static BOOL menu_theme_active;
+@@ -2103,16 +2105,16 @@ static void draw_menu_part( HWND hwnd, HDC hdc, int part, int state, const RECT
+     KeUserModeCallback( NtUserMenuTheme, &params, sizeof(params), &ret_ptr, &ret_len );
+ }
+ 
+-/* the check mark column: as wide as the check background, or the widest item bitmap */
++/* the check mark column: as wide as the widest check mark or bitmap (calc_popup_menu_size) */
+ static int theme_check_width( const struct menu *menu )
+ {
+-    return max( menu_theme.check.cx, (int)menu->textOffset ) + menu_theme.check_margins.left +
++    return menu->textOffset + menu_theme.check_margins.left +
+            menu_theme.check_margins.right;
+ }
+ 
+ static int theme_check_height( const struct menu_item *item )
+ {
+-    return max( menu_theme.check.cy, item->hbmpItem ? item->bmpsize.cy : 0 ) +
++    return (item->hbmpItem ? item->bmpsize.cy : menu_theme.check.cy) +
+            menu_theme.check_margins.top + menu_theme.check_margins.bottom;
+ }
+ 
+@@ -2528,6 +2530,35 @@ static BOOL menu_bitmap_has_alpha( HBITMAP bmp )
+     return FALSE;
+ }
+ 
++/* A bitmap of a grayed item, as Windows 7 draws it: in grays, at 40 %. Its weights for red and blue are swapped. */
++static void draw_grayed_alpha_bitmap( HDC hdc, int x, int y, int width, int height, HBITMAP bmp )
++{
++    BITMAPINFO info = { .bmiHeader = { .biSize = sizeof(info.bmiHeader), .biPlanes = 1, .biBitCount = 32 } };
++    HDC mem_hdc = NtGdiCreateCompatibleDC( hdc );
++    DIBSECTION dib;
++    DWORD *bits;
++    HBITMAP gray;
++    int i;
++
++    NtGdiExtGetObjectW( bmp, sizeof(dib), &dib );
++    info.bmiHeader.biWidth = dib.dsBm.bmWidth;
++    info.bmiHeader.biHeight = dib.dsBmih.biHeight;
++    if ((gray = NtGdiCreateDIBSection( hdc, 0, 0, &info, DIB_RGB_COLORS, 0, 0, 0, (void **)&bits )))
++    {
++        for (i = 0; i < dib.dsBm.bmWidth * abs( dib.dsBm.bmHeight ); i++)
++        {
++            DWORD c = ((DWORD *)dib.dsBm.bmBits)[i];
++            BYTE level = (((c >> 16) & 0xff) * 114 + ((c >> 8) & 0xff) * 587 + (c & 0xff) * 299) / 1000;
++            bits[i] = (c & 0xff000000) | level * 0x010101;
++        }
++        NtGdiSelectBitmap( mem_hdc, gray );
++        NtGdiAlphaBlend( hdc, x, y, width, height, mem_hdc, 0, 0, width, height,
++                         MAKEFOURCC( AC_SRC_OVER, 0, 102, AC_SRC_ALPHA ), 0 );
++    }
++    NtGdiDeleteObjectApp( mem_hdc );
++    NtGdiDeleteObjectApp( gray );
++}
++
+ static void draw_bitmap_item( HWND hwnd, HDC hdc, struct menu_item *item, const RECT *rect,
+                               struct menu *menu, HWND owner, UINT odaction )
+ {
+@@ -2668,8 +2699,9 @@ got_bitmap:
+     if (!IS_MAGIC_BITMAP(bmp_to_draw) && menu_bitmap_has_alpha( bmp ))
+     {
+         int width = min( w, bm.bmWidth ), height = min( h, bm.bmHeight );
+-        NtGdiAlphaBlend( hdc, left, top, width, height, mem_hdc, 0, 0, width, height,
+-                         MAKEFOURCC( AC_SRC_OVER, 0, 255, AC_SRC_ALPHA ), 0 );
++        if (item->fState & MF_GRAYED) draw_grayed_alpha_bitmap( hdc, left, top, width, height, bmp );
++        else NtGdiAlphaBlend( hdc, left, top, width, height, mem_hdc, 0, 0, width, height,
++                              MAKEFOURCC( AC_SRC_OVER, 0, 255, AC_SRC_ALPHA ), 0 );
+         NtGdiDeleteObjectApp( mem_hdc );
+         return;
+     }
+@@ -3519,7 +3551,7 @@ HWND is_menu_active(void)
+ static void calc_popup_menu_size( struct menu *menu, UINT max_height )
+ {
+     BOOL textandbmp = FALSE, multi_col = FALSE;
+-    int org_x, org_y, max_tab, max_tab_width;
++    int org_x, org_y, max_tab, max_tab_width, theme_tab;
+     struct menu_item *item;
+     UINT start, i;
+     HDC hdc;
+@@ -3542,9 +3574,13 @@ static void calc_popup_menu_size( struct menu *menu, UINT max_height )
+         for (i = 0, item = menu->items; i < menu->nItems; i++, item++)
+         {
+             SIZE size;
+-            if (!item->hbmpItem || (item->fType & (MF_OWNERDRAW | MF_SEPARATOR))) continue;
+-            get_bitmap_item_size( item, &size, menu->hwndOwner );
+-            item->bmpsize = size;
++            if (item->fType & (MF_OWNERDRAW | MF_SEPARATOR)) continue;
++            size = menu_theme.check;
++            if (item->hbmpItem)
++            {
++                get_bitmap_item_size( item, &size, menu->hwndOwner );
++                item->bmpsize = size;
++            }
+             menu->textOffset = max( menu->textOffset, size.cx );
+         }
+     }
+@@ -3557,7 +3593,7 @@ static void calc_popup_menu_size( struct menu *menu, UINT max_height )
+             org_x += MENU_COL_SPACE;
+         org_y = menu->items_rect.top;
+ 
+-        max_tab = max_tab_width = 0;
++        max_tab = max_tab_width = theme_tab = 0;
+         /* Parse items until column break or end of menu */
+         for (i = start; i < menu->nItems; i++, item++)
+         {
+@@ -3568,16 +3604,19 @@ static void calc_popup_menu_size( struct menu *menu, UINT max_height )
+             }
+ 
+             calc_menu_item_size( hdc, item, menu->hwndOwner, org_x, org_y, FALSE, menu );
+-            menu->items_rect.right = max( menu->items_rect.right, item->rect.right );
++            if (!item->xTab || !themed_menus()) menu->items_rect.right = max( menu->items_rect.right, item->rect.right );
+             org_y = item->rect.bottom;
+             if (IS_STRING_ITEM( item->fType ) && item->xTab)
+             {
+                 max_tab = max( max_tab, item->xTab );
+                 max_tab_width = max( max_tab_width, item->rect.right-item->xTab );
++                theme_tab = max( theme_tab, max_tab - (item->hbmpItem ? THEME_BITMAP_GAIN : 0) );
+             }
+             if (item->text && item->hbmpItem) textandbmp = TRUE;
+         }
+ 
++        if (themed_menus()) max_tab = theme_tab;
++
+         /* Finish the column (set all items to the largest width found) */
+         menu->items_rect.right = max( menu->items_rect.right, max_tab + max_tab_width );
+         for (item = &menu->items[start]; start < i; start++, item++)
+@@ -3629,7 +3668,7 @@ static BOOL show_popup( HWND owner, HMENU hmenu, UINT id, UINT flags,
+     struct menu *menu;
+     MONITORINFO info;
+     UINT max_height;
+-    RECT rect;
++    RECT rect, area;
+ 
+     TRACE( "owner=%p hmenu=%p id=0x%04x x=0x%04x y=0x%04x xa=0x%04x ya=0x%04x\n",
+            owner, hmenu, id, x, y, xanchor, yanchor );
+@@ -3647,7 +3686,10 @@ static BOOL show_popup( HWND owner, HMENU hmenu, UINT id, UINT flags,
+     SetRect( &rect, x, y, x, y );
+     info = monitor_info_from_rect( rect, get_thread_dpi() );
+ 
+-    max_height = info.rcWork.bottom - info.rcWork.top;
++    /* beside the work area (on the taskbar), a menu may cover all of the screen */
++    area = (flags & TPM_WORKAREA) || PtInRect( &info.rcWork, (POINT){ x, y } ) ? info.rcWork : info.rcMonitor;
++
++    max_height = area.bottom - area.top;
+     if (menu->cyMax) max_height = min( max_height, menu->cyMax );
+     calc_popup_menu_size( menu, max_height );
+ 
+@@ -3660,19 +3702,22 @@ static BOOL show_popup( HWND owner, HMENU hmenu, UINT id, UINT flags,
+     if (flags & TPM_BOTTOMALIGN) y -= menu->Height;
+     if (flags & TPM_VCENTERALIGN) y -= menu->Height / 2;
+ 
+-    if (x + menu->Width > info.rcWork.right)
++    if (x + menu->Width > area.right)
+     {
+         if (xanchor && x >= menu->Width - xanchor) x -= menu->Width - xanchor;
+-        if (x + menu->Width > info.rcWork.right) x = info.rcWork.right - menu->Width;
++        if (x + menu->Width > area.right) x = area.right - menu->Width;
+     }
+-    if (x < info.rcWork.left) x = info.rcWork.left;
++    if (x < area.left) x = area.left;
+ 
+-    if (y + menu->Height > info.rcWork.bottom)
++    if (y + menu->Height > area.bottom)
+     {
+         if (yanchor && y >= menu->Height + yanchor) y -= menu->Height + yanchor;
+-        if (y + menu->Height > info.rcWork.bottom) y = info.rcWork.bottom - menu->Height;
++        /* a menu that does not fit below its point opens above it */
++        else if (!yanchor && !(flags & (TPM_VCENTERALIGN | TPM_BOTTOMALIGN)) && y - menu->Height >= area.top)
++            y -= menu->Height;
++        if (y + menu->Height > area.bottom) y = area.bottom - menu->Height;
+     }
+-    if (y < info.rcWork.top) y = info.rcWork.top;
++    if (y < area.top) y = area.top;
+ 
+     /* beside TPMPARAMS' rectangle, by the rules of user32's CalculatePopupWindowPosition */
+     if (exclude && x < exclude->right && exclude->left < x + menu->Width &&
+@@ -3689,8 +3734,8 @@ static BOOL show_popup( HWND owner, HMENU hmenu, UINT id, UINT flags,
+             {
+                 int new_x = across[i ^ !!(flags & TPM_RIGHTALIGN)], new_y = down[i ^ !!(flags & TPM_BOTTOMALIGN)];
+ 
+-                if (vertical && new_y >= info.rcWork.top && new_y + menu->Height <= info.rcWork.bottom) y = new_y;
+-                else if (!vertical && new_x >= info.rcWork.left && new_x + menu->Width <= info.rcWork.right) x = new_x;
++                if (vertical && new_y >= area.top && new_y + menu->Height <= area.bottom) y = new_y;
++                else if (!vertical && new_x >= area.left && new_x + menu->Width <= area.right) x = new_x;
+                 else continue;
+                 break;
+             }
+@@ -5207,7 +5252,8 @@ BOOL WINAPI NtUserTrackPopupMenuEx( HMENU handle, UINT flags, INT x, INT y, HWND
+                                  get_class_long( hwnd, GCL_STYLE, FALSE ));
+ 
+         if (show_popup( hwnd, handle, 0, flags, x, y, 0, 0, params ? &params->rcExclude : NULL ))
+-            ret = track_menu( handle, flags | TPM_POPUPMENU, 0, 0, hwnd,
++            /* TPM_WORKAREA has the value of TF_ENDMENU */
++            ret = track_menu( handle, (flags & ~TPM_WORKAREA) | TPM_POPUPMENU, 0, 0, hwnd,
+                               params ? &params->rcExclude : NULL );
+         exit_tracking( hwnd, TRUE );
+ 

@@ -1,0 +1,25 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] control: "control folders" opens Folder Options
+
+Windows behavior: as Options_RunDLL 0 of shell32.
+Wine before: nothing opened.
+Evidence: the command on Windows 7 SP1.
+Scope: external-shell sessions.
+---
+diff --git a/programs/control/control.c b/programs/control/control.c
+--- a/programs/control/control.c
++++ b/programs/control/control.c
+@@ -303,6 +303,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpszCmdLine, INT nC
+         launch_system_page();
+     if (!lstrcmpiW(lpszCmdLine, L"PORTS"))
+         launch(L"sysdm.cpl,,1");
++    if (yesterdesk_nt_external_shell() && !lstrcmpiW(lpszCmdLine, L"FOLDERS"))
++    {
++        WCHAR command[] = L"rundll32.exe shell32.dll,Options_RunDLL 0";
++        STARTUPINFOW startup = { sizeof(startup) };
++        PROCESS_INFORMATION process;
++        ExitProcess(!CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process));
++    }
+     if (!lstrcmpiW(lpszCmdLine, L"PRINTERS"))
+     {
+         if (shell_folders()) launch_folder(CONTROL_PANEL L"\\::{2227A280-3AEA-1069-A2DE-08002B30309D}");

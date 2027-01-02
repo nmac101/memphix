@@ -639,3 +639,16 @@ window/hide-keyboard-cues.patch
 theme/comctl32-start-label-place.patch
 text-gdi/win32u-cleartype-hinting.patch
 text-gdi/win32u-simulated-styles.patch
+wine-fixes/ntdll-library-references-while-unloading.patch
+wine-fixes/user32-shell-font-dialogs.patch
+win7-shell/user32-win7-message-box-width.patch
+shell-base/ntdll-external-locale-data.patch
+shell-base/kernelbase-external-system-messages.patch
+controls/comctl32-property-sheet-gap-and-title.patch
+controls/comctl32-link-color.patch
+win7-control-panel/control-folders.patch
+wine-fixes/rundll32-error-boxes.patch
+wine-fixes/winver-title.patch
+theme/win32u-popup-menu-place-and-width.patch
+text-gdi/win32u-win7-text-advance.patch
+wine-fixes/riched20-set-rect-and-caret.patch

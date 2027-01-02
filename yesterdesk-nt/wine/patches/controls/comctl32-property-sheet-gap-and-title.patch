@@ -1,0 +1,77 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] comctl32: the title and the button row of property sheets
+
+Windows behavior: the title is "Mouse Properties", and the space between the
+pages and the buttons is that of the sheet's template, in rounded dialog units.
+Wine before: "Properties for Mouse", and the buttons some pixels lower.
+Evidence: the Mouse dialog of Windows 7 SP1.
+Scope: all programs.
+---
+diff --git a/dlls/comctl32/propsheet.c b/dlls/comctl32/propsheet.c
+--- a/dlls/comctl32/propsheet.c
++++ b/dlls/comctl32/propsheet.c
+@@ -1227,11 +1227,19 @@ static BOOL PROPSHEET_AdjustSize(HWND hwndDlg, PropSheetInfo* psInfo)
+   PADDING_INFO padding = PROPSHEET_GetPaddingInfo(hwndDlg);
+   RECT units;
+   LONG style;
++  /* The template's tab control and, 4 units below it, its buttons: rounding
++   * makes this gap a pixel smaller than the margins with some fonts. */
++  RECT tab = { 0, 4, 0, 114 }, buttons = { 0, 122, 0, 0 };
++  int gap;
+ 
+   /* Get the height of buttons */
+   GetClientRect(hwndButton, &rc);
+   buttonHeight = rc.bottom;
+ 
++  MapDialogRect(hwndDlg, &tab);
++  MapDialogRect(hwndDlg, &buttons);
++  gap = buttons.top - tab.top - tab.bottom;
++
+   /*
+    * Biggest page size.
+    */
+@@ -1275,7 +1283,7 @@ static BOOL PROPSHEET_AdjustSize(HWND hwndDlg, PropSheetInfo* psInfo)
+   TRACE("tab client rc %s\n", wine_dbgstr_rect(&rc));
+ 
+   rc.right += (padding.x * 2);
+-  rc.bottom += buttonHeight + (3 * padding.y);
++  rc.bottom += buttonHeight + (2 * padding.y) + gap;
+ 
+   style = GetWindowLongW(hwndDlg, GWL_STYLE);
+   if (!(style & WS_CHILD))
+diff --git a/po/de.po b/po/de.po
+--- a/po/de.po
++++ b/po/de.po
+@@ -430,7 +430,7 @@ msgstr "Stunden"
+ 
+ #: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+ msgid "Properties for %s"
+-msgstr "Eigenschaften für %s"
++msgstr "Eigenschaften von %s"
+ 
+ #: dlls/comctl32/comctl32.rc:73 dlls/comdlg32/comdlg32.rc:265
+ #: dlls/desk.cpl/desk.rc:41
+diff --git a/po/en.po b/po/en.po
+--- a/po/en.po
++++ b/po/en.po
+@@ -423,7 +423,7 @@ msgstr "hours"
+ 
+ #: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+ msgid "Properties for %s"
+-msgstr "Properties for %s"
++msgstr "%s Properties"
+ 
+ #: dlls/comctl32/comctl32.rc:73 dlls/comdlg32/comdlg32.rc:265
+ #: dlls/desk.cpl/desk.rc:41
+diff --git a/po/en_US.po b/po/en_US.po
+--- a/po/en_US.po
++++ b/po/en_US.po
+@@ -423,7 +423,7 @@ msgstr "hours"
+ 
+ #: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+ msgid "Properties for %s"
+-msgstr "Properties for %s"
++msgstr "%s Properties"
+ 
+ #: dlls/comctl32/comctl32.rc:73 dlls/comdlg32/comdlg32.rc:265
+ #: dlls/desk.cpl/desk.rc:41

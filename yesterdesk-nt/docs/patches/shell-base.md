@@ -478,3 +478,23 @@ user32, winex11: a program can refuse the session's screen saver, and start it.
 Before: the session started the screen saver without asking, also over a film.
 
 Evidence: `tests/saver-question.sh`, `tests/screen_guard.py`.
+
+## `ntdll-external-locale-data`
+
+Scope: a prefix that has the file
+
+ntdll: the regional data comes from `yesterdesk-locale.nls` in the prefix, if it is there. Setup makes that file from the user's own `locale.nls` (`w4w/internal/regional`).
+
+Before: Wine's own data, from the CLDR. Almost every locale had other dates, day names or separators than Windows.
+
+Evidence: 17 values of 206 locales are the same as on Windows 7 SP1.
+
+## `kernelbase-external-system-messages`
+
+Scope: `YESTERDESK_NT_SHELL=win7`, and the XP session
+
+kernelbase: the system's error messages are those of the user's own Windows. Setup copies them to `messages.dll` (from `kernel32.dll`) and `netmsg.dll` in `C:\w7` or `C:\xp`.
+
+Before: Wine's own sentences, for example "Module not found." in place of "The specified module could not be found.", and no network messages.
+
+Evidence: 3844 of 3846 messages are the same as on Windows 7 SP1. The other two (15023, 15024) show `%1!s!` in place of `%1`, only with `FORMAT_MESSAGE_IGNORE_INSERTS`.

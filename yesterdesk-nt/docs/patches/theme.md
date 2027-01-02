@@ -299,3 +299,18 @@ Scope: buttons with the theme class of the Start button
 comctl32_v6: puts XP's Start label one pixel further left.
 
 Evidence: comparison with a screenshot of Windows XP.
+
+## `win32u-popup-menu-place-and-width`
+
+Scope: every program (no opt-in); the sizes in themed menus and the grayed bitmaps in the Windows 7 session
+
+win32u: popup menus open where Windows opens them, and themed ones have its width.
+
+- A menu that does not fit below its point opens above it, if it fits there.
+- A menu that is opened on the taskbar may cover it. `TPM_WORKAREA` keeps it in the work area.
+- An item with a bitmap asks for 14 pixels less width than the longest text until then. Its bitmap replaces the size of the check mark.
+- The bitmap of a grayed item is gray, at 40 %.
+
+Before: the menu slid up to fit and never covered the taskbar, `TPM_WORKAREA` ended the menu at once, the desktop's menu was 14 pixels too wide, and "Empty Recycle Bin" kept a colored icon when it was grayed.
+
+Evidence: `tests/menu-place.c` (84 places) and `tests/menu-width.c` give the same lines on Windows 7 SP1.

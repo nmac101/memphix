@@ -1,0 +1,73 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] rundll32: say when the library or its function is missing
+
+Windows behavior: a message box names the library and the reason.
+Wine before: only a line in the log.
+Change: Windows 7's sentences, and XP's in the older sessions.
+Evidence: both boxes on Windows 7 SP1. XP's sentences are not compared.
+Scope: external-shell sessions.
+---
+diff --git a/programs/rundll32/rundll32.c b/programs/rundll32/rundll32.c
+--- a/programs/rundll32/rundll32.c
++++ b/programs/rundll32/rundll32.c
+@@ -525,10 +525,31 @@ static void console_properties( const WCHAR *args )
+     SendMessageW( window, WM_CONSOLE_PROPERTIES_END, 0, 0 );
+ }
+ 
++/* Windows tells the user when the library or its function is missing. The sentences are those of Windows 7
++ * and, for the older shells, of XP; the reason comes from the system in the user's language. */
++static void show_error( const WCHAR *dll, const WCHAR *entry, DWORD error )
++{
++    BOOL win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
++    const WCHAR *args[] = { dll };
++    WCHAR reason[512] = L"", text[1024];
++
++    if (!yesterdesk_nt_external_shell()) return;  /* only in a session: setup runs unattended */
++    if (entry) swprintf( text, ARRAY_SIZE(text), L"Error in %.260s\nMissing entry: %.260s", dll, entry );
++    else
++    {
++        FormatMessageW( FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ARGUMENT_ARRAY, NULL, error, 0,
++                        reason, ARRAY_SIZE(reason), (va_list *)args );
++        swprintf( text, ARRAY_SIZE(text), win7 ? L"There was a problem starting %.260s\n\n%s"
++                                               : L"Error loading %.260s\n\n%s", dll, reason );
++    }
++    MessageBoxW( NULL, text, win7 ? L"RunDLL" : L"RUNDLL", MB_OK | MB_ICONERROR );
++}
++
+ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE hOldInstance, LPWSTR szCmdLine, int nCmdShow)
+ {
+     HWND hWnd;
+     LPWSTR szDllName, szEntryPoint, args;
++    DWORD load_error;
+     void *entry_point = NULL;
+     BOOL unicode = FALSE, win16 = FALSE;
+     HMODULE hDll, hCtx;
+@@ -572,6 +593,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE hOldInstance, LPWSTR szCmdLine
+ 
+     /* Load the library */
+     hDll=LoadLibraryW(szDllName);
++    load_error = GetLastError();
+     if (hDll) entry_point = get_entry_point32( hDll, szEntryPoint, &unicode );
+     else
+     {
+@@ -588,8 +610,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE hOldInstance, LPWSTR szCmdLine
+             HINSTANCE16 dll = load_dll16( szDllName );
+             if (dll <= 32)
+             {
+-                /* Windows has a MessageBox here... */
+                 WINE_ERR("Unable to load %s\n",wine_dbgstr_w(szDllName));
++                show_error( szDllName, NULL, load_error );
+                 return 0;
+             }
+             win16 = TRUE;
+@@ -603,9 +625,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE hOldInstance, LPWSTR szCmdLine
+ 
+     if (!entry_point)
+     {
+-        /* Windows has a MessageBox here... */
+         WINE_ERR( "Unable to find the entry point %s in %s\n",
+                   wine_dbgstr_w(szEntryPoint), wine_dbgstr_w(szDllName) );
++        show_error( szDllName, hDll ? szEntryPoint : NULL, load_error );
+         return 0;
+     }
+ 

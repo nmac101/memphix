@@ -198,3 +198,13 @@ Before: simulated italic leaned by 0.25 of the height. In the Windows 7 session,
 Windows: simulated italic leans by 20 degrees: each row moves by 0.342 of its height. Simulated bold is one pixel wider at every size.
 
 Evidence: Tahoma in italic differs from Windows 7 SP1 by 3 % of its ink (53 % before). The lean was measured with ClearType; standard text uses the same one.
+
+## `win32u-win7-text-advance`
+
+Scope: `YESTERDESK_NT_SHELL=win7`
+
+win32u: the width of a letter is rounded as on Windows 7: to 1/64 pixel, and then to pixels. Fonts whose header says that instructions never alter a width (Consolas) are rounded once.
+
+Before: every font was rounded once, as on XP (`win32u-external-mono-text-advance`).
+
+Evidence: 62 letters of 12 fonts in 16 sizes. With ClearType, 32 widths differ from Windows 7 SP1, 523 before.

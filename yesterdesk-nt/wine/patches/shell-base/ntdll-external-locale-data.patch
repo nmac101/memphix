@@ -1,0 +1,33 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] ntdll: use the regional data that setup took from the user's Windows
+
+Purpose: dates, times, numbers and names are written as in Windows.
+Wine before: its data comes from the CLDR and differs from Windows in almost
+every locale.
+Change: load yesterdesk-locale.nls from the prefix if it is there. w4w
+(internal/regional) makes it from the user's own locale.nls.
+Evidence: 17 values of 206 locales are the same as on Windows 7 SP1.
+Scope: a prefix that has the file.
+---
+diff --git a/dlls/ntdll/unix/env.c b/dlls/ntdll/unix/env.c
+--- a/dlls/ntdll/unix/env.c
++++ b/dlls/ntdll/unix/env.c
+@@ -2271,9 +2271,17 @@ NTSTATUS WINAPI NtInitializeNlsFiles( void **ptr, LCID *lcid, LARGE_INTEGER *siz
+     SIZE_T mapsize;
+     NTSTATUS status;
+ 
+-    if (asprintf( &path, "%s/nls/locale.nls", dir ) == -1) return STATUS_NO_MEMORY;
++    /* yesterdesk-nt: the prefix's own, with the regional formats of the Windows
++     * whose shell it runs (w4w, internal/regional) */
++    if (asprintf( &path, "%s/yesterdesk-locale.nls", config_dir ) == -1) return STATUS_NO_MEMORY;
+     status = open_nls_data_file( path, system_dir, &file );
+     free( path );
++    if (status)
++    {
++        if (asprintf( &path, "%s/nls/locale.nls", dir ) == -1) return STATUS_NO_MEMORY;
++        status = open_nls_data_file( path, system_dir, &file );
++        free( path );
++    }
+     if (!status)
+     {
+         status = NtCreateSection( &handle, SECTION_MAP_READ, NULL, NULL, PAGE_READONLY, SEC_COMMIT, file );

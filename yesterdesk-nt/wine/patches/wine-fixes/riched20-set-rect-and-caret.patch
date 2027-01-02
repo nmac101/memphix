@@ -1,0 +1,52 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] riched20: EM_SETRECT does not add the selection bar, and moves the caret
+
+Windows behavior, measured on Windows 7 SP1 with RichEdit20W: after EM_SETRECT
+the text starts at the left edge of the rectangle, also with ES_SELECTIONBAR.
+The caret follows.
+Wine before: the text started 8 pixels further right, and the caret stayed at
+the old place until something was typed (a new document in WordPad).
+Evidence: tests/richedit-rect.c on Windows 7 SP1 and in the session.
+Scope: all programs.
+---
+diff --git a/dlls/riched20/txthost.c b/dlls/riched20/txthost.c
+--- a/dlls/riched20/txthost.c
++++ b/dlls/riched20/txthost.c
+@@ -364,7 +364,12 @@ HRESULT __thiscall ITextHostImpl_TxGetClientRect( ITextHost2 *iface, RECT *rect
+         if (host->client_edge) rect->top += 1;
+         InflateRect( rect, -1, 0 );
+     }
+-    else *rect = host->set_rect;
++    else
++    {
++        *rect = host->set_rect;
++        /* The text starts at EM_SETRECT's left edge: the selection bar lies outside of it. */
++        if (host->sel_bar) rect->left -= SELECTIONBAR_WIDTH;
++    }
+ 
+     return S_OK;
+ }
+@@ -1233,6 +1238,7 @@ static LRESULT RichEditWndProc_common( HWND hwnd, UINT msg, WPARAM wparam,
+ 
+     case EM_GETRECT:
+         hr = ITextHost_TxGetClientRect( &host->ITextHost_iface, (RECT *)lparam );
++        if (host->use_set_rect) *(RECT *)lparam = host->set_rect;
+         break;
+ 
+     case EM_GETSELTEXT:
+diff --git a/dlls/riched20/txtsrv.c b/dlls/riched20/txtsrv.c
+--- a/dlls/riched20/txtsrv.c
++++ b/dlls/riched20/txtsrv.c
+@@ -485,7 +485,11 @@ HRESULT __thiscall fnTextSrv_OnTxPropertyBitsChange( ITextServices *iface, DWORD
+         repaint = TRUE;
+     }
+ 
+-    if (repaint) ME_RewrapRepaint( services->editor );
++    if (repaint)
++    {
++        ME_RewrapRepaint( services->editor );
++        update_caret( services->editor );
++    }
+ 
+     return S_OK;
+ }

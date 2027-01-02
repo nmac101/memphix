@@ -31,3 +31,23 @@ user32, comctl32: creates the controls of the XP shell with Wine's themed implem
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
 
 comctl32: matches the text position of themed check boxes and group boxes to Windows XP.
+
+## `comctl32-property-sheet-gap-and-title`
+
+Scope: every program (no opt-in)
+
+comctl32: the title of a property sheet is "Mouse Properties", and its buttons have Windows' place.
+
+Before: "Properties for Mouse", and the button row was some pixels lower.
+
+Evidence: the same dialog on Windows 7 SP1.
+
+## `comctl32-link-color`
+
+Scope: every program (no opt-in)
+
+comctl32: SysLink draws links in `COLOR_HOTLIGHT`.
+
+Before: in `COLOR_HIGHLIGHT`, the color of a selection.
+
+Evidence: Windows 7's own comctl32.dll with other system colors. XP's could not be tested, but Microsoft documents the color for links.

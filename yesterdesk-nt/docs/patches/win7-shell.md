@@ -591,3 +591,13 @@ comctl32: buttons, check boxes, radio buttons, command links and drop-down lists
 Before: the states changed at once, and the pulse and the glow ran even when animations were off.
 
 Evidence: `tests/button-fade.c`.
+
+## `user32-win7-message-box-width`
+
+Scope: `YESTERDESK_NT_SHELL=win7`
+
+user32: a Windows 7 message box is at most 276 dialog units wide, on any screen.
+
+Before: 3/8 of the screen. Text wrapped too early on a screen narrower than 1280 pixels.
+
+Evidence: measured on Windows 7 SP1 on screens 800 to 1920 pixels wide, and with four font sizes.

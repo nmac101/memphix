@@ -1,0 +1,94 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] ntdll: a library loaded again while another is unloaded takes its dependencies again
+
+Purpose: closing the Windows 7 Device Manager crashed it, and the file manager
+could crash in the same way.
+Wine before: a library whose count falls to 0 during a LdrUnloadDll stays
+loaded until the outermost one ends, but has released its dependencies. Loaded
+again in that time, it did not take them back, and its next release dropped
+them once more. devmgr.dll loads and frees SysClass.dll ten times while it is
+unloaded: SHLWAPI.dll disappeared from under mmc.exe.
+Change: a count that rises from 0 takes the dependencies again, as the release
+gives them back.
+Evidence: tests/unload-references.c fails before and passes after, in 32 and 64
+bits; a +module trace of mmc.exe. Wine's current source has the same fault.
+Scope: all programs.
+---
+diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -942,6 +942,29 @@ static NTSTATUS walk_node_dependencies( LDR_DDAG_NODE *node, void *context,
+     return status;
+ }
+ 
++/******************************************************************
++ *           MODULE_AddRefCount
++ *
++ * A module whose count fell to 0 stays loaded until the outermost LdrUnloadDll
++ * ends, and it has already released its dependencies: a new reference takes
++ * them back, or its next release drops them a second time.
++ *
++ * The loader_section must be locked while calling this function.
++ */
++static NTSTATUS MODULE_AddRefCount( LDR_DDAG_NODE *node, void *context )
++{
++    LDR_DATA_TABLE_ENTRY *mod = CONTAINING_RECORD( node->Modules.Flink, LDR_DATA_TABLE_ENTRY, NodeModuleLink );
++
++    if (mod->LoadCount == -1 || (mod->Flags & LDR_UNLOAD_IN_PROGRESS)) return STATUS_SUCCESS;
++    if (!mod->LoadCount++)
++    {
++        mod->Flags |= LDR_UNLOAD_IN_PROGRESS;  /* dependencies may form a circle */
++        walk_node_dependencies( node, context, MODULE_AddRefCount );
++        mod->Flags &= ~LDR_UNLOAD_IN_PROGRESS;
++    }
++    return STATUS_SUCCESS;
++}
++
+ /*************************************************************************
+  *		find_forwarded_export
+  *
+@@ -977,7 +1000,7 @@ static FARPROC find_forwarded_export( HMODULE module, const char *forward, LPCWS
+     if (wm->ldr.DdagNode != node_ntdll && wm->ldr.DdagNode != node_kernel32)
+     {
+         /* Prepare for the callee stealing the reference */
+-        if (!wm_loaded && wm->ldr.LoadCount != -1) wm->ldr.LoadCount++;
++        if (!wm_loaded) MODULE_AddRefCount( wm->ldr.DdagNode, NULL );
+         add_module_dependency( importer->ldr.DdagNode, wm->ldr.DdagNode );
+         if (is_dynamic && wm_loaded && process_attach( wm->ldr.DdagNode, NULL ) != STATUS_SUCCESS)
+         {
+@@ -2851,7 +2874,7 @@ static NTSTATUS load_native_dll( LPCWSTR load_path, const UNICODE_STRING *nt_nam
+ 
+     if ((*pwm = find_existing_module( module )))  /* already loaded */
+     {
+-        if ((*pwm)->ldr.LoadCount != -1) (*pwm)->ldr.LoadCount++;
++        MODULE_AddRefCount( (*pwm)->ldr.DdagNode, NULL );
+         TRACE( "found %s for %s at %p, count=%d\n",
+                debugstr_us(&(*pwm)->ldr.FullDllName), debugstr_us(nt_name),
+                (*pwm)->ldr.DllBase, (*pwm)->ldr.LoadCount);
+@@ -2892,7 +2915,7 @@ static NTSTATUS load_so_dll( LPCWSTR load_path, const UNICODE_STRING *nt_name,
+     {
+         TRACE( "Found %s at %p for builtin %s\n",
+                debugstr_w(wm->ldr.FullDllName.Buffer), wm->ldr.DllBase, debugstr_us(nt_name) );
+-        if (wm->ldr.LoadCount != -1) wm->ldr.LoadCount++;
++        MODULE_AddRefCount( wm->ldr.DdagNode, NULL );
+     }
+     else
+     {
+@@ -3661,7 +3684,7 @@ static NTSTATUS load_dll( const WCHAR *load_path, const WCHAR *libname, DWORD fl
+ 
+     if (*pwm)  /* found already loaded module */
+     {
+-        if ((*pwm)->ldr.LoadCount != -1) (*pwm)->ldr.LoadCount++;
++        MODULE_AddRefCount( (*pwm)->ldr.DdagNode, NULL );
+ 
+         TRACE("Found %s for %s at %p, count=%d\n",
+               debugstr_w((*pwm)->ldr.FullDllName.Buffer), debugstr_w(libname),
+@@ -3901,7 +3924,7 @@ NTSTATUS WINAPI LdrAddRefDll( ULONG flags, HMODULE module )
+         if (flags & LDR_ADDREF_DLL_PIN)
+             wm->ldr.LoadCount = -1;
+         else
+-            if (wm->ldr.LoadCount != -1) wm->ldr.LoadCount++;
++            MODULE_AddRefCount( wm->ldr.DdagNode, NULL );
+         TRACE( "(%s) ldr.LoadCount: %d\n", debugstr_w(wm->ldr.BaseDllName.Buffer), wm->ldr.LoadCount );
+     }
+     else ret = STATUS_INVALID_PARAMETER;

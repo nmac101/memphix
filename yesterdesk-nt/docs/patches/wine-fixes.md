@@ -1325,3 +1325,53 @@ win32u: a strip of a window's shape that starts and ends in the same 8 pixels ke
 Before: the strip kept the pixels after its right edge in place of its own. The tip of XP's balloons was cut out, and a mirrored triangle stood beside it.
 
 Evidence: `tests/window-shape.c` shows a triangle, and `tests/window-shape.py` compares it with the shape that the X server has.
+
+## `ntdll-library-references-while-unloading`
+
+Scope: every program (no opt-in)
+
+ntdll: a library that is loaded again while another one is being unloaded takes its dependencies again.
+
+Before: the library had already released them, and its next release dropped them a second time. The Windows 7 `devmgr.dll` loads and frees `SysClass.dll` ten times while it is unloaded, so `SHLWAPI.dll` disappeared and `mmc.exe` (Device Manager) crashed when it was closed.
+
+Evidence: `tests/unload-references.c`, and a `+module` trace of `mmc.exe`.
+
+## `user32-shell-font-dialogs`
+
+Scope: every program (no opt-in)
+
+user32: a dialog from an extended template with `DS_SHELLFONT` and the font "MS Shell Dlg" uses "MS Shell Dlg 2", which is Tahoma.
+
+Before: it used Microsoft Sans Serif. Most dialogs of Windows XP and 7 are such dialogs, for example "About Windows".
+
+Windows: an old template, or one with only `DS_SETFONT`, keeps its font.
+
+Evidence: `tests/dialog-font.c` gives the same 16 lines on Windows 7 SP1.
+
+## `rundll32-error-boxes`
+
+Scope: external-shell sessions
+
+rundll32: a message box says when the library or its function is missing.
+
+Before: only a line in the log.
+
+The first sentence is in English in every language. Setup runs without the box, because nobody is there to close it.
+
+## `winver-title`
+
+Scope: every program (no opt-in)
+
+winver: the title is "About Windows". The Windows 7 session has the real `winver.exe`.
+
+## `riched20-set-rect-and-caret`
+
+Scope: every program (no opt-in)
+
+riched20: after `EM_SETRECT` the text starts at the left edge of the rectangle, also with a selection bar, and the caret follows.
+
+Before: in WordPad, the text started 8 pixels to the right of the margin, and the caret of a new document stood at the left edge of the window.
+
+Remaining difference: Windows lays the text out for the target device (`EM_SETTARGETDEVICE`), so the spaces between its letters differ a little.
+
+Evidence: `tests/richedit-rect.c` on Windows 7 SP1 and in the session.

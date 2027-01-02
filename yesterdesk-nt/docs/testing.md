@@ -235,6 +235,10 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
   - `tests/old-https.c`: a program that knows only SSL 3 offers TLS 1.2, and WinVerifyTrust refuses a bad https certificate.
   - `tests/track-hover.c`: a request for `WM_MOUSELEAVE` keeps an earlier one for `WM_MOUSEHOVER`.
   - `tests/defer-topmost.c`: a batch of window moves makes no window topmost.
+  - `tests/unload-references.c`: a library that is loaded again while another one is unloaded keeps its dependencies. The file's head says how to build its four modules.
+  - `tests/dialog-font.c`: the font of a dialog for old and extended templates.
+  - `tests/menu-place.c`, `tests/menu-width.c`: where popup menus open and how wide they are. Run them on Windows 7 and in the session, and compare the files.
+  - `tests/richedit-rect.c`: text and caret of a rich edit control after `EM_SETRECT`. Compare it in the same way.
   - `tests/popup-exclude.c`: menus keep off the rectangle that the program names.
   - `tests/duration-format.c`, `saferi-file-type.c`: the documented examples of GetDurationFormat and SaferiIsExecutableFileType.
   - `tests/processor-speed.c`, `tests/io-counters.c`, `tests/task-manager-priority.c` with `tests/linux-threads.c`: the processor's speed, I/O counters, and priority and affinity of Linux processes.

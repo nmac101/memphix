@@ -735,3 +735,11 @@ Before: None of these classes had a device.
 Evidence: 9 devices before and 52 after on a computer with 32 processors, none twice. Listing all classes takes 5 ms the first time and 1.2 to 2.5 ms after that (0.5 ms before).
 
 The devices have no driver keys, so their Driver pages show no driver. The class names are English where the prefix has none. For Windows 7's own names and icons, add the CDROM, Processor, USB, MEDIA and Battery GUIDs to `namedClasses` in `w4w/internal/extractwin7/extractwin7.go`.
+
+## `control-folders`
+
+Scope: external-shell sessions
+
+control: `control folders` opens "Folder Options".
+
+Before: nothing opened.

@@ -1,0 +1,26 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] user32: DS_SHELLFONT dialogs use Tahoma
+
+Windows behavior: an extended template (DIALOGEX) with DS_SHELLFONT and the font
+"MS Shell Dlg", in any letter case, gets "MS Shell Dlg 2", which is Tahoma. An
+old template, or one with DS_SETFONT only, keeps its font.
+Wine before: every dialog kept "MS Shell Dlg", Microsoft Sans Serif.
+Evidence: tests/dialog-font.c on Windows 7 SP1 (16 cases) and Microsoft's page
+"About Dialog Boxes".
+Scope: all programs.
+---
+diff --git a/dlls/user32/dialog.c b/dlls/user32/dialog.c
+--- a/dlls/user32/dialog.c
++++ b/dlls/user32/dialog.c
+@@ -430,6 +430,11 @@ static LPCSTR DIALOG_ParseTemplate32( LPCSTR template, DLG_TEMPLATE * result )
+             result->faceName = p;
+             p += lstrlenW( result->faceName ) + 1;
+ 
++            /* Windows 2000 and later: an extended template with DS_SHELLFONT gets Tahoma */
++            if (result->dialogEx && (result->style & DS_SHELLFONT) == DS_SHELLFONT &&
++                !wcsicmp( result->faceName, L"MS Shell Dlg" ))
++                result->faceName = L"MS Shell Dlg 2";
++
+             TRACE(" FONT %d, %s, %d, %s\n",
+                   result->pointSize, debugstr_w( result->faceName ),
+                   result->weight, result->italic ? "TRUE" : "FALSE" );

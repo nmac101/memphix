@@ -1,0 +1,40 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: Windows 7 rounds the width of a letter as FreeType does
+
+Windows behavior: Windows 7 rounds a scaled advance to 1/64 pixel and then to
+pixels. A font whose header says that instructions never alter an advance
+(Consolas) is rounded once.
+Wine before (win32u-external-mono-text-advance): every font was rounded once, as
+measured on XP with MS UI Gothic. "C" of Arial at 9 pixels (6.4996) was 6 wide,
+not 7.
+Evidence: 62 letters of 12 fonts in 16 sizes, measured by Windows 7 SP1. With
+ClearType, 32 widths differ, 523 before.
+Scope: the Windows 7 session.
+---
+diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
+--- a/dlls/win32u/freetype.c
++++ b/dlls/win32u/freetype.c
+@@ -3368,6 +3368,7 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     FT_Matrix transform_matrices[3], *matrices = NULL;
+     BOOL vertical_metrics, xp_cleartype, external_gray = FALSE;
+     FT_Pos advance;
++    TT_Header *head;
+ 
+     TRACE("%p, %04x, %08x, %p, %08x, %p, %p\n", font, glyph, format, lpgm, buflen, buf, lpmat);
+ 
+@@ -3424,9 +3425,13 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     metrics = ft_face->glyph->metrics;
+     /* XP rounds a glyph's scaled advance once; FreeType rounds it to 26.6
+      * first and then to pixels, so 9.492 becomes 10 (MS UI Gothic's 'A' at
+-     * 15 pixels). Where hinting left the advance alone, round it as XP does. */
++     * 15 pixels). Where hinting left the advance alone, round it as XP does.
++     * Windows 7 does so only with fonts whose header says that instructions
++     * never alter an advance (bit 4 clear: Consolas), else as FreeType. */
+     if (yesterdesk_nt_external_shell() && !matrices && !vertical_metrics && FT_IS_SCALABLE( ft_face ) &&
+-        metrics.horiAdvance == ((((ft_face->glyph->linearHoriAdvance + 512) >> 10) + 32) & -64))
++        metrics.horiAdvance == ((((ft_face->glyph->linearHoriAdvance + 512) >> 10) + 32) & -64) &&
++        !(yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 &&
++          (head = pFT_Get_Sfnt_Table( ft_face, ft_sfnt_head )) && (head->Flags & 0x10)))
+         metrics.horiAdvance = ((ft_face->glyph->linearHoriAdvance + 0x8000) >> 16) << 6;
+     advance = metrics.horiAdvance;
+     /* XP measures the black box of a size that has embedded bitmaps, which it

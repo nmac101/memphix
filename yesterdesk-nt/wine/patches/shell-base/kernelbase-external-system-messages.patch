@@ -1,0 +1,61 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] kernelbase: system messages in the words of the user's Windows
+
+Windows behavior: FORMAT_MESSAGE_FROM_SYSTEM looks in kernel32's messages, and
+then in netmsg.dll's.
+Wine before: its own short sentences, such as "Module not found.", and none of
+the network's.
+Change: look first in the copies that setup makes, messages.dll and netmsg.dll
+in C:\w7 or C:\xp.
+Evidence: 3844 of 3846 messages are the same as on Windows 7 SP1.
+Scope: the Windows 7 and XP sessions.
+---
+diff --git a/dlls/kernelbase/locale.c b/dlls/kernelbase/locale.c
+--- a/dlls/kernelbase/locale.c
++++ b/dlls/kernelbase/locale.c
+@@ -5467,6 +5467,35 @@ INT WINAPI DECLSPEC_HOTPATCH FoldStringW( DWORD flags, LPCWSTR src, INT srclen,
+ }
+ 
+ 
++
++/* The system's messages in the words of the user's own Windows, from copies that setup makes: kernel32's, then
++ * the network's (netmsg.dll), in Windows' order. */
++static NTSTATUS find_windows_message( UINT lang, UINT id, const MESSAGE_RESOURCE_ENTRY **entry )
++{
++    static const WCHAR *const names[] = { L"messages.dll", L"netmsg.dll" };
++    static HMODULE modules[ARRAY_SIZE(names)];
++    enum yesterdesk_nt_shell shell = yesterdesk_nt_shell();
++    NTSTATUS status = STATUS_MESSAGE_NOT_FOUND;
++    DWORD error = GetLastError();
++    WCHAR path[32];
++    int i;
++
++    if (shell != YESTERDESK_NT_SHELL_WIN7 && shell != YESTERDESK_NT_SHELL_XP) return status;
++    for (i = 0; status && i < ARRAY_SIZE(names); i++)
++    {
++        if (!modules[i])
++        {
++            lstrcpyW( path, shell == YESTERDESK_NT_SHELL_WIN7 ? L"C:\\w7\\" : L"C:\\xp\\" );
++            lstrcatW( path, names[i] );
++            modules[i] = LoadLibraryExW( path, 0, LOAD_LIBRARY_AS_DATAFILE );
++            if (!modules[i]) modules[i] = INVALID_HANDLE_VALUE;
++        }
++        if (modules[i] != INVALID_HANDLE_VALUE) status = RtlFindMessage( modules[i], RT_MESSAGETABLE, lang, id, entry );
++    }
++    SetLastError( error );
++    return status;
++}
++
+ static const WCHAR *get_message( DWORD flags, const void *src, UINT id, UINT lang,
+                                  BOOL ansi, WCHAR **buffer )
+ {
+@@ -5488,7 +5517,8 @@ static const WCHAR *get_message( DWORD flags, const void *src, UINT id, UINT lan
+             /* Fold win32 hresult to its embedded error code. */
+             if (HRESULT_SEVERITY(id) == SEVERITY_ERROR && HRESULT_FACILITY(id) == FACILITY_WIN32)
+                 id = HRESULT_CODE( id );
+-            status = RtlFindMessage( kernelbase_handle, RT_MESSAGETABLE, lang, id, &entry );
++            status = find_windows_message( lang, id, &entry );
++            if (status) status = RtlFindMessage( kernelbase_handle, RT_MESSAGETABLE, lang, id, &entry );
+         }
+         if (!set_ntstatus( status )) return NULL;
+ 

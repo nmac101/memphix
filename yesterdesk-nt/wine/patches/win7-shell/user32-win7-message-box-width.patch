@@ -1,0 +1,33 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] user32: the greatest width of a Windows 7 message box
+
+Windows behavior: a box is at most 276 dialog units wide on any screen.
+Wine before (user32-external-win7-message-boxes): 3/8 of the screen, which is
+the same only on a screen 1280 pixels wide.
+Evidence: boxes with long texts on Windows 7 SP1, on screens 800 to 1920 pixels
+wide and with message fonts of 9 to 14 points.
+Scope: the Windows 7 session.
+---
+diff --git a/dlls/user32/msgbox.c b/dlls/user32/msgbox.c
+--- a/dlls/user32/msgbox.c
++++ b/dlls/user32/msgbox.c
+@@ -128,8 +128,8 @@ static void MSGBOX_PlaceButton( const MSGBOXPARAMSW *lpmb, HWND item, unsigned i
+ /* Windows 7's message boxes, for the Windows 7 shell session (measured on
+  * SP1 with tests/msgbox-layout.c): the icon at 25,32; the text 8 pixels
+  * after it (12 from the edge without one), two pixels taller than its lines,
+- * centered on the icon when shorter, wrapped at about 3/8 of the screen; the
+- * box 37 pixels wider than the text, its width rounded to dialog units;
++ * centered on the icon when shorter; the box 37 pixels wider than the text,
++ * its width rounded to dialog units and at most 276 of them on any screen;
+  * 88x32 buttons right-aligned, the last 55 units from the right, the others
+  * 8, 10 and 9 pixels apart, 43 pixels below the text (44 below the icon) and
+  * 13 above the bottom, on a band of the face color from 12 pixels above
+@@ -157,7 +157,7 @@ static void MSGBOX_Win7Layout( HWND hwnd, const MSGBOXPARAMSW *lpmb, const WCHAR
+     MSGBOX_GetMonitorInfo( lpmb, &info );
+ 
+     text_left = has_icon ? 65 : 12;
+-    wrap = (info.rcMonitor.right - info.rcMonitor.left) * 3 / 8 - 35 - text_left;
++    wrap = 276 * cx / 4 - 37 - text_left;
+     SetRect( &rc, 0, 0, wrap, 0 );
+     DrawTextW( hdc, text, -1, &rc, DT_LEFT | DT_EXPANDTABS | DT_WORDBREAK | DT_EDITCONTROL | DT_CALCRECT | DT_NOPREFIX );
+     tw = rc.right;

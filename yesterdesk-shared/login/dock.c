@@ -195,7 +195,7 @@ static int paint_real(cairo_t *c, cairo_surface_t *(*find)(void), double foot, d
     return 1;
 }
 
-/* VERSION in letters of at most HIGH, WIDE across, with its left end (or, below 0, its middle in the middle) and its foot at X, Y. */
+/* VERSION in letters of at most HIGH, WIDE across, with its right end (or, below 0, its middle in the middle) and its foot at X, Y. */
 static void letters(cairo_t *c, const char *version, double x, double y, double wide, double high)
 {
     cairo_text_extents_t e;
@@ -205,7 +205,7 @@ static void letters(cairo_t *c, const char *version, double x, double y, double 
     if (e.width > wide)
         cairo_set_font_size(c, high * wide / e.width);
     cairo_text_extents(c, version, &e);
-    cairo_move_to(c, (x < 0 ? (1 - e.width) / 2 : x) - e.x_bearing, y);
+    cairo_move_to(c, (x < 0 ? (1 - e.width) / 2 : x - e.width) - e.x_bearing, y);
     cairo_text_path(c, version);
     cairo_set_line_join(c, CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_width(c, .05);
@@ -223,8 +223,8 @@ static void only_version(cairo_t *c, const char *version)
 
 static void logo_98(cairo_t *c)
 {
-    if (paint_real(c, real_98, .86, 1))
-        letters(c, "98", .03, .97, .9, .24);
+    if (paint_real(c, real_98, 1, 1))
+        letters(c, "98", .97, .24, .9, .28);
     else
         only_version(c, "98");
 }
@@ -232,8 +232,8 @@ static void logo_98(cairo_t *c)
 /* It has the same flag. */
 static void logo_2000(cairo_t *c)
 {
-    if (paint_real(c, real_98, .86, 1))
-        letters(c, "2K", .03, .97, .9, .24);
+    if (paint_real(c, real_98, 1, 1))
+        letters(c, "2K", .97, .24, .9, .28);
     else
         only_version(c, "2K");
 }

@@ -75,7 +75,7 @@ Evidence: has tests. All 1260 measured combinations match.
 
 Scope: Windows 7 shell (all server fields)
 
-win32u, user32, server: in the Windows 7 shell, the dialog manager sends `UIS_INITIALIZE` to the top-level dialog after `WM_INITDIALOG`. `DefWindowProc` shows or hides the keyboard cues (focus rectangle, access key underlines) depending on whether the last input was a key or the mouse. The server remembers the type of the last input.
+win32u, user32, server: in the Windows 7 shell, the dialog manager sends `UIS_INITIALIZE` to the top-level dialog after `WM_INITDIALOG`. `DefWindowProc` shows or hides the keyboard cues (focus rectangle, access key underlines) depending on whether the last input was a key or the mouse. The server remembers the type of the last input. `hide-keyboard-cues` extends this to every shell.
 
 ## `comctl32-win7-trackbar-focus-cues`
 

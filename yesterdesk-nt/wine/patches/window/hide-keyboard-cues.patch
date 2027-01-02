@@ -1,0 +1,627 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u, user32, comctl32: Hide keyboard cues after mouse input
+
+Purpose: no underlined access keys and no focus rectangles until the keyboard
+is used, in every shell.
+Windows behavior: UIS_INITIALIZE shows the cues after key input and hides them
+after mouse input (documented since Windows 2000), both when it names none;
+the dialog manager sends it. Buttons, labels, lists, combo boxes, tabs and
+sliders follow WM_QUERYUISTATE and are redrawn on WM_UPDATEUISTATE;
+owner-drawn items get ODS_NOACCEL and ODS_NOFOCUSRECT.
+Wine before: only Windows 7's session did this, and only some controls.
+Change: do it in every external shell and in all these controls.
+Evidence: tests/ui-state.c; XP's Explorer sends UIS_INITIALIZE without flags
+(message trace); screenshots of Windows XP have no underlines.
+Scope: external shells; WM_QUERYUISTATE is 0 elsewhere.
+---
+ dlls/comctl32/tab.c        |  6 +++++-
+ dlls/comctl32/trackbar.c   |  4 ++--
+ dlls/comctl32_v6/button.c  | 34 ++++++++++++++++++++++++----------
+ dlls/comctl32_v6/combo.c   | 13 +++++++++++--
+ dlls/comctl32_v6/listbox.c | 19 ++++++++++++++++---
+ dlls/comctl32_v6/static.c  | 13 +++++++++++++
+ dlls/user32/button.c       | 23 +++++++++++++++++++----
+ dlls/user32/combo.c        | 11 ++++++++++-
+ dlls/user32/dialog.c       |  4 ++--
+ dlls/user32/listbox.c      | 20 +++++++++++++++++---
+ dlls/user32/static.c       | 14 ++++++++++++++
+ dlls/win32u/defwnd.c       | 19 ++++++-------------
+ 12 files changed, 139 insertions(+), 41 deletions(-)
+
+diff --git a/dlls/comctl32/tab.c b/dlls/comctl32/tab.c
+index bee4e973b..43340b6fb 100644
+--- a/dlls/comctl32/tab.c
++++ b/dlls/comctl32/tab.c
+@@ -1685,7 +1685,7 @@ TAB_DrawItemInterior(const TAB_INFO *infoPtr, HDC hdc, INT iItem, RECT *drawRect
+   if (!(infoPtr->dwStyle & TCS_FOCUSNEVER) &&
+       (GetFocus() == infoPtr->hwnd) &&
+       (iItem == infoPtr->uFocus) &&
+-      !(COMCTL32_IsWin7Shell() && (SendMessageW(infoPtr->hwnd, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS)))
++      !(SendMessageW(infoPtr->hwnd, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+   {
+     RECT rFocus = *drawRect;
+ 
+@@ -3477,6 +3477,10 @@ TAB_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+     case WM_SIZE:
+       return TAB_Size (infoPtr);
+ 
++    case WM_UPDATEUISTATE:
++      InvalidateRect (hwnd, NULL, FALSE);
++      return DefWindowProcW (hwnd, uMsg, wParam, lParam);
++
+     case WM_SETREDRAW:
+       return TAB_SetRedraw (infoPtr, (BOOL)wParam);
+ 
+diff --git a/dlls/comctl32/trackbar.c b/dlls/comctl32/trackbar.c
+index 5e7a11ef1..b17b1d24c 100644
+--- a/dlls/comctl32/trackbar.c
++++ b/dlls/comctl32/trackbar.c
+@@ -1057,7 +1057,7 @@ TRACKBAR_Refresh (TRACKBAR_INFO *infoPtr, HDC hdcDst)
+     /* draw focus rectangle (Windows 7 hides it while the keyboard cues are
+      * hidden, as in a dialog opened with the mouse) */
+     if ((infoPtr->flags & TB_IS_FOCUSED) &&
+-        !(COMCTL32_IsWin7Shell() && (SendMessageW(infoPtr->hwndSelf, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))) {
++        !(SendMessageW(infoPtr->hwndSelf, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS)) {
+ 	DrawFocusRect(hdc, &rcClient);
+     }
+ 
+@@ -2133,7 +2133,7 @@ TRACKBAR_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+         return TRACKBAR_Size (infoPtr);
+ 
+     case WM_UPDATEUISTATE:
+-        if (COMCTL32_IsWin7Shell()) InvalidateRect (hwnd, NULL, FALSE);
++        InvalidateRect (hwnd, NULL, FALSE);
+         return DefWindowProcW (hwnd, uMsg, wParam, lParam);
+ 
+     case WM_STYLECHANGED:
+diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
+index d598cc649..1462dc3cf 100644
+--- a/dlls/comctl32_v6/button.c
++++ b/dlls/comctl32_v6/button.c
+@@ -59,6 +59,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(button);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+ /* undocumented flags */
+ #define BUTTON_NSTATES         0x0F
+ #define BUTTON_BTNPRESSED      0x40
+@@ -740,6 +747,10 @@ static LRESULT CALLBACK BUTTON_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, L
+         break;
+     }
+ 
++    case WM_UPDATEUISTATE:
++        InvalidateRect( hWnd, NULL, FALSE );
++        return DefWindowProcW(hWnd, uMsg, wParam, lParam);
++
+     case WM_SETTEXT:
+     {
+         /* Clear an old text here as Windows does */
+@@ -1857,6 +1868,7 @@ static UINT BUTTON_CalcLayoutRects(const BUTTON_INFO *infoPtr, HDC hdc, RECT *la
+    CopyRect(imageRc, &imageRect);
+    CopyRect(textRc, &textRect);
+ 
++   if (hides_cue( infoPtr->hwnd, UISF_HIDEACCEL )) dtStyle |= DT_HIDEPREFIX;
+    return dtStyle;
+ }
+ 
+@@ -2133,7 +2145,7 @@ static void PB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
+     if (action == ODA_FOCUS || (state & BST_FOCUS))
+     {
+         InflateRect( &rc, -2, -2 );
+-        DrawFocusRect( hDC, win7_focus ? &focusRect : &rc );
++        if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, win7_focus ? &focusRect : &rc );
+     }
+ 
+  cleanup:
+@@ -2308,7 +2320,7 @@ static void CB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
+         labelRect.left--;
+         labelRect.right++;
+         IntersectRect(&labelRect, &labelRect, &oldLabelRect);
+-        DrawFocusRect(hDC, &labelRect);
++        if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &labelRect );
+     }
+ 
+ cleanup:
+@@ -2445,7 +2457,7 @@ static void UB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
+         }
+ 
+         if (!(cdrf & CDRF_SKIPPOSTPAINT))
+-            DrawFocusRect( hDC, &rc );
++            if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &rc );
+     }
+ 
+ notify:
+@@ -2484,7 +2496,9 @@ static void OB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
+     dis.itemAction = action;
+     dis.itemState  = ((state & BST_FOCUS) ? ODS_FOCUS : 0) |
+                      ((state & BST_PUSHED) ? ODS_SELECTED : 0) |
+-                     (IsWindowEnabled(infoPtr->hwnd) ? 0: ODS_DISABLED);
++                     (IsWindowEnabled(infoPtr->hwnd) ? 0: ODS_DISABLED) |
++                     (hides_cue( infoPtr->hwnd, UISF_HIDEACCEL ) ? ODS_NOACCEL : 0) |
++                     (hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS ) ? ODS_NOFOCUSRECT : 0);
+     dis.hwndItem   = infoPtr->hwnd;
+     dis.hDC        = hDC;
+     dis.itemData   = 0;
+@@ -2631,7 +2645,7 @@ static void SB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
+     if ((cdrf & CDRF_SKIPPOSTPAINT) || dtFlags == (UINT)-1L) goto cleanup;
+ 
+     if (action == ODA_FOCUS || (state & BST_FOCUS))
+-        DrawFocusRect(hDC, &push_rect);
++        if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &push_rect );
+ 
+ cleanup:
+     SelectObject(hDC, old_pen);
+@@ -2913,7 +2927,7 @@ static void CL_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
+     if (action == ODA_FOCUS || (state & BST_FOCUS))
+     {
+         InflateRect(&rc, -2, -2);
+-        DrawFocusRect(hDC, &rc);
++        if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &rc );
+     }
+ 
+ cleanup:
+@@ -3066,7 +3080,7 @@ static void PB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, in
+     }
+     if (cdrf & CDRF_SKIPPOSTPAINT) return;
+ 
+-    if (focused) DrawFocusRect(hDC, &focusRect);
++    if (focused) if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &focusRect );
+ }
+ 
+ static void CB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, int state, UINT dtFlags, BOOL focused)
+@@ -3186,7 +3200,7 @@ static void CB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, in
+         label_rect.left--;
+         label_rect.right++;
+         IntersectRect(&label_rect, &label_rect, &old_label_rect);
+-        DrawFocusRect(hDC, &label_rect);
++        if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &label_rect );
+     }
+ 
+ cleanup:
+@@ -3380,7 +3394,7 @@ static void SB_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, in
+     }
+     if (cdrf & CDRF_SKIPPOSTPAINT) return;
+ 
+-    if (focused) DrawFocusRect(hDC, &focus_rect);
++    if (focused) if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &focus_rect );
+ }
+ 
+ static void CL_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, int state, UINT dtFlags, BOOL focused)
+@@ -3500,7 +3514,7 @@ static void CL_ThemedPaint(HTHEME theme, const BUTTON_INFO *infoPtr, HDC hDC, in
+         rc.top += margins.cyTopHeight;
+         rc.right -= margins.cxRightWidth;
+         rc.bottom -= margins.cyBottomHeight;
+-        DrawFocusRect(hDC, &rc);
++        if (!hides_cue( infoPtr->hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &rc );
+     }
+ }
+ 
+diff --git a/dlls/comctl32_v6/combo.c b/dlls/comctl32_v6/combo.c
+index 6f09607f6..67c29cf85 100644
+--- a/dlls/comctl32_v6/combo.c
++++ b/dlls/comctl32_v6/combo.c
+@@ -37,6 +37,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(combo);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+   /* bits in the dwKeyData */
+ #define KEYDATA_ALT             0x2000
+ #define KEYDATA_PREVSTATE       0x4000
+@@ -717,6 +724,8 @@ static void CBPaintText(HEADCOMBO *lphc, HDC hdc_paint)
+ 	   itemState |= ODS_SELECTED | ODS_FOCUS;
+ 
+        if (!IsWindowEnabled(lphc->self)) itemState |= ODS_DISABLED;
++       if (hides_cue( lphc->self, UISF_HIDEACCEL )) itemState |= ODS_NOACCEL;
++       if (hides_cue( lphc->self, UISF_HIDEFOCUS )) itemState |= ODS_NOFOCUSRECT;
+ 
+        dis.CtlType	= ODT_COMBOBOX;
+        dis.CtlID	= ctlid;
+@@ -757,7 +766,7 @@ static void CBPaintText(HEADCOMBO *lphc, HDC hdc_paint)
+ 		    pText ? pText : L"" , size, NULL );
+ 
+        if(lphc->wState & CBF_FOCUSED && !(lphc->wState & CBF_DROPPED))
+-	 DrawFocusRect( hdc, &rectEdit );
++	 if (!hides_cue( lphc->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, &rectEdit );
+      }
+ 
+      if( hPrevFont )
+@@ -839,7 +848,7 @@ static void COMBO_ThemedPaintDropList(HTHEME theme, HEADCOMBO *lphc, HDC hdc, in
+         Free(text);
+     }
+     if ((lphc->wState & CBF_FOCUSED) && !(lphc->wState & CBF_DROPPED) &&
+-        !(SendMessageW(lphc->self, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
++        !hides_cue( lphc->self, UISF_HIDEFOCUS ))
+         DrawFocusRect(hdc, &rect);
+ }
+ 
+diff --git a/dlls/comctl32_v6/listbox.c b/dlls/comctl32_v6/listbox.c
+index aad2abd63..342904b36 100644
+--- a/dlls/comctl32_v6/listbox.c
++++ b/dlls/comctl32_v6/listbox.c
+@@ -36,6 +36,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(listbox);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+ /* Items array granularity (must be power of 2) */
+ #define LB_ARRAY_GRANULARITY 16
+ 
+@@ -638,7 +645,7 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+ 	if (index >= descr->nb_items)
+ 	{
+ 	    if (action == ODA_FOCUS)
+-		DrawFocusRect( hdc, rect );
++		{ if (!hides_cue( descr->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, rect ); }
+ 	    else
+ 	        ERR("called with an out of bounds index %d(%d) in owner draw, Not good.\n",index,descr->nb_items);
+ 	    return;
+@@ -663,6 +670,8 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+         if (focused)
+             dis.itemState |= ODS_FOCUS;
+         if (!IsWindowEnabled(descr->self)) dis.itemState |= ODS_DISABLED;
++        if (hides_cue( descr->self, UISF_HIDEACCEL )) dis.itemState |= ODS_NOACCEL;
++        if (hides_cue( descr->self, UISF_HIDEFOCUS )) dis.itemState |= ODS_NOFOCUSRECT;
+         dis.itemData     = get_item_data(descr, index);
+         dis.rcItem       = *rect;
+         TRACE("[%p]: drawitem %d (%s) action=%02x state=%02x rect=%s\n",
+@@ -679,7 +688,7 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+ 
+         if (action == ODA_FOCUS)
+         {
+-            DrawFocusRect( hdc, rect );
++            if (!hides_cue( descr->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, rect );
+             return;
+         }
+         if (selected)
+@@ -715,7 +724,7 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+             SetTextColor( hdc, oldText );
+         }
+         if (focused)
+-            DrawFocusRect( hdc, rect );
++            if (!hides_cue( descr->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, rect );
+     }
+ }
+ 
+@@ -2963,6 +2972,10 @@ static LRESULT CALLBACK LISTBOX_WindowProc( HWND hwnd, UINT msg, WPARAM wParam,
+     case WM_DESTROY:
+         return LISTBOX_Destroy( descr );
+ 
++    case WM_UPDATEUISTATE:
++        InvalidateRect( descr->self, NULL, TRUE );
++        return DefWindowProcW( hwnd, msg, wParam, lParam );
++
+     case WM_ENABLE:
+         InvalidateRect( descr->self, NULL, TRUE );
+         return 0;
+diff --git a/dlls/comctl32_v6/static.c b/dlls/comctl32_v6/static.c
+index 30c53ada8..3a4d8e53f 100644
+--- a/dlls/comctl32_v6/static.c
++++ b/dlls/comctl32_v6/static.c
+@@ -43,6 +43,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(static);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+ static void STATIC_PaintOwnerDrawfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style );
+ static void STATIC_PaintTextfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style );
+ static void STATIC_PaintRectfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style );
+@@ -508,6 +515,10 @@ static LRESULT CALLBACK STATIC_WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam,
+         }
+         break;
+ 
++    case WM_UPDATEUISTATE:
++        InvalidateRect( hwnd, NULL, FALSE );
++        return DefWindowProcW( hwnd, uMsg, wParam, lParam );
++
+     case WM_ENABLE:
+         STATIC_TryPaintFcn( hwnd, full_style );
+         if (full_style & SS_NOTIFY)
+@@ -729,6 +740,8 @@ static void STATIC_PaintTextfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style )
+ 
+     if (style & SS_NOPREFIX)
+         format |= DT_NOPREFIX;
++    else if (hides_cue( hwnd, UISF_HIDEACCEL ))
++        format |= DT_HIDEPREFIX;
+ 
+     if ((style & SS_TYPEMASK) != SS_SIMPLE)
+     {
+diff --git a/dlls/user32/button.c b/dlls/user32/button.c
+index 4545c91fe..9b675f528 100644
+--- a/dlls/user32/button.c
++++ b/dlls/user32/button.c
+@@ -47,6 +47,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(button);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+ /* GetWindowLong offsets for window extra information */
+ #define STATE_GWL_OFFSET  0
+ #define HFONT_GWL_OFFSET  (sizeof(LONG))
+@@ -347,6 +354,11 @@ LRESULT ButtonWndProc_common(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+         }
+         break;
+ 
++    case WM_UPDATEUISTATE:
++        NtUserInvalidateRect( hWnd, NULL, FALSE );
++        return unicode ? DefWindowProcW(hWnd, uMsg, wParam, lParam) :
++                         DefWindowProcA(hWnd, uMsg, wParam, lParam);
++
+     case WM_SETTEXT:
+     {
+         /* Clear an old text here as Windows does */
+@@ -662,6 +674,7 @@ static UINT BUTTON_CalcLabelRect(HWND hwnd, HDC hdc, RECT *rc)
+    }
+ 
+    *rc = r;
++   if (hides_cue( hwnd, UISF_HIDEACCEL )) dtStyle |= DT_HIDEPREFIX;
+    return dtStyle;
+ }
+ 
+@@ -816,7 +829,7 @@ draw_focus:
+     if (action == ODA_FOCUS || (state & BST_FOCUS))
+     {
+         InflateRect( &rc, -2, -2 );
+-        DrawFocusRect( hDC, &rc );
++        if (!hides_cue( hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &rc );
+     }
+ 
+  cleanup:
+@@ -954,7 +967,7 @@ static void CB_Paint( HWND hwnd, HDC hDC, UINT action )
+ 	rtext.left--;
+ 	rtext.right++;
+ 	IntersectRect(&rtext, &rtext, &client);
+-	DrawFocusRect( hDC, &rtext );
++	if (!hides_cue( hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &rtext );
+     }
+     SelectClipRgn( hDC, hrgn );
+     if (hrgn) DeleteObject( hrgn );
+@@ -1061,7 +1074,7 @@ static void UB_Paint( HWND hwnd, HDC hDC, UINT action )
+ 
+     FillRect( hDC, &rc, hBrush );
+     if (action == ODA_FOCUS || (state & BST_FOCUS))
+-        DrawFocusRect( hDC, &rc );
++        if (!hides_cue( hwnd, UISF_HIDEFOCUS )) DrawFocusRect( hDC, &rc );
+ 
+     switch (action)
+     {
+@@ -1099,7 +1112,9 @@ static void OB_Paint( HWND hwnd, HDC hDC, UINT action )
+     dis.itemAction = action;
+     dis.itemState  = ((state & BST_FOCUS) ? ODS_FOCUS : 0) |
+                      ((state & BST_PUSHED) ? ODS_SELECTED : 0) |
+-                     (IsWindowEnabled(hwnd) ? 0: ODS_DISABLED);
++                     (IsWindowEnabled(hwnd) ? 0: ODS_DISABLED) |
++                     (hides_cue( hwnd, UISF_HIDEACCEL ) ? ODS_NOACCEL : 0) |
++                     (hides_cue( hwnd, UISF_HIDEFOCUS ) ? ODS_NOFOCUSRECT : 0);
+     dis.hwndItem   = hwnd;
+     dis.hDC        = hDC;
+     dis.itemData   = 0;
+diff --git a/dlls/user32/combo.c b/dlls/user32/combo.c
+index 0d32c9a3f..91fd7ecae 100644
+--- a/dlls/user32/combo.c
++++ b/dlls/user32/combo.c
+@@ -30,6 +30,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(combo);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+   /* bits in the dwKeyData */
+ #define KEYDATA_ALT             0x2000
+ #define KEYDATA_PREVSTATE       0x4000
+@@ -685,6 +692,8 @@ static void CBPaintText(
+ 	   itemState |= ODS_SELECTED | ODS_FOCUS;
+ 
+        if (!IsWindowEnabled(lphc->self)) itemState |= ODS_DISABLED;
++       if (hides_cue( lphc->self, UISF_HIDEACCEL )) itemState |= ODS_NOACCEL;
++       if (hides_cue( lphc->self, UISF_HIDEFOCUS )) itemState |= ODS_NOFOCUSRECT;
+ 
+        dis.CtlType	= ODT_COMBOBOX;
+        dis.CtlID	= ctlid;
+@@ -725,7 +734,7 @@ static void CBPaintText(
+ 		    pText ? pText : L"" , size, NULL );
+ 
+        if(lphc->wState & CBF_FOCUSED && !(lphc->wState & CBF_DROPPED))
+-	 DrawFocusRect( hdc, &rectEdit );
++	 if (!hides_cue( lphc->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, &rectEdit );
+      }
+ 
+      if( hPrevFont )
+diff --git a/dlls/user32/dialog.c b/dlls/user32/dialog.c
+index f84b70bd1..28d43a4d6 100644
+--- a/dlls/user32/dialog.c
++++ b/dlls/user32/dialog.c
+@@ -710,9 +710,9 @@ static HWND DIALOG_CreateIndirect( HINSTANCE hInst, LPCVOID dlgTemplate,
+             }
+         }
+ 
+-        /* Windows 7 (measured): after WM_INITDIALOG, a top-level dialog's
++        /* Windows (measured on Windows 7): after WM_INITDIALOG, a top-level dialog's
+          * keyboard cues are set by the last input, hidden after mouse input. */
+-        if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7 && !(template.style & WS_CHILD) && IsWindow( hwnd ))
++        if (yesterdesk_nt_external_shell() && !(template.style & WS_CHILD) && IsWindow( hwnd ))
+             SendMessageW( hwnd, WM_CHANGEUISTATE, UIS_INITIALIZE, 0 );
+ 
+         if (modal_owner && (capture = GetCapture()))
+diff --git a/dlls/user32/listbox.c b/dlls/user32/listbox.c
+index 70eabc2b6..3ec2f2bb8 100644
+--- a/dlls/user32/listbox.c
++++ b/dlls/user32/listbox.c
+@@ -34,6 +34,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(listbox);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+ /* Items array granularity (must be power of 2) */
+ #define LB_ARRAY_GRANULARITY 16
+ 
+@@ -634,7 +641,7 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+ 	if (index >= descr->nb_items)
+ 	{
+ 	    if (action == ODA_FOCUS)
+-		DrawFocusRect( hdc, rect );
++		{ if (!hides_cue( descr->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, rect ); }
+ 	    else
+ 	        ERR("called with an out of bounds index %d(%d) in owner draw, Not good.\n",index,descr->nb_items);
+ 	    return;
+@@ -659,6 +666,8 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+         if (focused)
+             dis.itemState |= ODS_FOCUS;
+         if (!IsWindowEnabled(descr->self)) dis.itemState |= ODS_DISABLED;
++        if (hides_cue( descr->self, UISF_HIDEACCEL )) dis.itemState |= ODS_NOACCEL;
++        if (hides_cue( descr->self, UISF_HIDEFOCUS )) dis.itemState |= ODS_NOFOCUSRECT;
+         dis.itemData     = get_item_data(descr, index);
+         dis.rcItem       = *rect;
+         TRACE("[%p]: drawitem %d (%s) action=%02x state=%02x rect=%s\n",
+@@ -674,7 +683,7 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+ 
+         if (action == ODA_FOCUS)
+         {
+-            DrawFocusRect( hdc, rect );
++            if (!hides_cue( descr->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, rect );
+             return;
+         }
+         if (selected)
+@@ -708,7 +717,7 @@ static void LISTBOX_PaintItem( LB_DESCR *descr, HDC hdc, const RECT *rect,
+             SetTextColor( hdc, oldText );
+         }
+         if (focused)
+-            DrawFocusRect( hdc, rect );
++            if (!hides_cue( descr->self, UISF_HIDEFOCUS )) DrawFocusRect( hdc, rect );
+     }
+ }
+ 
+@@ -3070,6 +3079,11 @@ LRESULT ListBoxWndProc_common( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
+     case WM_DESTROY:
+         return LISTBOX_Destroy( descr );
+ 
++    case WM_UPDATEUISTATE:
++        NtUserInvalidateRect( descr->self, NULL, TRUE );
++        return unicode ? DefWindowProcW( hwnd, msg, wParam, lParam ) :
++                         DefWindowProcA( hwnd, msg, wParam, lParam );
++
+     case WM_ENABLE:
+         NtUserInvalidateRect( descr->self, NULL, TRUE );
+         return 0;
+diff --git a/dlls/user32/static.c b/dlls/user32/static.c
+index f3953f761..bfa618eff 100644
+--- a/dlls/user32/static.c
++++ b/dlls/user32/static.c
+@@ -39,6 +39,13 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(static);
+ 
++/* After mouse input the keyboard cues are hidden: focus rectangles
++ * (UISF_HIDEFOCUS) and the underlines of access keys (UISF_HIDEACCEL). */
++static BOOL hides_cue( HWND hwnd, UINT cue )
++{
++    return SendMessageW( hwnd, WM_QUERYUISTATE, 0, 0 ) & cue;
++}
++
+ static void STATIC_PaintOwnerDrawfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style );
+ static void STATIC_PaintTextfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style );
+ static void STATIC_PaintRectfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style );
+@@ -375,6 +382,11 @@ LRESULT StaticWndProc_common( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam
+         }
+         break;
+ 
++    case WM_UPDATEUISTATE:
++        NtUserInvalidateRect( hwnd, NULL, FALSE );
++        return unicode ? DefWindowProcW( hwnd, uMsg, wParam, lParam ) :
++                         DefWindowProcA( hwnd, uMsg, wParam, lParam );
++
+     case WM_ENABLE:
+         STATIC_TryPaintFcn( hwnd, full_style );
+         if (full_style & SS_NOTIFY) {
+@@ -621,6 +633,8 @@ static void STATIC_PaintTextfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style )
+ 
+     if (style & SS_NOPREFIX)
+         format |= DT_NOPREFIX;
++    else if (hides_cue( hwnd, UISF_HIDEACCEL ))
++        format |= DT_HIDEPREFIX;
+ 
+     if ((style & SS_TYPEMASK) != SS_SIMPLE)
+     {
+diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
+index 34f4cae3c..41be5804c 100644
+--- a/dlls/win32u/defwnd.c
++++ b/dlls/win32u/defwnd.c
+@@ -3032,22 +3032,15 @@ static UINT get_ui_state( HWND hwnd )
+     return 0;
+ }
+ 
+-/* Windows 7 shell (measured on Windows 7): UIS_INITIALIZE becomes UIS_CLEAR
+- * after key input and UIS_SET after mouse input, for both cues when it names
+- * none. The dialog manager sends it to top-level dialogs: those opened with
+- * the mouse hide their focus rectangles and access keys. */
+-static BOOL win7_ui_state(void)
+-{
+-    static int win7 = -1;
+-    if (win7 < 0) win7 = yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_WIN7;
+-    return win7;
+-}
+-
++/* UIS_INITIALIZE becomes UIS_CLEAR after key input and UIS_SET after mouse
++ * input (documented since Windows 2000), for both cues when it names none
++ * (measured on Windows 7; XP's Explorer sends it so). The dialog manager sends
++ * it to top-level dialogs: those opened with the mouse hide their cues. */
+ static WPARAM initialized_ui_state( WPARAM wparam )
+ {
+     UINT flags = HIWORD( wparam );
+ 
+-    if (LOWORD( wparam ) != UIS_INITIALIZE || !win7_ui_state()) return wparam;
++    if (LOWORD( wparam ) != UIS_INITIALIZE) return wparam;
+     if (!flags) flags = UISF_HIDEFOCUS | UISF_HIDEACCEL;
+     return MAKEWPARAM( keyboard_cues() || last_input_keyboard() ? UIS_CLEAR : UIS_SET, flags );
+ }
+@@ -3055,7 +3048,7 @@ static WPARAM initialized_ui_state( WPARAM wparam )
+ static BOOL valid_ui_state_change( WPARAM wparam )
+ {
+     UINT action = LOWORD( wparam ), flags = HIWORD( wparam );
+-    if (action == UIS_INITIALIZE && !flags && win7_ui_state()) return TRUE;
++    if (action == UIS_INITIALIZE && !flags) return TRUE;
+     return action >= UIS_SET && action <= UIS_INITIALIZE && flags && !(flags & ~UI_STATE_MASK);
+ }
+ 

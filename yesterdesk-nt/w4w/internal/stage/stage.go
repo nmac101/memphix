@@ -147,6 +147,15 @@ func Prepare(prefix, wine string) {
 	if disablesMscoree(prefix) {
 		must(run("reg", "delete", `HKCU\Software\Wine\DllOverrides`, "/v", "mscoree", "/f"))
 	}
+	// Older installs: every language got Japanese XP's effects, which
+	// always underline access keys. Anything else is the user's own choice.
+	if profile := `HKCU\Software\YesterdeskNt\Profile`; exists(profile, "UserPreferences") && !exists(profile, "KeyboardCues") {
+		if Language(prefix) != "ja" &&
+			strings.Contains(shellprefix.ReadTextReplace(filepath.Join(prefix, "user.reg")), `"UserPreferencesMask"=hex:be,3e,07,80`) {
+			must(run("reg", "add", `HKCU\Control Panel\Desktop`, "/v", "UserPreferencesMask", "/t", "REG_BINARY", "/d", "9e3e0780", "/f"))
+		}
+		must(run("reg", "add", profile, "/v", "KeyboardCues", "/t", "REG_DWORD", "/d", "1", "/f"))
+	}
 	must(registry.Install(run, exists, Language(prefix)))
 	current = ""
 	if pyshutil.IsFile(timestamp) {

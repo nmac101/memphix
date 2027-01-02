@@ -5,10 +5,12 @@
 #include "probe-output.h"
 
 static int updates;
+static UINT item_state;
 
 static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
     if (msg == WM_UPDATEUISTATE) updates++;
+    if (msg == WM_DRAWITEM) item_state = ((DRAWITEMSTRUCT *)lparam)->itemState;
     return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
@@ -60,6 +62,44 @@ static int scenario(const WNDCLASSW *wc, BOOL cues)
     return failures;
 }
 
+/* The dark pixels of a control. */
+static int ink(HWND hwnd)
+{
+    HDC screen = GetDC(hwnd), dc = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, 80, 24);
+    HGDIOBJ old = SelectObject(dc, bitmap);
+    RECT all = {0, 0, 80, 24};
+    int x, y, count = 0;
+    FillRect(dc, &all, GetStockObject(WHITE_BRUSH));
+    SendMessageW(hwnd, WM_PRINTCLIENT, (WPARAM)dc, PRF_CLIENT);
+    for (y = 0; y < 24; y++) for (x = 0; x < 80; x++) count += GetPixel(dc, x, y) == 0;
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(hwnd, screen);
+    return count;
+}
+
+/* Labels lose their underlines and owner-drawn buttons are told so. */
+static int controls(const WNDCLASSW *wc)
+{
+    HWND top = CreateWindowW(wc->lpszClassName, L"", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 200, 100, NULL, NULL, wc->hInstance, NULL);
+    HWND label = CreateWindowW(L"Static", L"&Label", WS_CHILD | WS_VISIBLE, 0, 0, 80, 24, top, NULL, wc->hInstance, NULL);
+    HWND button = CreateWindowW(L"Button", L"&OK", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 30, 80, 24, top, NULL, wc->hInstance, NULL);
+    int shown, hidden, failures = 0;
+
+    shown = ink(label);
+    SendMessageW(top, WM_CHANGEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEACCEL | UISF_HIDEFOCUS), 0);
+    hidden = ink(label);
+    item_state = 0;
+    RedrawWindow(button, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+    report("label ink shown=%d hidden=%d, button state=%x\r\n", shown, hidden, item_state);
+    failures += hidden >= shown || !hidden;
+    failures += (item_state & (ODS_NOACCEL | ODS_NOFOCUSRECT)) != (ODS_NOACCEL | ODS_NOFOCUSRECT);
+    DestroyWindow(top);
+    return failures;
+}
+
 int wmain(int argc, WCHAR **argv)
 {
     WNDCLASSW wc = {0};
@@ -73,7 +113,7 @@ int wmain(int argc, WCHAR **argv)
     if (!RegisterClassW(&wc)) return 2;
     /* Temporarily change only the in-memory preference; restore it below. */
     SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, &cues, 0);
-    failures = scenario(&wc, TRUE) + scenario(&wc, FALSE);
+    failures = scenario(&wc, TRUE) + scenario(&wc, FALSE) + controls(&wc);
     SystemParametersInfoW(SPI_SETKEYBOARDCUES, 0, (void *)(INT_PTR)cues, 0);
     report(failures ? "FAIL\r\n" : "PASS\r\n");
     return failures != 0;

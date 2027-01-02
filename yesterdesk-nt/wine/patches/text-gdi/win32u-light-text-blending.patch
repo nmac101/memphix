@@ -1,0 +1,68 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: Mix light smooth text linearly with its background
+
+Purpose: white text on a colour (titles, the taskbar) has Windows' pixels.
+Windows behavior: each level mixes the text and the background by the same
+share, whatever the background: background + (text - background) * share.
+Wine before: the share shrank as the background got lighter, so white text
+on blue was too thin.
+Change: use the level's share as it is for text lighter than the background.
+Evidence: tests/smooth-text.c; white on blue in screenshots of Windows XP.
+Scope: every program; text darker than its background is unchanged.
+---
+ dlls/win32u/dibdrv/graphics.c   |  5 ++---
+ dlls/win32u/dibdrv/primitives.c | 11 +++--------
+ 2 files changed, 5 insertions(+), 11 deletions(-)
+
+diff --git a/dlls/win32u/dibdrv/graphics.c b/dlls/win32u/dibdrv/graphics.c
+index 2d5903b07..4d7b112e0 100644
+--- a/dlls/win32u/dibdrv/graphics.c
++++ b/dlls/win32u/dibdrv/graphics.c
+@@ -496,8 +496,7 @@ static const BYTE ramp[17] =
+    range of dst intensities, the min/max corresponding to 0/0xff bkgnd
+    components respectively.
+ 
+-   The minimum is a linear interpolation between 0 and the value in
+-   the ramp table.
++   The minimum is the value in the ramp table, for lighter text than the bkgnd.
+ 
+    The maximum is a linear interpolation between the value from the
+    ramp table read in reverse and 0xff.
+@@ -511,7 +510,7 @@ static const BYTE ramp[17] =
+ 
+ static inline void get_range( BYTE aa, DWORD text_comp, BYTE *min_comp, BYTE *max_comp )
+ {
+-    *min_comp = (ramp[aa] * text_comp) / 0xff;
++    *min_comp = ramp[aa];
+     *max_comp = ramp[16 - aa] + ((0xff - ramp[16 - aa]) * text_comp) / 0xff;
+ }
+ 
+diff --git a/dlls/win32u/dibdrv/primitives.c b/dlls/win32u/dibdrv/primitives.c
+index 8352f9900..e8356f46f 100644
+--- a/dlls/win32u/dibdrv/primitives.c
++++ b/dlls/win32u/dibdrv/primitives.c
+@@ -6122,7 +6122,7 @@ static void mask_rect_null( const dib_info *dst, const RECT *rc,
+ {
+ }
+ 
+-static inline BYTE aa_color( BYTE dst, BYTE text, BYTE min_comp, BYTE max_comp )
++static inline BYTE aa_color( BYTE dst, BYTE text, BYTE ramp, BYTE max_comp )
+ {
+     if (dst == text) return dst;
+ 
+@@ -6133,13 +6133,8 @@ static inline BYTE aa_color( BYTE dst, BYTE text, BYTE min_comp, BYTE max_comp )
+         dst = text + (diff * range ) / (0xff - text);
+         return dst;
+     }
+-    else
+-    {
+-        DWORD diff = text - dst;
+-        DWORD range = text - min_comp;
+-        dst = text - (diff * range) / text;
+-        return dst;
+-    }
++    /* seen in XP's light text on a colour */
++    return dst + (text - dst) * (ramp + 1) / 256;
+ }
+ 
+ static inline DWORD aa_rgb( BYTE r_dst, BYTE g_dst, BYTE b_dst, DWORD text, const struct intensity_range *range )

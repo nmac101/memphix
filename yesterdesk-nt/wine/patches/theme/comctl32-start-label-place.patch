@@ -1,0 +1,21 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] comctl32_v6: XP's Start label a pixel further left
+
+Purpose: the Start button's label is where XP puts it.
+Wine before: one pixel too far right.
+Change: move it in a button that uses the Start button's theme class.
+Evidence: compared with a screenshot of Windows XP.
+Scope: buttons with the theme class of the Start button.
+---
+diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
+--- a/dlls/comctl32_v6/button.c
++++ b/dlls/comctl32_v6/button.c
+@@ -1852,6 +1852,8 @@
+                SubtractRect(&boundingTextRect, &labelRect, &boundingImageRect);
+                /* Text doesn't use imagelist align */
+                BUTTON_PositionRect(style, &boundingTextRect, &textRect, textMargin);
++               /* XP's Start label is a pixel further left (compared with a screenshot) */
++               if (start_button_theme(infoPtr)) OffsetRect(&textRect, -1, 0);
+            }
+        }
+        /* Show text only */

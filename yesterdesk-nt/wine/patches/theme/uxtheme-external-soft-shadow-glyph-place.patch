@@ -1,0 +1,220 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] uxtheme: Soft text shadow and glyph place as on XP
+
+Purpose: the Start button's label, the Start menu's user name and a
+toolbar's drop-down arrow have XP's pixels.
+Windows behavior: a continuous shadow (TST_CONTINUOUS) is as strong as the
+number of inked pixels among 4x5 around the place the offset points to, at
+most 16; the text is mixed linearly over it. A glyph is centred in the part's
+content rectangle, which is made of the sizing margins when the theme gives
+no content margins.
+Wine before: a blurred shadow that was only similar, and arrows off centre.
+Change: compute the shadow so and draw it with the text in one layer; take
+the place from GetThemeBackgroundContentRect.
+Evidence: solved from, and compared with, screenshots of Windows XP: of the
+Start button's 3000 pixels 2941 are within 2 levels.
+Scope: external shells for glyphs; every theme for continuous shadows.
+---
+ dlls/uxtheme/draw.c | 120 +++++++++++++++++++++++++++-------------------------
+ 1 file changed, 63 insertions(+), 57 deletions(-)
+
+diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
+index 04777df21..cbb3c0648 100644
+--- a/dlls/uxtheme/draw.c
++++ b/dlls/uxtheme/draw.c
+@@ -978,20 +978,15 @@ static HRESULT UXTHEME_DrawImageGlyph(HTHEME hTheme, HDC hdc, int iPartId,
+     POINT topleft;
+     BOOL hasAlpha, hasDefaultTransparentColour;
+     RECT content;
+-    MARGINS margins;
+ 
+-    /* XP chooses and centres size-selected glyphs inside the content rectangle.
+-     * A 21x21 Luna caption button has 2px content margins and uses its 13x13
+-     * glyph; choosing by the outer rectangle selected the 19x19 glyph. */
++    /* XP chooses and centres glyphs inside the content rectangle. A 21x21 Luna
++     * caption button has 2px content margins and uses its 13x13 glyph;
++     * choosing by the outer rectangle selected the 19x19 glyph. Parts without
++     * content margins use their sizing margins: a toolbar's drop-down arrow. */
+     if (yesterdesk_nt_external_shell() &&
+-        SUCCEEDED(GetThemeMargins(hTheme, hdc, iPartId, iStateId, TMT_CONTENTMARGINS, NULL, &margins)))
+-    {
+-        content.left = pRect->left + margins.cxLeftWidth;
+-        content.top = pRect->top + margins.cyTopHeight;
+-        content.right = pRect->right - margins.cxRightWidth;
+-        content.bottom = pRect->bottom - margins.cyBottomHeight;
+-        if (content.right > content.left && content.bottom > content.top) pRect = &content;
+-    }
++        SUCCEEDED(GetThemeBackgroundContentRect(hTheme, hdc, iPartId, iStateId, pRect, &content)) &&
++        content.right > content.left && content.bottom > content.top)
++        pRect = &content;
+ 
+     hr = UXTHEME_LoadImage(hTheme, iPartId, iStateId, pRect, TRUE, &bmpSrc, &rcSrc, &hasAlpha,
+                            &hasDefaultTransparentColour, NULL);
+@@ -2475,75 +2470,89 @@ HRESULT WINAPI DrawThemeText(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
+ }
+ 
+ /* Draws text through a layer that has the text's coverage as its alpha
+- * (DTT_COMPOSITED), or, with BLUR, a soft text shadow (TST_CONTINUOUS), as on
+- * the Luna Start panel's user name. Fitted to the reference XP pixels: the text coverage blurred with a
+- * 5x5 tent kernel, centred one pixel before the theme's shadow offset, and
+- * blended in the shadow colour at 94% opacity. */
++ * (DTT_COMPOSITED) or, with SHADOW, with a soft shadow (TST_CONTINUOUS), as on
++ * the Start button and the Start panel's user name. Solved from XP's pixels:
++ * the shadow is as strong as the number of inked pixels among the 4x5 ones
++ * around the place the offset points to, at most 16; the text is mixed
++ * linearly over it, in the 15 steps that GDI's smooth glyphs have. */
+ static BOOL draw_text_layer(HDC hdc, LPCWSTR text, int count, DWORD flags, const RECT *rect,
+-                            POINT offset, COLORREF color, BOOL blur)
++                            const POINT *shadow, COLORREF shadow_color, COLORREF text_color)
+ {
+-    static const int weights[5] = {1, 2, 3, 2, 1};
+-    const int margin = 2;
++    /* white on black from GDI for the 15 steps, which are the samples less one */
++    static const BYTE ramp[16] = {0, 0x68, 0x7c, 0x8c, 0x9a, 0xa7, 0xb2, 0xbd,
++                                  0xc7, 0xd0, 0xd9, 0xe1, 0xe9, 0xf0, 0xf8, 0xff};
++    int margin = shadow ? 4 : 0;
+     BITMAPINFO info = {{sizeof(info.bmiHeader)}};
+     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+-    DWORD *mask, *shadow;
+-    HBITMAP mask_bitmap, shadow_bitmap;
+-    HDC mask_dc, shadow_dc;
++    DWORD *mask, *layer;
++    HBITMAP mask_bitmap, layer_bitmap;
++    HDC mask_dc, layer_dc;
+     RECT local, box = *rect, clip;
+     int x, y, i, j, width, height;
+     BOOL ret = FALSE;
+ 
+-    if (!blur && (flags & DT_NOCLIP) && GetClipBox(hdc, &clip) > NULLREGION) UnionRect(&box, &box, &clip);
+-    width = box.right - box.left + 2 * margin;
+-    height = box.bottom - box.top + 2 * margin;
+-    if (width <= 2 * margin || height <= 2 * margin || width > 4096 || height > 4096 ||
++    if ((flags & DT_NOCLIP) && GetClipBox(hdc, &clip) > NULLREGION) UnionRect(&box, &box, &clip);
++    InflateRect(&box, margin, margin);
++    width = box.right - box.left;
++    height = box.bottom - box.top;
++    if (width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
+         GetMapMode(hdc) != MM_TEXT || GetGraphicsMode(hdc) != GM_COMPATIBLE || GetLayout(hdc)) return FALSE;
+     info.bmiHeader.biWidth = width;
+     info.bmiHeader.biHeight = -height;
+     info.bmiHeader.biPlanes = 1;
+     info.bmiHeader.biBitCount = 32;
+     mask_dc = CreateCompatibleDC(hdc);
+-    shadow_dc = CreateCompatibleDC(hdc);
++    layer_dc = CreateCompatibleDC(hdc);
+     mask_bitmap = CreateDIBSection(mask_dc, &info, DIB_RGB_COLORS, (void **)&mask, NULL, 0);
+-    shadow_bitmap = CreateDIBSection(shadow_dc, &info, DIB_RGB_COLORS, (void **)&shadow, NULL, 0);
+-    if (mask_dc && shadow_dc && mask_bitmap && shadow_bitmap)
++    layer_bitmap = CreateDIBSection(layer_dc, &info, DIB_RGB_COLORS, (void **)&layer, NULL, 0);
++    if (mask_dc && layer_dc && mask_bitmap && layer_bitmap)
+     {
+-        HGDIOBJ old_mask = SelectObject(mask_dc, mask_bitmap), old_shadow = SelectObject(shadow_dc, shadow_bitmap);
++        HGDIOBJ old_mask = SelectObject(mask_dc, mask_bitmap), old_layer = SelectObject(layer_dc, layer_bitmap);
+         HGDIOBJ old_font = SelectObject(mask_dc, GetCurrentObject(hdc, OBJ_FONT));
+         memset(mask, 0, width * height * 4);
+         SetBkMode(mask_dc, TRANSPARENT);
+         SetTextColor(mask_dc, RGB(255, 255, 255));
+         local = *rect;
+-        OffsetRect(&local, margin - box.left, margin - box.top);
++        OffsetRect(&local, -box.left, -box.top);
+         DrawTextW(mask_dc, text, count, &local, flags);
+         GdiFlush();
+         for (y = 0; y < height; y++)
+             for (x = 0; x < width; x++)
+             {
+-                unsigned int sum = 0, alpha;
+-                if (!blur)
++                DWORD pixel = mask[y * width + x];
++                unsigned int alpha = (GetRValue(pixel) + GetGValue(pixel) + GetBValue(pixel)) / 3, dark = 0, both;
++                COLORREF color = text_color;
++#define MIX(get) ((get(text_color) * alpha * 255 + get(shadow_color) * dark * (255 - alpha) + 255 * 127) / (255 * 255))
++
++                if (shadow)
+                 {
+-                    DWORD pixel = mask[y * width + x];
+-                    alpha = (GetRValue(pixel) + GetGValue(pixel) + GetBValue(pixel)) / 3;
++                    for (j = 0; alpha && ramp[j] < alpha; j++) ;
++                    alpha = alpha ? j * 17 : 0;
++                    for (j = -3; j <= 1; j++)
++                        for (i = -3; i <= 0; i++)
++                        {
++                            int sx = x - shadow->x - i, sy = y - shadow->y - j;
++                            if (sx >= 0 && sx < width && sy >= 0 && sy < height &&
++                                (mask[sy * width + sx] & 0xffffff)) dark++;
++                        }
++                    dark = min(dark, 16);
++                    if (dark) dark = (dark * 253 - 26) / 16;
+                 }
+-                for (j = -2; blur && j <= 2; j++)
+-                    for (i = -2; i <= 2; i++)
+-                        if (y + j >= 0 && y + j < height && x + i >= 0 && x + i < width)
+-                            sum += (mask[(y + j) * width + x + i] & 0xff) * weights[i + 2] * weights[j + 2];
+-                if (blur) alpha = sum / 81 * 240 / 255;
+-                shadow[y * width + x] = alpha << 24 | (GetRValue(color) * alpha / 255) << 16 |
+-                                        (GetGValue(color) * alpha / 255) << 8 | GetBValue(color) * alpha / 255;
++                both = alpha + (dark * (255 - alpha) + 127) / 255;
++                if (shadow) color = RGB(MIX(GetRValue), MIX(GetGValue), MIX(GetBValue));
++                else color = RGB(GetRValue(color) * alpha / 255, GetGValue(color) * alpha / 255, GetBValue(color) * alpha / 255);
++                layer[y * width + x] = both << 24 | GetRValue(color) << 16 | GetGValue(color) << 8 | GetBValue(color);
++#undef MIX
+             }
+-        ret = GdiAlphaBlend(hdc, box.left - margin + offset.x, box.top - margin + offset.y, width, height,
+-                            shadow_dc, 0, 0, width, height, blend);
++        ret = GdiAlphaBlend(hdc, box.left, box.top, width, height, layer_dc, 0, 0, width, height, blend);
+         SelectObject(mask_dc, old_font);
+         SelectObject(mask_dc, old_mask);
+-        SelectObject(shadow_dc, old_shadow);
++        SelectObject(layer_dc, old_layer);
+     }
+     if (mask_bitmap) DeleteObject(mask_bitmap);
+-    if (shadow_bitmap) DeleteObject(shadow_bitmap);
++    if (layer_bitmap) DeleteObject(layer_bitmap);
+     if (mask_dc) DeleteDC(mask_dc);
+-    if (shadow_dc) DeleteDC(shadow_dc);
++    if (layer_dc) DeleteDC(layer_dc);
+     return ret;
+ }
+ 
+@@ -2574,10 +2583,9 @@ static void draw_composited_text(HDC hdc, const WCHAR *text, int count, DWORD fl
+     RECT area = *rect;
+     DWORD *before;
+     int x, y, width, height;
+-    POINT offset = {0, 0};
+ 
+     if (!((options->dwFlags & DTT_CALLBACK) && options->pfnDrawTextCallback) &&
+-        draw_text_layer(hdc, text, count, flags, rect, offset, GetTextColor(hdc), FALSE)) return;
++        draw_text_layer(hdc, text, count, flags, rect, NULL, 0, GetTextColor(hdc))) return;
+     if (GetObjectW(GetCurrentObject(hdc, OBJ_BITMAP), sizeof(dib), &dib) != sizeof(dib) ||
+         dib.dsBm.bmBitsPixel != 32 || !dib.dsBm.bmBits)
+     {
+@@ -2623,10 +2631,11 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+     COLORREF textColor;
+     COLORREF oldTextColor;
+     int oldBkMode;
++    BOOL drawn = FALSE;
+     int fontProp = TMT_FONT;
+ 
+-    TRACE("%p %p %d %d %s:%d 0x%08lx %p %p\n", hTheme, hdc, iPartId, iStateId,
+-        debugstr_wn(pszText, iCharCount), iCharCount, flags, rect, options);
++    TRACE("%p %p %d %d %s:%d 0x%08lx %s %p\n", hTheme, hdc, iPartId, iStateId,
++        debugstr_wn(pszText, iCharCount), iCharCount, flags, wine_dbgstr_rect(rect), options);
+ 
+     if(!hTheme)
+         return E_HANDLE;
+@@ -2683,13 +2692,10 @@ HRESULT WINAPI DrawThemeTextEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId
+         else if (shadow_type == TST_CONTINUOUS &&
+                  SUCCEEDED(GetThemePosition(hTheme, iPartId, iStateId, TMT_TEXTSHADOWOFFSET, &offset)) &&
+                  SUCCEEDED(GetThemeColor(hTheme, iPartId, iStateId, TMT_TEXTSHADOWCOLOR, &shadow_color)))
+-        {
+-            offset.x--;
+-            offset.y--;
+-            draw_text_layer(hdc, pszText, iCharCount, flags, rect, offset, shadow_color, TRUE);
+-        }
++            drawn = draw_text_layer(hdc, pszText, iCharCount, flags, rect, &offset, shadow_color, GetTextColor(hdc));
+     }
+-    if (options && (options->dwFlags & DTT_COMPOSITED) && !(flags & DT_CALCRECT))
++    if (drawn) ;
++    else if (options && (options->dwFlags & DTT_COMPOSITED) && !(flags & DT_CALCRECT))
+         draw_composited_text(hdc, pszText, iCharCount, flags, rect, options);
+     else
+         draw_text_or_callback(hdc, pszText, iCharCount, flags, rect, options);

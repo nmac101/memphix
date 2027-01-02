@@ -80,7 +80,7 @@ uxtheme: uses the values in the string table of localized msstyles.
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
 
-uxtheme: draws the continuous shadow of the user name in the Start menu.
+uxtheme: draws the continuous shadow of the user name in the Start menu. `uxtheme-external-soft-shadow-glyph-place` replaces its method.
 
 ## `uxtheme-external-taskbar-background`
 
@@ -276,3 +276,26 @@ uxtheme: implements the buffered animations (BeginBufferedAnimation, BufferedPai
 Before: the functions were stubs, and nothing faded.
 
 Evidence: `tests/buffered-animation.c`.
+
+## `uxtheme-external-soft-shadow-glyph-place`
+
+Scope: external-shell sessions for glyphs, every theme for continuous shadows
+
+uxtheme: draws the soft text shadow (TST_CONTINUOUS) and places glyphs as XP does.
+
+- The shadow is as strong as the number of inked pixels among 4x5 pixels around the place the offset points to, at most 16.
+- The text is mixed linearly over the shadow.
+- A glyph is centred in the content rectangle. Without content margins the sizing margins count (the arrow of a toolbar's drop-down button).
+- The Start button's label and the user name in the Start menu use this shadow.
+
+Before: a blurred shadow that was only similar, and arrows off centre.
+
+Evidence: solved from screenshots of Windows XP. Of the 3000 pixels of the Start button, 2941 are within 2 levels.
+
+## `comctl32-start-label-place`
+
+Scope: buttons with the theme class of the Start button
+
+comctl32_v6: puts XP's Start label one pixel further left.
+
+Evidence: comparison with a screenshot of Windows XP.

@@ -275,20 +275,21 @@ func XPRegistrations(assets string) string {
 		"{00021500-0000-0000-C000-000000000046}", "{BB2E617C-0920-11d1-9A0B-00C04FC2D6C1}"} {
 		lines = append(lines, `[HKEY_CLASSES_ROOT\.lnk\ShellEx\`+iid+`]`, `@="{00021401-0000-0000-C000-000000000046}"`, "")
 	}
-	return strings.Join(lines, "\r\n") + "\r\n" + searchKeys(assets)
+	return strings.Join(lines, "\r\n") + "\r\n" + shellKeys(assets)
 }
 
-// searchKeys are the keys of XP's shell32 outside its classes that Search
-// needs, without a .reg file's header: the search commands, and the folders of
-// the files and computers found. Without the folders a search never started.
-func searchKeys(assets string) string {
+// shellKeys are keys that XP's shell32 registers outside its classes, without
+// a .reg file's header: "Files Stored on This Computer" in My Computer, the
+// search commands, and the folders of the files and computers found. Without
+// the folders a search never started.
+func shellKeys(assets string) string {
 	encoding := "cp1252"
 	if language(assets) == "ja" {
 		encoding = "cp932"
 	}
 	commands, desktop := explorerKey+`\FindExtensions\Static\ShellSearch`, explorerKey+`\Desktop\NameSpace\`
 	text := xpreg.HiveEntries(reginst(filepath.Join(assets, "system32/shell32.dll"), encoding), "HKLM",
-		[]string{commands, desktop + "{e17d4fc0-5564-11d1-83f2-00a0c90dc849}", desktop + "{1f4de370-d627-11d1-ba4f-00a0c91eedba}"},
+		[]string{commands, explorerKey + `\MyComputer\NameSpace\DelegateFolders`, desktop + "{e17d4fc0-5564-11d1-83f2-00a0c90dc849}", desktop + "{1f4de370-d627-11d1-ba4f-00a0c91eedba}"},
 		// The printers of an Active Directory.
 		xpreg.Options{Extra: module("shell32.dll"), Exclude: []string{commands + `\2`}})
 	_, keys, _ := strings.Cut(text, "\r\n\r\n")
@@ -392,13 +393,17 @@ func Stage(prefix string) {
 }
 
 // DefaultsVersion is bumped when XPDefaults changes.
-const DefaultsVersion = "14"
+const DefaultsVersion = "15"
 
 const explorerKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer`
 
 // HIVESFT.INF's item of My Network Places whose class nothing here registers: it
 // showed without a name, with a generic icon.
 const blankNetworkItem = explorerKey + `\NetworkNeighborhood\NameSpace\{3c5c43a3-9ce9-4a9b-9699-2ac0cf6cc4bf}`
+
+// HIVESFT.INF's Printers in My Computer, which XP's shell32 takes out again
+// when it registers itself.
+const oldPrinters = explorerKey + `\MyComputer\NameSpace\Printers`
 
 // Wine's Unix root folder ("/"), a desktop item of Wine's shell namespace
 const unixRoot = "{9D20AAE8-0625-44B0-9CA7-71889C2254D9}"
@@ -493,7 +498,8 @@ func XPDefaults(assets, prefix, wine string) {
 			xpreg.Options{Exclude: []string{explorerKey + `\Shell Folders`, explorerKey + `\User Shell Folders`, blankNetworkItem}}))
 	}
 	// Prefixes made before it was left out have it.
-	texts = append(texts, "Windows Registry Editor Version 5.00\r\n\r\n[-HKEY_LOCAL_MACHINE\\"+blankNetworkItem+"]\r\n")
+	texts = append(texts, "Windows Registry Editor Version 5.00\r\n\r\n[-HKEY_LOCAL_MACHINE\\"+blankNetworkItem+"]\r\n\r\n"+
+		"[-HKEY_LOCAL_MACHINE\\"+oldPrinters+"]\r\n")
 	// Prefixes made before these shell classes were included need them too.
 	// In particular, XP's Start menu Run item is registered as a shell class;
 	// without it, clicking Run... tries to create a shortcut instead.

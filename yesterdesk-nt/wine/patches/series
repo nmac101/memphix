@@ -633,3 +633,8 @@ backports/backport-wined3d.patch
 backports/backport-winex11.patch
 backports/backport-wininet.patch
 backports/backport-winmm.patch
+text-gdi/win32u-external-smooth-text.patch
+text-gdi/win32u-light-text-blending.patch
+theme/uxtheme-external-soft-shadow-glyph-place.patch
+window/hide-keyboard-cues.patch
+theme/comctl32-start-label-place.patch

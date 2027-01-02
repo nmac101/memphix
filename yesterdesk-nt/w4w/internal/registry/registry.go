@@ -276,11 +276,19 @@ func Install(run RunFunc, exists ExistsFunc, language string) (err error) {
 	}
 	// XP's default visual effects, UserPreferencesMask read on the reference
 	// machine: drop shadows under menus and tooltips, hot tracking and the
-	// fades. Seed once and keep the user's later choice.
+	// fades. Its first byte differs by language (hivedef.inf's
+	// USER_PREF_MASK_0): Japanese XP always underlines access keys (be),
+	// English and Portuguese XP only after Alt (9e). Seed once and keep the
+	// user's later choice.
+	mask := "9e3e0780"
+	if japanese {
+		mask = "be3e0780"
+	}
 	if !exists(marker, "UserPreferences") {
 		r("reg", "add", `HKCU\Control Panel\Desktop`, "/v", "UserPreferencesMask",
-			"/t", "REG_BINARY", "/d", "be3e0780", "/f")
+			"/t", "REG_BINARY", "/d", mask, "/f")
 		r("reg", "add", marker, "/v", "UserPreferences", "/t", "REG_DWORD", "/d", "1", "/f")
+		r("reg", "add", marker, "/v", "KeyboardCues", "/t", "REG_DWORD", "/d", "1", "/f")
 	}
 	// Japanese XP's console font. XP leaves HKCU\Console's values empty and
 	// draws 8x18 cells (GetConsoleFontSize on the reference machine) with the

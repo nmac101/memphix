@@ -6,7 +6,7 @@ These patches make text drawing and GDI (Graphics Device Interface) pixels match
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
 
-win32u: win32u uses measured values for the advance widths of monochrome text.
+win32u: win32u uses measured values for the advance widths of monochrome text. `win32u-external-smooth-text` extends this to all text.
 
 ## `user32-external-drawtext`
 
@@ -93,6 +93,12 @@ win32u: win32u draws and measures XP ClearType (`FontSmoothingType` is 2) the sa
 - For other sizes, win32u draws in monochrome at 6 times the width and counts 6 samples for each subpixel (7 levels, gamma 2.2).
 - Character widths are the same monochrome widths as in standard smoothing, so line lengths do not change when ClearType is turned on.
 
+Known difference (compared with lossless screenshots of the English Windows XP, Tahoma at 11 and 13 pixels):
+
+- The levels, colours and line lengths match.
+- XP starts each vertical stem on a whole pixel and keeps its width in sixths of a pixel. Wine keeps the fractional place. Letters differ by up to half a pixel inside.
+- XP runs the font's own instructions at six times the width, with the ClearType flag of `GETINFO` set. Doing only the first part is better at 13 pixels and worse at 11 pixels, so it is not done.
+
 ## `win32u-external-xp-bitmap-metrics`
 
 Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`) (XP and Windows 2000 sessions)
@@ -126,3 +132,28 @@ gdi32: for outline fonts, gdi32 does not draw CR (carriage return), LF (line fee
 Before: gdi32 drew glyphs such as squares.
 
 Evidence: measured on XP SP3 (Service Pack 3) and Windows 7 SP1. `tests/control-chars.c`.
+
+## `win32u-external-smooth-text`
+
+Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
+
+win32u: draws and measures text with standard smoothing as Windows does.
+
+- Glyphs are fitted to the pixels like black and white glyphs, and have the same widths.
+- A pixel is as dark as the number of its 4x4 samples that the glyph covers. One sample does not show.
+- Simulated bold adds the darkness of the pixel on the left.
+- Sizes with embedded bitmaps and ClearType text are unchanged.
+
+Before: FreeType's own smooth rendering, with other shapes and widths.
+
+Evidence: `tests/smooth-text.c`, and comparison with screenshots of the English Windows XP.
+
+## `win32u-light-text-blending`
+
+Scope: every program (no opt-in)
+
+win32u: mixes smooth text that is lighter than its background by the same share for every background.
+
+Before: white text on a colour was too thin.
+
+Evidence: `tests/smooth-text.c`, and comparison with screenshots of Windows XP.

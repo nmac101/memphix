@@ -1,0 +1,150 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: Draw and measure smooth text as Windows does
+
+Purpose: text with standard smoothing matches Windows XP to the pixel: bold
+titles, the Start button, the Start menu.
+Windows behavior: smooth glyphs are fitted to the pixels as black and white
+ones are, and have their widths (hdmx, or what the instructions give). A
+pixel is as dark as the number of its 4x4 samples the glyph covers; a single
+one does not show. Simulated bold adds the darkness of the pixel on the left.
+Wine before: FreeType's own smooth rendering: unfitted outlines, 256 levels
+of coverage, other widths, and bold text half a pixel off.
+Change: in an external shell's session, render the black and white outline at
+4x4 and count, and lay all text out with the measured widths.
+Evidence: tests/smooth-text.c; the Start button, titles and menus compared
+with screenshots of the English Windows XP.
+Scope: external shells; sizes with embedded bitmaps and ClearType are
+unchanged.
+---
+ dlls/win32u/font.c     |  6 ++---
+ dlls/win32u/freetype.c | 63 +++++++++++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 63 insertions(+), 6 deletions(-)
+
+diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
+index 73834cd20..a124f94d2 100644
+--- a/dlls/win32u/font.c
++++ b/dlls/win32u/font.c
+@@ -6355,11 +6355,11 @@ BOOL WINAPI NtGdiExtTextOutW( HDC hdc, INT x, INT y, UINT flags, const RECT *lpr
+     if (char_extra && lpDx && NtGdiGetDeviceCaps( hdc, TECHNOLOGY ) == DT_RASPRINTER)
+         char_extra = 0; /* Printer drivers don't add char_extra if lpDx is supplied */
+ 
+-    /* Embedded monochrome bitmaps may have different advances from the
+-     * outline metrics used for layout. Keep external-shell text placement
++    /* Embedded bitmaps and smooth glyphs may have different advances from
++     * the metrics used for layout. Keep external-shell text placement
+      * consistent with GetTextExtent, while preserving explicit distances. */
+     if(char_extra || dc->breakExtra || breakRem || lpDx || lf.lfEscapement != 0 ||
+-       (dc->aa_flags == GGO_BITMAP && yesterdesk_nt_external_shell()))
++       yesterdesk_nt_external_shell())
+     {
+         UINT i;
+         POINT total = {0, 0}, desired[2];
+diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
+index 15e4d56cc..fa0d8aab6 100644
+--- a/dlls/win32u/freetype.c
++++ b/dlls/win32u/freetype.c
+@@ -2477,7 +2477,6 @@ static BOOL get_bold_glyph_outline(FT_GlyphSlot glyph, LONG ppem, FT_Glyph_Metri
+     if (yesterdesk_nt_shell() == YESTERDESK_NT_SHELL_XP)
+     {
+         err = pFT_Outline_EmboldenXY(&glyph->outline, 1 << 6, 0);
+-        if (!err) pFT_Outline_Translate(&glyph->outline, 1 << 5, 0);
+     }
+     else
+     {
+@@ -2837,6 +2836,52 @@ static DWORD get_antialias_glyph_bitmap( FT_GlyphSlot glyph, FT_BBox bbox, UINT
+     return needed;
+ }
+ 
++/* Windows' smooth text: a pixel is as dark as the number of its 4x4 samples
++ * that the glyph covers, where a single one does not show. Simulated bold adds
++ * the darkness of the pixel on the left. */
++static DWORD get_external_gray_bitmap( FT_GlyphSlot glyph, FT_BBox bbox, BOOL fake_bold,
++                                       const FT_Matrix *matrices, DWORD buflen, BYTE *buf )
++{
++    static const FT_Matrix four = {4 << 16, 0, 0, 4 << 16};
++    int width = (bbox.xMax - bbox.xMin) >> 6, height = (bbox.yMax - bbox.yMin) >> 6, x, y;
++    DWORD pitch = (width + 3) / 4 * 4, needed = pitch * height;
++    FT_Bitmap *bitmap;
++
++    if (!buf || !buflen) return needed;
++    if (!needed || needed > buflen) return GDI_ERROR;
++
++    if (matrices) pFT_Outline_Transform( &glyph->outline, &matrices[matrix_vert] );
++    pFT_Outline_Translate( &glyph->outline, -bbox.xMin, -bbox.yMin );
++    pFT_Outline_Transform( &glyph->outline, &four );
++    if (pFT_Render_Glyph( glyph, FT_RENDER_MODE_MONO )) return GDI_ERROR;
++
++    memset( buf, 0, needed );
++    bitmap = &glyph->bitmap;
++    for (y = 0; y < (int)bitmap->rows; y++)
++    {
++        const BYTE *src = bitmap->buffer + y * bitmap->pitch;
++        int row = height * 4 - glyph->bitmap_top + y;
++
++        if (row < 0 || row >= height * 4) continue;
++        for (x = 0; x < (int)bitmap->width; x++)
++        {
++            int col = glyph->bitmap_left + x;
++            if (col >= 0 && col < width * 4 && (src[x >> 3] & masks[x & 7]))
++                buf[row / 4 * pitch + col / 4]++;
++        }
++    }
++    for (y = 0; y < height; y++)
++    {
++        BYTE *row = buf + y * pitch;
++        for (x = width - 1; x >= 0; x--)
++        {
++            if (fake_bold && x) row[x] = min( 16, row[x] + row[x - 1] );
++            if (row[x] == 1) row[x] = 0;
++        }
++    }
++    return needed;
++}
++
+ static DWORD get_subpixel_glyph_bitmap( FT_GlyphSlot glyph, FT_BBox bbox, UINT format,
+                                         BOOL fake_bold, const FT_Matrix *matrices,
+                                         GLYPHMETRICS *gm, DWORD buflen, BYTE *buf )
+@@ -3299,7 +3344,7 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     FT_BBox bbox;
+     FT_Int load_flags = get_load_flags(format);
+     FT_Matrix transform_matrices[3], *matrices = NULL;
+-    BOOL vertical_metrics, xp_cleartype;
++    BOOL vertical_metrics, xp_cleartype, external_gray = FALSE;
+ 
+     TRACE("%p, %04x, %08x, %p, %08x, %p, %p\n", font, glyph, format, lpgm, buflen, buf, lpmat);
+ 
+@@ -3319,6 +3364,16 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+                    (format == GGO_METRICS || format == WINE_GGO_HRGB_BITMAP || format == WINE_GGO_HBGR_BITMAP) &&
+                    !(load_flags & FT_LOAD_NO_HINTING) && !has_bitmap_strike( font );
+     if (xp_cleartype) load_flags = get_load_flags( GGO_BITMAP );
++    /* Windows fits smooth glyphs to the pixels as it does black and white ones,
++     * and measures both with the widths that the font lists for the size (hdmx)
++     * or its instructions give; FreeType's smooth modes leave all that out. */
++    else if ((format == GGO_METRICS || format == GGO_GRAY2_BITMAP || format == GGO_GRAY4_BITMAP ||
++              format == GGO_GRAY8_BITMAP) && yesterdesk_nt_external_shell() && !vertical_metrics &&
++             FT_IS_SCALABLE( ft_face ) && !(load_flags & FT_LOAD_NO_HINTING) && !has_bitmap_strike( font ))
++    {
++        load_flags = get_load_flags( GGO_BITMAP );
++        external_gray = format == GGO_GRAY4_BITMAP;
++    }
+ 
+     /* Windows 7 draws a linked font's sizes that have embedded bitmaps, such
+      * as MS UI Gothic's in Tahoma, with those bitmaps, also in ClearType or
+@@ -3390,7 +3445,7 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+         }
+     }
+     if(font->fake_bold) {
+-        if (!get_bold_glyph_outline(ft_face->glyph, font->ppem, &metrics) && metrics.width)
++        if ((external_gray || !get_bold_glyph_outline(ft_face->glyph, font->ppem, &metrics)) && metrics.width)
+             metrics.width += 1 << 6;
+     }
+ 
+@@ -3433,6 +3488,8 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+     case GGO_GRAY4_BITMAP:
+     case GGO_GRAY8_BITMAP:
+     case WINE_GGO_GRAY16_BITMAP:
++        if (external_gray && ft_face->glyph->format == FT_GLYPH_FORMAT_OUTLINE)
++            return get_external_gray_bitmap( ft_face->glyph, bbox, font->fake_bold, matrices, buflen, buf );
+         return get_antialias_glyph_bitmap( ft_face->glyph, bbox, format, font->fake_bold,
+                                            matrices, buflen, buf );
+ 

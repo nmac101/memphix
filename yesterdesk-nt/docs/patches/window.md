@@ -179,3 +179,20 @@ winex11: a size or position requested while a window was unmanaged no longer hol
 Before: the Windows 7 Start menu stayed 1x1 pixel the first time it was opened after the logon, and only the account picture was seen. X sends no ConfigureNotify for a request that changes nothing, and Wine waited for one.
 
 Evidence: a `+x11drv` trace of the first opening after the logon.
+
+## `hide-keyboard-cues`
+
+Scope: external-shell sessions (`YESTERDESK_NT_EXTERNAL_SHELL`)
+
+win32u, user32, comctl32, comctl32_v6: hide the underlines of access keys and the focus rectangles until the keyboard is used.
+
+- `UIS_INITIALIZE` shows the cues after key input and hides them after mouse input. Without flags it means both cues.
+- The dialog manager sends it to each top-level dialog.
+- Buttons, labels, lists, combo boxes, tabs and sliders follow the state. Owner-drawn items get `ODS_NOACCEL` and `ODS_NOFOCUSRECT`.
+- The user's choice is `UserPreferencesMask`. Japanese XP always shows the cues; the other languages hide them.
+
+Before: only the Windows 7 session did this, and only some controls.
+
+Windows: `UIS_INITIALIZE` is documented since Windows 2000.
+
+Evidence: `tests/ui-state.c`.

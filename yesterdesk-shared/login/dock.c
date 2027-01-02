@@ -67,47 +67,6 @@ static void box(cairo_t *c, double x, double y, double w, double h, double r)
     cairo_close_path(c);
 }
 
-/* Where a point of a flag in the wind is: X and Y from 0 to 1 in it, its poles leaning by LEAN. */
-typedef struct { double x, y, w, h, lean, wave; } Flag;
-
-static void at(cairo_t *c, const Flag *f, double x, double y)
-{
-    double down = y - f->wave * sin(2 * M_PI * x);
-    cairo_line_to(c, f->x + f->w * x - f->lean * (down - .5), f->y + f->h * down);
-}
-
-static void cloth(cairo_t *c, const Flag *f, double x0, double y0, double x1, double y1)
-{
-    cairo_new_path(c);
-    for (int i = 0; i <= 16; i++)
-        at(c, f, x0 + (x1 - x0) * i / 16, y0);
-    for (int i = 16; i >= 0; i--)
-        at(c, f, x0 + (x1 - x0) * i / 16, y1);
-    cairo_close_path(c);
-}
-
-/* The four panes with GAP between them. The colors: at the edge, in the light, in the shadow. */
-enum { ACROSS, FROM_CENTER };
-static void panes(cairo_t *c, const Flag *f, double edge, double gap, const unsigned colors[4][3], int light)
-{
-    for (int i = 0; i < 4; i++) {
-        double x0 = i % 2 ? .5 + gap / 2 : edge, x1 = i % 2 ? 1 - edge : .5 - gap / 2, y0 = i / 2 ? .5 + gap / 2 : edge, y1 = i / 2 ? 1 - edge : .5 - gap / 2;
-        double left = f->x + f->w * x0 - f->lean * (i / 2 ? .25 : -.25), middle = f->x + f->w / 2, center = f->y + f->h / 2;
-        cairo_pattern_t *p;
-        cloth(c, f, x0, y0, x1, y1);
-        if (light == ACROSS) {
-            p = cairo_pattern_create_linear(left, 0, left + f->w * (x1 - x0), f->h * .08);
-            color(p, 0, colors[i][0], 1), color(p, .38, colors[i][1], 1), color(p, 1, colors[i][2], 1);
-        } else {
-            p = cairo_pattern_create_radial(middle, center, 0, middle, center, f->w * .62);
-            color(p, 0, colors[i][1], 1), color(p, .55, colors[i][0], 1), color(p, 1, colors[i][2], 1);
-        }
-        cairo_set_source(c, p);
-        cairo_fill(c);
-        cairo_pattern_destroy(p);
-    }
-}
-
 /* The file NAME of the login screen's own copies of Windows files, or NULL. */
 static char *copy_of(const char *name)
 {
@@ -236,49 +195,17 @@ static int paint_real(cairo_t *c, cairo_surface_t *(*find)(void), double x, doub
     return 1;
 }
 
-/* A piece of the same logo, in its pixels: ROUND is how much its edges bend. */
-static void piece(cairo_t *c, double x, double y, double w, double h, double round, unsigned light, unsigned dark)
+/* VERSION in letters of at most HIGH, WIDE across, with its left end (or, below 0, its middle in the middle) and its foot at X, Y. */
+static void letters(cairo_t *c, const char *version, double x, double y, double wide, double high)
 {
-    for (int i = 0; i <= 12; i++)
-        cairo_line_to(c, x + w * i / 12, y + round * i * i / 144);
-    for (int i = 12; i >= 0; i--)
-        cairo_line_to(c, x + w * i / 12 - h * .39, y + h + round * i * i / 144);
-    cairo_close_path(c);
-    cairo_pattern_t *p = cairo_pattern_create_linear(x - h * .2, 0, x + w, 0);
-    color(p, 0, dark, 1), color(p, .45, light, 1), color(p, 1, dark, 1);
-    cairo_set_source(c, p);
-    cairo_fill(c);
-    cairo_pattern_destroy(p);
-}
-
-static void drawn_flag(cairo_t *c)
-{
-    static const struct { double x, y, w, h; } COLUMNS[] = {{125, 36, 19, 17.5}, {104, 34, 18, 13}, {89, 28, 13.5, 10.5}, {73, 20, 11, 8.5}, {60, 10, 10, 7}, {47, 0, 7.5, 6.5}};
-    for (int column = 0; column < COUNT(COLUMNS); column++)
-        for (int row = 0; row < 7; row++) {
-            int black = !column || row % 3 == 0;
-            piece(c, COLUMNS[column].x - row * 7.3, COLUMNS[column].y + row * 18.3, COLUMNS[column].w, COLUMNS[column].h, 0,
-                  black ? 0x333333 : row < 3 ? 0xff8a1a : 0x5a8fd8, black ? 0x0c0c0c : row < 3 ? 0xf06a00 : 0x3a6cc0);
-        }
-    piece(c, 146, 35, 86, 128, 36, 0x585858, 0x101010);
-    piece(c, 140, 54, 31, 40, 3, 0xff8418, 0xff6a00);
-    piece(c, 184, 60, 27, 40, 14, 0x9ad468, 0x7cc048);
-    piece(c, 117, 107, 34, 40, 3, 0x5c94e0, 0x3a6cc8);
-    piece(c, 163, 113, 28, 41, 16, 0xffe81a, 0xffc800);
-}
-
-/* The flag up to Windows 2000, and which of them it is. */
-static void old_flag(cairo_t *c, const char *version)
-{
-    if (!paint_real(c, real_98, 0, 0, 1)) {
-        cairo_save(c);
-        cairo_scale(c, 1 / 233., 1 / 233.);
-        drawn_flag(c);
-        cairo_restore(c);
-    }
+    cairo_text_extents_t e;
     cairo_select_font_face(c, "Arial", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-    cairo_set_font_size(c, .24);
-    cairo_move_to(c, .02, .97);
+    cairo_set_font_size(c, high);
+    cairo_text_extents(c, version, &e);
+    if (e.width > wide)
+        cairo_set_font_size(c, high * wide / e.width);
+    cairo_text_extents(c, version, &e);
+    cairo_move_to(c, (x < 0 ? (1 - e.width) / 2 : x) - e.x_bearing, y);
     cairo_text_path(c, version);
     cairo_set_line_join(c, CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_width(c, .05);
@@ -288,38 +215,39 @@ static void old_flag(cairo_t *c, const char *version)
     cairo_fill(c);
 }
 
-static void logo_98(cairo_t *c)
+/* Only the version: for a logo that is not there. */
+static void only_version(cairo_t *c, const char *version)
 {
-    old_flag(c, "98");
+    letters(c, version, -1, .78, .92, .8);
 }
 
+static void logo_98(cairo_t *c)
+{
+    if (paint_real(c, real_98, 0, 0, 1))
+        letters(c, "98", .03, .97, .9, .24);
+    else
+        only_version(c, "98");
+}
+
+/* It has the same flag. */
 static void logo_2000(cairo_t *c)
 {
-    old_flag(c, "2000");
+    if (paint_real(c, real_98, 0, 0, 1))
+        letters(c, "2000", .03, .97, .9, .24);
+    else
+        only_version(c, "2000");
 }
 
 static void logo_xp(cairo_t *c)
 {
-    static const unsigned colors[4][3] = {{0xe2501c, 0xff8a4a, 0xc62f0a}, {0x6bb51c, 0x9be04a, 0x3f8a0c}, {0x4a6ff0, 0xa3b8ff, 0x2c48cf}, {0xe8b400, 0xffdf5a, 0xc98d00}};
-    Flag f = {.1, .12, .8, .76, .2, .09}, shadow = f;
-    if (paint_real(c, real_xp, .02, .06, .96))
-        return;
-    shadow.x += .018, shadow.y += .022;
-    for (int i = 0; i < 4; i++) {
-        double x0 = i % 2 ? .525 : 0, y0 = i / 2 ? .525 : 0;
-        cloth(c, &shadow, x0, y0, x0 + .475, y0 + .475);
-        cairo_set_source_rgba(c, 0, 0, .1, .4);
-        cairo_fill(c);
-    }
-    panes(c, &f, 0, .05, colors, ACROSS);
+    if (!paint_real(c, real_xp, .02, .06, .96))
+        only_version(c, "XP");
 }
 
 static void logo_7(cairo_t *c)
 {
-    static const unsigned colors[4][3] = {{0xe0571f, 0xf8b04a, 0xb9301a}, {0x86b93c, 0xcfe39a, 0x3f8436}, {0x3f9ad6, 0xaadcf5, 0x1a5fa8}, {0xfbb62a, 0xffeaa0, 0xe68a10}};
-    Flag f = {.1, .12, .8, .76, .2, .09};
     if (!paint_real(c, real_7, 0, 0, 1))
-        panes(c, &f, 0, .05, colors, FROM_CENTER);
+        only_version(c, "7");
 }
 
 static void logo_reactos(cairo_t *c)

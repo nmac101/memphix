@@ -19,6 +19,7 @@ APP = Path('/opt/yesterdesk/usr')
 NEW_USER = STATE / 'guest'  # what Windows sets up for a new user, which every guest starts with
 KEPT = STATE / 'kept/windows'  # for root alone: nobody can change the Windows that will see passwords
 SCREENS = STATE / 'screens'  # the files of the other logons, which nobody can change either
+LOGO = STATE / 'logo.gif'
 NT = Path('/opt/yesterdesk-nt')
 
 
@@ -527,7 +528,7 @@ def one_screen(server, there, name, install, picked, account, who):
     began = time.monotonic()
     command = command_of(name, install, environment) if name else None
     dock = subprocess.Popen([HERE / 'dock', 'setup' if install else name or '-', *(f'{one}={int(is_there)}' for one, is_there in there.items())],
-                            env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0, **who)
+                            env={**environment, 'YESTERDESK_LOGO': str(LOGO)}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0, **who)
     process = subprocess.Popen(command, env=environment, pass_fds=[theirs.fileno()], stdin=subprocess.DEVNULL, **who) if command else None
     theirs.close()
     listen = [ours, dock.stdout] if process else [dock.stdout]
@@ -820,6 +821,11 @@ def copy_windows(person):
         if (system / library.lower()).exists():
             (system / library.lower()).rename(system / library)
     account = pwd.getpwnam(USER)
+    LOGO.unlink(missing_ok=True)
+    if (cabinets / 'TOUR/COMPESS/IMAGES/LOGO.GIF').is_file():  # the largest one in Windows 98; for the Dock
+        shutil.copyfile(cabinets / 'TOUR/COMPESS/IMAGES/LOGO.GIF', LOGO)
+        os.chown(LOGO, 0, account.pw_gid)
+        LOGO.chmod(0o640)
     for path in (new, *new.rglob('*')):
         os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
         if not path.is_symlink():

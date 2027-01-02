@@ -9,6 +9,7 @@
  * The Windows key opens and closes it over any logon screen. Ctrl+Tab goes to the
  * next installed one without it. What was chosen goes to the standard output:
  * "go NAME" or "install NAME". The logos are drawn here; none is Microsoft's file. */
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <cairo-xlib.h>
 #include <math.h>
 #include <poll.h>
@@ -96,35 +97,88 @@ static void panes(cairo_t *c, const Flag *f, double edge, double gap, const unsi
     }
 }
 
-/* The flag up to Windows 2000, with a black frame, and what the wind tears off it. */
-static void old_flag(cairo_t *c, const unsigned colors[4][3], const char *version)
+/* The logo in the files of Windows 98 ($YESTERDESK_LOGO), or NULL. */
+static cairo_surface_t *real_flag(void)
 {
-    Flag f = {.36, .1, .56, .56, 0, .1};
-    cairo_save(c);
-    cairo_translate(c, .5, .5), cairo_rotate(c, .16), cairo_translate(c, -.5, -.47);
-    for (int column = 0; column < 6; column++)
-        for (int row = 0; row < 7; row++) {
-            static const double wide[] = {.085, .07, .058, .046, .036, .026};
-            double right = -.035 - column * .1, high = .105 - column * .014, y = row * .1485 + (.105 - high) / 2;
-            int black = column == 0 || row == 0 || row == 3 || row == 6;
-            cloth(c, &f, right - wide[column], y - column * .012, right, y + high - column * .012);
-            unsigned rgb = black ? 0x0a0a0a : colors[row < 3 ? 0 : 2][0];
-            shade(c, 0, 1, rgb, rgb);
-        }
-    cloth(c, &f, 0, 0, 1, 1);
-    cairo_set_source_rgb(c, .04, .04, .04);
+    static cairo_surface_t *flag;
+    static int tried;
+    const char *file = getenv("YESTERDESK_LOGO");
+    if (tried++ || !file)
+        return flag;
+    GdkPixbuf *given = gdk_pixbuf_new_from_file(file, NULL), *pixbuf = given ? gdk_pixbuf_add_alpha(given, FALSE, 0, 0, 0) : NULL;
+    if (!pixbuf)
+        return NULL;
+    int w = gdk_pixbuf_get_width(pixbuf), h = gdk_pixbuf_get_height(pixbuf);
+    flag = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    for (int y = 0; y < h; y++) {
+        const guchar *from = gdk_pixbuf_get_pixels(pixbuf) + y * gdk_pixbuf_get_rowstride(pixbuf);
+        unsigned *to = (unsigned *)(cairo_image_surface_get_data(flag) + y * cairo_image_surface_get_stride(flag));
+        for (int x = 0; x < w; x++, from += 4)
+            if (!from[3])
+                to[x] = 0;
+            else if (!from[0] && from[1] == from[2])   /* the edge, mixed with the teal it was made for */
+                to[x] = (unsigned)(255 - MIN(from[1], 153) * 255 / 153) << 24;
+            else
+                to[x] = 255u << 24 | (unsigned)from[0] << 16 | (unsigned)from[1] << 8 | from[2];
+    }
+    cairo_surface_mark_dirty(flag);
+    g_object_unref(given), g_object_unref(pixbuf);
+    return flag;
+}
+
+/* A piece of the same logo, in its pixels: ROUND is how much its edges bend. */
+static void piece(cairo_t *c, double x, double y, double w, double h, double round, unsigned light, unsigned dark)
+{
+    for (int i = 0; i <= 12; i++)
+        cairo_line_to(c, x + w * i / 12, y + round * i * i / 144);
+    for (int i = 12; i >= 0; i--)
+        cairo_line_to(c, x + w * i / 12 - h * .39, y + h + round * i * i / 144);
+    cairo_close_path(c);
+    cairo_pattern_t *p = cairo_pattern_create_linear(x - h * .2, 0, x + w, 0);
+    color(p, 0, dark, 1), color(p, .45, light, 1), color(p, 1, dark, 1);
+    cairo_set_source(c, p);
     cairo_fill(c);
-    panes(c, &f, .075, .1, colors, ACROSS);
+    cairo_pattern_destroy(p);
+}
+
+static void drawn_flag(cairo_t *c)
+{
+    static const struct { double x, y, w, h; } COLUMNS[] = {{125, 36, 19, 17.5}, {104, 34, 18, 13}, {89, 28, 13.5, 10.5}, {73, 20, 11, 8.5}, {60, 10, 10, 7}, {47, 0, 7.5, 6.5}};
+    for (int column = 0; column < COUNT(COLUMNS); column++)
+        for (int row = 0; row < 7; row++) {
+            int black = !column || row % 3 == 0;
+            piece(c, COLUMNS[column].x - row * 7.3, COLUMNS[column].y + row * 18.3, COLUMNS[column].w, COLUMNS[column].h, 0,
+                  black ? 0x333333 : row < 3 ? 0xff8a1a : 0x5a8fd8, black ? 0x0c0c0c : row < 3 ? 0xf06a00 : 0x3a6cc0);
+        }
+    piece(c, 146, 35, 86, 128, 36, 0x585858, 0x101010);
+    piece(c, 140, 54, 31, 40, 3, 0xff8418, 0xff6a00);
+    piece(c, 184, 60, 27, 40, 14, 0x9ad468, 0x7cc048);
+    piece(c, 117, 107, 34, 40, 3, 0x5c94e0, 0x3a6cc8);
+    piece(c, 163, 113, 28, 41, 16, 0xffe81a, 0xffc800);
+}
+
+/* The flag up to Windows 2000, and which of them it is. */
+static void old_flag(cairo_t *c, const char *version)
+{
+    cairo_surface_t *real = real_flag();
+    cairo_save(c);
+    if (real) {
+        double across = 1. / MAX(cairo_image_surface_get_width(real), cairo_image_surface_get_height(real));
+        cairo_scale(c, across, across);
+        cairo_set_source_surface(c, real, 0, 0);
+        cairo_pattern_set_filter(cairo_get_source(c), CAIRO_FILTER_BEST);
+        cairo_paint(c);
+    } else {
+        cairo_scale(c, 1 / 233., 1 / 233.);
+        drawn_flag(c);
+    }
     cairo_restore(c);
-    /* As behind the name on its box. */
-    cairo_text_extents_t e;
-    cairo_select_font_face(c, "Arial, Liberation Sans, sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-    cairo_set_font_size(c, .29);
-    cairo_text_extents(c, version, &e);
-    cairo_move_to(c, .97 - e.width - e.x_bearing, .97);
+    cairo_select_font_face(c, "Arial", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(c, .24);
+    cairo_move_to(c, .02, .97);
     cairo_text_path(c, version);
     cairo_set_line_join(c, CAIRO_LINE_JOIN_ROUND);
-    cairo_set_line_width(c, .055);
+    cairo_set_line_width(c, .05);
     cairo_set_source_rgb(c, 1, 1, 1);
     cairo_stroke_preserve(c);
     cairo_set_source_rgb(c, .05, .05, .07);
@@ -133,14 +187,12 @@ static void old_flag(cairo_t *c, const unsigned colors[4][3], const char *versio
 
 static void logo_98(cairo_t *c)
 {
-    static const unsigned colors[4][3] = {{0xff3a20, 0xff4a30, 0xf02810}, {0x18b030, 0x2cc040, 0x109828}, {0x1878f0, 0x3090ff, 0x1060d8}, {0xffe000, 0xffec30, 0xffd000}};
-    old_flag(c, colors, "98");
+    old_flag(c, "98");
 }
 
 static void logo_2000(cairo_t *c)
 {
-    static const unsigned colors[4][3] = {{0xc8402c, 0xe8735a, 0xa52c1c}, {0x5d9140, 0x8fbd6a, 0x3f7028}, {0x3f68a8, 0x7c9fd2, 0x294c86}, {0xe5ad2c, 0xf8d674, 0xc78b12}};
-    old_flag(c, colors, "2000");
+    old_flag(c, "2000");
 }
 
 static void logo_xp(cairo_t *c)

@@ -285,6 +285,7 @@ def case_dock():
     keys('super')
     time.sleep(1)
     run('import', '-window', 'root', '/tmp/dock-98.png')
+    assert Path('/var/lib/yesterdesk-dm/logo.gif').stat().st_mode & 0o7777 == 0o640
     keys('super')  # away again, and the logon below has the keyboard
     time.sleep(.5)
     password(PASSWORD)

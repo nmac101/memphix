@@ -98,7 +98,8 @@ which has no rights, and pass on only what was typed. Changing the Windows ends 
 - **Their files** are copied from the owner's `~/.local/share/yesterdesk-nt` to `/var/lib/yesterdesk-dm/screens`, which
   only root can change. It is done at `--enable` and before a login screen whenever a Windows is new or has changed.
 - **`dock.c`** is the Dock. It holds the Windows key and Ctrl+Tab for itself, and writes `go NAME` or `install NAME` for
-  `yesterdesk-dm`. It draws the logos itself. There is no compositor, so it copies what is under its glass.
+  `yesterdesk-dm`. The flag of Windows 98 and 2000 is the picture in the owner's Windows 98
+  (`WINDOWS/OPTIONS/CABS/TOUR/COMPESS/IMAGES/LOGO.GIF`). Without that file, and for the others, it draws the logos itself. There is no compositor, so it copies what is under its glass.
 - **`setup-logon.cpp`** asks for the user before an installation, on the text screen of Setup. The session that follows is
   that of the chosen Windows, which begins with its Setup.
 - **A logon that ends by itself** twice within a minute is passed over, and another Windows is shown, until it is chosen again.

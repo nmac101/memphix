@@ -1,0 +1,253 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] quartz: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- quartz: Reset the completion event on paused -> running transition.
+  Akihiro Sagawa, Wine 0a2710229583
+- quartz: Don't leak the completion event handle.
+  Akihiro Sagawa, Wine 8f15e858e311
+- quartz: Fix WaitForCompletion behavior when default handling is canceled.
+  Akihiro Sagawa, Wine 47cb71e9e245
+- quartz: Update current and elapsed positions in Stop().
+  Conor McCarthy, Wine 57221ccd3bf3
+- quartz: Implement BaseControlWindowImpl_GetRestorePosition().
+  Paul Gofman, Wine d9648d00109f
+- quartz: Check whether the pin is connected in IBasicVideo::get_VideoWidth() and get_VideoHeight().
+  Gijs Vermeulen, Wine 4edd8205ada4
+- quartz: Don't overallocate in FilterMapper_EnumMatchingFilters.
+  Alex Henrie, Wine 98942b91c591
+- quartz: Return E_NOINTERFACE from GetSite() when there is no site.
+  Alistair Leslie-Hughes, Wine 1f47e34e990f
+- quartz: Allow IObjectWithSite::SetSite(NULL).
+  Alistair Leslie-Hughes, Wine 8f4826ad8cb7
+- quartz: Fix returned media type when vfw driver returns BI_RGB.
+  Brendan McGrath, Wine e4b6e739a2b8
+Scope: all programs.
+---
+diff --git a/dlls/quartz/avidec.c b/dlls/quartz/avidec.c
+index 50d30e088..c3d0fa7cd 100644
+--- a/dlls/quartz/avidec.c
++++ b/dlls/quartz/avidec.c
+@@ -593,8 +593,28 @@ static HRESULT avi_decompressor_source_get_media_type(struct strmbase_pin *iface
+         }
+ 
+         mt->majortype = MEDIATYPE_Video;
+-        mt->subtype = MEDIATYPE_Video;
+-        mt->subtype.Data1 = format->bmiHeader.biCompression;
++        if (format->bmiHeader.biCompression == BI_RGB)
++        {
++            if (format->bmiHeader.biBitCount == 32)
++                mt->subtype = MEDIASUBTYPE_RGB32;
++            else if (format->bmiHeader.biBitCount == 24)
++                mt->subtype = MEDIASUBTYPE_RGB24;
++            else if (format->bmiHeader.biBitCount == 16)
++                mt->subtype = MEDIASUBTYPE_RGB555;
++            else if (format->bmiHeader.biBitCount == 8)
++                mt->subtype = MEDIASUBTYPE_RGB8;
++            else
++            {
++                FIXME("Unsupported bit count %d\n", format->bmiHeader.biBitCount);
++                CoTaskMemFree(format);
++                return VFW_S_NO_MORE_ITEMS;
++            }
++        }
++        else
++        {
++            mt->subtype = MEDIATYPE_Video;
++            mt->subtype.Data1 = format->bmiHeader.biCompression;
++        }
+         mt->bFixedSizeSamples = TRUE;
+         mt->lSampleSize = format->bmiHeader.biSizeImage;
+         mt->formattype = FORMAT_VideoInfo;
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index dd07d1129..3ce658111 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -483,6 +483,7 @@ static ULONG WINAPI FilterGraphInner_Release(IUnknown *iface)
+ 
+         flush_media_events(This);
+         CloseHandle(This->media_event_handle);
++        CloseHandle(This->hEventCompletion);
+ 
+         EnterCriticalSection(&message_cs);
+         if (This->threaded && !--message_thread_refcount)
+@@ -1881,6 +1882,7 @@ static HRESULT graph_start(struct filter_graph *graph, REFERENCE_TIME stream_sta
+     }
+     if (list_empty(&graph->media_events))
+         ResetEvent(graph->media_event_handle);
++    ResetEvent(graph->hEventCompletion);
+ 
+     if (graph->defaultclock && !graph->refClock)
+         IFilterGraph2_SetDefaultSyncSource(&graph->IFilterGraph2_iface);
+@@ -2923,14 +2925,16 @@ static ULONG WINAPI ObjectWithSite_Release(IObjectWithSite *iface)
+ 
+ /*** IObjectWithSite methods ***/
+ 
+-static HRESULT WINAPI ObjectWithSite_SetSite(IObjectWithSite *iface, IUnknown *pUnkSite)
++static HRESULT WINAPI ObjectWithSite_SetSite(IObjectWithSite *iface, IUnknown *site)
+ {
+-    struct filter_graph *This = impl_from_IObjectWithSite( iface );
++    struct filter_graph *graph = impl_from_IObjectWithSite(iface);
+ 
+-    TRACE("(%p/%p)->()\n", This, iface);
+-    if (This->pSite) IUnknown_Release(This->pSite);
+-    This->pSite = pUnkSite;
+-    IUnknown_AddRef(This->pSite);
++    TRACE("graph %p, site %p.\n", graph, site);
++
++    if (graph->pSite)
++        IUnknown_Release(graph->pSite);
++    if ((graph->pSite = site))
++        IUnknown_AddRef(graph->pSite);
+     return S_OK;
+ }
+ 
+@@ -2942,7 +2946,7 @@ static HRESULT WINAPI ObjectWithSite_GetSite(IObjectWithSite *iface, REFIID riid
+ 
+     *ppvSite = NULL;
+     if (!This->pSite)
+-        return E_FAIL;
++        return E_NOINTERFACE;
+     else
+         return IUnknown_QueryInterface(This->pSite, riid, ppvSite);
+ }
+@@ -5157,6 +5161,17 @@ static HRESULT WINAPI MediaFilter_GetClassID(IMediaFilter *iface, CLSID * pClass
+     return E_NOTIMPL;
+ }
+ 
++static void graph_update_positions(struct filter_graph *graph)
++{
++    if (graph->state == State_Running && !graph->needs_async_run && graph->refClock)
++    {
++        REFERENCE_TIME time;
++        IReferenceClock_GetTime(graph->refClock, &time);
++        graph->stream_elapsed += time - graph->stream_start;
++        graph->current_pos += graph->stream_elapsed;
++    }
++}
++
+ static HRESULT WINAPI MediaFilter_Stop(IMediaFilter *iface)
+ {
+     struct filter_graph *graph = impl_from_IMediaFilter(iface);
+@@ -5176,6 +5191,8 @@ static HRESULT WINAPI MediaFilter_Stop(IMediaFilter *iface)
+ 
+     sort_filters(graph);
+ 
++    graph_update_positions(graph);
++
+     if (graph->state == State_Running)
+     {
+         LIST_FOR_EACH_ENTRY(filter, &graph->filters, struct filter, entry)
+@@ -5235,13 +5252,7 @@ static HRESULT WINAPI MediaFilter_Pause(IMediaFilter *iface)
+     if (graph->defaultclock && !graph->refClock)
+         IFilterGraph2_SetDefaultSyncSource(&graph->IFilterGraph2_iface);
+ 
+-    if (graph->state == State_Running && !graph->needs_async_run && graph->refClock)
+-    {
+-        REFERENCE_TIME time;
+-        IReferenceClock_GetTime(graph->refClock, &time);
+-        graph->stream_elapsed += time - graph->stream_start;
+-        graph->current_pos += graph->stream_elapsed;
+-    }
++    graph_update_positions(graph);
+ 
+     LIST_FOR_EACH_ENTRY(filter, &graph->filters, struct filter, entry)
+     {
+@@ -5485,16 +5496,27 @@ static HRESULT WINAPI MediaEventSink_Notify(IMediaEventSink *iface, LONG code,
+ 
+     EnterCriticalSection(&graph->event_cs);
+ 
+-    if (code == EC_COMPLETE && graph->HandleEcComplete)
++    if (code == EC_COMPLETE)
+     {
+-        if (++graph->EcCompleteCount == graph->nRenderers)
++        if (!graph->HandleEcComplete ||
++            ++graph->EcCompleteCount == graph->nRenderers)
+         {
++            if (graph->HandleEcComplete)
++            {
++                param1 = S_OK;
++                param2 = 0;
++                graph->current_pos = graph->stream_stop;
++            }
+             if (graph->media_events_disabled)
++            {
+                 SetEvent(graph->media_event_handle);
++                graph->CompletionStatus = 0;
++            }
+             else
+-                queue_media_event(graph, EC_COMPLETE, S_OK, 0);
+-            graph->CompletionStatus = EC_COMPLETE;
+-            graph->current_pos = graph->stream_stop;
++            {
++                queue_media_event(graph, EC_COMPLETE, param1, param2);
++                graph->CompletionStatus = EC_COMPLETE;
++            }
+             SetEvent(graph->hEventCompletion);
+         }
+     }
+diff --git a/dlls/quartz/filtermapper.c b/dlls/quartz/filtermapper.c
+index 98b83455b..5a864ffd3 100644
+--- a/dlls/quartz/filtermapper.c
++++ b/dlls/quartz/filtermapper.c
+@@ -1351,7 +1351,7 @@ static HRESULT WINAPI FilterMapper_EnumMatchingFilters(
+         if (SUCCEEDED(hrSub))
+         {
+             len = (wcslen(V_BSTR(&var)) + 1) * sizeof(WCHAR);
+-            if (!(regfilters[idx].Name = CoTaskMemAlloc(len*2)))
++            if (!(regfilters[idx].Name = CoTaskMemAlloc(len)))
+                 hr = E_OUTOFMEMORY;
+         }
+ 
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index 50fee3294..a183431a8 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -682,12 +682,25 @@ HRESULT WINAPI BaseControlWindowImpl_GetMaxIdealImageSize(IVideoWindow *iface, L
+     return S_OK;
+ }
+ 
+-HRESULT WINAPI BaseControlWindowImpl_GetRestorePosition(IVideoWindow *iface, LONG *pLeft, LONG *pTop, LONG *pWidth, LONG *pHeight)
++HRESULT WINAPI BaseControlWindowImpl_GetRestorePosition(IVideoWindow *iface, LONG *left, LONG *top, LONG *width, LONG *height)
+ {
+-    struct video_window *This = impl_from_IVideoWindow(iface);
++    struct video_window *window = impl_from_IVideoWindow(iface);
++    MONITORINFO info = { .cbSize = sizeof(info) };
++    WINDOWPLACEMENT p;
++    HMONITOR mon;
++
++    TRACE("window %p, left %p, top %p, width %p, height %p.\n", window, left, top, width, height);
+ 
+-    FIXME("(%p/%p)->(%p, %p, %p, %p): stub !!!\n", This, iface, pLeft, pTop, pWidth, pHeight);
++    if (!GetMonitorInfoW((mon = MonitorFromWindow(window->hwnd, MONITOR_DEFAULTTONEAREST)), &info))
++        return E_FAIL;
+ 
++    if (!GetWindowPlacement(window->hwnd, &p))
++        return E_FAIL;
++
++    *left = p.rcNormalPosition.left + info.rcWork.left;
++    *top = p.rcNormalPosition.top + info.rcWork.top;
++    *width = p.rcNormalPosition.right - p.rcNormalPosition.left;
++    *height = p.rcNormalPosition.bottom - p.rcNormalPosition.top;
+     return S_OK;
+ }
+ 
+@@ -849,6 +862,8 @@ static HRESULT WINAPI basic_video_get_VideoWidth(IBasicVideo *iface, LONG *width
+ 
+     if (!width)
+         return E_POINTER;
++    if (!window->pPin->peer)
++        return VFW_E_NOT_CONNECTED;
+ 
+     *width = get_bitmap_header(window)->biWidth;
+ 
+@@ -863,6 +878,8 @@ static HRESULT WINAPI basic_video_get_VideoHeight(IBasicVideo *iface, LONG *heig
+ 
+     if (!height)
+         return E_POINTER;
++    if (!window->pPin->peer)
++        return VFW_E_NOT_CONNECTED;
+ 
+     *height = abs(get_bitmap_header(window)->biHeight);
+ 

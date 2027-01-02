@@ -1,0 +1,169 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] winex11: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- winex11: Register clipboard format with NtUserRegisterWindowMessage.
+  Rémi Bernon, Wine 0ed7e47d0197
+- winex11.drv: Do not set the pending NET_ACTIVE_WINDOW when we're skipping it.
+  Gabriel Ivăncescu, Wine a3b40267c578
+- winex11.drv: Return WithdrawnState when get_window_wm_state() fails.
+  Zhiyi Zhang, Wine 9138c1c731ad
+- winex11: Also ignore warped MotionNotify if cursor isn't clipped.
+  Rémi Bernon, Wine 65dc51308ac7
+- winex11: Fix Right Shift scancode.
+  Matteo Bruni, Wine b8266e743e34
+- winex11: Fix use-after-free in GL_EXTENSIONS string.
+  Hugo Osvaldo Barrera, Wine f68eb9e43d0e
+- winex11.drv: Use memmove in strip_driver_extra.
+  Bernhard Übelacker, Wine 1897b27f2538
+- winex11: Return unshifted characters as is with MAPVK_VK_TO_CHAR.
+  Valentin Bernard, Wine 4550e85c8d32
+Scope: all programs.
+---
+diff --git a/dlls/winex11.drv/clipboard.c b/dlls/winex11.drv/clipboard.c
+index ee0015639..3f3473a44 100644
+--- a/dlls/winex11.drv/clipboard.c
++++ b/dlls/winex11.drv/clipboard.c
+@@ -288,9 +288,9 @@ static struct clipboard_format *find_x11_format( Atom atom )
+ 
+ static ATOM register_clipboard_format( const WCHAR *name )
+ {
+-    ATOM atom;
+-    if (NtAddAtom( name, lstrlenW( name ) * sizeof(WCHAR), &atom )) return 0;
+-    return atom;
++    UNICODE_STRING name_str;
++    RtlInitUnicodeString( &name_str, name );
++    return NtUserRegisterWindowMessage( &name_str );
+ }
+ 
+ 
+diff --git a/dlls/winex11.drv/display.c b/dlls/winex11.drv/display.c
+index 4333b1355..eff35055e 100644
+--- a/dlls/winex11.drv/display.c
++++ b/dlls/winex11.drv/display.c
+@@ -161,7 +161,7 @@ static void strip_driver_extra( DEVMODEW *modes, UINT count )
+     {
+         next = NEXT_DEVMODEW(mode);
+         mode->dmDriverExtra = 0;
+-        memcpy( modes + i, mode, sizeof(*mode) );
++        memmove( modes + i, mode, sizeof(*mode) );
+     }
+ }
+ 
+diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
+index bcb692edc..fc5e0c300 100644
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -1271,7 +1271,7 @@ static int get_window_wm_state( Display *display, Window window )
+         XID     icon;
+     } *state;
+     Atom type;
+-    int format, ret = -1;
++    int format, ret = WithdrawnState;
+     unsigned long count, remaining;
+ 
+     if (!XGetWindowProperty( display, window, x11drv_atom(WM_STATE), 0,
+diff --git a/dlls/winex11.drv/keyboard.c b/dlls/winex11.drv/keyboard.c
+index 70f87498f..c329b83fb 100644
+--- a/dlls/winex11.drv/keyboard.c
++++ b/dlls/winex11.drv/keyboard.c
+@@ -1047,7 +1047,7 @@ static const WORD nonchar_key_scan[256] =
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,              /* FFD0 */
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,              /* FFD8 */
+     /* modifier keys */
+-    0x00, 0x2A, 0x136, 0x1D, 0x11D, 0x3A, 0x00, 0x38,            /* FFE0 */
++    0x00, 0x2A, 0x36, 0x1D, 0x11D, 0x3A, 0x00, 0x38,             /* FFE0 */
+     0x138, 0x38, 0x138, 0x15b, 0x15c, 0x00, 0x00, 0x00,          /* FFE8 */
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,              /* FFF0 */
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x153              /* FFF8 */
+@@ -2045,18 +2045,19 @@ UINT X11DRV_MapVirtualKeyEx( UINT wCode, UINT wMapType, HKL hkl )
+ 
+         case MAPVK_VK_TO_CHAR: /* vkey-code to unshifted ANSI code */
+         {
+-            /* we still don't know what "unshifted" means. in windows VK_W (0x57)
+-             * returns 0x57, which is uppercase 'W'. So we have to return the uppercase
+-             * key.. Looks like something is wrong with the MS docs?
+-             * This is only true for letters, for example VK_0 returns '0' not ')'.
+-             * - hence we use the lock mask to ensure this happens.
+-             */
+             /* let's do vkey -> keycode -> (XLookupString) ansi char */
+             XKeyEvent e;
+             KeySym keysym;
+             int len;
+             char s[10];
+ 
++            /* VK_A to VK_Z just return the uppercase letter regardless of the layout */
++            if (wCode >= 'A' && wCode <= 'Z')
++            {
++                ret = wCode;
++                break;
++            }
++
+             e.display = display;
+             e.state = 0;
+             e.keycode = 0;
+@@ -2100,7 +2101,7 @@ UINT X11DRV_MapVirtualKeyEx( UINT wCode, UINT wMapType, HKL hkl )
+             if (len)
+             {
+                 WCHAR wch;
+-                if (ntdll_umbstowcs( s, len, &wch, 1 )) ret = RtlUpcaseUnicodeChar( wch );
++                if (ntdll_umbstowcs( s, len, &wch, 1 )) ret = wch;
+             }
+             break;
+         }
+diff --git a/dlls/winex11.drv/mouse.c b/dlls/winex11.drv/mouse.c
+index bfcd07df8..be13e49d1 100644
+--- a/dlls/winex11.drv/mouse.c
++++ b/dlls/winex11.drv/mouse.c
+@@ -1608,7 +1608,7 @@ BOOL X11DRV_MotionNotify( HWND hwnd, XEvent *xev )
+     input.mi.time        = EVENT_x11_time_to_win32_time( event->time );
+     input.mi.dwExtraInfo = 0;
+ 
+-    if (!hwnd && is_old_motion_event( event->serial ))
++    if (is_old_motion_event( event->serial ))
+     {
+         TRACE( "pos %d,%d old serial %lu, ignoring\n", event->x, event->y, event->serial );
+         return FALSE;
+diff --git a/dlls/winex11.drv/opengl.c b/dlls/winex11.drv/opengl.c
+index 01eb3b9c3..b27650205 100644
+--- a/dlls/winex11.drv/opengl.c
++++ b/dlls/winex11.drv/opengl.c
+@@ -352,6 +352,7 @@ static BOOL X11DRV_WineGL_InitOpenglInfo(void)
+     Window win = 0, root = 0;
+     const char *gl_version;
+     const char *gl_renderer;
++    const char *gl_extensions;
+     BOOL glx_direct;
+     XVisualInfo *vis;
+     GLXContext ctx = NULL;
+@@ -401,7 +402,8 @@ static BOOL X11DRV_WineGL_InitOpenglInfo(void)
+     }
+     gl_renderer = (const char *)pglGetString(GL_RENDERER);
+     gl_version  = (const char *)pglGetString(GL_VERSION);
+-    glExtensions = (const char *) pglGetString(GL_EXTENSIONS);
++    gl_extensions = (const char *)pglGetString(GL_EXTENSIONS);
++    glExtensions = gl_extensions ? strdup( gl_extensions ) : NULL;
+ 
+     /* Get the common GLX version supported by GLX client and server ( major/minor) */
+     pglXQueryVersion(gdi_display, &glxVersion[0], &glxVersion[1]);
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+index 52f0d7c83..b8d9984bd 100644
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -2625,7 +2625,6 @@ void set_net_active_window( HWND hwnd, HWND previous )
+     xev.xclient.data.l[3] = 0;
+     xev.xclient.data.l[4] = 0;
+ 
+-    data->pending_state.net_active_window = window;
+     data->net_active_window_serial = NextRequest( data->display );
+ 
+     if (withdrawn)
+@@ -2635,6 +2634,7 @@ void set_net_active_window( HWND hwnd, HWND previous )
+         XNoOp( data->display );
+         return;
+     }
++    data->pending_state.net_active_window = window;
+ 
+     TRACE( "requesting _NET_ACTIVE_WINDOW %p/%lx serial %lu\n", hwnd, window, data->net_active_window_serial );
+     XSendEvent( data->display, DefaultRootWindow( data->display ), False,

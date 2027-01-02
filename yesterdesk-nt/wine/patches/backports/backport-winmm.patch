@@ -1,0 +1,72 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] winmm: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- winmm: Return MMSYSERR_INVALPARAM for NULL lpFormat in waveOutOpen.
+  Andrew Nguyen, Wine e9bfa19f02ca
+- winmm: Use wine_midi_stream_free() to free MIDI stream.
+  Anton Baskanov, Wine 0e7224e8522e
+- winmm: Do not crash in Win 9X mode when an invalid device ptr
+  Michael Müller, Wine Staging winmm-mciSendCommandA/0001-winmm-Do-not-crash-in-Win-9X-mode-when-an-invalid-de.patch
+Scope: all programs.
+---
+diff --git a/dlls/winmm/mci.c b/dlls/winmm/mci.c
+index 2048dd65a..1df3430dc 100644
+--- a/dlls/winmm/mci.c
++++ b/dlls/winmm/mci.c
+@@ -247,6 +247,10 @@ static DWORD MCI_MapMsgAtoW(UINT msg, DWORD_PTR dwParam1, DWORD_PTR *dwParam2)
+             MCI_ANIM_OPEN_PARMSW *mci_openW;
+             DWORD_PTR *ptr;
+ 
++            if ((dwParam1 & (MCI_OPEN_TYPE|MCI_OPEN_TYPE_ID)) == MCI_OPEN_TYPE &&
++                (GetVersion() & 0x80000000) && IsBadStringPtrA(mci_openA->lpstrDeviceType, -1))
++                return MCIERR_MISSING_COMMAND_STRING;
++
+             ptr = malloc(sizeof(DWORD_PTR) + sizeof(*mci_openW));
+             if (!ptr) return MCIERR_OUT_OF_MEMORY;
+ 
+@@ -2288,7 +2292,6 @@ DWORD WINAPI mciSendCommandA(MCIDEVICEID wDevID, UINT wMsg, DWORD_PTR dwParam1,
+         return ret;
+     }
+     ret = mciSendCommandW(wDevID, wMsg, dwParam1, dwParam2);
+-
+     MCI_UnmapMsgAtoW(wMsg, dwParam1, dwParam2, ret);
+     return ret;
+ }
+diff --git a/dlls/winmm/waveform.c b/dlls/winmm/waveform.c
+index 1ba9de22f..5e84e4542 100644
+--- a/dlls/winmm/waveform.c
++++ b/dlls/winmm/waveform.c
+@@ -2915,6 +2915,9 @@ MMRESULT WINAPI waveOutOpen(LPHWAVEOUT lphWaveOut, UINT uDeviceID,
+     if(!lphWaveOut && !(dwFlags & WAVE_FORMAT_QUERY))
+         return MMSYSERR_INVALPARAM;
+ 
++    if(!lpFormat)
++        return MMSYSERR_INVALPARAM;
++
+     res = WINMM_CheckCallback(dwCallback, dwFlags, FALSE);
+     if(res != MMSYSERR_NOERROR)
+         return res;
+diff --git a/dlls/winmm/winmm.c b/dlls/winmm/winmm.c
+index 73050e0af..a99c8c4ff 100644
+--- a/dlls/winmm/winmm.c
++++ b/dlls/winmm/winmm.c
+@@ -1392,7 +1392,7 @@ MMRESULT WINAPI midiStreamOpen(HMIDISTRM* lphMidiStrm, LPUINT lpuDeviceID,
+     mosm.wDeviceID  = *lpuDeviceID;
+     lpwm = MIDI_OutAlloc(&hMidiOut, &dwCallback, &dwInstance, &fdwOpen, 1, &mosm);
+     if (!lpwm) {
+-	free(lpMidiStrm);
++	wine_midi_stream_free(lpMidiStrm);
+ 	return MMSYSERR_NOMEM;
+     }
+     lpMidiStrm->hDevice = hMidiOut;
+@@ -1404,7 +1404,7 @@ MMRESULT WINAPI midiStreamOpen(HMIDISTRM* lphMidiStrm, LPUINT lpuDeviceID,
+     ret = MMDRV_Open(&lpwm->mld, MODM_OPEN, (DWORD_PTR)&lpwm->mod, CALLBACK_NULL);
+     if (ret != MMSYSERR_NOERROR) {
+ 	MMDRV_Free(hMidiOut, &lpwm->mld);
+-	free(lpMidiStrm);
++	wine_midi_stream_free(lpMidiStrm);
+ 	return ret;
+     }
+ 

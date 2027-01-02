@@ -1,0 +1,3852 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] gdiplus: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- gdiplus: Allow GdipBitmapLockBits without read/write flags.
+  Bernhard Übelacker, Wine ea4994302823
+- gdiplus: Remove an assumption that an enum type is unsigned.
+  Esme Povirk, Wine 92df8e37e51c
+- gdiplus: Fix GdipGetImageBounds result in case Graphics is deleted.
+  Bartosz Kosiorek, Wine b02a929e6bd7
+- gdiplus: Return InvalidParameter in GdipGetImageHorizontalResolution in case HEMF is missing.
+  Bartosz Kosiorek, Wine 89ce36638ff3
+- gdiplus: Return InvalidParameter in GdipGetImageVerticalResolution in case HEMF is missing.
+  Bartosz Kosiorek, Wine 0441dbfc736a
+- gdiplus: Return InvalidParameter in GdipGetImageWidth in case HEMF is missing.
+  Bartosz Kosiorek, Wine 4a771f32a89c
+- gdiplus: Return InvalidParameter in GdipGetImageHeight in case HEMF is missing.
+  Bartosz Kosiorek, Wine 614887f33c5a
+- gdiplus: Refactor SOFTWARE_GdipFillRegion() to separate bitmap handling.
+  Conor McCarthy, Wine 62e4ea754b83
+- gdiplus: Implement software region fill for bitmap images.
+  Conor McCarthy, Wine 99985fc975a2
+- gdiplus: Bypass span combination for intersected rects.
+  Conor McCarthy, Wine 7ece4365d6c0
+- gdiplus/tests: Check more structure types with FromGdiDib.
+  Esme Povirk, Wine a2d622244c2f
+- gdiplus: Rewrite GdipCreateBitmapFromGdiDib.
+  Esme Povirk, Wine 47c4fef676b8
+- gdiplus: Assume bitmaps are top-down in image-reading code.
+  Esme Povirk, Wine af4b7a2e64a4
+- gdiplus: Add support to line alignment for GdipMeasureString.
+  Bartosz Kosiorek, Wine ffbec8938473
+- gdiplus: Add support for PixelFormat 16bpp RGB565 and RGB555 to GdipGetNearestColor.
+  Bartosz Kosiorek, Wine 97d0894333a8
+- gdiplus: Initial implementation of GdipWarpPath.
+  Bartosz Kosiorek, Wine d101ad0d85d5
+- gdiplus: Copy logic for trimming bounds width from GdipMeasureString() to GdipMeasureCharacterRanges().
+  Dmitry Timoshkov, Wine fe840ce4741f
+- gdiplus: Copy logic for calculating y-offset from GdipDrawString() to GdipMeasureCharacterRanges().
+  Dmitry Timoshkov, Wine ab6f4584b89f
+- gdiplus: Elide empty spans.
+  Conor McCarthy, Wine 762e4527e82a
+- gdiplus: Fix returned flags and add transparency to GdipInitializePalette.
+  Bartosz Kosiorek, Wine 1535a9411986
+- gdiplus: Recognize raw WMF streams in the WMF image codec.
+  Rose Hellsing, Wine ace81d20b631
+- gdiplus: Rasterize metafiles for encoding and report raw WMF as EMF.
+  Rose Hellsing, Wine 5f02f40aa445
+- gdiplus: Store the source HMETAFILE for proper lifetime management.
+  Rose Hellsing, Wine 302589b2eae9
+- gdiplus: Return InvalidParameter error when GdipLoadImageFromStream is used with empty stream.
+  Piotr Caban, Wine 76be398f1707
+- gdiplus: Fix potential integer overflow in GdipDrawImagePointsRect.
+  Yue Zhang, Wine 568aca4e2aad
+- gdiplus: Fix missing newline detection in gdip_format_string.
+  Yue Zhang, Wine a579004836cb
+- gdiplus: Fix convert_pixels() rounding down bytes.
+  Iliya Andrienko, Wine 1fc89cc934e9
+- gdiplus: Add sub-byte formats logic to GdipImageRotateFlip.
+  Iliya Andrienko, Wine b57ae68e4d18
+- gdiplus/metafile: Allow drawimage without attributes.
+  Tobiasz Laskowski, Wine 7bc5e1b9de8c
+- gdiplus/metafile: Fix emf+ image rendering.
+  Tobiasz Laskowski, Wine d20b224e0b0c
+- gdiplus: Fix font family lookup after font substitution.
+  Huoju Cheng, Wine e6e9d7627c0a
+- gdiplus: Fix GdipMeasureDriverString with length == 0.
+  Esme Povirk, Wine 86dd3eed9a71
+- gdiplus: Touch all points in GdipClearPathMarkers.
+  Esme Povirk, Wine dec10790fc9d
+- gdiplus: Add validation to GdipSetImageAttributesNoOp.
+  Esme Povirk, Wine d4ec67a6f21a
+- gdiplus: Fix incorrect pointer cast writing pens to emf+.
+  Esme Povirk, Wine 456f454324dc
+- gdiplus: Pass through status code in metafile_deserialize_path.
+  Esme Povirk, Wine 779bdcb9b87e
+- include: Remove duplicated prototype from gdiplusflat.h.
+  Nikolay Sivov, Wine 0d5fd09740a7
+- gdiplus: Fix typo in DLL name in comment above GdipAddPathArcI.
+  Alex Henrie, Wine 53a8bd07fc84
+- gdiplus: Support vertical text in GdipDrawDriverString.
+  Esme Povirk, Wine 3609af9c926f
+- gdiplus: Support vertical text in GdipMeasureDriverString.
+  Esme Povirk, Wine 96b09bf8066e
+- gdiplus: Implement vertical text in GdipDrawString.
+  Esme Povirk, Wine a744bc15f1c4
+- gdiplus: Implement vertical text in GdipMeasureString.
+  Esme Povirk, Wine 8001d73dbfcb
+- gdiplus: Implement vertical text in GdipMeasureCharacterRanges.
+  Esme Povirk, Wine 0d75acac30df
+- gdiplus: Implement vertical text in GdipAddPathString.
+  Esme Povirk, Wine b12e2b66ec52
+- gdiplus: Widen DashStyleCustom pens without dashes as solid lines.
+  Thomas Ritter, Wine acedef2f0b29
+- include: Add SmoothingModeAntiAlias8x4 and SmoothingModeAntiAlias8x8.
+  Thomas Ritter, Wine 8757c772d032
+- gdiplus: Antialias filled paths.
+  Thomas Ritter, Wine 1d2603e0204d
+- gdiplus: Draw antialiased thin lines one pixel wide.
+  Thomas Ritter, Wine d9e0c09604c8
+- gdiplus: Widen antialiased lines with the default flatness.
+  Thomas Ritter, Wine 6ed1114f1187
+- gdiplus: Cache the clip HRGN on Graphics objects.
+  Esme Povirk, Wine eae7c29ba303
+- gdiplus: Fix a copy-paste error (Coverity).
+  Sven Baars, Wine 93b006bfe469
+- gdiplus: Make sure anchor_path is initialized when calling GdipDeletePath() (Coverity).
+  Sven Baars, Wine 21ffe25da340
+- gdiplus: Avoid starting a dash at the end of a segment.
+  Piotr Wojnarowski, Wine 783241798504
+- gdiplus: Compute the flatness of Bezier curves relative to the start point.
+  Vitaly Lipatov, Wine 3b8a6501a28b
+- gdiplus: Don't loop forever on Bezier curves that can't be flattened.
+  Vitaly Lipatov, Wine 7c7438bddbe1
+- gdiplus: Don't draw strings clipped to an empty layout rectangle.
+  Vitaly Lipatov, Wine 8bb2a57669bb
+- gdiplus: Don't add strings to paths with a negative layout width.
+  Vitaly Lipatov, Wine 191766ac0a3f
+- gdiplus: Don't measure character ranges in a negative layout rectangle.
+  Vitaly Lipatov, Wine 9af1cb53ebd9
+- gdiplus: Reject a negative offset in GdipDrawCurve3() and GdipDrawCurve3I().
+  Vitaly Lipatov, Wine 088fedbdbc88
+- gdiplus: Close every open figure when converting a path to edges.
+  Vitaly Lipatov, Wine 8de6d2d2a5c2
+- gdiplus: Fix the point count handling in GdipGetPathData().
+  Vitaly Lipatov, Wine f6a397054c48
+- include: Add GdipGetEncoderParameterListSize() and GdipIsVisibleClipEmpty() declarations.
+  Vitaly Lipatov, Wine 9e2f58395157
+- gdiplus: Add missing NULL checks.
+  Vitaly Lipatov, Wine 228557e93665
+- gdiplus: Fill the WMF header of WMF metafiles in GdipGetMetafileHeaderFromMetafile().
+  Vitaly Lipatov, Wine 14af32b5b204
+- include: Use Status and declare CGpEffect in gdipluseffects.h.
+  Vitaly Lipatov, Wine 99eb8df79718
+- include: Declare the remaining effect functions in gdipluseffects.h.
+  Vitaly Lipatov, Wine 7bcde17cd478
+- gdiplus: Fix the status returned for files that can't be opened.
+  Vitaly Lipatov, Wine deacf31e0921
+- gdiplus: Optimize pixel coverage calculation in SOFTWARE_GdipFillPathAntialiased.
+  Vibhav Pant, Wine f18d4618f4a7
+- include: Declare the flat GDI+ API used by libgdiplus tests.
+  Vitaly Lipatov, Wine 88e2270a4c39
+- include: Add default and ARGB constructors for GDI+ Color.
+  Vitaly Lipatov, Wine 8e76fef708d1
+- gdiplus: Implement GdipSetPenUnit.
+  Vitaly Lipatov, Wine d638b46d7859
+- gdiplus: Add a stub for GdipGetEncoderParameterList.
+  Vitaly Lipatov, Wine 7648fb277ddf
+- gdiplus: Perform final alpha calculation and premultiplication in one pass in SOFTWARE_GdipFillPathAntialiased.
+  Vibhav Pant, Wine af46e47bc253
+- gdiplus: Add fast path for drawing to HDC-backed graphics context in SOFTWARE_GdipFillPathAntialiased.
+  Vibhav Pant, Wine 387365dce558
+- gdiplus: Implement GdipGetCustomLineCapStrokeCaps.
+  Vitaly Lipatov, Wine 4dce96f61af2
+- gdiplus: Return correct pixel format for 48-bit PNG.
+  Jeff Smith, Wine 167391a7f663
+Scope: all programs.
+---
+diff --git a/dlls/gdiplus/brush.c b/dlls/gdiplus/brush.c
+index 19722629e..1ec4ac1ee 100644
+--- a/dlls/gdiplus/brush.c
++++ b/dlls/gdiplus/brush.c
+@@ -472,6 +472,9 @@ GpStatus WINGDIPAPI GdipCreateLineBrushFromRectI(GDIPCONST GpRect* rect,
+     TRACE("(%p, %lx, %lx, %d, %d, %p)\n", rect, startcolor, endcolor, mode,
+           wrap, line);
+ 
++    if(!rect)
++        return InvalidParameter;
++
+     set_rect(&rectF, rect->X, rect->Y, rect->Width, rect->Height);
+     return GdipCreateLineBrushFromRect(&rectF, startcolor, endcolor, mode, wrap, line);
+ }
+diff --git a/dlls/gdiplus/customlinecap.c b/dlls/gdiplus/customlinecap.c
+index d49321490..1b57f880a 100644
+--- a/dlls/gdiplus/customlinecap.c
++++ b/dlls/gdiplus/customlinecap.c
+@@ -179,6 +179,18 @@ GpStatus WINGDIPAPI GdipGetCustomLineCapWidthScale(GpCustomLineCap* custom,
+     return Ok;
+ }
+ 
++GpStatus WINGDIPAPI GdipGetCustomLineCapStrokeCaps(GpCustomLineCap *cap, GpLineCap *start, GpLineCap *end)
++{
++    TRACE("(%p, %p, %p)\n", cap, start, end);
++
++    if (!cap || !start || !end)
++        return InvalidParameter;
++
++    *start = cap->strokeStartCap;
++    *end = cap->strokeEndCap;
++    return Ok;
++}
++
+ GpStatus WINGDIPAPI GdipSetCustomLineCapStrokeCaps(GpCustomLineCap* custom,
+     GpLineCap startcap, GpLineCap endcap)
+ {
+diff --git a/dlls/gdiplus/font.c b/dlls/gdiplus/font.c
+index 5daa9108e..7d5a92742 100644
+--- a/dlls/gdiplus/font.c
++++ b/dlls/gdiplus/font.c
+@@ -439,6 +439,9 @@ GpStatus WINGDIPAPI GdipGetLogFontA(GpFont *font, GpGraphics *graphics,
+ 
+     TRACE("(%p, %p, %p)\n", font, graphics, lfa);
+ 
++    if(!lfa)
++        return InvalidParameter;
++
+     status = GdipGetLogFontW(font, graphics, &lfw);
+     if(status != Ok)
+         return status;
+@@ -482,7 +485,7 @@ GpStatus WINGDIPAPI GdipGetLogFontW(GpFont *font, GpGraphics *graphics, LOGFONTW
+ 
+     GdipMultiplyMatrix(&matrix, &graphics->gdi_transform, MatrixOrderAppend);
+     transform_properties(graphics, &matrix, FALSE, NULL, &rel_height, &angle);
+-    get_log_fontW(font, graphics, lf);
++    get_log_fontW(font, FALSE, graphics, lf);
+ 
+     lf->lfHeight = -gdip_round(height * rel_height);
+     lf->lfEscapement = lf->lfOrientation = gdip_round((angle / M_PI) * 1800.0);
+@@ -610,15 +613,12 @@ GpStatus WINGDIPAPI GdipGetFontHeightGivenDPI(GDIPCONST GpFont *font, REAL dpi,
+ static INT CALLBACK is_font_installed_proc(const LOGFONTW *elf,
+                             const TEXTMETRICW *ntm, DWORD type, LPARAM lParam)
+ {
+-    const ENUMLOGFONTW *elfW = (const ENUMLOGFONTW *)elf;
+     LOGFONTW *lf = (LOGFONTW *)lParam;
+ 
+     if (type & RASTER_FONTTYPE)
+         return 1;
+ 
+     *lf = *elf;
+-    /* replace substituted font name by a real one */
+-    lstrcpynW(lf->lfFaceName, elfW->elfFullName, LF_FACESIZE);
+     return 0;
+ }
+ 
+@@ -678,6 +678,48 @@ static BOOL get_font_metrics(HDC hdc, struct font_metrics *fm)
+     return TRUE;
+ }
+ 
++static GpStatus find_font_family(GpFontCollection *collection, const WCHAR *name,
++                                 GpFontFamily **family)
++{
++    int i;
++    GpStatus status;
++
++    for (i = 0; i < collection->count; i++)
++    {
++        if (!wcsicmp(name, collection->FontFamilies[i]->FamilyName))
++        {
++            status = GdipCloneFontFamily(collection->FontFamilies[i], family);
++            TRACE("<-- %p\n", *family);
++            return status;
++        }
++    }
++    return FontFamilyNotFound;
++}
++
++static BOOL get_font_family_name(HDC hdc, WCHAR *name, INT name_len)
++{
++    OUTLINETEXTMETRICW *otm;
++    UINT size;
++
++    size = GetOutlineTextMetricsW(hdc, 0, NULL);
++    if (!size) return FALSE;
++
++    otm = malloc(size);
++    if (!otm) return FALSE;
++
++    if (GetOutlineTextMetricsW(hdc, size, otm) && otm->otmpFamilyName &&
++        (ULONG_PTR)otm->otmpFamilyName < size)
++    {
++        lstrcpynW(name, (const WCHAR *)((const char *)otm + (ULONG_PTR)otm->otmpFamilyName),
++                  name_len);
++        free(otm);
++        return TRUE;
++    }
++
++    free(otm);
++    return FALSE;
++}
++
+ /*******************************************************************************
+  * GdipCreateFontFamilyFromName [GDIPLUS.@]
+  *
+@@ -705,7 +747,6 @@ GpStatus WINGDIPAPI GdipCreateFontFamilyFromName(GDIPCONST WCHAR *name,
+     HDC hdc;
+     LOGFONTW lf;
+     GpStatus status;
+-    int i;
+ 
+     TRACE("%s, %p %p\n", debugstr_w(name), collection, family);
+ 
+@@ -724,13 +765,29 @@ GpStatus WINGDIPAPI GdipCreateFontFamilyFromName(GDIPCONST WCHAR *name,
+ 
+     if (!EnumFontFamiliesW(hdc, name, is_font_installed_proc, (LPARAM)&lf))
+     {
+-        for (i = 0; i < collection->count; i++)
++        status = find_font_family(collection, lf.lfFaceName, family);
++
++        if (status == FontFamilyNotFound)
+         {
+-            if (!wcsicmp(lf.lfFaceName, collection->FontFamilies[i]->FamilyName))
++            HFONT hfont, old_font;
++            WCHAR facename[LF_FACESIZE];
++
++            hfont = CreateFontIndirectW(&lf);
++            if (hfont)
+             {
+-                status = GdipCloneFontFamily(collection->FontFamilies[i], family);
+-                TRACE("<-- %p\n", *family);
+-                break;
++                old_font = SelectObject(hdc, hfont);
++
++                /* lfFaceName may still be the requested name after font
++                 * substitution; use GetTextFaceW() to get the real face name,
++                 * then OUTLINETEXTMETRIC as a fallback. */
++                GetTextFaceW(hdc, LF_FACESIZE, facename);
++                status = find_font_family(collection, facename, family);
++                if (status == FontFamilyNotFound &&
++                    get_font_family_name(hdc, facename, LF_FACESIZE))
++                    status = find_font_family(collection, facename, family);
++
++                SelectObject(hdc, old_font);
++                DeleteObject(hfont);
+             }
+         }
+     }
+@@ -1656,6 +1713,7 @@ static INT CALLBACK add_font_proc(const LOGFONTW *lfw, const TEXTMETRICW *ntm,
+     family->descent = fm.descent;
+     family->line_spacing = fm.line_spacing;
+     family->dpi = fm.dpi;
++    family->VerticalFamilyName[0] = 0;
+     family->installed = param->is_system;
+     family->ref = 1;
+ 
+@@ -1666,6 +1724,36 @@ static INT CALLBACK add_font_proc(const LOGFONTW *lfw, const TEXTMETRICW *ntm,
+     return 1;
+ }
+ 
++static INT CALLBACK add_vert_font_proc(const LOGFONTW *lfw, const TEXTMETRICW *ntm,
++        DWORD type, LPARAM lParam)
++{
++    struct add_font_param *param = (struct add_font_param *)lParam;
++    GpFontCollection *fonts = param->collection;
++    GpFontFamily *family;
++    int i;
++
++    param->stat = Ok;
++
++    if (type == RASTER_FONTTYPE)
++        return 1;
++
++    /* select rotated fonts */
++    if (lfw->lfFaceName[0] != '@')
++        return 1;
++
++    for (i=0; i < fonts->count; i++)
++    {
++        family = fonts->FontFamilies[i];
++        if (wcsicmp(lfw->lfFaceName+1, family->FamilyName) == 0)
++        {
++            lstrcpyW(family->VerticalFamilyName, lfw->lfFaceName);
++            break;
++        }
++    }
++
++    return 1;
++}
++
+ GpStatus WINGDIPAPI GdipNewInstalledFontCollection(
+         GpFontCollection** fontCollection)
+ {
+@@ -1688,7 +1776,8 @@ GpStatus WINGDIPAPI GdipNewInstalledFontCollection(
+ 
+         param.collection = &installedFontCollection;
+         param.is_system = TRUE;
+-        if (!EnumFontFamiliesExW(param.hdc, &lfw, add_font_proc, (LPARAM)&param, 0))
++        if (!EnumFontFamiliesExW(param.hdc, &lfw, add_font_proc, (LPARAM)&param, 0) ||
++            !EnumFontFamiliesExW(param.hdc, &lfw, add_vert_font_proc, (LPARAM)&param, 0))
+         {
+             free_installed_fonts();
+             DeleteDC(param.hdc);
+diff --git a/dlls/gdiplus/gdiplus.spec b/dlls/gdiplus/gdiplus.spec
+index ff654558b..50af472d9 100644
+--- a/dlls/gdiplus/gdiplus.spec
++++ b/dlls/gdiplus/gdiplus.spec
+@@ -238,7 +238,7 @@
+ 238 stdcall GdipGetCompositingQuality(ptr ptr)
+ 239 stdcall GdipGetCustomLineCapBaseCap(ptr ptr)
+ 240 stdcall GdipGetCustomLineCapBaseInset(ptr ptr)
+-241 stub GdipGetCustomLineCapStrokeCaps
++241 stdcall GdipGetCustomLineCapStrokeCaps(ptr ptr ptr)
+ 242 stdcall GdipGetCustomLineCapStrokeJoin(ptr ptr)
+ 243 stdcall GdipGetCustomLineCapType(ptr ptr)
+ 244 stdcall GdipGetCustomLineCapWidthScale(ptr ptr)
+@@ -246,7 +246,7 @@
+ 246 stdcall GdipGetDpiX(ptr ptr)
+ 247 stdcall GdipGetDpiY(ptr ptr)
+ 248 stdcall GdipGetEmHeight(ptr long ptr)
+-249 stub GdipGetEncoderParameterList
++249 stdcall GdipGetEncoderParameterList(ptr ptr long ptr)
+ 250 stdcall GdipGetEncoderParameterListSize(ptr ptr ptr)
+ 251 stdcall GdipGetFamily(ptr ptr)
+ 252 stdcall GdipGetFamilyName(ptr ptr long)
+@@ -557,7 +557,7 @@
+ 557 stdcall GdipSetPenMode(ptr long)
+ 558 stdcall GdipSetPenStartCap(ptr long)
+ 559 stdcall GdipSetPenTransform(ptr ptr)
+-560 stub GdipSetPenUnit
++560 stdcall GdipSetPenUnit(ptr long)
+ 561 stdcall GdipSetPenWidth(ptr float)
+ 562 stdcall GdipSetPixelOffsetMode(ptr long)
+ 563 stdcall GdipSetPropertyItem(ptr ptr)
+diff --git a/dlls/gdiplus/gdiplus_private.h b/dlls/gdiplus/gdiplus_private.h
+index 9d0a166fd..c96c7924b 100644
+--- a/dlls/gdiplus/gdiplus_private.h
++++ b/dlls/gdiplus/gdiplus_private.h
+@@ -52,6 +52,20 @@
+ #define PIXELFORMATBPP(x) ((x) ? ((x) >> 8) & 255 : 24)
+ 
+ 
++struct span
++{
++    /* Represents a horizontal span between two scanline intersections */
++    int x[2];
++    int y;
++};
++
++struct span_list
++{
++    struct span *spans;
++    size_t capacity;
++    size_t length;
++};
++
+ COLORREF ARGB2COLORREF(ARGB color);
+ HBITMAP ARGB2BMP(ARGB color);
+ extern INT arc2polybezier(GpPointF * points, REAL x1, REAL y1, REAL x2, REAL y2,
+@@ -131,7 +145,7 @@ extern void calc_curve_bezier(const GpPointF *pts, REAL tension, REAL *x1,
+ extern void calc_curve_bezier_endp(REAL xend, REAL yend, REAL xadj, REAL yadj,
+     REAL tension, REAL *x, REAL *y);
+ 
+-extern void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font,
++extern void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font, BOOL vertical,
+                            GDIPCONST GpStringFormat *format, HFONT *hfont,
+                            LOGFONTW *lfw_return, GDIPCONST GpMatrix *matrix);
+ 
+@@ -153,6 +167,8 @@ extern GpStatus get_region_hrgn(struct region_element *element, const RECT *boun
+ 
+ extern GpStatus get_hatch_data(GpHatchStyle hatchstyle, const unsigned char **result);
+ 
++extern GpStatus region_element_to_spans(const struct region_element *element, const RECT *bounds, struct span_list *spans);
++
+ static inline INT gdip_round(REAL x)
+ {
+     return (INT) floorf(x + 0.5);
+@@ -274,6 +290,8 @@ struct GpGraphics{
+     GpMatrix worldtrans; /* world transform */
+     BOOL busy;      /* hdc handle obtained by GdipGetDC */
+     GpRegion *clip; /* in device coords */
++    HRGN clip_hrgn; /* in device coords, cached */
++    RECT clip_hrgn_bounds; /* device bounds at the time clip_hrgn was created */
+     UINT textcontrast; /* not used yet. get/set only */
+     struct list containers;
+     GraphicsContainer contid; /* last-issued container ID */
+@@ -463,7 +481,9 @@ struct GpMetafile{
+     GpUnit unit;
+     MetafileType metafile_type;
+     HENHMETAFILE hemf;
++    HMETAFILE hwmf;
+     int preserve_hemf; /* if true, hemf belongs to the app and should not be deleted */
++    int preserve_hwmf; /* if true, hwmf belongs to the app and should not be deleted */
+ 
+     /* recording */
+     HDC record_dc;
+@@ -590,6 +610,7 @@ struct GpFontCollection{
+ 
+ struct GpFontFamily{
+     WCHAR FamilyName[LF_FACESIZE];
++    WCHAR VerticalFamilyName[LF_FACESIZE];
+     UINT16 em_height, ascent, descent, line_spacing; /* in font units */
+     int dpi;
+     BOOL installed;
+@@ -685,7 +706,7 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+     GDIPCONST RectF *rect, GDIPCONST GpStringFormat *format, int ignore_empty_clip,
+     gdip_format_string_callback callback, void *user_data);
+ 
+-void get_log_fontW(const GpFont *, GpGraphics *, LOGFONTW *);
++void get_log_fontW(const GpFont *, BOOL, GpGraphics *, LOGFONTW *);
+ 
+ static inline BOOL image_lock(GpImage *image)
+ {
+diff --git a/dlls/gdiplus/graphics.c b/dlls/gdiplus/graphics.c
+index f849f7f59..e30284ea7 100644
+--- a/dlls/gdiplus/graphics.c
++++ b/dlls/gdiplus/graphics.c
+@@ -459,7 +459,17 @@ static GpStatus get_graphics_device_bounds(GpGraphics* graphics, GpRectF* rect)
+     return stat;
+ }
+ 
+-static GpStatus get_clip_hrgn(GpGraphics *graphics, HRGN *hrgn)
++static void invalidate_clip(GpGraphics *graphics)
++{
++    if (graphics->clip_hrgn)
++    {
++        DeleteObject(graphics->clip_hrgn);
++        graphics->clip_hrgn = NULL;
++    }
++    SetRect(&graphics->clip_hrgn_bounds, 0, 0, -1, -1);
++}
++
++static GpStatus update_clip_hrgn(GpGraphics *graphics)
+ {
+     GpRegion *rgn;
+     GpMatrix transform;
+@@ -467,6 +477,7 @@ static GpStatus get_clip_hrgn(GpGraphics *graphics, HRGN *hrgn)
+     GpRectF bounds;
+     RECT gdi_bounds;
+     BOOL identity;
++    HRGN hrgn;
+ 
+     stat = get_graphics_device_bounds(graphics, &bounds);
+ 
+@@ -477,6 +488,11 @@ static GpStatus get_clip_hrgn(GpGraphics *graphics, HRGN *hrgn)
+         gdi_bounds.right = ceilf(bounds.X + bounds.Width);
+         gdi_bounds.bottom = ceilf(bounds.Y + bounds.Height);
+ 
++        if (EqualRect(&gdi_bounds, &graphics->clip_hrgn_bounds))
++            return Ok;
++
++        invalidate_clip(graphics);
++
+         stat = get_graphics_transform(graphics, WineCoordinateSpaceGdiDevice, CoordinateSpaceDevice, &transform);
+     }
+ 
+@@ -492,20 +508,26 @@ static GpStatus get_clip_hrgn(GpGraphics *graphics, HRGN *hrgn)
+             stat = GdipTransformRegion(rgn, &transform);
+ 
+         if (stat == Ok)
+-            stat = get_region_hrgn(&rgn->node, &gdi_bounds, hrgn);
++            stat = get_region_hrgn(&rgn->node, &gdi_bounds, &hrgn);
+ 
+         GdipDeleteRegion(rgn);
+     }
+ 
+-    if (stat == Ok && graphics->gdi_clip)
++    if (stat == Ok)
+     {
+-        if (*hrgn)
+-            CombineRgn(*hrgn, *hrgn, graphics->gdi_clip, RGN_AND);
+-        else
++        if (graphics->gdi_clip)
+         {
+-            *hrgn = CreateRectRgn(0,0,0,0);
+-            CombineRgn(*hrgn, graphics->gdi_clip, graphics->gdi_clip, RGN_COPY);
++            if (hrgn)
++                CombineRgn(hrgn, hrgn, graphics->gdi_clip, RGN_AND);
++            else
++            {
++                hrgn = CreateRectRgn(0,0,0,0);
++                CombineRgn(hrgn, graphics->gdi_clip, graphics->gdi_clip, RGN_COPY);
++            }
+         }
++
++        graphics->clip_hrgn = hrgn;
++        graphics->clip_hrgn_bounds = gdi_bounds;
+     }
+ 
+     return stat;
+@@ -810,7 +832,7 @@ static GpStatus alpha_blend_pixels_hrgn(GpGraphics *graphics, INT dst_x, INT dst
+         int size;
+         RGNDATA *rgndata;
+         RECT *rects;
+-        HRGN hrgn, visible_rgn;
++        HRGN hrgn;
+ 
+         hrgn = CreateRectRgn(dst_x, dst_y, dst_x + src_width, dst_y + src_height);
+         if (!hrgn)
+@@ -820,18 +842,14 @@ static GpStatus alpha_blend_pixels_hrgn(GpGraphics *graphics, INT dst_x, INT dst
+             CombineRgn(hrgn, hrgn, hregion, RGN_AND);
+         else
+         {
+-            stat = get_clip_hrgn(graphics, &visible_rgn);
++            stat = update_clip_hrgn(graphics);
+             if (stat != Ok)
+             {
+                 DeleteObject(hrgn);
+                 return stat;
+             }
+ 
+-            if (visible_rgn)
+-            {
+-                CombineRgn(hrgn, hrgn, visible_rgn, RGN_AND);
+-                DeleteObject(visible_rgn);
+-            }
++            CombineRgn(hrgn, hrgn, graphics->clip_hrgn, RGN_AND);
+         }
+ 
+         size = GetRegionData(hrgn, 0, NULL);
+@@ -869,7 +887,6 @@ static GpStatus alpha_blend_pixels_hrgn(GpGraphics *graphics, INT dst_x, INT dst
+     else
+     {
+         HDC hdc;
+-        HRGN hrgn;
+         int save;
+ 
+         stat = gdi_dc_acquire(graphics, &hdc);
+@@ -883,7 +900,7 @@ static GpStatus alpha_blend_pixels_hrgn(GpGraphics *graphics, INT dst_x, INT dst
+             ExtSelectClipRgn(hdc, hregion, RGN_COPY);
+         else
+         {
+-            stat = get_clip_hrgn(graphics, &hrgn);
++            stat = update_clip_hrgn(graphics);
+ 
+             if (stat != Ok)
+             {
+@@ -892,9 +909,7 @@ static GpStatus alpha_blend_pixels_hrgn(GpGraphics *graphics, INT dst_x, INT dst
+                 return stat;
+             }
+ 
+-            ExtSelectClipRgn(hdc, hrgn, RGN_COPY);
+-
+-            DeleteObject(hrgn);
++            ExtSelectClipRgn(hdc, graphics->clip_hrgn, RGN_COPY);
+         }
+ 
+         stat = alpha_blend_hdc_pixels(graphics, dst_x, dst_y, src, src_width,
+@@ -2535,6 +2550,7 @@ static GpStatus restore_container(GpGraphics* graphics,
+     graphics->pixeloffset = container->pixeloffset;
+     graphics->origin_x = container->origin_x;
+     graphics->origin_y = container->origin_y;
++    invalidate_clip(graphics);
+ 
+     return Ok;
+ }
+@@ -2605,7 +2621,7 @@ end:
+     return stat;
+ }
+ 
+-void get_log_fontW(const GpFont *font, GpGraphics *graphics, LOGFONTW *lf)
++void get_log_fontW(const GpFont *font, BOOL vertical, GpGraphics *graphics, LOGFONTW *lf)
+ {
+     REAL height;
+ 
+@@ -2634,10 +2650,13 @@ void get_log_fontW(const GpFont *font, GpGraphics *graphics, LOGFONTW *lf)
+     lf->lfClipPrecision = CLIP_DEFAULT_PRECIS;
+     lf->lfQuality = DEFAULT_QUALITY;
+     lf->lfPitchAndFamily = 0;
+-    lstrcpyW(lf->lfFaceName, font->family->FamilyName);
++    if (vertical && font->family->VerticalFamilyName[0])
++        lstrcpyW(lf->lfFaceName, font->family->VerticalFamilyName);
++    else
++        lstrcpyW(lf->lfFaceName, font->family->FamilyName);
+ }
+ 
+-void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font,
++void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font, BOOL vertical,
+                            GDIPCONST GpStringFormat *format, HFONT *hfont,
+                            LOGFONTW *lfw_return, GDIPCONST GpMatrix *matrix)
+ {
+@@ -2646,6 +2665,8 @@ void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font,
+     LOGFONTW lfw;
+     HFONT unscaled_font;
+     TEXTMETRICW textmet;
++    GDIPCONST GpMatrix vert_matrix = {{0,1,-1,0,0,0}}, identity = {{1,0,0,1,0,0}};
++    GpMatrix text_matrix;
+ 
+     if (font->unit == UnitPixel || font->unit == UnitWorld)
+         font_height = font->emSize;
+@@ -2659,7 +2680,18 @@ void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font,
+         font_height = font->emSize * unit_scale;
+     }
+ 
+-    transform_properties(graphics, matrix, TRUE, &rel_width, &rel_height, &angle);
++    if (!matrix)
++        matrix = &identity;
++
++    if (vertical)
++    {
++        text_matrix = vert_matrix;
++        GdipMultiplyMatrix(&text_matrix, matrix, MatrixOrderPrepend);
++    }
++    else
++        text_matrix = *matrix;
++
++    transform_properties(graphics, &text_matrix, TRUE, &rel_width, &rel_height, &angle);
+     /* If the font unit is not pixels scaling should not be applied */
+     if (font->unit != UnitPixel && font->unit != UnitWorld)
+     {
+@@ -2667,7 +2699,7 @@ void get_font_hfont(GpGraphics *graphics, GDIPCONST GpFont *font,
+         rel_height /= graphics->scale;
+     }
+ 
+-    get_log_fontW(font, graphics, &lfw);
++    get_log_fontW(font, vertical, graphics, &lfw);
+     lfw.lfHeight = -gdip_round(font_height * rel_height);
+     unscaled_font = CreateFontIndirectW(&lfw);
+ 
+@@ -2767,6 +2799,9 @@ GpStatus WINGDIPAPI GdipCreateFromHDC2(HDC hdc, HANDLE hDevice, GpGraphics **gra
+         (*graphics)->gdi_clip = NULL;
+     }
+ 
++    (*graphics)->clip_hrgn = NULL;
++    SetRect(&(*graphics)->clip_hrgn_bounds, 0, 0, -1, -1);
++
+     TRACE("<-- %p\n", *graphics);
+ 
+     return Ok;
+@@ -2807,6 +2842,8 @@ GpStatus graphics_from_image(GpImage *image, GpGraphics **graphics)
+     (*graphics)->textcontrast = 4;
+     list_init(&(*graphics)->containers);
+     (*graphics)->contid = 0;
++    (*graphics)->clip_hrgn = NULL;
++    SetRect(&(*graphics)->clip_hrgn_bounds, 0, 0, -1, -1);
+ 
+     TRACE("<-- %p\n", *graphics);
+ 
+@@ -2904,6 +2941,8 @@ GpStatus WINGDIPAPI GdipDeleteGraphics(GpGraphics *graphics)
+ 
+     DeleteObject(graphics->gdi_clip);
+ 
++    invalidate_clip(graphics);
++
+     /* Native returns ObjectBusy on the second free, instead of crashing as we'd
+      * do otherwise, but we can't have that in the test suite because it means
+      * accessing freed memory. */
+@@ -3213,7 +3252,7 @@ GpStatus WINGDIPAPI GdipDrawCurve3(GpGraphics *graphics, GpPen *pen,
+ {
+     TRACE("(%p, %p, %p, %d, %d, %d, %.2f)\n", graphics, pen, points, count, offset, numberOfSegments, tension);
+ 
+-    if(offset >= count || numberOfSegments > count - offset - 1 || numberOfSegments <= 0){
++    if(offset < 0 || offset >= count || numberOfSegments > count - offset - 1 || numberOfSegments <= 0){
+         return InvalidParameter;
+     }
+ 
+@@ -3230,7 +3269,7 @@ GpStatus WINGDIPAPI GdipDrawCurve3I(GpGraphics *graphics, GpPen *pen,
+         return OutOfMemory;
+     }
+ 
+-    if(offset >= count || numberOfSegments > count - offset - 1 || numberOfSegments <= 0){
++    if(offset < 0 || offset >= count || numberOfSegments > count - offset - 1 || numberOfSegments <= 0){
+         return InvalidParameter;
+     }
+ 
+@@ -3522,7 +3561,7 @@ GpStatus WINGDIPAPI GdipDrawImagePointsRect(GpGraphics *graphics, GpImage *image
+             RECT dst_area;
+             GpRectF graphics_bounds;
+             GpRect src_area;
+-            int i, x, y, src_stride, dst_stride;
++            int i, x, y, src_stride, dst_stride, dst_width, dst_height;
+             LPBYTE src_data, dst_data, dst_dyn_data=NULL;
+             BitmapData lockeddata;
+             InterpolationMode interpolation = graphics->interpolation;
+@@ -3570,6 +3609,10 @@ GpStatus WINGDIPAPI GdipDrawImagePointsRect(GpGraphics *graphics, GpImage *image
+ 
+             TRACE("src_area: %d x %d\n", src_area.Width, src_area.Height);
+ 
++            if (src_area.Width <= 0 || src_area.Height <= 0 ||
++                src_area.Width > INT_MAX / src_area.Height)
++                return InvalidParameter;
++
+             src_data = calloc(src_area.Width * src_area.Height, sizeof(ARGB));
+             if (!src_data)
+                 return OutOfMemory;
+@@ -3632,7 +3675,15 @@ GpStatus WINGDIPAPI GdipDrawImagePointsRect(GpGraphics *graphics, GpImage *image
+                 y_dy = dst_to_src.matrix[3];
+ 
+                 /* Transform the bits as needed to the destination. */
+-                dst_data = dst_dyn_data = calloc((dst_area.right - dst_area.left) * (dst_area.bottom - dst_area.top), sizeof(ARGB));
++                dst_width = dst_area.right - dst_area.left;
++                dst_height = dst_area.bottom - dst_area.top;
++                if (dst_width <= 0 || dst_height <= 0 ||
++                    dst_width > INT_MAX / dst_height)
++                {
++                    free(src_data);
++                    return InvalidParameter;
++                }
++                dst_data = dst_dyn_data = calloc(dst_width * dst_height, sizeof(ARGB));
+                 if (!dst_data)
+                 {
+                     free(src_data);
+@@ -3685,7 +3736,6 @@ GpStatus WINGDIPAPI GdipDrawImagePointsRect(GpGraphics *graphics, GpImage *image
+         {
+             HDC src_hdc, dst_hdc;
+             HBITMAP hbitmap, old_hbm=NULL;
+-            HRGN hrgn;
+             INT save_state;
+             BITMAPINFOHEADER bih;
+             BYTE *temp_bits;
+@@ -3730,12 +3780,11 @@ GpStatus WINGDIPAPI GdipDrawImagePointsRect(GpGraphics *graphics, GpImage *image
+ 
+             save_state = SaveDC(dst_hdc);
+ 
+-            stat = get_clip_hrgn(graphics, &hrgn);
++            stat = update_clip_hrgn(graphics);
+ 
+             if (stat == Ok)
+             {
+-                ExtSelectClipRgn(dst_hdc, hrgn, RGN_COPY);
+-                DeleteObject(hrgn);
++                ExtSelectClipRgn(dst_hdc, graphics->clip_hrgn, RGN_COPY);
+             }
+ 
+             gdi_transform_acquire(graphics);
+@@ -3963,7 +4012,6 @@ static GpStatus GDI32_GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *pat
+     HDC hdc;
+     INT save_state;
+     GpStatus retval;
+-    HRGN hrgn=NULL;
+ 
+     retval = gdi_dc_acquire(graphics, &hdc);
+     if (retval != Ok)
+@@ -3971,12 +4019,12 @@ static GpStatus GDI32_GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *pat
+ 
+     save_state = prepare_dc(graphics, hdc, pen);
+ 
+-    retval = get_clip_hrgn(graphics, &hrgn);
++    retval = update_clip_hrgn(graphics);
+ 
+     if (retval != Ok)
+         goto end;
+ 
+-    ExtSelectClipRgn(graphics->hdc, hrgn, RGN_COPY);
++    ExtSelectClipRgn(graphics->hdc, graphics->clip_hrgn, RGN_COPY);
+ 
+     gdi_transform_acquire(graphics);
+ 
+@@ -3987,7 +4035,6 @@ static GpStatus GDI32_GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *pat
+ 
+ end:
+     restore_dc(graphics, hdc, save_state);
+-    DeleteObject(hrgn);
+     gdi_dc_release(graphics, hdc);
+ 
+     return retval;
+@@ -3996,7 +4043,7 @@ end:
+ static GpStatus SOFTWARE_GdipDrawThinPath(GpGraphics *graphics, GpPen *pen, GpPath *path)
+ {
+     GpStatus stat;
+-    GpPath *flat_path, *anchor_path;
++    GpPath *flat_path, *anchor_path = NULL;
+     GpRegion *anchor_region;
+     GpMatrix* transform;
+     GpRectF gp_bound_rect;
+@@ -4376,18 +4423,31 @@ static GpStatus SOFTWARE_GdipDrawThinPath(GpGraphics *graphics, GpPen *pen, GpPa
+     return stat;
+ }
+ 
++static BOOL is_antialiased(const GpGraphics *graphics)
++{
++    DWORD type = GetObjectType(graphics->hdc);
++
++    /* metafiles get aliased vectors as on native; printers can't blend, and SourceCopy would also
++     * replace the uncovered pixels around the path */
++    return !graphics->printer_display && type != OBJ_METADC && type != OBJ_ENHMETADC &&
++        (graphics->smoothing == SmoothingModeHighQuality || graphics->smoothing >= SmoothingModeAntiAlias) &&
++        graphics->compmode != CompositingModeSourceCopy;
++}
++
+ static GpStatus SOFTWARE_GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *path)
+ {
+     GpStatus stat;
+     GpPath *wide_path;
+     GpMatrix *transform=NULL;
++    GpPen hairline;
+     REAL flatness=1.0;
++    BOOL thin=FALSE;
+ 
+     /* Check if the final pen thickness in pixels is too thin. */
+     if (pen->unit == UnitPixel)
+     {
+         if (pen->width < 1.415)
+-            return SOFTWARE_GdipDrawThinPath(graphics, pen, path);
++            thin = TRUE;
+     }
+     else
+     {
+@@ -4406,7 +4466,20 @@ static GpStatus SOFTWARE_GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *
+              (points[1].Y-points[0].Y)*(points[1].Y-points[0].Y) < 2.0001) &&
+             ((points[2].X-points[0].X)*(points[2].X-points[0].X) +
+              (points[2].Y-points[0].Y)*(points[2].Y-points[0].Y) < 2.0001))
++            thin = TRUE;
++    }
++
++    if (thin)
++    {
++        if (!is_antialiased(graphics))
+             return SOFTWARE_GdipDrawThinPath(graphics, pen, path);
++
++        /* antialiased thin lines are one pixel wide and not mitered */
++        hairline = *pen;
++        hairline.unit = UnitPixel;
++        hairline.width = 1.0;
++        hairline.join = LineJoinBevel;
++        pen = &hairline;
+     }
+ 
+     stat = GdipClonePath(path, &wide_path);
+@@ -4439,6 +4512,9 @@ static GpStatus SOFTWARE_GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *
+             t.matrix[2] * t.matrix[2] + t.matrix[3] * t.matrix[3]));
+     }
+ 
++    if (is_antialiased(graphics))
++        flatness *= FlatnessDefault;
++
+     if (stat == Ok)
+         stat = GdipWidenPath(wide_path, pen, transform, flatness);
+ 
+@@ -4480,7 +4556,8 @@ GpStatus WINGDIPAPI GdipDrawPath(GpGraphics *graphics, GpPen *pen, GpPath *path)
+ 
+     if (is_metafile_graphics(graphics))
+         retval = METAFILE_DrawPath((GpMetafile*)graphics->image, pen, path);
+-    else if (!has_gdi_dc(graphics) || graphics->alpha_hdc || !brush_can_fill_path(pen->brush, FALSE))
++    else if (!has_gdi_dc(graphics) || graphics->alpha_hdc || !brush_can_fill_path(pen->brush, FALSE) ||
++            is_antialiased(graphics))
+         retval = SOFTWARE_GdipDrawPath(graphics, pen, path);
+     else
+         retval = GDI32_GdipDrawPath(graphics, pen, path);
+@@ -4721,7 +4798,6 @@ static GpStatus GDI32_GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPath
+     HDC hdc;
+     INT save_state;
+     GpStatus retval;
+-    HRGN hrgn=NULL;
+ 
+     if(!brush_can_fill_path(brush, TRUE))
+         return NotImplemented;
+@@ -4734,12 +4810,12 @@ static GpStatus GDI32_GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPath
+     EndPath(hdc);
+     SetPolyFillMode(hdc, (path->fill == FillModeAlternate ? ALTERNATE : WINDING));
+ 
+-    retval = get_clip_hrgn(graphics, &hrgn);
++    retval = update_clip_hrgn(graphics);
+ 
+     if (retval != Ok)
+         goto end;
+ 
+-    ExtSelectClipRgn(hdc, hrgn, RGN_COPY);
++    ExtSelectClipRgn(hdc, graphics->clip_hrgn, RGN_COPY);
+ 
+     gdi_transform_acquire(graphics);
+ 
+@@ -4757,12 +4833,251 @@ static GpStatus GDI32_GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPath
+ 
+ end:
+     RestoreDC(hdc, save_state);
+-    DeleteObject(hrgn);
+     gdi_dc_release(graphics, hdc);
+ 
+     return retval;
+ }
+ 
++static void bitmap_scanline_span_fill(GpBitmap *dst_bitmap, const DWORD *src_row, int row_x,
++    int start_x, int end_x, int y, CompositingMode comp_mode)
++{
++    int x;
++
++    for (x = start_x; x < end_x; x++)
++    {
++        ARGB dst_color, src_color;
++
++        src_color = src_row[x - row_x];
++
++        if (comp_mode == CompositingModeSourceCopy)
++        {
++            if (!(src_color & 0xff000000))
++                GdipBitmapSetPixel(dst_bitmap, x, y, 0);
++            else
++                GdipBitmapSetPixel(dst_bitmap, x, y, src_color);
++        }
++        else
++        {
++            if (!(src_color & 0xff000000))
++                continue;
++
++            GdipBitmapGetPixel(dst_bitmap, x, y, &dst_color);
++            GdipBitmapSetPixel(dst_bitmap, x, y, color_over(dst_color, src_color));
++        }
++    }
++}
++
++static inline DWORD premul_pixel_with_coverage(DWORD px, BYTE coverage, UINT shift)
++{
++    DWORD a = ((px >> 24) * (DWORD)coverage + (1u << (shift - 1))) >> shift,
++          b = ((px & 0xff) * a + 127) / 255, g = (((px >> 8) & 0xff) * a + 127) / 255,
++          r = (((px >> 16) & 0xff) * a + 127) / 255;
++    return (a << 24) | (r << 16) | (g << 8) | b;
++}
++
++static inline void apply_coverage_premul(DWORD *pixels, const BYTE *coverage, INT n, UINT shift)
++{
++    INT i = 0;
++
++    for (i = 0; i <= n - 4; i+= 4)
++    {
++        pixels[i] = premul_pixel_with_coverage(pixels[i], coverage[i], shift);
++        pixels[i + 1] = premul_pixel_with_coverage(pixels[i + 1], coverage[i + 1], shift);
++        pixels[i + 2] = premul_pixel_with_coverage(pixels[i + 2], coverage[i + 2], shift);
++        pixels[i + 3] = premul_pixel_with_coverage(pixels[i + 3], coverage[i + 3], shift);
++    }
++
++    for (; i < n; i++)
++        pixels[i] = premul_pixel_with_coverage(pixels[i], coverage[i], shift);
++}
++
++static GpStatus SOFTWARE_GdipFillPathAntialiased(GpGraphics *graphics, GpBrush *brush, GpPath *path)
++{
++    const INT ss_x = 8, ss_y = graphics->smoothing == SmoothingModeAntiAlias8x8 ? 8 : 4;
++    const UINT shift = (graphics->smoothing == SmoothingModeAntiAlias8x8) ? 6 : 5;
++    struct region_element element = { RegionDataPath };
++    struct span_list spans = { 0 };
++    const BOOL is_image = !!graphics->image;
++    REAL offset, left, top, right, bottom;
++    GpRectF bounds, device_bounds;
++    BYTE *coverage, *buf = NULL;
++    DWORD *pixels;
++    GpMatrix transform;
++    GpStatus stat;
++    RECT sample_rect;
++    GpRect rect;
++    size_t i;
++    INT hdc_level = 0;
++    /* Difference array to calculate final pixel coverage from the high resolution spans */
++    INT8 *diff;
++    HDC hdc = NULL, hdc_dib = NULL;
++    HBITMAP hbitmap = NULL;
++
++    stat = gdi_transform_acquire(graphics);
++    if (stat != Ok)
++        return stat;
++
++    /* pixel centers lie on integers unless the pixel offset is half a pixel */
++    offset = graphics->pixeloffset == PixelOffsetModeHalf || graphics->pixeloffset == PixelOffsetModeHighQuality ?
++        0.0 : 0.5;
++    stat = get_graphics_transform(graphics, WineCoordinateSpaceGdiDevice, CoordinateSpaceWorld, &transform);
++    if (stat == Ok)
++        stat = GdipTranslateMatrix(&transform, offset, offset, MatrixOrderAppend);
++    if (stat == Ok)
++        stat = GdipClonePath(path, &element.elementdata.path);
++    if (stat == Ok)
++        stat = GdipFlattenPath(element.elementdata.path, &transform, FlatnessDefault);
++    if (stat == Ok)
++        stat = GdipGetPathWorldBounds(element.elementdata.path, &bounds, NULL, NULL);
++    if (stat == Ok)
++        stat = get_graphics_device_bounds(graphics, &device_bounds);
++    if (stat != Ok)
++        goto done;
++
++    left = max(floorf(bounds.X), device_bounds.X);
++    top = max(floorf(bounds.Y), device_bounds.Y);
++    right = min(ceilf(bounds.X + bounds.Width), device_bounds.X + device_bounds.Width);
++    bottom = min(ceilf(bounds.Y + bounds.Height), device_bounds.Y + device_bounds.Height);
++    if (right <= left || bottom <= top)
++        goto done;
++
++    rect.X = left;
++    rect.Y = top;
++    rect.Width = right - left;
++    rect.Height = bottom - top;
++    SetRect(&sample_rect, 0, 0, rect.Width * ss_x, rect.Height * ss_y);
++    GdipSetMatrixElements(&transform, ss_x, 0.0, 0.0, ss_y, -rect.X * ss_x, -rect.Y * ss_y);
++
++    if (!is_image)
++    {
++        BITMAPINFOHEADER bih = {0};
++
++        stat = gdi_dc_acquire(graphics, &hdc);
++        if (stat != Ok)
++            goto done;
++
++        hdc_level = SaveDC(hdc);
++        stat = update_clip_hrgn(graphics);
++        if (stat != Ok)
++        {
++            RestoreDC(hdc, hdc_level);
++            gdi_dc_release(graphics, hdc);
++            goto done;
++        }
++
++        ExtSelectClipRgn(hdc, graphics->clip_hrgn, RGN_COPY);
++
++        hdc_dib = CreateCompatibleDC(0);
++        bih.biSize = sizeof(BITMAPINFOHEADER);
++        bih.biWidth = rect.Width;
++        bih.biHeight = -rect.Height;
++        bih.biPlanes = 1;
++        bih.biBitCount = 32;
++        bih.biCompression = BI_RGB;
++        hbitmap = CreateDIBSection(hdc_dib, (BITMAPINFO *)&bih, DIB_RGB_COLORS, (void **)&pixels, NULL, 0);
++        if (!hbitmap || !pixels)
++        {
++            DeleteDC(hdc_dib);
++            RestoreDC(hdc, hdc_level);
++            gdi_dc_release(graphics, hdc);
++            goto done;
++        }
++
++        coverage = buf = calloc(rect.Width * rect.Height, sizeof(*coverage) + sizeof(*diff));
++        if (!buf)
++        {
++            DeleteObject(hbitmap);
++            DeleteDC(hdc_dib);
++            RestoreDC(hdc, hdc_level);
++            gdi_dc_release(graphics, hdc);
++        }
++        else
++            SelectObject(hdc_dib, hbitmap);
++    }
++    else
++    {
++        buf = calloc(rect.Width * rect.Height, sizeof(*pixels) + sizeof(*coverage) + sizeof(*diff));
++        pixels = (DWORD *)buf;
++        coverage = (BYTE *)(pixels + (rect.Width * rect.Height));
++    }
++    if (!buf)
++    {
++        stat = OutOfMemory;
++        goto done;
++    }
++    diff = (INT8 *)(coverage + (rect.Width * rect.Height));
++    if (stat == Ok)
++        stat = GdipTransformPath(element.elementdata.path, &transform);
++    if (stat == Ok)
++        stat = region_element_to_spans(&element, &sample_rect, &spans);
++    if (stat == Ok)
++        stat = brush_fill_pixels(graphics, brush, pixels, &rect, rect.Width);
++    if (stat == Ok)
++    {
++        INT x, y, pfx_sum;
++
++        for (i = 0; i < spans.length; i++)
++        {
++            INT span_x0 = spans.spans[i].x[0], span_x1 = spans.spans[i].x[1], pixel_x0, pixel_x1;
++            BYTE *coverage_row;
++
++            pixel_x0 = span_x0 / ss_x;
++            pixel_x1 = (span_x1 - 1) / ss_x;
++            coverage_row = coverage + spans.spans[i].y / ss_y * rect.Width;
++
++            if (pixel_x0 != pixel_x1)
++            {
++                INT8 *diff_row = diff + spans.spans[i].y / ss_y * rect.Width;
++
++                /* Coverage for the left and right-most pixels */
++                coverage_row[pixel_x0] += (pixel_x0 + 1) * ss_x - span_x0;
++                coverage_row[pixel_x1] += span_x1 - pixel_x1 * ss_x;
++                /* Coverage for the remaining pixels between them */
++                diff_row[pixel_x0 + 1]++;
++                diff_row[pixel_x1]--;
++            }
++            else
++                coverage_row[pixel_x0] += span_x1 - span_x0;
++        }
++
++        for (y = 0; y < rect.Height; y++)
++        {
++            pfx_sum = 0;
++            for (x = 0; x < rect.Width; x++)
++            {
++                size_t j = y * rect.Width + x;
++
++                /* The prefix sum represents how many supersampled scanlines cover each original pixel */
++                pfx_sum += diff[j];
++                coverage[j] += pfx_sum * ss_x;
++            }
++            apply_coverage_premul(pixels + (size_t)y * rect.Width, coverage + (size_t)y * rect.Width, rect.Width,
++                                  shift);
++        }
++
++        if (is_image)
++            stat = alpha_blend_pixels(graphics, rect.X, rect.Y, (BYTE *)pixels, rect.Width, rect.Height, rect.Width * 4,
++                                      PixelFormat32bppPARGB);
++        else
++            gdi_alpha_blend(graphics, rect.X, rect.Y, rect.Width, rect.Height, hdc_dib, 0, 0, rect.Width, rect.Height);
++    }
++    if (!is_image)
++    {
++        DeleteObject(hbitmap);
++        DeleteDC(hdc_dib);
++        RestoreDC(hdc, hdc_level);
++        gdi_dc_release(graphics, hdc);
++    }
++
++done:
++    free(buf);
++    free(spans.spans);
++    GdipDeletePath(element.elementdata.path);
++    gdi_transform_release(graphics);
++
++    return stat;
++}
++
+ static GpStatus SOFTWARE_GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPath *path)
+ {
+     GpStatus stat;
+@@ -4771,6 +5086,9 @@ static GpStatus SOFTWARE_GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPa
+     if (!brush_can_fill_pixels(brush))
+         return NotImplemented;
+ 
++    if (is_antialiased(graphics))
++        return SOFTWARE_GdipFillPathAntialiased(graphics, brush, path);
++
+     /* FIXME: This could probably be done more efficiently without regions. */
+ 
+     stat = GdipCreateRegionPath(path, &rgn);
+@@ -4803,7 +5121,7 @@ GpStatus WINGDIPAPI GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPath *p
+     if (is_metafile_graphics(graphics))
+         return METAFILE_FillPath((GpMetafile*)graphics->image, brush, path);
+ 
+-    if (!graphics->image && !graphics->alpha_hdc)
++    if (!graphics->image && !graphics->alpha_hdc && !is_antialiased(graphics))
+         stat = GDI32_GdipFillPath(graphics, brush, path);
+ 
+     if (stat == NotImplemented)
+@@ -5014,7 +5332,7 @@ GpStatus WINGDIPAPI GdipFillRectanglesI(GpGraphics *graphics, GpBrush *brush, GD
+     return ret;
+ }
+ 
+-static GpStatus get_clipped_region_hrgn(GpGraphics* graphics, GpRegion* region, HRGN *hrgn)
++static GpStatus get_clipped_device_region(GpGraphics* graphics, GpRegion* region, GpRegion** clipped_region)
+ {
+     GpStatus status;
+     GpRegion *tmp_region, *device_region;
+@@ -5079,7 +5397,24 @@ static GpStatus get_clipped_region_hrgn(GpGraphics* graphics, GpRegion* region,
+         }
+ 
+         if (status == Ok)
+-            status = GdipGetRegionHRgn(device_region, NULL, hrgn);
++            *clipped_region = device_region;
++        else
++            GdipDeleteRegion(device_region);
++    }
++
++    return status;
++}
++
++static GpStatus get_clipped_region_hrgn(GpGraphics* graphics, GpRegion* region, HRGN *hrgn)
++{
++    GpStatus status;
++    GpRegion *device_region;
++
++    status = get_clipped_device_region(graphics, region, &device_region);
++
++    if (status == Ok)
++    {
++        status = GdipGetRegionHRgn(device_region, NULL, hrgn);
+ 
+         GdipDeleteRegion(device_region);
+     }
+@@ -5135,13 +5470,50 @@ end:
+     return status;
+ }
+ 
++static GpStatus alpha_blend_pixels_gpregion(GpGraphics *graphics, INT dst_x, INT dst_y,
++    const BYTE *src, INT src_width, INT src_height, INT src_stride, GpRegion* region)
++{
++    struct span_list spans = {0};
++    RECT bounds;
++    GpStatus stat;
++
++    bounds.left = dst_x;
++    bounds.top = dst_y;
++    bounds.right = dst_x + src_width;
++    bounds.bottom = dst_y + src_height;
++    stat = region_element_to_spans(&region->node, &bounds, &spans);
++
++    if (stat == Ok)
++    {
++        GpBitmap *dst_bitmap = (GpBitmap*)graphics->image;
++        CompositingMode comp_mode = graphics->compmode;
++        size_t i;
++
++        for (i = 0; i < spans.length; i++)
++        {
++            struct span *span = &spans.spans[i];
++            const BYTE *row;
++
++            assert(span->y >= dst_y);
++            assert(span->y - dst_y < src_height);
++
++            row = src + (span->y - dst_y) * src_stride;
++            bitmap_scanline_span_fill(dst_bitmap, (const DWORD *)row, dst_x, span->x[0], span->x[1], span->y, comp_mode);
++        }
++    }
++
++    free(spans.spans);
++
++    return stat;
++}
++
+ static GpStatus SOFTWARE_GdipFillRegion(GpGraphics *graphics, GpBrush *brush,
+     GpRegion* region)
+ {
+     GpStatus stat;
+     DWORD *pixel_data;
+-    HRGN hregion;
+-    RECT bound_rect;
++    HRGN hregion = NULL;
++    GpRegion* device_region = NULL;
+     GpRect gp_bound_rect;
+ 
+     if (!brush_can_fill_pixels(brush))
+@@ -5150,22 +5522,46 @@ static GpStatus SOFTWARE_GdipFillRegion(GpGraphics *graphics, GpBrush *brush,
+     stat = gdi_transform_acquire(graphics);
+ 
+     if (stat == Ok)
+-        stat = get_clipped_region_hrgn(graphics, region, &hregion);
+-
+-    if (stat == Ok && GetRgnBox(hregion, &bound_rect) == NULLREGION)
+     {
+-        DeleteObject(hregion);
+-        gdi_transform_release(graphics);
+-        return Ok;
++        if (graphics->image && graphics->image->type == ImageTypeBitmap)
++        {
++            stat = get_clipped_device_region(graphics, region, &device_region);
++
++            if (stat == Ok)
++                stat = GdipGetRegionBoundsI(device_region, graphics, &gp_bound_rect);
++
++            if (stat == Ok && gp_bound_rect.Width == 0 && gp_bound_rect.Height == 0)
++            {
++                GdipDeleteRegion(device_region);
++                gdi_transform_release(graphics);
++                return Ok;
++            }
++        }
++        else
++        {
++            RECT bound_rect;
++
++            stat = get_clipped_region_hrgn(graphics, region, &hregion);
++
++            if (stat == Ok && GetRgnBox(hregion, &bound_rect) == NULLREGION)
++            {
++                DeleteObject(hregion);
++                gdi_transform_release(graphics);
++                return Ok;
++            }
++
++            if (stat == Ok)
++            {
++                gp_bound_rect.X = bound_rect.left;
++                gp_bound_rect.Y = bound_rect.top;
++                gp_bound_rect.Width = bound_rect.right - bound_rect.left;
++                gp_bound_rect.Height = bound_rect.bottom - bound_rect.top;
++            }
++        }
+     }
+ 
+     if (stat == Ok)
+     {
+-        gp_bound_rect.X = bound_rect.left;
+-        gp_bound_rect.Y = bound_rect.top;
+-        gp_bound_rect.Width = bound_rect.right - bound_rect.left;
+-        gp_bound_rect.Height = bound_rect.bottom - bound_rect.top;
+-
+         pixel_data = calloc(gp_bound_rect.Width * gp_bound_rect.Height, sizeof(*pixel_data));
+         if (!pixel_data)
+             stat = OutOfMemory;
+@@ -5176,10 +5572,17 @@ static GpStatus SOFTWARE_GdipFillRegion(GpGraphics *graphics, GpBrush *brush,
+                 &gp_bound_rect, gp_bound_rect.Width);
+ 
+             if (stat == Ok)
+-                stat = alpha_blend_pixels_hrgn(graphics, gp_bound_rect.X,
+-                    gp_bound_rect.Y, (BYTE*)pixel_data, gp_bound_rect.Width,
+-                    gp_bound_rect.Height, gp_bound_rect.Width * 4, hregion,
+-                    PixelFormat32bppARGB);
++            {
++                if (hregion)
++                    stat = alpha_blend_pixels_hrgn(graphics, gp_bound_rect.X,
++                        gp_bound_rect.Y, (BYTE*)pixel_data, gp_bound_rect.Width,
++                        gp_bound_rect.Height, gp_bound_rect.Width * 4, hregion,
++                        PixelFormat32bppARGB);
++                else
++                    stat = alpha_blend_pixels_gpregion(graphics, gp_bound_rect.X,
++                        gp_bound_rect.Y, (BYTE*)pixel_data, gp_bound_rect.Width,
++                        gp_bound_rect.Height, gp_bound_rect.Width * 4, device_region);
++            }
+ 
+             free(pixel_data);
+         }
+@@ -5187,6 +5590,7 @@ static GpStatus SOFTWARE_GdipFillRegion(GpGraphics *graphics, GpBrush *brush,
+         DeleteObject(hregion);
+     }
+ 
++    GdipDeleteRegion(device_region);
+     gdi_transform_release(graphics);
+ 
+     return stat;
+@@ -5362,8 +5766,21 @@ GpStatus WINGDIPAPI GdipGetNearestColor(GpGraphics *graphics, ARGB* argb)
+     {
+         static int once;
+         GpBitmap *bitmap = (GpBitmap *)graphics->image;
+-        if (IsIndexedPixelFormat(bitmap->format) && !once++)
+-            FIXME("(%p, %p): Passing color unmodified\n", graphics, argb);
++        if (IsIndexedPixelFormat(bitmap->format))
++        {
++            if (!once++)
++                FIXME("(%p, %p): Passing indexed color unmodified\n", graphics, argb);
++        }
++        else if (bitmap->format == PixelFormat16bppRGB565)
++        {
++            /* 16bpp RGB565: Keep top 5 bits for R and B channels, top 6 bits for G channel */
++            *argb = (*argb & 0x00F8FCF8) | 0xFF000000;
++        }
++        else if (bitmap->format == PixelFormat16bppRGB555)
++        {
++            /* 16bpp RGB555: Keep top 5 bits for R, G, B channels */
++            *argb = (*argb & 0x00F8F8F8) | 0xFF000000;
++        }
+     }
+ 
+     return Ok;
+@@ -5688,7 +6105,7 @@ static void generate_font_link_info(struct gdip_format_string_info *info, DWORD
+ 
+     GetGlobalFontLinkObject(&iMLFL);
+ 
+-    get_font_hfont(info->graphics, base_font, NULL, &hfont, NULL, NULL);
++    get_font_hfont(info->graphics, base_font, FALSE, NULL, &hfont, NULL, NULL);
+ 
+     progress = 0;
+     while (progress < length)
+@@ -5734,7 +6151,7 @@ static void generate_font_link_info(struct gdip_format_string_info *info, DWORD
+     free(glyph_indices);
+ }
+ 
+-static void font_link_get_text_extent_point(struct gdip_format_string_info *info,
++static void font_link_get_text_extent_point(struct gdip_format_string_info *info, BOOL vertical,
+                                             INT index, int length, int max_ext, LPINT fit, SIZE *size)
+ {
+     DWORD to_measure_length;
+@@ -5755,7 +6172,7 @@ static void font_link_get_text_extent_point(struct gdip_format_string_info *info
+ 
+         to_measure_length = min(length - (i - index), section->end - i);
+ 
+-        get_font_hfont(info->graphics, section->font, NULL, &hfont, NULL, NULL);
++        get_font_hfont(info->graphics, section->font, vertical, NULL, &hfont, NULL, NULL);
+         oldhfont = SelectObject(info->hdc, hfont);
+         GetTextExtentExPointW(info->hdc, &info->string[i], to_measure_length, max_ext, &fitaux, NULL, &sizeaux);
+         SelectObject(info->hdc, oldhfont);
+@@ -5804,6 +6221,7 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+     INT hotkeyprefix_pos=0, hotkeyprefix_end_pos=0;
+     BOOL seen_prefix = FALSE, unixstyle_newline = TRUE;
+     struct gdip_format_string_info info;
++    BOOL vertical = format != NULL ? !!(format->attr & StringFormatFlagsDirectionVertical) : FALSE;
+ 
+     info.graphics = graphics;
+     info.hdc = hdc;
+@@ -5881,7 +6299,7 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+     generate_font_link_info(&info, length, font);
+ 
+     while(sum < length){
+-        font_link_get_text_extent_point(&info, sum, length - sum, nwidth, &fit, &size);
++        font_link_get_text_extent_point(&info, vertical, sum, length - sum, vertical ? nheight : nwidth, &fit, &size);
+         fitcpy = fit;
+ 
+         if(fit == 0)
+@@ -5894,7 +6312,7 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+                break;
+             }
+ 
+-            if(*(stringdup + sum + lret) == '\r' && lret + 1 < fit
++            if(*(stringdup + sum + lret) == '\r' && sum + lret + 1 < length
+                && *(stringdup + sum + lret + 1) == '\n')
+             {
+                unixstyle_newline = FALSE;
+@@ -5902,6 +6320,30 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+             }
+         }
+ 
++        /* If no newline found within fit, check position fit for \n or \r\n.
++         * Wine's GetTextExtentExPointW may assign non-zero advance width to
++         * newline characters (rendering them as missing-glyph boxes), causing
++         * them to be excluded from the fit count. When this happens, the
++         * newline is invisible to the scan above, leading to incorrect line
++         * breaking under StringFormatFlagsNoWrap. */
++        if (lret == fit && sum + fit < length)
++        {
++            if (*(stringdup + sum + fit) == '\n')
++            {
++                unixstyle_newline = TRUE;
++                fitcpy = fit + 1;
++                fit++;
++            }
++            else if (sum + fit + 1 < length &&
++                     *(stringdup + sum + fit) == '\r' &&
++                     *(stringdup + sum + fit + 1) == '\n')
++            {
++                unixstyle_newline = FALSE;
++                fitcpy = fit + 2;
++                fit += 2;
++            }
++        }
++
+         /* Line break code (may look strange, but it imitates windows). */
+         if(lret < fit)
+             lineend = fit = lret;    /* this is not an off-by-one error */
+@@ -5929,33 +6371,72 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+         else
+             lineend = fit;
+ 
+-        font_link_get_text_extent_point(&info, sum, lineend, nwidth, &j, &size);
++        font_link_get_text_extent_point(&info, vertical, sum, lineend, vertical ? nheight : nwidth, &j, &size);
+ 
+-        bounds.Width = size.cx;
++        if (vertical)
++            bounds.Height = size.cx;
++        else
++            bounds.Width = size.cx;
+ 
+-        if(height + size.cy > nheight)
++        if (vertical)
+         {
+-            if (format->attr & StringFormatFlagsLineLimit)
+-                break;
+-            bounds.Height = nheight - height;
++            if(height + size.cy > nwidth)
++            {
++                if (format->attr & StringFormatFlagsLineLimit)
++                    break;
++                bounds.Width = nwidth - height;
++            }
++            else
++                bounds.Width = size.cy;
+         }
+         else
+-            bounds.Height = size.cy;
++        {
++            if(height + size.cy > nheight)
++            {
++                if (format->attr & StringFormatFlagsLineLimit)
++                    break;
++                bounds.Height = nheight - height;
++            }
++            else
++                bounds.Height = size.cy;
++        }
+ 
+-        bounds.Y = rect->Y + height;
++        if (vertical)
++            bounds.X = rect->X + height;
++        else
++            bounds.Y = rect->Y + height;
+ 
+-        switch (halign)
++        if (vertical)
+         {
+-        case StringAlignmentNear:
+-        default:
+-            bounds.X = rect->X;
+-            break;
+-        case StringAlignmentCenter:
+-            bounds.X = rect->X + (rect->Width/2) - (bounds.Width/2);
+-            break;
+-        case StringAlignmentFar:
+-            bounds.X = rect->X + rect->Width - bounds.Width;
+-            break;
++            switch (halign)
++            {
++            case StringAlignmentNear:
++            default:
++                bounds.Y = rect->Y;
++                break;
++            case StringAlignmentCenter:
++                bounds.Y = rect->Y + (rect->Height/2) - (bounds.Height/2);
++                break;
++            case StringAlignmentFar:
++                bounds.Y = rect->Y + rect->Height - bounds.Height;
++                break;
++            }
++        }
++        else
++        {
++            switch (halign)
++            {
++            case StringAlignmentNear:
++            default:
++                bounds.X = rect->X;
++                break;
++            case StringAlignmentCenter:
++                bounds.X = rect->X + (rect->Width/2) - (bounds.Width/2);
++                break;
++            case StringAlignmentFar:
++                bounds.X = rect->X + rect->Width - bounds.Width;
++                break;
++            }
+         }
+ 
+         for (hotkeyprefix_end_pos=hotkeyprefix_pos; hotkeyprefix_end_pos<hotkeyprefix_count; hotkeyprefix_end_pos++)
+@@ -5989,7 +6470,7 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+ 
+         hotkeyprefix_pos = hotkeyprefix_end_pos;
+ 
+-        if(height > nheight)
++        if(height > (vertical ? nwidth : nheight))
+             break;
+ 
+         /* Stop if this was a linewrap (but not if it was a linebreak). */
+@@ -6038,6 +6519,7 @@ static GpStatus measure_ranges_callback(struct gdip_format_string_info *info)
+     GpStatus stat = Ok;
+     struct measure_ranges_args *args = info->user_data;
+     CharacterRange *ranges = info->format->character_ranges;
++    BOOL vertical = !!(info->format->attr & StringFormatFlagsDirectionVertical);
+ 
+     for (i=0; i < info->format->range_count; i++)
+     {
+@@ -6048,14 +6530,28 @@ static GpStatus measure_ranges_callback(struct gdip_format_string_info *info)
+             GpRectF range_rect;
+             SIZE range_size;
+ 
+-            range_rect.Y = info->bounds->Y / args->rel_height;
+-            range_rect.Height = info->bounds->Height / args->rel_height;
++            if (vertical)
++            {
++                range_rect.X = info->bounds->X / args->rel_width;
++                range_rect.Width = info->bounds->Width / args->rel_width;
++
++                font_link_get_text_extent_point(info, vertical, info->index, range_start - info->index, INT_MAX, NULL, &range_size);
++                range_rect.Y = (info->bounds->Y + range_size.cx) / args->rel_height;
++
++                font_link_get_text_extent_point(info, vertical, info->index, range_end - info->index, INT_MAX, NULL, &range_size);
++                range_rect.Height = (info->bounds->Y + range_size.cx) / args->rel_height - range_rect.Y;
++            }
++            else
++            {
++                range_rect.Y = info->bounds->Y / args->rel_height;
++                range_rect.Height = info->bounds->Height / args->rel_height;
+ 
+-            font_link_get_text_extent_point(info, info->index, range_start - info->index, INT_MAX, NULL, &range_size);
+-            range_rect.X = (info->bounds->X + range_size.cx) / args->rel_width;
++                font_link_get_text_extent_point(info, vertical, info->index, range_start - info->index, INT_MAX, NULL, &range_size);
++                range_rect.X = (info->bounds->X + range_size.cx) / args->rel_width;
+ 
+-            font_link_get_text_extent_point(info, info->index, range_end - info->index, INT_MAX, NULL, &range_size);
+-            range_rect.Width = (info->bounds->X + range_size.cx) / args->rel_width - range_rect.X;
++                font_link_get_text_extent_point(info, vertical, info->index, range_end - info->index, INT_MAX, NULL, &range_size);
++                range_rect.Width = (info->bounds->X + range_size.cx) / args->rel_width - range_rect.X;
++            }
+ 
+             stat = GdipCombineRegionRect(args->regions[i], &range_rect, CombineModeUnion);
+             if (stat != Ok)
+@@ -6077,7 +6573,8 @@ GpStatus WINGDIPAPI GdipMeasureCharacterRanges(GpGraphics* graphics,
+     struct measure_ranges_args args;
+     HDC hdc, temp_hdc=NULL;
+     RectF scaled_rect;
+-    REAL margin_x;
++    REAL margin_x, offsetx = 0.0f, offsety = 0.0f;
++    BOOL vertical = stringFormat != NULL ? !!(stringFormat->attr & StringFormatFlagsDirectionVertical) : FALSE;
+ 
+     TRACE("(%p %s %d %p %s %p %d %p)\n", graphics, debugstr_wn(string, length),
+             length, font, debugstr_rectf(layoutRect), stringFormat, regionCount, regions);
+@@ -6088,6 +6585,17 @@ GpStatus WINGDIPAPI GdipMeasureCharacterRanges(GpGraphics* graphics,
+     if (regionCount < stringFormat->range_count)
+         return InvalidParameter;
+ 
++    /* nothing is laid out in a layout rectangle with a negative width */
++    if (layoutRect->Width < 0.0f)
++        return Ok;
++
++    if (layoutRect->Height < 0.0f && !(stringFormat->attr & StringFormatFlagsNoClip))
++    {
++        for (i = 0; i < stringFormat->range_count; i++)
++            GdipSetEmpty(regions[i]);
++        return Ok;
++    }
++
+     if(!has_gdi_dc(graphics))
+     {
+         hdc = temp_hdc = CreateCompatibleDC(0);
+@@ -6103,19 +6611,69 @@ GpStatus WINGDIPAPI GdipMeasureCharacterRanges(GpGraphics* graphics,
+     if (stringFormat->attr)
+         TRACE("may be ignoring some format flags: attr %x\n", stringFormat->attr);
+ 
++    if (stringFormat->line_align != StringAlignmentNear)
++    {
++        RectF bounds, in_rect = *layoutRect;
++        if (vertical)
++        {
++            in_rect.Width = 0.0f; /* avoid clipping */
++            GdipMeasureString(graphics, string, length, font, &in_rect, stringFormat, &bounds, NULL, NULL);
++
++            TRACE("bounds %s\n", debugstr_rectf(&bounds));
++
++            if (stringFormat->line_align == StringAlignmentCenter)
++                offsetx = (layoutRect->Width - bounds.Width) / 2.0f;
++            else if (stringFormat->line_align == StringAlignmentFar)
++                offsetx = layoutRect->Width - bounds.Width;
++        }
++        else
++        {
++            in_rect.Height = 0.0f; /* avoid height clipping */
++            GdipMeasureString(graphics, string, length, font, &in_rect, stringFormat, &bounds, NULL, NULL);
++
++            TRACE("bounds %s\n", debugstr_rectf(&bounds));
++
++            if (stringFormat->line_align == StringAlignmentCenter)
++                offsety = (layoutRect->Height - bounds.Height) / 2.0f;
++            else if (stringFormat->line_align == StringAlignmentFar)
++                offsety = layoutRect->Height - bounds.Height;
++        }
++    }
++    TRACE("line align %d, offsety %f\n", stringFormat->line_align, offsety);
+ 
+     margin_x = stringFormat->generic_typographic ? 0.0 : font->emSize / 6.0;
+-    margin_x *= units_scale(font->unit, graphics->unit, graphics->xres, graphics->printer_display);
++    margin_x *= units_scale(font->unit, graphics->unit, vertical ? graphics->yres : graphics->xres, graphics->printer_display);
+     transform_properties(graphics, NULL, TRUE, &args.rel_width, &args.rel_height, NULL);
+-    scaled_rect.X = (layoutRect->X + margin_x) * args.rel_width;
+-    scaled_rect.Y = layoutRect->Y * args.rel_height;
+     scaled_rect.Width = layoutRect->Width * args.rel_width;
+     scaled_rect.Height = layoutRect->Height * args.rel_height;
+ 
++    if (vertical)
++    {
++        scaled_rect.X = (layoutRect->X + offsetx) * args.rel_width;
++        scaled_rect.Y = (layoutRect->Y + margin_x) * args.rel_height;
++        if (scaled_rect.Height >= 0.5f)
++        {
++            scaled_rect.Height -= margin_x * 2.0f * args.rel_height;
++            if (scaled_rect.Height < 0.5f) /* doesn't fit */
++                scaled_rect.Height = 0.5f;
++        }
++    }
++    else
++    {
++        scaled_rect.X = (layoutRect->X + margin_x) * args.rel_width;
++        scaled_rect.Y = (layoutRect->Y + offsety) * args.rel_height;
++        if (scaled_rect.Width >= 0.5f)
++        {
++            scaled_rect.Width -= margin_x * 2.0f * args.rel_width;
++            if (scaled_rect.Width < 0.5f) /* doesn't fit */
++                scaled_rect.Width = 0.5f;
++        }
++    }
++
+     if (scaled_rect.Width >= 1 << 23) scaled_rect.Width = 1 << 23;
+     if (scaled_rect.Height >= 1 << 23) scaled_rect.Height = 1 << 23;
+ 
+-    get_font_hfont(graphics, font, stringFormat, &gdifont, NULL, NULL);
++    get_font_hfont(graphics, font, vertical, stringFormat, &gdifont, NULL, NULL);
+     oldfont = SelectObject(hdc, gdifont);
+ 
+     for (i=0; i<stringFormat->range_count; i++)
+@@ -6156,6 +6714,7 @@ struct measure_string_args {
+     INT *codepointsfitted;
+     INT *linesfilled;
+     REAL rel_width, rel_height;
++    BOOL vertical;
+ };
+ 
+ static GpStatus measure_string_callback(struct gdip_format_string_info *info)
+@@ -6164,8 +6723,16 @@ static GpStatus measure_string_callback(struct gdip_format_string_info *info)
+     RectF *bounds = args->bounds;
+     REAL new_width, new_height;
+ 
+-    new_width = info->bounds->Width / args->rel_width;
+-    new_height = (info->bounds->Height + info->bounds->Y) / args->rel_height - bounds->Y;
++    if (args->vertical)
++    {
++        new_width = (info->bounds->Width + info->bounds->X) / args->rel_width - bounds->X;
++        new_height = info->bounds->Height / args->rel_height;
++    }
++    else
++    {
++        new_width = info->bounds->Width / args->rel_width;
++        new_height = (info->bounds->Height + info->bounds->Y) / args->rel_height - bounds->Y;
++    }
+ 
+     if (new_width > bounds->Width)
+         bounds->Width = new_width;
+@@ -6179,18 +6746,6 @@ static GpStatus measure_string_callback(struct gdip_format_string_info *info)
+     if (args->linesfilled)
+         (*args->linesfilled)++;
+ 
+-    switch (info->format ? info->format->align : StringAlignmentNear)
+-    {
+-    case StringAlignmentCenter:
+-        bounds->X = bounds->X + (info->rect->Width/2) - (bounds->Width/2);
+-        break;
+-    case StringAlignmentFar:
+-        bounds->X = bounds->X + info->rect->Width - bounds->Width;
+-        break;
+-    default:
+-        break;
+-    }
+-
+     return Ok;
+ }
+ 
+@@ -6210,6 +6765,7 @@ GpStatus WINGDIPAPI GdipMeasureString(GpGraphics *graphics,
+     RectF scaled_rect;
+     REAL margin_x;
+     INT lines, glyphs;
++    BOOL vertical = format != NULL ? !!(format->attr & StringFormatFlagsDirectionVertical) : FALSE;
+ 
+     TRACE("(%p, %s, %i, %p, %s, %p, %p, %p, %p)\n", graphics,
+         debugstr_wn(string, length), length, font, debugstr_rectf(rect), format,
+@@ -6238,23 +6794,37 @@ GpStatus WINGDIPAPI GdipMeasureString(GpGraphics *graphics,
+ 
+     transform_properties(graphics, NULL, TRUE, &args.rel_width, &args.rel_height, NULL);
+     margin_x = (format && format->generic_typographic) ? 0.0 : font->emSize / 6.0;
+-    margin_x *= units_scale(font->unit, graphics->unit, graphics->xres, graphics->printer_display);
++    margin_x *= units_scale(font->unit, graphics->unit, vertical ? graphics->yres : graphics->xres, graphics->printer_display);
+ 
+-    scaled_rect.X = (rect->X + margin_x) * args.rel_width;
+-    scaled_rect.Y = rect->Y * args.rel_height;
+     scaled_rect.Width = rect->Width * args.rel_width;
+     scaled_rect.Height = rect->Height * args.rel_height;
+-    if (scaled_rect.Width >= 0.5)
++    if (vertical)
+     {
+-        scaled_rect.Width -= margin_x * 2.0 * args.rel_width;
+-        if (scaled_rect.Width < 0.5) /* doesn't fit */
+-            goto end;
++        scaled_rect.X = rect->X * args.rel_width;
++        scaled_rect.Y = (rect->Y + margin_x) * args.rel_height;
++        if (scaled_rect.Height >= 0.5)
++        {
++            scaled_rect.Height -= margin_x * 2.0 * args.rel_height;
++            if (scaled_rect.Height < 0.5) /* doesn't fit */
++                goto end;
++        }
++    }
++    else
++    {
++        scaled_rect.X = (rect->X + margin_x) * args.rel_width;
++        scaled_rect.Y = rect->Y * args.rel_height;
++        if (scaled_rect.Width >= 0.5)
++        {
++            scaled_rect.Width -= margin_x * 2.0 * args.rel_width;
++            if (scaled_rect.Width < 0.5) /* doesn't fit */
++                goto end;
++        }
+     }
+ 
+     if (scaled_rect.Width >= 1 << 23) scaled_rect.Width = 1 << 23;
+     if (scaled_rect.Height >= 1 << 23) scaled_rect.Height = 1 << 23;
+ 
+-    get_font_hfont(graphics, font, format, &gdifont, NULL, NULL);
++    get_font_hfont(graphics, font, vertical, format, &gdifont, NULL, NULL);
+     oldfont = SelectObject(hdc, gdifont);
+ 
+     set_rect(bounds, rect->X, rect->Y, 0.0f, 0.0f);
+@@ -6262,6 +6832,7 @@ GpStatus WINGDIPAPI GdipMeasureString(GpGraphics *graphics,
+     args.bounds = bounds;
+     args.codepointsfitted = &glyphs;
+     args.linesfilled = &lines;
++    args.vertical = vertical;
+     lines = glyphs = 0;
+ 
+     gdi_transform_acquire(graphics);
+@@ -6275,7 +6846,68 @@ GpStatus WINGDIPAPI GdipMeasureString(GpGraphics *graphics,
+     if (codepointsfitted) *codepointsfitted = glyphs;
+ 
+     if (lines)
+-        bounds->Width += margin_x * 2.0;
++    {
++        if (vertical)
++            bounds->Height += margin_x * 2.0;
++        else
++            bounds->Width += margin_x * 2.0;
++    }
++
++    if (lines && format)
++    {
++        if (vertical)
++        {
++            switch (format->align)
++            {
++            case StringAlignmentCenter:
++                bounds->Y = rect->Y + (rect->Height - bounds->Height) / 2.0f;
++                break;
++            case StringAlignmentFar:
++                bounds->Y = rect->Y + rect->Height - bounds->Height;
++                break;
++            default:
++                break;
++            }
++
++            switch (format->line_align)
++            {
++            case StringAlignmentCenter:
++                bounds->X = rect->X + (rect->Width - bounds->Width) / 2.0f;
++                break;
++            case StringAlignmentFar:
++                bounds->X = rect->X + rect->Width - bounds->Width;
++                break;
++            default:
++                break;
++            }
++        }
++        else
++        {
++            switch (format->align)
++            {
++            case StringAlignmentCenter:
++                bounds->X = rect->X + (rect->Width - bounds->Width) / 2.0f;
++                break;
++            case StringAlignmentFar:
++                bounds->X = rect->X + rect->Width - bounds->Width;
++                break;
++            default:
++                break;
++            }
++
++            switch (format->line_align)
++            {
++            case StringAlignmentCenter:
++                bounds->Y = rect->Y + (rect->Height - bounds->Height) / 2.0f;
++                break;
++            case StringAlignmentFar:
++                bounds->Y = rect->Y + rect->Height - bounds->Height;
++                break;
++            default:
++                break;
++            }
++        }
++    }
+ 
+     SelectObject(hdc, oldfont);
+     DeleteObject(gdifont);
+@@ -6290,7 +6922,7 @@ end:
+ 
+ struct draw_string_args {
+     GDIPCONST GpBrush *brush;
+-    REAL x, y, rel_width, rel_height, ascent;
++    REAL x, y, rel_width, rel_height, baseline_offset;
+ };
+ 
+ static GpStatus draw_string_callback(struct gdip_format_string_info *info)
+@@ -6302,9 +6934,10 @@ static GpStatus draw_string_callback(struct gdip_format_string_info *info)
+     DWORD to_draw_length;
+     struct gdip_font_link_section *section;
+     GpStatus stat = Ok;
++    BOOL vertical = !!(info->format->attr & StringFormatFlagsDirectionVertical);
+ 
+-    position.X = args->x + info->bounds->X / args->rel_width;
+-    position.Y = args->y + info->bounds->Y / args->rel_height + args->ascent;
++    position.X = args->x + info->bounds->X / args->rel_width + (vertical ? args->baseline_offset : 0);
++    position.Y = args->y + info->bounds->Y / args->rel_height + (vertical ? 0 : args->baseline_offset);
+ 
+     LIST_FOR_EACH_ENTRY(section, &info->font_link_info.sections, struct gdip_font_link_section, entry)
+     {
+@@ -6312,11 +6945,14 @@ static GpStatus draw_string_callback(struct gdip_format_string_info *info)
+ 
+         to_draw_length = min(info->length - (i - info->index), section->end - i);
+         TRACE("index %d, todraw %ld, used %s\n", i, to_draw_length, section->font == info->font_link_info.base_font ? "base font" : "map");
+-        font_link_get_text_extent_point(info, i, to_draw_length, 0, NULL, &size);
++        font_link_get_text_extent_point(info, vertical, i, to_draw_length, 0, NULL, &size);
+         stat = draw_driver_string(info->graphics, &info->string[i], to_draw_length,
+             section->font, info->format, args->brush, &position,
+-            DriverStringOptionsCmapLookup|DriverStringOptionsRealizedAdvance, NULL);
+-        position.X += size.cx / args->rel_width;
++            DriverStringOptionsCmapLookup|DriverStringOptionsRealizedAdvance|(vertical ? DriverStringOptionsVertical : 0), NULL);
++        if (vertical)
++            position.Y += size.cx / args->rel_height;
++        else
++            position.X += size.cx / args->rel_width;
+         i += to_draw_length;
+         if (stat != Ok || (i - info->index) >= info->length) break;
+     }
+@@ -6329,9 +6965,18 @@ static GpStatus draw_string_callback(struct gdip_format_string_info *info)
+ 
+         GetOutlineTextMetricsW(info->hdc, sizeof(otm), &otm);
+ 
+-        position.X = args->x + info->bounds->X / args->rel_width;
+-        underline_height = otm.otmsUnderscoreSize / args->rel_height;
+-        underline_y = position.Y - otm.otmsUnderscorePosition / args->rel_height - underline_height / 2;
++        if (vertical)
++        {
++            position.Y = args->y + info->bounds->Y / args->rel_height;
++            underline_height = otm.otmsUnderscoreSize / args->rel_width;
++            underline_y = position.X - otm.otmsUnderscorePosition / args->rel_width - underline_height / 2;
++        }
++        else
++        {
++            position.X = args->x + info->bounds->X / args->rel_width;
++            underline_height = otm.otmsUnderscoreSize / args->rel_height;
++            underline_y = position.Y - otm.otmsUnderscorePosition / args->rel_height - underline_height / 2;
++        }
+ 
+         for (i=0; i<info->underlined_index_count; i++)
+         {
+@@ -6339,13 +6984,16 @@ static GpStatus draw_string_callback(struct gdip_format_string_info *info)
+             SIZE text_size;
+             INT ofs = info->underlined_indexes[i] - info->index;
+ 
+-            font_link_get_text_extent_point(info, info->index, ofs, INT_MAX, NULL, &text_size);
+-            start_x = text_size.cx / args->rel_width;
++            font_link_get_text_extent_point(info, vertical, info->index, ofs, INT_MAX, NULL, &text_size);
++            start_x = text_size.cx / (vertical ? args->rel_height : args->rel_width);
+ 
+-            font_link_get_text_extent_point(info, info->index, ofs+1, INT_MAX, NULL, &text_size);
+-            end_x = text_size.cx / args->rel_width;
++            font_link_get_text_extent_point(info, vertical, info->index, ofs+1, INT_MAX, NULL, &text_size);
++            end_x = text_size.cx / (vertical ? args->rel_height : args->rel_width);
+ 
+-            GdipFillRectangle(info->graphics, (GpBrush*)args->brush, position.X+start_x, underline_y, end_x-start_x, underline_height);
++            if (vertical)
++                GdipFillRectangle(info->graphics, (GpBrush*)args->brush, underline_y, position.Y+start_x, underline_height, end_x-start_x);
++            else
++                GdipFillRectangle(info->graphics, (GpBrush*)args->brush, position.X+start_x, underline_y, end_x-start_x, underline_height);
+         }
+     }
+ 
+@@ -6363,11 +7011,12 @@ GpStatus WINGDIPAPI GdipDrawString(GpGraphics *graphics, GDIPCONST WCHAR *string
+     POINT corners[4];
+     REAL rel_width, rel_height, margin_x;
+     INT save_state, format_flags = 0;
+-    REAL offsety = 0.0;
++    REAL offsetx = 0.0, offsety = 0.0;
+     struct draw_string_args args;
+     RectF scaled_rect;
+     HDC hdc, temp_hdc=NULL;
+     TEXTMETRICW textmetric;
++    BOOL vertical = format != NULL ? !!(format->attr & StringFormatFlagsDirectionVertical) : FALSE;
+ 
+     TRACE("(%p, %s, %i, %p, %s, %p, %p)\n", graphics, debugstr_wn(string, length),
+         length, font, debugstr_rectf(rect), format, brush);
+@@ -6378,6 +7027,11 @@ GpStatus WINGDIPAPI GdipDrawString(GpGraphics *graphics, GDIPCONST WCHAR *string
+     if(graphics->busy)
+         return ObjectBusy;
+ 
++    /* a layout rectangle with a negative size clips the string away */
++    if ((!format || !(format->attr & StringFormatFlagsNoClip)) && rect->Width && rect->Height &&
++        (rect->Width < 0.0f || rect->Height < 0.0f))
++        return Ok;
++
+     if(has_gdi_dc(graphics))
+     {
+         status = gdi_dc_acquire(graphics, &hdc);
+@@ -6398,17 +7052,32 @@ GpStatus WINGDIPAPI GdipDrawString(GpGraphics *graphics, GDIPCONST WCHAR *string
+          * that is default behavior if no alignment is passed. */
+         if(format->line_align != StringAlignmentNear){
+             RectF bounds, in_rect = *rect;
+-            in_rect.Height = 0.0; /* avoid height clipping */
+-            GdipMeasureString(graphics, string, length, font, &in_rect, format, &bounds, 0, 0);
++            if (vertical)
++            {
++                in_rect.Width = 0.0; /* avoid clipping */
++                GdipMeasureString(graphics, string, length, font, &in_rect, format, &bounds, 0, 0);
+ 
+-            TRACE("bounds %s\n", debugstr_rectf(&bounds));
++                TRACE("bounds %s\n", debugstr_rectf(&bounds));
+ 
+-            if(format->line_align == StringAlignmentCenter)
+-                offsety = (rect->Height - bounds.Height) / 2;
+-            else if(format->line_align == StringAlignmentFar)
+-                offsety = (rect->Height - bounds.Height);
++                if(format->line_align == StringAlignmentCenter)
++                    offsetx = (rect->Width - bounds.Width) / 2;
++                else if(format->line_align == StringAlignmentFar)
++                    offsetx = (rect->Width - bounds.Width);
++            }
++            else
++            {
++                in_rect.Height = 0.0; /* avoid height clipping */
++                GdipMeasureString(graphics, string, length, font, &in_rect, format, &bounds, 0, 0);
++
++                TRACE("bounds %s\n", debugstr_rectf(&bounds));
++
++                if(format->line_align == StringAlignmentCenter)
++                    offsety = (rect->Height - bounds.Height) / 2;
++                else if(format->line_align == StringAlignmentFar)
++                    offsety = (rect->Height - bounds.Height);
++            }
+         }
+-        TRACE("line align %d, offsety %f\n", format->line_align, offsety);
++        TRACE("line align %d, offsetx %f, offsety %f\n", format->line_align, offsetx, offsety);
+     }
+ 
+     save_state = SaveDC(hdc);
+@@ -6422,17 +7091,31 @@ GpStatus WINGDIPAPI GdipDrawString(GpGraphics *graphics, GDIPCONST WCHAR *string
+     round_points(corners, rectcpy, 4);
+ 
+     margin_x = (format && format->generic_typographic) ? 0.0 : font->emSize / 6.0;
+-    margin_x *= units_scale(font->unit, graphics->unit, graphics->xres, graphics->printer_display);
++    margin_x *= units_scale(font->unit, graphics->unit, vertical ? graphics->yres : graphics->xres, graphics->printer_display);
+ 
+-    scaled_rect.X = margin_x * rel_width;
+-    scaled_rect.Y = 0.0;
+     scaled_rect.Width = rel_width * rect->Width;
+     scaled_rect.Height = rel_height * rect->Height;
+-    if (scaled_rect.Width >= 0.5)
++    if (vertical)
+     {
+-        scaled_rect.Width -= margin_x * 2.0 * rel_width;
+-        if (scaled_rect.Width < 0.5) /* doesn't fit */
+-            goto end;
++        scaled_rect.X = 0.0;
++        scaled_rect.Y = margin_x * rel_height;
++        if (scaled_rect.Height >= 0.5)
++        {
++            scaled_rect.Height -= margin_x * 2.0 * rel_height;
++            if (scaled_rect.Height < 0.5) /* doesn't fit */
++                goto end;
++        }
++    }
++    else
++    {
++        scaled_rect.X = margin_x * rel_width;
++        scaled_rect.Y = 0.0;
++        if (scaled_rect.Width >= 0.5)
++        {
++            scaled_rect.Width -= margin_x * 2.0 * rel_width;
++            if (scaled_rect.Width < 0.5) /* doesn't fit */
++                goto end;
++        }
+     }
+ 
+     if (scaled_rect.Width >= 1 << 23) scaled_rect.Width = 1 << 23;
+@@ -6447,12 +7130,12 @@ GpStatus WINGDIPAPI GdipDrawString(GpGraphics *graphics, GDIPCONST WCHAR *string
+         SelectClipRgn(hdc, rgn);
+     }
+ 
+-    get_font_hfont(graphics, font, format, &gdifont, NULL, NULL);
++    get_font_hfont(graphics, font, vertical, format, &gdifont, NULL, NULL);
+     SelectObject(hdc, gdifont);
+ 
+     args.brush = brush;
+ 
+-    args.x = rect->X;
++    args.x = rect->X + offsetx;
+     args.y = rect->Y + offsety;
+ 
+     args.rel_width = rel_width;
+@@ -6461,7 +7144,13 @@ GpStatus WINGDIPAPI GdipDrawString(GpGraphics *graphics, GDIPCONST WCHAR *string
+     gdi_transform_acquire(graphics);
+ 
+     GetTextMetricsW(hdc, &textmetric);
+-    args.ascent = textmetric.tmAscent / rel_height;
++    if (vertical)
++        /* We use a different metric here because the "near" side of the rectangle
++         * is at the "bottom" of the text in the vertical case and the "top" in the
++         * horizontal case. */
++        args.baseline_offset = textmetric.tmDescent / rel_height;
++    else
++        args.baseline_offset = textmetric.tmAscent / rel_height;
+ 
+     gdip_format_string(graphics, hdc, string, length, font, &scaled_rect, format, TRUE,
+         draw_string_callback, &args);
+@@ -6500,6 +7189,8 @@ GpStatus WINGDIPAPI GdipResetClip(GpGraphics *graphics)
+             return stat;
+     }
+ 
++    invalidate_clip(graphics);
++
+     return GdipSetInfinite(graphics->clip);
+ }
+ 
+@@ -6746,6 +7437,8 @@ GpStatus WINGDIPAPI GdipSetClipGraphics(GpGraphics *graphics, GpGraphics *srcgra
+     if(!graphics || !srcgraphics)
+         return InvalidParameter;
+ 
++    invalidate_clip(graphics);
++
+     return GdipCombineRegionRegion(graphics->clip, srcgraphics->clip, mode);
+ }
+ 
+@@ -7110,6 +7803,8 @@ GpStatus WINGDIPAPI GdipSetClipHrgn(GpGraphics *graphics, HRGN hrgn, CombineMode
+         if (status == Ok)
+             status = GdipCombineRegionRegion(graphics->clip, region, mode);
+ 
++        invalidate_clip(graphics);
++
+         GdipDeleteRegion(region);
+     }
+     return status;
+@@ -7146,6 +7841,8 @@ GpStatus WINGDIPAPI GdipSetClipPath(GpGraphics *graphics, GpPath *path, CombineM
+         if (status == Ok)
+             GdipCombineRegionPath(graphics->clip, clip_path, mode);
+ 
++        invalidate_clip(graphics);
++
+         GdipDeletePath(clip_path);
+     }
+     return status;
+@@ -7188,6 +7885,8 @@ GpStatus WINGDIPAPI GdipSetClipRect(GpGraphics *graphics, REAL x, REAL y,
+         if (status == Ok)
+             status = GdipCombineRegionRegion(graphics->clip, region, mode);
+ 
++        invalidate_clip(graphics);
++
+         GdipDeleteRegion(region);
+     }
+     return status;
+@@ -7242,6 +7941,8 @@ GpStatus WINGDIPAPI GdipSetClipRegion(GpGraphics *graphics, GpRegion *region,
+         if (status == Ok)
+             status = GdipCombineRegionRegion(graphics->clip, clip, mode);
+ 
++        invalidate_clip(graphics);
++
+         GdipDeleteRegion(clip);
+     }
+     return status;
+@@ -7749,6 +8450,8 @@ GpStatus WINGDIPAPI GdipTranslateClip(GpGraphics *graphics, REAL dx, REAL dy)
+             return stat;
+     }
+ 
++    invalidate_clip(graphics);
++
+     return GdipTranslateRegion(graphics->clip, dx, dy);
+ }
+ 
+@@ -7769,7 +8472,7 @@ GpStatus WINGDIPAPI GdipMeasureDriverString(GpGraphics *graphics, GDIPCONST UINT
+                                             GDIPCONST GpFont *font, GDIPCONST PointF *positions,
+                                             INT flags, GDIPCONST GpMatrix *matrix, RectF *boundingBox)
+ {
+-    static const INT unsupported_flags = ~(DriverStringOptionsCmapLookup|DriverStringOptionsRealizedAdvance);
++    static const INT unsupported_flags = ~(DriverStringOptionsCmapLookup|DriverStringOptionsVertical|DriverStringOptionsRealizedAdvance);
+     HFONT hfont;
+     HDC hdc;
+     REAL min_x, min_y, max_x, max_y, x, y;
+@@ -7779,6 +8482,7 @@ GpStatus WINGDIPAPI GdipMeasureDriverString(GpGraphics *graphics, GDIPCONST UINT
+     WORD *dynamic_glyph_indices=NULL;
+     REAL rel_width, rel_height, ascent, descent;
+     GpPointF pt[3];
++    BOOL vertical = !!(flags & DriverStringOptionsVertical);
+ 
+     TRACE("(%p %p %d %p %p %d %s %p)\n", graphics, text, length, font, positions, flags, debugstr_matrix(matrix), boundingBox);
+ 
+@@ -7789,24 +8493,39 @@ GpStatus WINGDIPAPI GdipMeasureDriverString(GpGraphics *graphics, GDIPCONST UINT
+         length = lstrlenW(text);
+ 
+     if (length == 0)
++    {
+         set_rect(boundingBox, 0.0f, 0.0f, 0.0f, 0.0f);
++        return Ok;
++    }
+ 
+     if (flags & unsupported_flags)
+         FIXME("Ignoring flags %x\n", flags & unsupported_flags);
+ 
+-    get_font_hfont(graphics, font, NULL, &hfont, NULL, matrix);
++    get_font_hfont(graphics, font, vertical, NULL, &hfont, NULL, matrix);
+ 
+     hdc = CreateCompatibleDC(0);
+     SelectObject(hdc, hfont);
+ 
+     GetTextMetricsW(hdc, &textmetric);
+ 
+-    pt[0].X = 0.0;
+-    pt[0].Y = 0.0;
+-    pt[1].X = 1.0;
+-    pt[1].Y = 0.0;
+-    pt[2].X = 0.0;
+-    pt[2].Y = 1.0;
++    if (vertical)
++    {
++        pt[0].X = 0.0;
++        pt[0].Y = 0.0;
++        pt[1].X = 0.0;
++        pt[1].Y = 1.0;
++        pt[2].X = 1.0;
++        pt[2].Y = 0.0;
++    }
++    else
++    {
++        pt[0].X = 0.0;
++        pt[0].Y = 0.0;
++        pt[1].X = 1.0;
++        pt[1].Y = 0.0;
++        pt[2].X = 0.0;
++        pt[2].Y = 1.0;
++    }
+     if (matrix)
+     {
+         GpMatrix xform = *matrix;
+@@ -7851,13 +8570,26 @@ GpStatus WINGDIPAPI GdipMeasureDriverString(GpGraphics *graphics, GDIPCONST UINT
+         GetCharABCWidthsW(hdc, glyph_indices[i], glyph_indices[i], &abc);
+         char_width = abc.abcA + abc.abcB + abc.abcC;
+ 
+-        if (min_y > y - ascent) min_y = y - ascent;
+-        if (max_y < y + descent) max_y = y + descent;
+-        if (min_x > x) min_x = x;
++        if (vertical)
++        {
++            if (max_x < x + ascent) max_x = x + ascent;
++            if (min_x > x - descent) min_x = x - descent;
++            if (min_y > y) min_y = y;
++
++            y += char_width / rel_width;
++
++            if (max_y < y) max_y = y;
++        }
++        else
++        {
++            if (min_y > y - ascent) min_y = y - ascent;
++            if (max_y < y + descent) max_y = y + descent;
++            if (min_x > x) min_x = x;
+ 
+-        x += char_width / rel_width;
++            x += char_width / rel_width;
+ 
+-        if (max_x < x) max_x = x;
++            if (max_x < x) max_x = x;
++        }
+     }
+ 
+     free(dynamic_glyph_indices);
+@@ -7885,7 +8617,7 @@ static GpStatus GDI32_GdipDrawDriverString(GpGraphics *graphics, GDIPCONST UINT1
+     UINT eto_flags=0;
+     GpStatus status;
+     HDC hdc;
+-    HRGN hrgn;
++    BOOL vertical = !!(flags & DriverStringOptionsVertical);
+ 
+     if (!(flags & DriverStringOptionsCmapLookup))
+         eto_flags |= ETO_GLYPH_INDEX;
+@@ -7914,18 +8646,17 @@ static GpStatus GDI32_GdipDrawDriverString(GpGraphics *graphics, GDIPCONST UINT1
+     SetBkMode(hdc, TRANSPARENT);
+     SetTextColor(hdc, get_gdi_brush_color(brush));
+ 
+-    status = get_clip_hrgn(graphics, &hrgn);
++    status = update_clip_hrgn(graphics);
+ 
+     if (status == Ok)
+     {
+-        ExtSelectClipRgn(hdc, hrgn, RGN_COPY);
+-        DeleteObject(hrgn);
++        ExtSelectClipRgn(hdc, graphics->clip_hrgn, RGN_COPY);
+     }
+ 
+     pt = positions[0];
+     gdip_transform_points(graphics, WineCoordinateSpaceGdiDevice, CoordinateSpaceWorld, &pt, 1);
+ 
+-    get_font_hfont(graphics, font, format, &hfont, &lfw, matrix);
++    get_font_hfont(graphics, font, vertical, format, &hfont, &lfw, matrix);
+ 
+     if (!(flags & DriverStringOptionsRealizedAdvance) && length > 1)
+     {
+@@ -7976,7 +8707,7 @@ static GpStatus SOFTWARE_GdipDrawDriverString(GpGraphics *graphics, GDIPCONST UI
+                                         GDIPCONST GpBrush *brush, GDIPCONST PointF *positions,
+                                         INT flags, GDIPCONST GpMatrix *matrix)
+ {
+-    static const INT unsupported_flags = ~(DriverStringOptionsCmapLookup|DriverStringOptionsRealizedAdvance);
++    static const INT unsupported_flags = ~(DriverStringOptionsCmapLookup|DriverStringOptionsVertical|DriverStringOptionsRealizedAdvance);
+     GpStatus stat;
+     PointF *real_positions, real_position;
+     POINT *pti;
+@@ -7993,6 +8724,7 @@ static GpStatus SOFTWARE_GdipDrawDriverString(GpGraphics *graphics, GDIPCONST UI
+     int pixel_data_stride;
+     GpRect pixel_area;
+     UINT ggo_flags = GGO_GRAY8_BITMAP;
++    BOOL vertical = !!(flags & DriverStringOptionsVertical);
+ 
+     if (length <= 0)
+         return Ok;
+@@ -8031,7 +8763,7 @@ static GpStatus SOFTWARE_GdipDrawDriverString(GpGraphics *graphics, GDIPCONST UI
+         free(real_positions);
+     }
+ 
+-    get_font_hfont(graphics, font, format, &hfont, NULL, matrix);
++    get_font_hfont(graphics, font, vertical, format, &hfont, NULL, matrix);
+ 
+     hdc = CreateCompatibleDC(0);
+     SelectObject(hdc, hfont);
+@@ -8236,6 +8968,9 @@ GpStatus WINGDIPAPI GdipIsVisibleClipEmpty(GpGraphics *graphics, BOOL *res)
+ 
+     TRACE("(%p, %p)\n", graphics, res);
+ 
++    if(!graphics || !res)
++        return InvalidParameter;
++
+     if((stat = GdipCreateRegion(&rgn)) != Ok)
+         return stat;
+ 
+diff --git a/dlls/gdiplus/graphicspath.c b/dlls/gdiplus/graphicspath.c
+index a18f37395..9a88438bf 100644
+--- a/dlls/gdiplus/graphicspath.c
++++ b/dlls/gdiplus/graphicspath.c
+@@ -153,10 +153,12 @@ struct flatten_bezier_job
+     REAL x3;
+     REAL y3;
+     path_list_node_t *end;
++    unsigned int depth;
+     struct list entry;
+ };
+ 
+-static BOOL flatten_bezier_add(struct list *jobs, path_list_node_t *start, REAL x2, REAL y2, REAL x3, REAL y3, path_list_node_t *end)
++static BOOL flatten_bezier_add(struct list *jobs, path_list_node_t *start, REAL x2, REAL y2, REAL x3, REAL y3,
++                               path_list_node_t *end, unsigned int depth)
+ {
+     struct flatten_bezier_job *job = malloc(sizeof(struct flatten_bezier_job));
+     if (!job)
+@@ -168,6 +170,7 @@ static BOOL flatten_bezier_add(struct list *jobs, path_list_node_t *start, REAL
+     job->x3 = x3;
+     job->y3 = y3;
+     job->end = end;
++    job->depth = depth;
+ 
+     list_add_after(jobs, &job->entry);
+     return TRUE;
+@@ -202,9 +205,14 @@ static BOOL flatten_bezier(path_list_node_t *start, REAL x2, REAL y2, REAL x3, R
+     struct list jobs;
+     struct flatten_bezier_job *current, *next;
+ 
++    /* such curves never become flat, replace them with a line */
++    if (!(flatness > 0.0f) || !isfinite(start->pt.X) || !isfinite(start->pt.Y) || !isfinite(x2) || !isfinite(y2) ||
++        !isfinite(x3) || !isfinite(y3) || !isfinite(end->pt.X) || !isfinite(end->pt.Y))
++        return TRUE;
++
+     flatness = 0.62f * flatness;
+     list_init( &jobs );
+-    flatten_bezier_add(&jobs, start, x2, y2, x3, y3, end);
++    flatten_bezier_add(&jobs, start, x2, y2, x3, y3, end, 0);
+     LIST_FOR_EACH_ENTRY( current, &jobs, struct flatten_bezier_job, entry )
+     {
+         start = current->start;
+@@ -235,6 +243,11 @@ static BOOL flatten_bezier(path_list_node_t *start, REAL x2, REAL y2, REAL x3, R
+         pt = end->pt;
+         pt_st = start->pt;
+ 
++        /* the curve can't be split any further within float precision */
++        if (current->depth >= 16 || (mp[2].X == pt_st.X && mp[2].Y == pt_st.Y) ||
++            (mp[2].X == pt.X && mp[2].Y == pt.Y))
++            continue;
++
+         /* Test for closely spaced points that don't need to be flattened
+          * Also avoids limited-precision errors in flatness check
+          */
+@@ -246,10 +259,11 @@ static BOOL flatten_bezier(path_list_node_t *start, REAL x2, REAL y2, REAL x3, R
+          * formula for distance point from line for point (x0, y0) and line (x1, y1) (x2, y2)
+          * is defined as (area_triangle / distance_start_end):
+          *     | (x2 - x1) * (y1 - y0) - (x1 - x0) * (y2 - y1) / sqrt( (x2 - x1)^2 + (y2 - y1)^2 ) |
+-         * Here rearranged to avoid division and simplified:
+-         *     x0(y2 - y1) + y0(x1 - x2) + (x2*y1 - x1*y2)
++         * Here rearranged to avoid division and computed relative to (x1, y1),
++         * so that large coordinates don't cancel out:
++         *     (x0 - x1)(y2 - y1) - (y0 - y1)(x2 - x1)
+          */
+-        area_triangle = (pt.Y - pt_st.Y)*mp[2].X + (pt_st.X - pt.X)*mp[2].Y + (pt_st.Y*pt.X - pt_st.X*pt.Y);
++        area_triangle = (pt.Y - pt_st.Y)*(mp[2].X - pt_st.X) - (pt.X - pt_st.X)*(mp[2].Y - pt_st.Y);
+         distance_start_end = hypotf(pt.Y - pt_st.Y, pt_st.X - pt.X);
+         if(fabs(area_triangle) <= flatness * distance_start_end){
+             continue;
+@@ -263,9 +277,9 @@ static BOOL flatten_bezier(path_list_node_t *start, REAL x2, REAL y2, REAL x3, R
+             };
+ 
+         /* do the same with halves */
+-        if (!flatten_bezier_add(&current->entry, node,  mp[3].X, mp[3].Y, mp[4].X, mp[4].Y, end))
++        if (!flatten_bezier_add(&current->entry, node,  mp[3].X, mp[3].Y, mp[4].X, mp[4].Y, end, current->depth + 1))
+             break;
+-        if (!flatten_bezier_add(&current->entry, start, mp[0].X, mp[0].Y, mp[1].X, mp[1].Y, node))
++        if (!flatten_bezier_add(&current->entry, start, mp[0].X, mp[0].Y, mp[1].X, mp[1].Y, node, current->depth + 1))
+             break;
+     }
+ 
+@@ -403,7 +417,7 @@ GpStatus WINGDIPAPI GdipAddPathArc(GpPath *path, REAL x, REAL y, REAL width,
+ }
+ 
+ /*******************************************************************************
+- * GdipAddPathArcI   [GDUPLUS.2]
++ * GdipAddPathArcI   [GDIPLUS.2]
+  *
+  * See GdipAddPathArc
+  */
+@@ -1011,7 +1025,7 @@ struct format_string_args
+     GpPath *path;
+     float maxY;
+     float scale;
+-    float ascent;
++    float baseline_offset;
+ };
+ 
+ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+@@ -1026,12 +1040,21 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+     float x = info->rect->X + (info->bounds->X - info->rect->X) * args->scale;
+     float y = info->rect->Y + (info->bounds->Y - info->rect->Y) * args->scale;
+     int i;
++    BOOL vertical = !!(info->format->attr & StringFormatFlagsDirectionVertical);
+ 
+     if (info->underlined_index_count)
+         FIXME("hotkey underlines not drawn yet\n");
+ 
+-    if (y + info->bounds->Height * args->scale > args->maxY)
+-        args->maxY = y + info->bounds->Height * args->scale;
++    if (vertical)
++    {
++        if (x + info->bounds->Width * args->scale > args->maxY)
++            args->maxY = x + info->bounds->Width * args->scale;
++    }
++    else
++    {
++        if (y + info->bounds->Height * args->scale > args->maxY)
++            args->maxY = y + info->bounds->Height * args->scale;
++    }
+ 
+     for (i = info->index; i < info->length + info->index; ++i)
+     {
+@@ -1050,7 +1073,7 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+                 SelectObject(info->hdc, oldhfont);
+                 DeleteObject(hfont);
+             }
+-            get_font_hfont(info->graphics, section->font, NULL, &hfont, NULL, NULL);
++            get_font_hfont(info->graphics, section->font, vertical, NULL, &hfont, NULL, NULL);
+             oldhfont = SelectObject(info->hdc, hfont);
+             section_start = section->start;
+         }
+@@ -1075,10 +1098,15 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+         while (ofs < len)
+         {
+             DWORD ofs_start = ofs;
++            REAL xofs = 0.0, yofs = 0.0;
+             ph = (TTPOLYGONHEADER*)&start[ofs];
+             path->pathdata.Types[path->pathdata.Count] = PathPointTypeStart;
+-            path->pathdata.Points[path->pathdata.Count].X = x + fromfixedpoint(ph->pfxStart.x) * args->scale;
+-            path->pathdata.Points[path->pathdata.Count++].Y = y + args->ascent - fromfixedpoint(ph->pfxStart.y) * args->scale;
++            if (vertical)
++                xofs = args->baseline_offset;
++            else
++                yofs = args->baseline_offset;
++            path->pathdata.Points[path->pathdata.Count].X = x + xofs + fromfixedpoint(ph->pfxStart.x) * args->scale;
++            path->pathdata.Points[path->pathdata.Count++].Y = y + yofs - fromfixedpoint(ph->pfxStart.y) * args->scale;
+             TRACE("Starting at count %i with pos %f, %f)\n", path->pathdata.Count, x, y);
+             ofs += sizeof(*ph);
+             while (ofs - ofs_start < ph->cb)
+@@ -1093,16 +1121,16 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+                     for (j = 0; j < curve->cpfx; ++j)
+                     {
+                         path->pathdata.Types[path->pathdata.Count] = PathPointTypeLine;
+-                        path->pathdata.Points[path->pathdata.Count].X = x + fromfixedpoint(curve->apfx[j].x) * args->scale;
+-                        path->pathdata.Points[path->pathdata.Count++].Y = y + args->ascent - fromfixedpoint(curve->apfx[j].y) * args->scale;
++                        path->pathdata.Points[path->pathdata.Count].X = x + xofs + fromfixedpoint(curve->apfx[j].x) * args->scale;
++                        path->pathdata.Points[path->pathdata.Count++].Y = y + yofs - fromfixedpoint(curve->apfx[j].y) * args->scale;
+                     }
+                     break;
+                 case TT_PRIM_CSPLINE:
+                     for (j = 0; j < curve->cpfx; ++j)
+                     {
+                         path->pathdata.Types[path->pathdata.Count] = PathPointTypeBezier;
+-                        path->pathdata.Points[path->pathdata.Count].X = x + fromfixedpoint(curve->apfx[j].x) * args->scale;
+-                        path->pathdata.Points[path->pathdata.Count++].Y = y + args->ascent - fromfixedpoint(curve->apfx[j].y) * args->scale;
++                        path->pathdata.Points[path->pathdata.Count].X = x + xofs + fromfixedpoint(curve->apfx[j].x) * args->scale;
++                        path->pathdata.Points[path->pathdata.Count++].Y = y + yofs - fromfixedpoint(curve->apfx[j].y) * args->scale;
+                     }
+                     break;
+                 default:
+@@ -1144,11 +1172,16 @@ GpStatus WINGDIPAPI GdipAddPathString(GpPath* path, GDIPCONST WCHAR* string, INT
+     UINT16 native_height;
+     RectF scaled_layout_rect;
+     TEXTMETRICW textmetric;
++    BOOL vertical = format ? !!(format->attr & StringFormatFlagsDirectionVertical) : FALSE;
+ 
+     TRACE("(%p, %s, %d, %p, %d, %f, %p, %p)\n", path, debugstr_w(string), length, family, style, emSize, layoutRect, format);
+     if (!path || !string || !family || !emSize || !layoutRect)
+         return InvalidParameter;
+ 
++    /* nothing is laid out in a layout rectangle with a negative width */
++    if (layoutRect->Width < 0.0f)
++        return Ok;
++
+     if (!format)
+         format = &default_drawstring_format;
+ 
+@@ -1182,7 +1215,7 @@ GpStatus WINGDIPAPI GdipAddPathString(GpPath* path, GDIPCONST WCHAR* string, INT
+         return status;
+     }
+ 
+-    get_log_fontW(font, graphics, &lfw);
++    get_log_fontW(font, vertical, graphics, &lfw);
+ 
+     hfont = CreateFontIndirectW(&lfw);
+     if (!hfont)
+@@ -1201,7 +1234,10 @@ GpStatus WINGDIPAPI GdipAddPathString(GpPath* path, GDIPCONST WCHAR* string, INT
+     args.path = path;
+     args.maxY = 0;
+     args.scale = emSize / native_height;
+-    args.ascent = textmetric.tmAscent * args.scale;
++    if (vertical)
++        args.baseline_offset = textmetric.tmDescent * args.scale;
++    else
++        args.baseline_offset = textmetric.tmAscent * args.scale;
+     status = gdip_format_string(graphics, dc, string, length, font, &scaled_layout_rect,
+                                 format, TRUE, format_string_callback, &args);
+ 
+@@ -1218,16 +1254,33 @@ GpStatus WINGDIPAPI GdipAddPathString(GpPath* path, GDIPCONST WCHAR* string, INT
+         free(backup);
+         return status;
+     }
+-    if (format->line_align == StringAlignmentCenter && layoutRect->Y + args.maxY < layoutRect->Height)
++    if (vertical)
+     {
+-        float inc = layoutRect->Height + layoutRect->Y - args.maxY;
+-        inc /= 2;
+-        for (i = backup->pathdata.Count; i < path->pathdata.Count; ++i)
+-            path->pathdata.Points[i].Y += inc;
+-    } else if (format->line_align == StringAlignmentFar) {
+-        float inc = layoutRect->Height + layoutRect->Y - args.maxY;
+-        for (i = backup->pathdata.Count; i < path->pathdata.Count; ++i)
+-            path->pathdata.Points[i].Y += inc;
++        if (format->line_align == StringAlignmentCenter && layoutRect->X + args.maxY < layoutRect->Width)
++        {
++            float inc = layoutRect->Width + layoutRect->X - args.maxY;
++            inc /= 2;
++            for (i = backup->pathdata.Count; i < path->pathdata.Count; ++i)
++                path->pathdata.Points[i].X += inc;
++        } else if (format->line_align == StringAlignmentFar) {
++            float inc = layoutRect->Width + layoutRect->X - args.maxY;
++            for (i = backup->pathdata.Count; i < path->pathdata.Count; ++i)
++                path->pathdata.Points[i].X += inc;
++        }
++    }
++    else
++    {
++        if (format->line_align == StringAlignmentCenter && layoutRect->Y + args.maxY < layoutRect->Height)
++        {
++            float inc = layoutRect->Height + layoutRect->Y - args.maxY;
++            inc /= 2;
++            for (i = backup->pathdata.Count; i < path->pathdata.Count; ++i)
++                path->pathdata.Points[i].Y += inc;
++        } else if (format->line_align == StringAlignmentFar) {
++            float inc = layoutRect->Height + layoutRect->Y - args.maxY;
++            for (i = backup->pathdata.Count; i < path->pathdata.Count; ++i)
++                path->pathdata.Points[i].Y += inc;
++        }
+     }
+     GdipDeletePath(backup);
+     return status;
+@@ -1511,13 +1564,15 @@ GpStatus WINGDIPAPI GdipGetPathData(GpPath *path, GpPathData* pathData)
+ {
+     TRACE("(%p, %p)\n", path, pathData);
+ 
+-    if(!path || !pathData)
++    if(!path || !pathData || !pathData->Points || !pathData->Types)
+         return InvalidParameter;
+ 
+-    /* Only copy data. pathData allocation/freeing controlled by wrapper class.
+-       Assumed that pathData is enough wide to get all data - controlled by wrapper too. */
+-    memcpy(pathData->Points, path->pathdata.Points, sizeof(PointF) * pathData->Count);
+-    memcpy(pathData->Types , path->pathdata.Types , pathData->Count);
++    if(pathData->Count < path->pathdata.Count)
++        return OutOfMemory;
++
++    memcpy(pathData->Points, path->pathdata.Points, sizeof(PointF) * path->pathdata.Count);
++    memcpy(pathData->Types, path->pathdata.Types, path->pathdata.Count);
++    pathData->Count = path->pathdata.Count;
+ 
+     return Ok;
+ }
+@@ -1929,6 +1984,10 @@ GpStatus WINGDIPAPI GdipWarpPath(GpPath *path, GpMatrix* matrix,
+     FIXME("(%p,%s,%p,%i,%0.2f,%0.2f,%0.2f,%0.2f,%i,%0.2f)\n", path, debugstr_matrix(matrix),
+         points, count, x, y, width, height, warpmode, flatness);
+ 
++    if (!path || !points || count < 1) {
++        return InvalidParameter;
++    }
++
+     return NotImplemented;
+ }
+ 
+@@ -2487,6 +2546,8 @@ static void widen_dashed_figure(GpPath *path, int start, int end, int closed,
+                 if ((dash_index % 2) == 0)
+                 {
+                     /* start dash */
++                    if (segment_pos == segment_length)
++                        break;
+                     num_tmp_points = 1;
+                     tmp_points[0].X = path->pathdata.Points[i].X + segment_dx * segment_pos / segment_length;
+                     tmp_points[0].Y = path->pathdata.Points[i].Y + segment_dy * segment_pos / segment_length;
+@@ -2659,6 +2720,11 @@ static void remove_repeated_points(GpPath *path)
+     path->pathdata.Count = path_size;
+ }
+ 
++static BOOL is_dashed(const GpPen *pen)
++{
++    return pen->dash != DashStyleSolid && (pen->dash != DashStyleCustom || pen->numdashes);
++}
++
+ GpStatus WINGDIPAPI GdipWidenPath(GpPath *path, GpPen *pen, GpMatrix *matrix,
+     REAL flatness)
+ {
+@@ -2711,7 +2777,7 @@ GpStatus WINGDIPAPI GdipWidenPath(GpPath *path, GpPen *pen, GpMatrix *matrix,
+ 
+             if ((types[i]&PathPointTypeCloseSubpath) == PathPointTypeCloseSubpath)
+             {
+-                if (pen->dash != DashStyleSolid)
++                if (is_dashed(pen))
+                     widen_dashed_figure(flat_path, subpath_start, i, 1, pen, pen_width, &last_point);
+                 else
+                     widen_closed_figure(flat_path->pathdata.Points, subpath_start, i, pen, pen_width, &last_point);
+@@ -2719,7 +2785,7 @@ GpStatus WINGDIPAPI GdipWidenPath(GpPath *path, GpPen *pen, GpMatrix *matrix,
+             else if (i == flat_path->pathdata.Count-1 ||
+                 (types[i+1]&PathPointTypePathTypeMask) == PathPointTypeStart)
+             {
+-                if (pen->dash != DashStyleSolid)
++                if (is_dashed(pen))
+                     widen_dashed_figure(flat_path, subpath_start, i, 0, pen, pen_width, &last_point);
+                 else
+                     widen_open_figure(flat_path->pathdata.Points, subpath_start, i, pen, pen_width,
+@@ -2897,7 +2963,7 @@ GpStatus WINGDIPAPI GdipClearPathMarkers(GpPath* path)
+ 
+     count = path->pathdata.Count;
+ 
+-    for(i = 0; i < count - 1; i++){
++    for(i = 0; i < count; i++){
+         path->pathdata.Types[i] &= ~PathPointTypePathMarker;
+     }
+ 
+diff --git a/dlls/gdiplus/image.c b/dlls/gdiplus/image.c
+index 2449e2ec8..869d7f349 100644
+--- a/dlls/gdiplus/image.c
++++ b/dlls/gdiplus/image.c
+@@ -428,6 +428,11 @@ static inline void setpixel_1bppIndexed(BYTE r, BYTE g, BYTE b, BYTE a,
+     row[x/8]  = (row[x/8] & ~(1<<(7-x%8))) | (get_palette_index(r,g,b,a,palette)<<(7-x%8));
+ }
+ 
++static inline void setindex_1bppIndexed(BYTE index, BYTE *row, UINT x)
++{
++    row[x/8] = (row[x/8] & ~(1<<(7-x%8))) | ((index & 1)<<(7-x%8));
++}
++
+ static inline void setpixel_4bppIndexed(BYTE r, BYTE g, BYTE b, BYTE a,
+     BYTE *row, UINT x, ColorPalette *palette)
+ {
+@@ -437,6 +442,14 @@ static inline void setpixel_4bppIndexed(BYTE r, BYTE g, BYTE b, BYTE a,
+         row[x/2] = (row[x/2] & 0x0f) | get_palette_index(r,g,b,a,palette)<<4;
+ }
+ 
++static inline void setindex_4bppIndexed(BYTE index, BYTE *row, UINT x)
++{
++    if (x & 1)
++        row[x/2] = (row[x/2] & 0xf0) | (index & 0xf);
++    else
++        row[x/2] = (row[x/2] & 0x0f) | ((index & 0xf)<<4);
++}
++
+ static inline void setpixel_16bppGrayScale(BYTE r, BYTE g, BYTE b, BYTE a,
+     BYTE *row, UINT x)
+ {
+@@ -602,7 +615,7 @@ GpStatus convert_pixels(INT width, INT height,
+     if (src_format == dst_format ||
+         (dst_format == PixelFormat32bppRGB && PIXELFORMATBPP(src_format) == 32))
+     {
+-        UINT widthbytes = PIXELFORMATBPP(src_format) * width / 8;
++        UINT widthbytes = (PIXELFORMATBPP(src_format) * width + 7) / 8;
+         for (y=0; y<height; y++)
+             memcpy(dst_bits+dst_stride*y, src_bits+src_stride*y, widthbytes);
+         return Ok;
+@@ -1125,7 +1138,7 @@ GpStatus WINGDIPAPI GdipBitmapLockBits(GpBitmap* bitmap, GDIPCONST GpRect* rect,
+ 
+     if(rect){
+         if(rect->X < 0 || rect->Y < 0 || (rect->X + rect->Width > bitmap->width) ||
+-          (rect->Y + rect->Height > bitmap->height) || !flags)
++          (rect->Y + rect->Height > bitmap->height))
+         {
+             image_unlock(&bitmap->image);
+             return InvalidParameter;
+@@ -1455,7 +1468,7 @@ GpStatus WINGDIPAPI GdipCreateBitmapFromFile(GDIPCONST WCHAR* filename,
+     stat = GdipCreateStreamOnFile(filename, GENERIC_READ, &stream);
+ 
+     if(stat != Ok)
+-        return stat;
++        return InvalidParameter;
+ 
+     stat = GdipCreateBitmapFromStream(stream, bitmap);
+ 
+@@ -1468,29 +1481,73 @@ GpStatus WINGDIPAPI GdipCreateBitmapFromGdiDib(GDIPCONST BITMAPINFO* info,
+                                                VOID *bits, GpBitmap **bitmap)
+ {
+     DWORD height, stride;
+-    HBITMAP hbm;
+-    void *bmbits;
+-    GpStatus status;
++    PixelFormat format;
++    BYTE *scan0;
+ 
+     TRACE("(%p, %p, %p)\n", info, bits, bitmap);
+ 
+     if (!info || !bits || !bitmap)
+         return InvalidParameter;
+ 
+-    hbm = CreateDIBSection(0, info, DIB_RGB_COLORS, &bmbits, NULL, 0);
+-    if (!hbm)
++    if (info->bmiHeader.biSize < sizeof(BITMAPINFOHEADER))
+         return InvalidParameter;
+ 
+     height = abs(info->bmiHeader.biHeight);
+     stride = ((info->bmiHeader.biWidth * info->bmiHeader.biBitCount + 31) >> 3) & ~3;
+-    TRACE("height %lu, stride %lu, image size %lu\n", height, stride, height * stride);
++    scan0 = bits;
+ 
+-    memcpy(bmbits, bits, height * stride);
++    if (info->bmiHeader.biHeight > 0)
++    {
++        scan0 = scan0 + (height - 1) * stride;
++        stride = -stride;
++    }
+ 
+-    status = GdipCreateBitmapFromHBITMAP(hbm, NULL, bitmap);
+-    DeleteObject(hbm);
++    switch (info->bmiHeader.biBitCount)
++    {
++        case 1:
++            format = PixelFormat1bppIndexed;
++            break;
++        case 4:
++            format = PixelFormat4bppIndexed;
++            break;
++        case 8:
++            format = PixelFormat8bppIndexed;
++            break;
++        case 16:
++        {
++            if (info->bmiHeader.biCompression == BI_RGB)
++            {
++                format = PixelFormat16bppRGB555;
++                break;
++            }
++            if (info->bmiHeader.biCompression == BI_BITFIELDS && info->bmiHeader.biSize >= FIELD_OFFSET(BITMAPV4HEADER, bV4AlphaMask))
++            {
++                const BITMAPV4HEADER *header = (const BITMAPV4HEADER*)info;
++                if (header->bV4RedMask == 0x7c00 && header->bV4GreenMask == 0x3e0 && header->bV4BlueMask == 0x1f)
++                {
++                    format = PixelFormat16bppRGB555;
++                    break;
++                }
++                if (header->bV4RedMask == 0xf800 && header->bV4GreenMask == 0x7e0 && header->bV4BlueMask == 0x1f)
++                {
++                    format = PixelFormat16bppRGB565;
++                    break;
++                }
++            }
++            return InvalidParameter;
++        }
++        case 24:
++            format = PixelFormat24bppRGB;
++            break;
++        case 32:
++            format = PixelFormat32bppRGB;
++            break;
++        default:
++            FIXME("don't know how to handle %d bpp\n", info->bmiHeader.biBitCount);
++            return InvalidParameter;
++    }
+ 
+-    return status;
++    return GdipCreateBitmapFromScan0(info->bmiHeader.biWidth, height, stride, format, scan0, bitmap);
+ }
+ 
+ /* FIXME: no icm */
+@@ -2223,8 +2280,12 @@ GpStatus WINGDIPAPI GdipGetImageHeight(GpImage *image, UINT *height)
+         return InvalidParameter;
+ 
+     if(image->type == ImageTypeMetafile)
++    {
++        if(!((GpMetafile*)image)->hemf)
++            return InvalidParameter;
+         *height = units_to_pixels(((GpMetafile*)image)->bounds.Height, ((GpMetafile*)image)->unit,
+                                   image->yres, ((GpMetafile*)image)->printer_display);
++    }
+     else if(image->type == ImageTypeBitmap)
+         *height = ((GpBitmap*)image)->height;
+     else
+@@ -2243,6 +2304,9 @@ GpStatus WINGDIPAPI GdipGetImageHorizontalResolution(GpImage *image, REAL *res)
+     if(!image || !res)
+         return InvalidParameter;
+ 
++    if((image->type == ImageTypeMetafile) && !((GpMetafile*)image)->hemf)
++        return InvalidParameter;
++
+     *res = image->xres;
+ 
+     TRACE("(%p) <-- %0.2f\n", image, *res);
+@@ -2318,6 +2382,9 @@ GpStatus WINGDIPAPI GdipGetImageVerticalResolution(GpImage *image, REAL *res)
+     if(!image || !res)
+         return InvalidParameter;
+ 
++    if((image->type == ImageTypeMetafile) && !((GpMetafile*)image)->hemf)
++        return InvalidParameter;
++
+     *res = image->yres;
+ 
+     TRACE("(%p) <-- %0.2f\n", image, *res);
+@@ -2333,8 +2400,12 @@ GpStatus WINGDIPAPI GdipGetImageWidth(GpImage *image, UINT *width)
+         return InvalidParameter;
+ 
+     if(image->type == ImageTypeMetafile)
++    {
++        if(!((GpMetafile*)image)->hemf)
++            return InvalidParameter;
+         *width = units_to_pixels(((GpMetafile*)image)->bounds.Width, ((GpMetafile*)image)->unit,
+                                  image->xres, ((GpMetafile*)image)->printer_display);
++    }
+     else if(image->type == ImageTypeBitmap)
+         *width = ((GpBitmap*)image)->width;
+     else
+@@ -2936,7 +3007,7 @@ GpStatus WINGDIPAPI GdipLoadImageFromFile(GDIPCONST WCHAR* filename,
+     stat = GdipCreateStreamOnFile(filename, GENERIC_READ, &stream);
+ 
+     if (stat != Ok)
+-        return stat;
++        return OutOfMemory;
+ 
+     stat = GdipLoadImageFromStream(stream, image);
+ 
+@@ -3818,15 +3889,11 @@ static GpStatus decode_frame_wic(IWICBitmapDecoder *decoder, BOOL force_conversi
+                 if (status == Ok) /* locked bitmap */
+                 {
+                     wrc.X = 0;
++                    wrc.Y = 0;
+                     wrc.Width = width;
+-                    wrc.Height = 1;
+-                    for (i=0; i<height; i++)
+-                    {
+-                        wrc.Y = i;
+-                        hr = IWICBitmapSource_CopyPixels(source, &wrc, abs(lockeddata.Stride),
+-                            abs(lockeddata.Stride), (BYTE*)lockeddata.Scan0+lockeddata.Stride*i);
+-                        if (FAILED(hr)) break;
+-                    }
++                    wrc.Height = height;
++                    hr = IWICBitmapSource_CopyPixels(source, &wrc, lockeddata.Stride,
++                        lockeddata.Stride * height, (BYTE*)lockeddata.Scan0);
+ 
+                     GdipBitmapUnlockBits(bitmap, &lockeddata);
+                 }
+@@ -4182,6 +4249,7 @@ static GpStatus decode_image_png(IStream* stream, GpImage **image)
+         if (hr == S_OK)
+         {
+             if (IsEqualGUID(&format, &GUID_WICPixelFormat8bppGray) ||
++                IsEqualGUID(&format, &GUID_WICPixelFormat48bppRGB) ||
+                 IsEqualGUID(&format, &GUID_WICPixelFormat64bppRGBA))
+                 force_conversion = TRUE;
+             else if ((IsEqualGUID(&format, &GUID_WICPixelFormat8bppIndexed) ||
+@@ -4294,7 +4362,14 @@ static GpStatus load_wmf(IStream *stream, GpMetafile **metafile)
+         return GenericError;
+ 
+     status = GdipCreateMetafileFromWmf(hmf, TRUE, is_placeable ? &pfh : NULL, metafile);
+-    if (status != Ok)
++    if (status == Ok)
++    {
++        /* Windows reports raw WMF streams loaded through GdipLoadImageFromStream
++         * as EMF images.  The decoder's format choice is preserved above. */
++        if (!is_placeable)
++            (*metafile)->image.format = ImageFormatEMF;
++    }
++    else
+         DeleteMetaFile(hmf);
+     return status;
+ }
+@@ -4431,7 +4506,7 @@ static GpStatus get_decoder_info(IStream* stream, const struct image_codec **res
+     /* FIXME: This assumes all codecs have signatures <= 8 bytes in length */
+     hr = IStream_Read(stream, signature, 8, &bytesread);
+     if (FAILED(hr)) return hresult_to_status(hr);
+-    if (hr == S_FALSE || bytesread == 0) return GenericError;
++    if (hr == S_FALSE || bytesread == 0) return InvalidParameter;
+ 
+     for (i = 0; i < NUM_CODECS; i++) {
+         if ((codecs[i].info.Flags & ImageCodecFlagsDecoder) &&
+@@ -4555,7 +4630,10 @@ GpStatus WINGDIPAPI GdipLoadImageFromStream(IStream *stream, GpImage **image)
+     /* take note of the original data format */
+     if (stat == Ok)
+     {
+-        memcpy(&(*image)->format, &codec->info.FormatID, sizeof(GUID));
++        /* Metafile decoders may choose a more specific format (e.g. raw WMF
++         * streams are reported as EMF on Windows).  Respect that choice. */
++        if ((*image)->type != ImageTypeMetafile || IsEqualGUID(&(*image)->format, &GUID_NULL))
++            memcpy(&(*image)->format, &codec->info.FormatID, sizeof(GUID));
+         return Ok;
+     }
+ 
+@@ -4826,27 +4904,85 @@ static BOOL has_encoder_param_long(GDIPCONST EncoderParameters *params, GUID par
+     return FALSE;
+ }
+ 
++static GpStatus rasterize_metafile(GpMetafile *metafile, GpBitmap **bitmap)
++{
++    GpStatus status;
++    GpBitmap *bmp;
++    GpGraphics *graphics;
++    REAL width, height;
++    INT pix_width, pix_height;
++
++    width = metafile->bounds.Width;
++    height = metafile->bounds.Height;
++
++    if (width <= 0.0f) width = 1.0f;
++    if (height <= 0.0f) height = 1.0f;
++
++    /* Cap rasterization size to avoid excessive memory use. */
++    if (width > 4096.0f || height > 4096.0f)
++    {
++        REAL scale = 4096.0f / (width > height ? width : height);
++        width *= scale;
++        height *= scale;
++    }
++
++    pix_width = (INT)width;
++    if (pix_width <= 0) pix_width = 1;
++    pix_height = (INT)height;
++    if (pix_height <= 0) pix_height = 1;
++
++    status = GdipCreateBitmapFromScan0(pix_width, pix_height, 0, PixelFormat32bppARGB, NULL, &bmp);
++    if (status != Ok) return status;
++
++    status = GdipGetImageGraphicsContext((GpImage*)bmp, &graphics);
++    if (status == Ok)
++    {
++        /* Leave the background transparent (the bitmap is already zero-
++         * initialized to 0x00000000); this matches native gdiplus behavior. */
++        status = GdipDrawImageRect(graphics, (GpImage*)metafile, 0.0f, 0.0f,
++            (REAL)pix_width, (REAL)pix_height);
++        GdipDeleteGraphics(graphics);
++    }
++
++    if (status == Ok)
++        *bitmap = bmp;
++    else
++        GdipDisposeImage((GpImage*)bmp);
++
++    return status;
++}
++
+ static GpStatus encode_image_wic(GpImage *image, IStream *stream,
+     REFGUID container, GDIPCONST EncoderParameters *params)
+ {
+     GpStatus status, terminate_status;
++    GpBitmap *rasterized = NULL;
++    GpImage *encode_image = image;
+ 
+-    if (image->type != ImageTypeBitmap)
++    if (image->type == ImageTypeMetafile)
++    {
++        status = rasterize_metafile((GpMetafile*)image, &rasterized);
++        if (status != Ok) return status;
++        encode_image = (GpImage*)rasterized;
++    }
++    else if (image->type != ImageTypeBitmap)
+         return GenericError;
+ 
+-    status = initialize_encoder_wic(stream, container, image);
++    status = initialize_encoder_wic(stream, container, encode_image);
+ 
+     if (status == Ok)
+-        status = encode_frame_wic(image->encoder, image);
++        status = encode_frame_wic(encode_image->encoder, encode_image);
+ 
+     if (!has_encoder_param_long(params, EncoderSaveFlag, EncoderValueMultiFrame))
+     {
+         /* always try to terminate, but if something already failed earlier, keep the old status. */
+-        terminate_status = terminate_encoder_wic(image);
++        terminate_status = terminate_encoder_wic(encode_image);
+         if (status == Ok)
+             status = terminate_status;
+     }
+ 
++    GdipDisposeImage((GpImage*)rasterized);
++
+     return status;
+ }
+ 
+@@ -5054,8 +5190,16 @@ static const WCHAR wmf_codecname[] = L"Built-in WMF";
+ static const WCHAR wmf_extension[] = L"*.WMF";
+ static const WCHAR wmf_mimetype[] = L"image/x-wmf";
+ static const WCHAR wmf_format[] = L"WMF";
+-static const BYTE wmf_sig_pattern[] = { 0xd7, 0xcd };
+-static const BYTE wmf_sig_mask[] = { 0xFF, 0xFF };
++static const BYTE wmf_sig_pattern[] = {
++    0xd7, 0xcd, 0xc6, 0x9a,   /* placeable WMF */
++    0x01, 0x00, 0x09, 0x00,   /* raw memory metafile */
++    0x02, 0x00, 0x09, 0x00,   /* raw disk metafile */
++};
++static const BYTE wmf_sig_mask[] = {
++    0xFF, 0xFF, 0xFF, 0xFF,
++    0xFF, 0xFF, 0xFF, 0xFF,
++    0xFF, 0xFF, 0xFF, 0xFF,
++};
+ 
+ static const WCHAR png_codecname[] = L"Built-in PNG";
+ static const WCHAR png_extension[] = L"*.PNG";
+@@ -5183,8 +5327,8 @@ static const struct image_codec codecs[NUM_CODECS] = {
+             /* MimeType */           wmf_mimetype,
+             /* Flags */              ImageCodecFlagsDecoder | ImageCodecFlagsSupportVector | ImageCodecFlagsBuiltin,
+             /* Version */            1,
+-            /* SigCount */           1,
+-            /* SigSize */            2,
++            /* SigCount */           3,
++            /* SigSize */            4,
+             /* SigPattern */         wmf_sig_pattern,
+             /* SigMask */            wmf_sig_mask,
+         },
+@@ -5336,6 +5480,17 @@ GpStatus WINGDIPAPI GdipGetImageEncoders(UINT numEncoders, UINT size, ImageCodec
+     return Ok;
+ }
+ 
++GpStatus WINGDIPAPI GdipGetEncoderParameterList(GpImage *image, const CLSID *encoder, UINT size,
++        EncoderParameters *params)
++{
++    FIXME("(%p, %s, %u, %p): stub\n", image, debugstr_guid(encoder), size, params);
++
++    if (!image || !encoder)
++        return InvalidParameter;
++
++    return NotImplemented;
++}
++
+ GpStatus WINGDIPAPI GdipGetEncoderParameterListSize(GpImage *image,
+     GDIPCONST CLSID* clsidEncoder, UINT *size)
+ {
+@@ -5343,6 +5498,9 @@ GpStatus WINGDIPAPI GdipGetEncoderParameterListSize(GpImage *image,
+ 
+     TRACE("(%p,%s,%p)\n", image, debugstr_guid(clsidEncoder), size);
+ 
++    if(!image || !clsidEncoder || !size)
++        return InvalidParameter;
++
+     if(!(calls++))
+         FIXME("not implemented\n");
+ 
+@@ -5840,7 +5998,8 @@ GpStatus WINGDIPAPI GdipImageRotateFlip(GpImage *image, RotateFlipType type)
+     bitmap = (GpBitmap*)image;
+     bpp = PIXELFORMATBPP(bitmap->format);
+ 
+-    if (bpp < 8)
++    if (bpp < 8 && bitmap->format != PixelFormat1bppIndexed &&
++        bitmap->format != PixelFormat4bppIndexed)
+     {
+         FIXME("Not implemented for %i bit images\n", bpp);
+         image_unlock(image);
+@@ -5871,40 +6030,82 @@ GpStatus WINGDIPAPI GdipImageRotateFlip(GpImage *image, RotateFlipType type)
+             LPBYTE src_row, src_pixel;
+             LPBYTE dst_row, dst_pixel;
+ 
+-            src_origin = bitmap->bits;
+-            if (flip_x) src_origin += bytesperpixel * (bitmap->width - 1);
+-            if (flip_y) src_origin += bitmap->stride * (bitmap->height - 1);
+-
+-            if (rotate_90)
++            if (bpp < 8)
+             {
+-                if (flip_y) src_x_offset = -bitmap->stride;
+-                else src_x_offset = bitmap->stride;
+-                if (flip_x) src_y_offset = -bytesperpixel;
+-                else src_y_offset = bytesperpixel;
++                UINT src_width = bitmap->width, src_height = bitmap->height;
++
++                for (y=0; y<height; y++)
++                {
++                    dst_row = (LPBYTE)dst_lock.Scan0 + dst_lock.Stride * y;
++
++                    for (x=0; x<width; x++)
++                    {
++                        UINT src_x, src_y;
++                        BYTE index;
++
++                        if (rotate_90)
++                        {
++                            src_x = flip_x ? src_width - 1 - y : y;
++                            src_y = flip_y ? src_height - 1 - x : x;
++                        }
++                        else
++                        {
++                            src_x = flip_x ? src_width - 1 - x : x;
++                            src_y = flip_y ? src_height - 1 - y : y;
++                        }
++
++                        src_row = bitmap->bits + bitmap->stride * src_y;
++
++                        if (bitmap->format == PixelFormat1bppIndexed)
++                        {
++                            getpixel_1bppIndexed(&index, src_row, src_x);
++                            setindex_1bppIndexed(index, dst_row, x);
++                        }
++                        else
++                        {
++                            getpixel_4bppIndexed(&index, src_row, src_x);
++                            setindex_4bppIndexed(index, dst_row, x);
++                        }
++                    }
++                }
+             }
+             else
+             {
+-                if (flip_x) src_x_offset = -bytesperpixel;
+-                else src_x_offset = bytesperpixel;
+-                if (flip_y) src_y_offset = -bitmap->stride;
+-                else src_y_offset = bitmap->stride;
+-            }
++                src_origin = bitmap->bits;
++                if (flip_x) src_origin += bytesperpixel * (bitmap->width - 1);
++                if (flip_y) src_origin += bitmap->stride * (bitmap->height - 1);
+ 
+-            src_row = src_origin;
+-            dst_row = dst_lock.Scan0;
+-            for (y=0; y<height; y++)
+-            {
+-                src_pixel = src_row;
+-                dst_pixel = dst_row;
+-                for (x=0; x<width; x++)
++                if (rotate_90)
+                 {
+-                    /* FIXME: This could probably be faster without memcpy. */
+-                    memcpy(dst_pixel, src_pixel, bytesperpixel);
+-                    dst_pixel += bytesperpixel;
+-                    src_pixel += src_x_offset;
++                    if (flip_y) src_x_offset = -bitmap->stride;
++                    else src_x_offset = bitmap->stride;
++                    if (flip_x) src_y_offset = -bytesperpixel;
++                    else src_y_offset = bytesperpixel;
++                }
++                else
++                {
++                    if (flip_x) src_x_offset = -bytesperpixel;
++                    else src_x_offset = bytesperpixel;
++                    if (flip_y) src_y_offset = -bitmap->stride;
++                    else src_y_offset = bitmap->stride;
++                }
++
++                src_row = src_origin;
++                dst_row = dst_lock.Scan0;
++                for (y=0; y<height; y++)
++                {
++                    src_pixel = src_row;
++                    dst_pixel = dst_row;
++                    for (x=0; x<width; x++)
++                    {
++                        /* FIXME: This could probably be faster without memcpy. */
++                        memcpy(dst_pixel, src_pixel, bytesperpixel);
++                        dst_pixel += bytesperpixel;
++                        src_pixel += src_x_offset;
++                    }
++                    src_row += src_y_offset;
++                    dst_row += dst_lock.Stride;
+                 }
+-                src_row += src_y_offset;
+-                dst_row += dst_lock.Stride;
+             }
+ 
+             GdipBitmapUnlockBits(new_bitmap, &dst_lock);
+@@ -6166,11 +6367,17 @@ GpStatus WINGDIPAPI GdipInitializePalette(ColorPalette *palette,
+         wic_palette = get_palette(NULL, (WICBitmapPaletteType)type);
+         if (!wic_palette) return OutOfMemory;
+ 
+-        if (palette->Count >= wic_palette->Count)
++        if (palette->Count >= wic_palette->Count + (transparent ? 1 : 0))
+         {
+-            palette->Flags = wic_palette->Flags;
++            palette->Flags = (UINT)type << 8;
+             palette->Count = wic_palette->Count;
+             memcpy(palette->Entries, wic_palette->Entries, wic_palette->Count * sizeof(wic_palette->Entries[0]));
++            if (transparent)
++            {
++                /* If there is transparent color, add additional entry to palette */
++                palette->Entries[palette->Count] = 0x00000000;
++                palette->Count++;
++            }
+         }
+         else
+             status = GenericError;
+diff --git a/dlls/gdiplus/imageattributes.c b/dlls/gdiplus/imageattributes.c
+index ca603e35a..2881bee0c 100644
+--- a/dlls/gdiplus/imageattributes.c
++++ b/dlls/gdiplus/imageattributes.c
+@@ -153,7 +153,7 @@ GpStatus WINGDIPAPI GdipSetImageAttributesColorMatrix(GpImageAttributes *imageat
+     TRACE("(%p,%u,%i,%p,%p,%u)\n", imageattr, type, enableFlag, colorMatrix,
+         grayMatrix, flags);
+ 
+-    if(!imageattr || !is_valid_ColorAdjustType(type) || flags > ColorMatrixFlagsAltGray)
++    if(!imageattr || !is_valid_ColorAdjustType(type) || flags < ColorMatrixFlagsDefault || flags > ColorMatrixFlagsAltGray)
+         return InvalidParameter;
+ 
+     if (enableFlag)
+@@ -225,7 +225,7 @@ GpStatus WINGDIPAPI GdipSetImageAttributesNoOp(GpImageAttributes *imageAttr,
+ {
+     TRACE("(%p,%u,%i)\n", imageAttr, type, enableFlag);
+ 
+-    if (!is_valid_ColorAdjustType(type))
++    if (!imageAttr || !is_valid_ColorAdjustType(type))
+         return InvalidParameter;
+ 
+     imageAttr->noop[type] = enableFlag ? IMAGEATTR_NOOP_SET : IMAGEATTR_NOOP_CLEAR;
+diff --git a/dlls/gdiplus/matrix.c b/dlls/gdiplus/matrix.c
+index dace462eb..3c5e6c841 100644
+--- a/dlls/gdiplus/matrix.c
++++ b/dlls/gdiplus/matrix.c
+@@ -87,7 +87,7 @@ GpStatus WINGDIPAPI GdipCreateMatrix3(GDIPCONST GpRectF *rect,
+ 
+     TRACE("(%s, %p, %p)\n", debugstr_rectf(rect), pt, matrix);
+ 
+-    if(!matrix || !pt)
++    if(!matrix || !pt || !rect)
+         return InvalidParameter;
+ 
+     m11 = (pt[1].X - pt[0].X) / rect->Width;
+@@ -109,6 +109,9 @@ GpStatus WINGDIPAPI GdipCreateMatrix3I(GDIPCONST GpRect *rect, GDIPCONST GpPoint
+ 
+     TRACE("(%p, %p, %p)\n", rect, pt, matrix);
+ 
++    if(!rect || !pt)
++        return InvalidParameter;
++
+     set_rect(&rectF, rect->X, rect->Y, rect->Width, rect->Height);
+ 
+     for (i = 0; i < 3; i++) {
+diff --git a/dlls/gdiplus/metafile.c b/dlls/gdiplus/metafile.c
+index a786297a4..b465f110f 100644
+--- a/dlls/gdiplus/metafile.c
++++ b/dlls/gdiplus/metafile.c
+@@ -692,6 +692,8 @@ void METAFILE_Free(GpMetafile *metafile)
+     DeleteEnhMetaFile(CloseEnhMetaFile(metafile->record_dc));
+     if (!metafile->preserve_hemf)
+         DeleteEnhMetaFile(metafile->hemf);
++    if (!metafile->preserve_hwmf)
++        DeleteMetaFile(metafile->hwmf);
+     if (metafile->record_graphics)
+     {
+         WARN("metafile closed while recording\n");
+@@ -1709,8 +1711,8 @@ GpStatus METAFILE_GraphicsDeleted(GpMetafile* metafile)
+ 
+                 af_min->X = fmin(af_min->X, gdi_bounds_rc.left);
+                 af_min->Y = fmin(af_min->Y, gdi_bounds_rc.top);
+-                af_max->X = fmax(af_max->X, gdi_bounds_rc.right);
+-                af_max->Y = fmax(af_max->Y, gdi_bounds_rc.bottom);
++                af_max->X = fmax(af_max->X, gdi_bounds_rc.right + 1);
++                af_max->Y = fmax(af_max->Y, gdi_bounds_rc.bottom + 1);
+             }
+ 
+             bounds_rc.left = floorf(metafile->auto_frame_min.X * x_scale);
+@@ -2006,6 +2008,7 @@ static GpStatus metafile_deserialize_image(const BYTE *record_data, UINT data_si
+ static GpStatus metafile_deserialize_path(const BYTE *record_data, UINT data_size, GpPath **path)
+ {
+     EmfPlusPath *data = (EmfPlusPath *)record_data;
++    GpStatus status;
+     BYTE *types;
+     UINT size;
+     DWORD i;
+@@ -2048,8 +2051,9 @@ static GpStatus metafile_deserialize_path(const BYTE *record_data, UINT data_siz
+             }
+ 
+             types = (BYTE *)(points + i);
+-            GdipCreatePath2(temp, types, data->PathPointCount, FillModeAlternate, path);
++            status = GdipCreatePath2(temp, types, data->PathPointCount, FillModeAlternate, path);
+             free(temp);
++            return status;
+         }
+         else
+         {
+@@ -2062,8 +2066,6 @@ static GpStatus metafile_deserialize_path(const BYTE *record_data, UINT data_siz
+     {
+         return GdipCreatePath(FillModeAlternate, path);
+     }
+-
+-    return Ok;
+ }
+ 
+ static GpStatus metafile_read_region_node(struct memory_buffer *mbuf, GpRegion *region, region_element *node, UINT *count)
+@@ -3216,6 +3218,7 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+         {
+             EmfPlusDrawImage *draw = (EmfPlusDrawImage *)header;
+             BYTE image = flags & 0xff;
++            GpImageAttributes *attributes;
+             GpPointF points[3];
+ 
+             if (image >= EmfPlusObjectTableSize || real_metafile->objtable[image].type != ObjectTypeImage)
+@@ -3227,7 +3230,9 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+ 
+             if (draw->ImageAttributesID >= EmfPlusObjectTableSize ||
+                     real_metafile->objtable[draw->ImageAttributesID].type != ObjectTypeImageAttributes)
+-                return InvalidParameter;
++                attributes = NULL;
++            else
++                attributes = real_metafile->objtable[draw->ImageAttributesID].u.image_attributes;
+ 
+             if (flags & 0x4000) /* C */
+             {
+@@ -3235,8 +3240,8 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+                 points[0].Y = draw->RectData.rect.Y;
+                 points[1].X = points[0].X + draw->RectData.rect.Width;
+                 points[1].Y = points[0].Y;
+-                points[2].X = points[1].X;
+-                points[2].Y = points[1].Y + draw->RectData.rect.Height;
++                points[2].X = points[0].X;
++                points[2].Y = points[0].Y + draw->RectData.rect.Height;
+             }
+             else
+             {
+@@ -3244,13 +3249,13 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+                 points[0].Y = draw->RectData.rectF.Y;
+                 points[1].X = points[0].X + draw->RectData.rectF.Width;
+                 points[1].Y = points[0].Y;
+-                points[2].X = points[1].X;
+-                points[2].Y = points[1].Y + draw->RectData.rectF.Height;
++                points[2].X = points[0].X;
++                points[2].Y = points[0].Y + draw->RectData.rectF.Height;
+             }
+ 
+             return GdipDrawImagePointsRect(real_metafile->playback_graphics, real_metafile->objtable[image].u.image,
+                 points, 3, draw->SrcRect.X, draw->SrcRect.Y, draw->SrcRect.Width, draw->SrcRect.Height, draw->SrcUnit,
+-                real_metafile->objtable[draw->ImageAttributesID].u.image_attributes, NULL, NULL);
++                attributes, NULL, NULL);
+         }
+         case EmfPlusRecordTypeDrawImagePoints:
+         {
+@@ -3258,6 +3263,7 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+             static const UINT fixed_part_size = FIELD_OFFSET(EmfPlusDrawImagePoints, PointData) -
+                 FIELD_OFFSET(EmfPlusDrawImagePoints, ImageAttributesID);
+             BYTE image = flags & 0xff;
++            GpImageAttributes* attributes;
+             GpPointF points[3];
+             unsigned int i;
+             UINT size;
+@@ -3271,7 +3277,9 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+ 
+             if (draw->ImageAttributesID >= EmfPlusObjectTableSize ||
+                     real_metafile->objtable[draw->ImageAttributesID].type != ObjectTypeImageAttributes)
+-                return InvalidParameter;
++                attributes = NULL;
++            else
++                attributes = real_metafile->objtable[draw->ImageAttributesID].u.image_attributes;
+ 
+             if (draw->count != 3)
+                 return InvalidParameter;
+@@ -3312,7 +3320,7 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+ 
+             return GdipDrawImagePointsRect(real_metafile->playback_graphics, real_metafile->objtable[image].u.image,
+                 points, 3, draw->SrcRect.X, draw->SrcRect.Y, draw->SrcRect.Width, draw->SrcRect.Height, draw->SrcUnit,
+-                real_metafile->objtable[draw->ImageAttributesID].u.image_attributes, NULL, NULL);
++                attributes, NULL, NULL);
+         }
+         case EmfPlusRecordTypeFillPath:
+         {
+@@ -4090,6 +4098,14 @@ GpStatus WINGDIPAPI GdipGetMetafileHeaderFromMetafile(GpMetafile * metafile,
+         header->Version = VERSION_MAGIC2;
+     }
+ 
++    if (metafile->hwmf)
++    {
++        memset(&header->EmfHeader, 0, sizeof(header->EmfHeader));
++        GetMetaFileBitsEx(metafile->hwmf, sizeof(header->WmfHeader), &header->WmfHeader);
++        header->Size = GetMetaFileBitsEx(metafile->hwmf, 0, NULL);
++        header->Version = header->WmfHeader.mtVersion;
++    }
++
+     header->Type = metafile->metafile_type;
+     header->DpiX = metafile->image.xres;
+     header->DpiY = metafile->image.yres;
+@@ -4315,6 +4331,9 @@ GpStatus WINGDIPAPI GdipCreateMetafileFromWmf(HMETAFILE hwmf, BOOL delete,
+ 
+     if (retval == Ok)
+     {
++        (*metafile)->hwmf = hwmf;
++        (*metafile)->preserve_hwmf = !delete;
++
+         if (placeable)
+         {
+             (*metafile)->image.xres = (REAL)placeable->Inch;
+@@ -4330,11 +4349,12 @@ GpStatus WINGDIPAPI GdipCreateMetafileFromWmf(HMETAFILE hwmf, BOOL delete,
+         else
+             (*metafile)->metafile_type = MetafileTypeWmf;
+         (*metafile)->image.format = ImageFormatWMF;
+-
+-        if (delete) DeleteMetaFile(hwmf);
+     }
+     else
++    {
+         DeleteEnhMetaFile(hemf);
++    }
++
+     return retval;
+ }
+ 
+@@ -5039,7 +5059,7 @@ static GpStatus METAFILE_AddPenObject(GpMetafile *metafile, GpPen *pen, DWORD *i
+     }
+     if (data_flags & PenDataNonCenter)
+     {
+-        *(REAL*)(pen_data->OptionalData + i) = pen->align;
++        *(DWORD*)(pen_data->OptionalData + i) = pen->align;
+         i += sizeof(DWORD);
+     }
+     if (data_flags & PenDataCustomStartCap)
+diff --git a/dlls/gdiplus/pen.c b/dlls/gdiplus/pen.c
+index 0c327bac0..f4aab564f 100644
+--- a/dlls/gdiplus/pen.c
++++ b/dlls/gdiplus/pen.c
+@@ -781,6 +781,17 @@ GpStatus WINGDIPAPI GdipSetPenStartCap(GpPen *pen, GpLineCap cap)
+     return Ok;
+ }
+ 
++GpStatus WINGDIPAPI GdipSetPenUnit(GpPen *pen, GpUnit unit)
++{
++    TRACE("(%p, %d)\n", pen, unit);
++
++    if (!pen || (unit != UnitWorld && (unit < UnitPixel || unit > UnitMillimeter)))
++        return InvalidParameter;
++
++    pen->unit = unit;
++    return Ok;
++}
++
+ GpStatus WINGDIPAPI GdipSetPenWidth(GpPen *pen, REAL width)
+ {
+     TRACE("(%p, %.2f)\n", pen, width);
+diff --git a/dlls/gdiplus/region.c b/dlls/gdiplus/region.c
+index c5b93e1ff..509dd67a5 100644
+--- a/dlls/gdiplus/region.c
++++ b/dlls/gdiplus/region.c
+@@ -1003,6 +1003,16 @@ GpStatus WINGDIPAPI GdipGetRegionDataSize(GpRegion *region, UINT *needed)
+     return Ok;
+ }
+ 
++static size_t grow_capacity_geometric(size_t capacity, size_t max_capacity, size_t count)
++{
++    size_t new_capacity = max(4, capacity);
++    while (new_capacity < count && new_capacity <= max_capacity / 2)
++        new_capacity *= 2;
++    if (new_capacity < count)
++        return max_capacity;
++    return new_capacity;
++}
++
+ static GpStatus edge_list_reserve(struct edge_list *edges, size_t count)
+ {
+     size_t new_capacity, max_capacity;
+@@ -1015,11 +1025,7 @@ static GpStatus edge_list_reserve(struct edge_list *edges, size_t count)
+     if (count > max_capacity)
+         return OutOfMemory;
+ 
+-    new_capacity = max(4, edges->capacity);
+-    while (new_capacity < count && new_capacity <= max_capacity / 2)
+-        new_capacity *= 2;
+-    if (new_capacity < count)
+-        new_capacity = max_capacity;
++    new_capacity = grow_capacity_geometric(edges->capacity, max_capacity, count);
+ 
+     new_edges = realloc(edges->edges, new_capacity * sizeof(edges->edges[0]));
+     if (!new_edges)
+@@ -1038,6 +1044,14 @@ static inline INT rgn_round(REAL x)
+     return (INT) ceilf(x - RGN_ROUND_OFS);
+ }
+ 
++static inline void rect_round_from_gp_rect_f(RECT *rc, const GpRectF *rect)
++{
++    rc->left = rgn_round(rect->X);
++    rc->top = rgn_round(rect->Y);
++    rc->right = rgn_round(rect->X + rect->Width);
++    rc->bottom = rgn_round(rect->Y + rect->Height);
++}
++
+ static GpStatus line_to_edge_list(GpPointF p1, GpPointF p2, const RECT *bounds, struct edge_list *edges)
+ {
+     GpStatus stat = Ok;
+@@ -1099,7 +1113,12 @@ static GpStatus flat_path_to_edge_list(GpPath *path, const RECT *bounds, struct
+         BYTE type = path->pathdata.Types[i];
+ 
+         if ((type&PathPointTypePathTypeMask) == PathPointTypeStart)
++        {
++            /* Figures are implicitly closed when filled. */
++            if (!(path->pathdata.Types[i-1] & PathPointTypeCloseSubpath))
++                stat = line_to_edge_list(path->pathdata.Points[i-1], path->pathdata.Points[subpath_start], bounds, edges);
+             subpath_start = i;
++        }
+ 
+         if ((type&PathPointTypePathTypeMask) == PathPointTypeLine)
+         {
+@@ -2206,3 +2225,297 @@ GpStatus WINGDIPAPI GdipGetRegionScans(GpRegion *region, GpRectF *scans, INT *co
+ 
+     return Ok;
+ }
++
++static GpStatus span_list_reserve(struct span_list *spans, size_t count)
++{
++    size_t new_capacity, max_capacity;
++    struct span *new_spans;
++
++    if (count <= spans->capacity)
++        return Ok;
++
++    max_capacity = ~(SIZE_T)0 / sizeof(spans->spans[0]);
++    if (count > max_capacity)
++        return OutOfMemory;
++
++    new_capacity = grow_capacity_geometric(spans->capacity, max_capacity, count);
++
++    new_spans = realloc(spans->spans, new_capacity * sizeof(spans->spans[0]));
++    if (!new_spans)
++        return OutOfMemory;
++
++    spans->spans = new_spans;
++    spans->capacity = new_capacity;
++
++    return Ok;
++}
++
++static GpStatus edge_list_to_spans_alternate(struct edge_list *edges, struct span_list *spans)
++{
++    GpStatus stat;
++    size_t i;
++
++    stat = span_list_reserve(spans, spans->length + edges->length / 2u);
++    if (stat != Ok)
++        return stat;
++
++    for (i = 0; i + 1 < edges->length; i += 2)
++    {
++        struct edge *edge = &edges->edges[i];
++        struct span *span;
++
++        assert(edge[0].y == edge[1].y);
++
++        /* edges can be collapsed to the left or right bound, making an empty span */
++        if (edge[0].x == edge[1].x)
++            continue;
++
++        span = &spans->spans[spans->length++];
++        span->x[0] = edge[0].x;
++        span->x[1] = edge[1].x;
++        span->y = edge[0].y;
++    }
++
++    return Ok;
++}
++
++static GpStatus edge_list_to_spans_winding(struct edge_list *edges, struct span_list *spans)
++{
++    int start_x = 0, winding_count = 0;
++    GpStatus stat = Ok;
++    size_t i;
++
++    for (i = 0; i < edges->length; i++)
++    {
++        struct edge *edge = &edges->edges[i];
++
++        if (winding_count && start_x < edge->x)
++        {
++            struct span *span;
++
++            stat = span_list_reserve(spans, spans->length + 1);
++            if (stat != Ok)
++                break;
++
++            span = &spans->spans[spans->length++];
++            span->x[0] = start_x;
++            span->x[1] = edge->x;
++            span->y = edge->y;
++        }
++
++        start_x = edge->x;
++        winding_count += edge->rising ? 1 : -1;
++    }
++
++    return stat;
++}
++
++static GpStatus rect_to_spans(const RECT *rc, struct span_list *spans)
++{
++    GpStatus stat;
++    LONG y;
++
++    stat = span_list_reserve(spans, spans->length + rc->bottom - rc->top);
++    if (stat != Ok)
++        return stat;
++
++    for (y = rc->top; y < rc->bottom; ++y)
++    {
++        struct span *span = &spans->spans[spans->length++];
++        span->x[0] = rc->left;
++        span->x[1] = rc->right;
++        span->y = y;
++    }
++
++    return Ok;
++}
++
++static BOOL bounds_intersect_region_element_rect(RECT *bounds, const struct region_element *element)
++{
++    switch (element->type)
++    {
++        case RegionDataInfiniteRect:
++            return TRUE;
++        case RegionDataRect:
++        {
++            RECT rc;
++            rect_round_from_gp_rect_f(&rc, &element->elementdata.rect);
++            IntersectRect(bounds, bounds, &rc);
++            return TRUE;
++        }
++        case CombineModeIntersect:
++            return bounds_intersect_region_element_rect(bounds, element->elementdata.combine.left)
++                && bounds_intersect_region_element_rect(bounds, element->elementdata.combine.right);
++        default:
++            break;
++    }
++
++    return FALSE;
++}
++
++static GpStatus combine_regions_to_spans(const struct region_element *left, const struct region_element *right,
++    DWORD type, const RECT *bound_rect, struct span_list *spans)
++{
++    RECT bounds = *bound_rect;
++    struct span_list spans_left = {0}, spans_right = {0};
++    size_t i_left = 0, i_right = 0;
++    const struct span *cur_left, *cur_right;
++    BOOL in_left, in_right, in_result;
++    int x, y, x1_left, x1_right, x1_min;
++    GpStatus stat;
++
++    if (type == CombineModeIntersect)
++    {
++        /* In intersect mode, where one side is a rect, it is sufficient to intersect
++         * it with the bounds and convert the other side to spans */
++        if (bounds_intersect_region_element_rect(&bounds, left))
++            return region_element_to_spans(right, &bounds, spans);
++        if (bounds_intersect_region_element_rect(&bounds, right))
++            return region_element_to_spans(left, &bounds, spans);
++    }
++
++    stat = region_element_to_spans(left, &bounds, &spans_left);
++
++    if (stat == Ok)
++        stat = region_element_to_spans(right, &bounds, &spans_right);
++
++    cur_left = spans_left.length ? &spans_left.spans[0] : NULL;
++    cur_right = spans_right.length ? &spans_right.spans[0] : NULL;
++
++    for (y = bounds.top; stat == Ok && y < bounds.bottom; ++y)
++    {
++        for (x = bounds.left; stat == Ok && x < bounds.right; )
++        {
++            /* Update the current left and right spans */
++
++            if (cur_left && ((x >= cur_left->x[1] && y == cur_left->y) || y > cur_left->y))
++                cur_left = (++i_left < spans_left.length) ? &spans_left.spans[i_left] : NULL;
++
++            if (cur_right && ((x >= cur_right->x[1] && y == cur_right->y) || y > cur_right->y))
++                cur_right = (++i_right < spans_right.length) ? &spans_right.spans[i_right] : NULL;
++
++            assert(!cur_left || cur_left->y >= y);
++            assert(!cur_right || cur_right->y >= y);
++
++            /* For both left and right, if x lies within a span, set the next x to its end,
++             * otherwise set the next x to the start of the next span, or the right boundary,
++             * to support combine modes Exclude and Complement. */
++
++            if (cur_left && y == cur_left->y)
++            {
++                in_left = x >= cur_left->x[0];
++                x1_left = cur_left->x[in_left];
++            }
++            else
++            {
++                in_left = FALSE;
++                x1_left = bounds.right;
++            }
++
++            if (cur_right && y == cur_right->y)
++            {
++                in_right = x >= cur_right->x[0];
++                x1_right = cur_right->x[in_right];
++            }
++            else
++            {
++                in_right = FALSE;
++                x1_right = bounds.right;
++            }
++
++            x1_min = min(x1_left, x1_right);
++
++            switch (type)
++            {
++                case CombineModeIntersect:  in_result = in_left & in_right; break;
++                case CombineModeUnion:      in_result = in_left | in_right; break;
++                case CombineModeXor:        in_result = in_left ^ in_right; break;
++                case CombineModeExclude:    in_result = in_left & !in_right; break;
++                case CombineModeComplement: in_result = (!in_left) & in_right; break;
++                default: FIXME("Unhandled mode %lu.\n", type); in_result = FALSE; break;
++            }
++
++            if (in_result)
++            {
++                struct span *result;
++
++                stat = span_list_reserve(spans, spans->length + 1);
++                if (stat == Ok)
++                {
++                    result = &spans->spans[spans->length++];
++                    result->x[0] = x;
++                    result->x[1] = x1_min;
++                    result->y = y;
++                }
++            }
++
++            assert(x1_min > x);
++            x = x1_min;
++        }
++    }
++
++    free(spans_left.spans);
++    free(spans_right.spans);
++
++    return stat;
++}
++
++/* Objects in the region element may be modified */
++GpStatus region_element_to_spans(const struct region_element *element, const RECT *bounds, struct span_list *spans)
++{
++    GpStatus stat = Ok;
++
++    switch (element->type)
++    {
++        case RegionDataRect:
++        {
++            const GpRectF *rect = &element->elementdata.rect;
++            RECT rc;
++
++            rect_round_from_gp_rect_f(&rc, rect);
++
++            if (IntersectRect(&rc, &rc, bounds))
++                stat = rect_to_spans(&rc, spans);
++
++            break;
++        }
++
++        case RegionDataPath:
++        {
++            GpPath *path = element->elementdata.path;
++            struct edge_list edge_list = { 0 };
++
++            stat = GdipFlattenPath(path, NULL, FlatnessDefault);
++
++            if (stat == Ok)
++                stat = flat_path_to_edge_list(path, bounds, &edge_list);
++
++            if (stat == Ok)
++            {
++                qsort(edge_list.edges, edge_list.length, sizeof(edge_list.edges[0]), cmp_edges);
++
++                if (path->fill == FillModeWinding)
++                    stat = edge_list_to_spans_winding(&edge_list, spans);
++                else
++                    stat = edge_list_to_spans_alternate(&edge_list, spans);
++            }
++
++            free(edge_list.edges);
++            break;
++        }
++
++        case RegionDataEmptyRect:
++            break;
++
++        case RegionDataInfiniteRect:
++            stat = rect_to_spans(bounds, spans);
++            break;
++
++        default:
++            stat = combine_regions_to_spans(element->elementdata.combine.left, element->elementdata.combine.right,
++                element->type, bounds, spans);
++            break;
++    }
++
++    return stat;
++}

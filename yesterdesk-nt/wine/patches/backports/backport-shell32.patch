@@ -1,0 +1,336 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] shell32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- shell32: Return S_OK from IShellLinkW_fnSetPath for nonexistent paths.
+  Paul Gofman, Wine 3e812acf5eac
+- shell32: Don't add backslash after CSIDL_PERSONAL.
+  Arie Miller, Wine ad7a877df2fe
+- shell32/shellview: Implement Ctrl-A shortcut for the item list.
+  Nikolay Sivov, Wine a0e8c02ab42e
+- shell32/shellview: Handle clipboard commands via keyboard shortcuts.
+  Nikolay Sivov, Wine 671eaf3a93fa
+- shell32/shellview: Force list refresh on clipboard operations.
+  Nikolay Sivov, Wine 89faf63a00b8
+- shell32: Don't use NULL as key value in ShellExecute_GetClassKey().
+  Paul Gofman, Proton 72104fb93
+- shell32/iconcache: Generate icons from available icons if
+  Gabriel Ivăncescu, Wine Staging shell32-IconCache/0001-shell32-iconcache-Generate-icons-from-available-icons-.patch
+Scope: all programs.
+---
+diff --git a/dlls/shell32/iconcache.c b/dlls/shell32/iconcache.c
+index 943336144..0141dd262 100644
+--- a/dlls/shell32/iconcache.c
++++ b/dlls/shell32/iconcache.c
+@@ -21,6 +21,7 @@
+ #include <stdarg.h>
+ #include <string.h>
+ #include <sys/types.h>
++#include <math.h>
+ 
+ #define COBJMACROS
+ 
+@@ -333,17 +334,6 @@ static INT SIC_IconAppend (const WCHAR *sourcefile, INT src_index, HICON *hicons
+     return ret;
+ }
+ 
+-static BOOL get_imagelist_icon_size(int list, SIZE *size)
+-{
+-    int cx, cy;
+-    if (list < 0 || list >= ARRAY_SIZE(shell_imagelists)) return FALSE;
+-
+-    if (!ImageList_GetIconSize( shell_imagelists[list], &cx, &cy )) return FALSE;
+-    size->cx = cx;
+-    size->cy = cy;
+-    return TRUE;
+-}
+-
+ /****************************************************************************
+  * SIC_LoadIcon				[internal]
+  *
+@@ -354,15 +344,70 @@ static INT SIC_LoadIcon (const WCHAR *sourcefile, INT index, DWORD flags)
+ {
+     HICON hicons[ARRAY_SIZE(shell_imagelists)] = { 0 };
+     HICON hshortcuts[ARRAY_SIZE(hicons)] = { 0 };
++    SIZE size[ARRAY_SIZE(shell_imagelists)];
+     unsigned int i;
+-    SIZE size;
+     INT ret = -1;
++    INT x, y;
+ 
++    /* Keep track of the sizes in case any icon fails to get extracted */
+     for (i = 0; i < ARRAY_SIZE(hicons); i++)
+     {
+-        if (!get_imagelist_icon_size( i, &size ) ||
+-            !PrivateExtractIconsW( sourcefile, index, size.cx, size.cy, &hicons[i], 0, 1, 0 ))
+-            WARN("Failed to load icon %d from %s.\n", index, debugstr_w(sourcefile));
++        ImageList_GetIconSize(shell_imagelists[i], &x, &y);
++        size[i].cx = x;
++        size[i].cy = y;
++        PrivateExtractIconsW(sourcefile, index, size[i].cx, size[i].cy, &hicons[i], 0, 1, 0);
++    }
++
++    /* Fill any icon handles that failed to get extracted, by resizing
++       another icon handle that succeeded and creating the icon from it.
++       Use a dumb O(n^2) algorithm since ARRAY_SIZE(hicons) is small */
++    for (i = 0; i < ARRAY_SIZE(hicons); i++)
++    {
++        unsigned int k, ix, iy;
++        BOOL failed = TRUE;
++        if (hicons[i]) continue;
++
++        for (k = 0; k < ARRAY_SIZE(hicons); k++)
++        {
++            if (hicons[k])
++            {
++                ix = iy = k;
++                failed = FALSE;
++                break;
++            }
++        }
++        if (failed) goto fail;
++
++        for (k++; k < ARRAY_SIZE(hicons); k++)
++        {
++            if (!hicons[k]) continue;
++
++            /* Find closest-sized icon, but favor larger icons to resize from */
++            if (size[k].cx >= size[i].cx)
++                ix = (size[ix].cx < size[i].cx || size[ix].cx > size[k].cx) ? k : ix;
++            else
++                ix = (size[ix].cx < size[i].cx && size[ix].cx < size[k].cx) ? k : ix;
++
++            if (size[k].cy >= size[i].cy)
++                iy = (size[iy].cy < size[i].cy || size[iy].cy > size[k].cy) ? k : iy;
++            else
++                iy = (size[iy].cy < size[i].cy && size[iy].cy < size[k].cy) ? k : iy;
++        }
++
++        /* Use the closest icon in aspect ratio if ix and iy differ */
++        if (ix != iy)
++        {
++            float i_ratio, ix_ratio, iy_ratio;
++            i_ratio  = (float)size[i].cx  / (float)size[i].cy;
++            ix_ratio = (float)size[ix].cx / (float)size[ix].cy;
++            iy_ratio = (float)size[iy].cx / (float)size[iy].cy;
++            if (fabsf(ix_ratio - i_ratio) > fabsf(iy_ratio - i_ratio))
++                ix = iy;
++        }
++
++        /* If this fails, we have to abort to prevent the image lists from
++           becoming out of sync and completely screwing the icons up */
++        hicons[i] = CopyImage(hicons[ix], IMAGE_ICON, size[i].cx, size[i].cy, 0);
+         if (!hicons[i]) goto fail;
+     }
+ 
+diff --git a/dlls/shell32/shelllink.c b/dlls/shell32/shelllink.c
+index 422bc9a2a..bb9b0d862 100644
+--- a/dlls/shell32/shelllink.c
++++ b/dlls/shell32/shelllink.c
+@@ -2112,7 +2112,6 @@ static HRESULT WINAPI IShellLinkW_fnSetPath(IShellLinkW * iface, LPCWSTR pszFile
+     IShellLinkImpl *This = impl_from_IShellLinkW(iface);
+     WCHAR buffer[MAX_PATH];
+     LPWSTR fname, unquoted = NULL;
+-    HRESULT hr = S_OK;
+     UINT len;
+ 
+     TRACE("(%p)->(path=%s)\n",This, debugstr_w(pszFile));
+@@ -2156,9 +2155,10 @@ static HRESULT WINAPI IShellLinkW_fnSetPath(IShellLinkW * iface, LPCWSTR pszFile
+             free(unquoted);
+             return E_FAIL;
+         }
+-        else if(!PathFileExistsW(buffer) &&
+-		!SearchPathW(NULL, pszFile, NULL, MAX_PATH, buffer, NULL))
+-	  hr = S_FALSE;
++        else if (!PathFileExistsW(buffer))
++        {
++            SearchPathW(NULL, pszFile, NULL, MAX_PATH, buffer, NULL);
++        }
+ 
+         This->pPidl = SHSimpleIDListFromPathW(pszFile);
+         ShellLink_GetVolumeInfo(buffer, &This->volume);
+@@ -2173,7 +2173,7 @@ static HRESULT WINAPI IShellLinkW_fnSetPath(IShellLinkW * iface, LPCWSTR pszFile
+     This->bDirty = TRUE;
+     free(unquoted);
+ 
+-    return hr;
++    return S_OK;
+ }
+ 
+ /**************************************************************************
+diff --git a/dlls/shell32/shfldr_fs.c b/dlls/shell32/shfldr_fs.c
+index fabd27e98..0d74f4578 100644
+--- a/dlls/shell32/shfldr_fs.c
++++ b/dlls/shell32/shfldr_fs.c
+@@ -1409,7 +1409,6 @@ IFSFldr_PersistFolder3_Initialize (IPersistFolder3 * iface, LPCITEMIDLIST pidl)
+         if (IsEqualCLSID( This->pclsid, &CLSID_MyDocuments ))
+         {
+             if (!SHGetSpecialFolderPathW( 0, wszTemp, CSIDL_PERSONAL, FALSE )) return E_FAIL;
+-            PathAddBackslashW( wszTemp );
+         }
+         else lstrcpyW( wszTemp, L"\\\\?\\unix\\" );
+     }
+diff --git a/dlls/shell32/shlexec.c b/dlls/shell32/shlexec.c
+index 2b93683ab..3e4b50d92 100644
+--- a/dlls/shell32/shlexec.c
++++ b/dlls/shell32/shlexec.c
+@@ -1262,13 +1262,13 @@ static HKEY ShellExecute_GetClassKey( const SHELLEXECUTEINFOW *sei )
+         if (r != ERROR_SUCCESS )
+             return hkey;
+ 
+-        r = RegQueryValueExW( hkey, NULL, 0, &type, NULL, &sz );
++        r = RegQueryValueExW( hkey, L"", 0, &type, NULL, &sz );
+         if ( r == ERROR_SUCCESS && type == REG_SZ )
+         {
+             sz += sizeof (WCHAR);
+             cls = malloc( sz );
+             cls[0] = 0;
+-            RegQueryValueExW( hkey, NULL, 0, &type, (LPBYTE) cls, &sz );
++            RegQueryValueExW( hkey, L"", 0, &type, (LPBYTE) cls, &sz );
+         }
+ 
+         RegCloseKey( hkey );
+diff --git a/dlls/shell32/shlview.c b/dlls/shell32/shlview.c
+index b1524b1f2..af0978715 100644
+--- a/dlls/shell32/shlview.c
++++ b/dlls/shell32/shlview.c
+@@ -346,13 +346,51 @@ static DWORD ViewModeToListStyle(UINT ViewMode)
+ 	return dwStyle;
+ }
+ 
++static const WCHAR listview_orig_proc[] = L"ORIG_PROC";
++
++static LRESULT CALLBACK listview_subclass_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
++{
++    WNDPROC orig_proc = (WNDPROC)GetPropW(hwnd, listview_orig_proc);
++    LVITEMW item;
++    LRESULT ret;
++
++    if (!orig_proc)
++        return 0;
++
++    if (msg == WM_DESTROY)
++    {
++        RemovePropW(hwnd, listview_orig_proc);
++        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (DWORD_PTR)orig_proc);
++        return CallWindowProcW(orig_proc, hwnd, msg, wParam, lParam);
++    }
++
++    ret = CallWindowProcW(orig_proc, hwnd, msg, wParam, lParam);
++
++    /* Select all on Ctrl-A */
++    if (msg == WM_KEYDOWN)
++    {
++        if (wParam == 'A'
++                && (GetKeyState(VK_CONTROL) & 0x8000)
++                && !(lParam & 0x40000000))
++        {
++            item.stateMask = LVIS_SELECTED;
++            item.state = LVIS_SELECTED;
++            SendMessageW(hwnd, LVM_SETITEMSTATE, -1, (LPARAM)&item);
++        }
++    }
++
++    return ret;
++}
++
+ /**********************************************************
+ * ShellView_CreateList()
+ *
+ * - creates the list view window
+ */
+ static BOOL ShellView_CreateList (IShellViewImpl * This)
+-{	DWORD dwStyle, dwExStyle;
++{
++    DWORD dwStyle, dwExStyle;
++    WNDPROC orig_proc;
+ 
+ 	TRACE("%p\n",This);
+ 
+@@ -381,6 +419,8 @@ static BOOL ShellView_CreateList (IShellViewImpl * This)
+ 
+ 	if(!This->hWndList)
+ 	  return FALSE;
++        orig_proc = (WNDPROC)SetWindowLongPtrW(This->hWndList, GWLP_WNDPROC, (DWORD_PTR)listview_subclass_proc);
++        SetPropW(This->hWndList, listview_orig_proc, orig_proc);
+ 
+         This->ListViewSortInfo.bIsAscending = TRUE;
+         This->ListViewSortInfo.nHeaderID = -1;
+@@ -1296,6 +1336,33 @@ static LRESULT ShellView_OnCommand(IShellViewImpl * This,DWORD dwCmdID, DWORD dw
+ 	return 0;
+ }
+ 
++static void ShellView_InvokeClipboardVerb(IShellViewImpl *view, const char *verb)
++{
++    IContextMenu *menu = NULL;
++    CMINVOKECOMMANDINFO cmi;
++    HRESULT hr;
++
++    TRACE("%p, %s.\n", view, debugstr_a(verb));
++
++    if (!strcmp(verb, "paste"))
++        BackgroundMenu_Constructor(view->pSFParent, FALSE, &IID_IContextMenu, (void **)&menu);
++    else if (ShellView_GetSelections(view))
++        IShellFolder_GetUIObjectOf(view->pSFParent, view->hWndParent, view->cidl,
++                (LPCITEMIDLIST *)view->apidl, &IID_IContextMenu, NULL, (void **)&menu);
++
++    if (!menu)
++        return;
++
++    ZeroMemory(&cmi, sizeof(cmi));
++    cmi.cbSize = sizeof(cmi);
++    cmi.hwnd = view->hWndParent;
++    cmi.lpVerb = verb;
++    cmi.nShow = SW_SHOWNORMAL;
++    if (FAILED(hr = IContextMenu_InvokeCommand(menu, &cmi)))
++        WARN("Failed to invoke %s command, hr %#lx.\n", debugstr_a(verb), hr);
++    IContextMenu_Release(menu);
++}
++
+ /**********************************************************
+ * ShellView_OnNotify()
+ */
+@@ -1525,9 +1592,21 @@ static LRESULT ShellView_OnNotify(IShellViewImpl * This, UINT CtlID, LPNMHDR lpn
+ 	    {
+ 	      LPNMLVKEYDOWN plvKeyDown = (LPNMLVKEYDOWN) lpnmh;
+ 
+-              /* initiate a rename of the selected file or directory */
+               switch (plvKeyDown->wVKey)
+               {
++              case 'C':
++              case 'X':
++              case 'V':
++                if (GetKeyState(VK_CONTROL) & 0x8000)
++                {
++                  if (plvKeyDown->wVKey == 'C')
++                    ShellView_InvokeClipboardVerb(This, "copy");
++                  else if (plvKeyDown->wVKey == 'X')
++                    ShellView_InvokeClipboardVerb(This, "cut");
++                  else
++                    ShellView_InvokeClipboardVerb(This, "paste");
++                }
++                break;
+               case VK_F2:
+                 {
+                   INT i = SendMessageW(This->hWndList, LVM_GETSELECTEDCOUNT, 0, 0);
+diff --git a/dlls/shell32/shlview_cmenu.c b/dlls/shell32/shlview_cmenu.c
+index cac33c39a..47d5435b8 100644
+--- a/dlls/shell32/shlview_cmenu.c
++++ b/dlls/shell32/shlview_cmenu.c
+@@ -1466,6 +1466,7 @@ static HRESULT WINAPI BackgroundMenu_InvokeCommand(
+         else if (!strcmp(lpcmi->lpVerb, "paste"))
+         {
+             do_paste(This, lpcmi->hwnd);
++            if (view) IShellView_Refresh(view);
+         }
+         else
+         {
+@@ -1486,6 +1487,7 @@ static HRESULT WINAPI BackgroundMenu_InvokeCommand(
+ 
+             case FCIDM_SHVIEW_INSERT:
+                 do_paste(This, lpcmi->hwnd);
++                if (view) IShellView_Refresh(view);
+                 break;
+ 
+             case FCIDM_SHVIEW_PROPERTIES:

@@ -1,0 +1,634 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] comctl32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- comctl32/imagelist: Fix swapping images in ImageList_Copy().
+  Zhiyi Zhang, Wine 80ef325c09fd
+- comctl32/animate: Always return FALSE for ACM_OPEN with a NULL LPARAM.
+  Zhiyi Zhang, Wine f7a154549209
+- comctl32/treeview: Fixed wrong check for currently edited item.
+  Piotr Pawłowski, Wine 0f12ff17836e
+- comctl32/treeview: Fixed missing redraw of item being unfocused.
+  Piotr Pawłowski, Wine 3d37b45b9e58
+- comctl32/toolbar: Use TOOLBAR_AutoSizeButtonWidth in WrapToolbar.
+  Ivan Ivlev, Wine 31f67135498a
+- comctl32/tab: Ignore negative index TCM_SETCURFOCUS for TCS_BUTTONS controls.
+  Nikolay Sivov, Wine f24946d9faf5
+- comctl32/tab: Fix switching focus from unset state.
+  Nikolay Sivov, Wine 5c286288d93d
+- comctl32/tab: Update item pressed state on focus change.
+  Nikolay Sivov, Wine 77369a59406f
+- comctl32: Check array length before dereferencing in TOOLBAR_WrapToolbar.
+  Alex Henrie, Wine 3c5e9cf70d1e
+- comctl32/comboex: Don't pass a NULL string to the CBEN_ENDEDIT notif.
+  Vishnunithyasoundhar S, Wine 4b2e49fb5a9d
+- comctl32/tooltips: Implement TTM_ADJUSTRECT.
+  Zhiyi Zhang, Wine 99160c79aecb
+- comctl32: Fixed rebar behaviour when there's capture and no
+  Andrej Shadura, Wine Staging comctl32-rebar-capture/0001-comctl32-Fixed-rebar-behaviour-when-there-s-capture-.patch
+- comctl32: Animate support AVI msvc codex
+  Alistair Leslie-Hughes, Wine Staging comctl32_animate_avi/0001-comctl32-Animate-support-AVI-msvc-codex.patch
+- comctl32: Animate to support RLE8 codex
+  Alistair Leslie-Hughes, Wine Staging comctl32_animate_avi/0002-comctl32-Animate-to-support-RLE8-codex.patch
+- comctl32: Animate control doesn't support compressed AVI
+  Alistair Leslie-Hughes, Wine Staging comctl32_animate_avi/0003-comctl32-Animate-control-doesn-t-support-compressed-.patch
+- comctl32/treeview: Cycle all state images from custom image list when toggling checkboxes.
+  Piotr Pawłowski, Wine b7eb1189af77 (adapted)
+- comctl32/treeview: Implemented TVN_ITEMCHANGING and TVN_ITEMCHANGED.
+  Piotr Pawłowski, Wine 5de3c9e899d4 (adapted)
+- comctl32/tab: Use a clip region to protect the tab item background.
+  Zhiyi Zhang, Wine 4c1102c4fdf1 (adapted)
+- comctl32/toolbar: Add TOOLBAR_AutoSizeButtonWidth from LayoutToolbar as a separate function.
+  Ivan Ivlev, Wine b1e2b36844a8
+Scope: all programs.
+---
+diff --git a/dlls/comctl32/animate.c b/dlls/comctl32/animate.c
+index 436faf920..dacdf6eb7 100644
+--- a/dlls/comctl32/animate.c
++++ b/dlls/comctl32/animate.c
+@@ -39,14 +39,6 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(animate);
+ 
+-static struct {
+-    HMODULE	hModule;
+-    HIC         (WINAPI *fnICOpen)(DWORD, DWORD, UINT);
+-    LRESULT     (WINAPI *fnICClose)(HIC);
+-    LRESULT     (WINAPI *fnICSendMessage)(HIC, UINT, DWORD_PTR, DWORD_PTR);
+-    DWORD       (WINAPIV *fnICDecompress)(HIC,DWORD,LPBITMAPINFOHEADER,LPVOID,LPBITMAPINFOHEADER,LPVOID);
+-} fnIC;
+-
+ typedef struct
+ {
+    /* reference to input stream (file or resource) */
+@@ -182,6 +174,7 @@ static void ANIMATE_Free(ANIMATE_INFO *infoPtr)
+     {
+         ANIMATE_DoStop(infoPtr);
+         mmioClose(infoPtr->hMMio, 0);
++        infoPtr->hMMio = NULL;
+         if (infoPtr->hRes)
+         {
+             FreeResource(infoPtr->hRes);
+@@ -189,11 +182,6 @@ static void ANIMATE_Free(ANIMATE_INFO *infoPtr)
+         }
+         Free (infoPtr->lpIndex);
+         infoPtr->lpIndex = NULL;
+-        if (infoPtr->hic)
+-        {
+-            fnIC.fnICClose(infoPtr->hic);
+-            infoPtr->hic = 0;
+-        }
+         Free (infoPtr->inbih);
+         infoPtr->inbih = NULL;
+         Free (infoPtr->outbih);
+@@ -342,13 +330,6 @@ static BOOL ANIMATE_DrawFrame(ANIMATE_INFO *infoPtr, HDC hDC)
+     mmioSeek(infoPtr->hMMio, infoPtr->lpIndex[infoPtr->currFrame], SEEK_SET);
+     mmioRead(infoPtr->hMMio, infoPtr->indata, infoPtr->ash.dwSuggestedBufferSize);
+ 
+-    if (infoPtr->hic &&
+-	fnIC.fnICDecompress(infoPtr->hic, 0, infoPtr->inbih, infoPtr->indata,
+-		     infoPtr->outbih, infoPtr->outdata) != ICERR_OK) {
+-	WARN("Decompression error\n");
+-	return FALSE;
+-    }
+-
+     ANIMATE_PaintFrame(infoPtr, hDC);
+ 
+     if (infoPtr->currFrame++ >= infoPtr->nToFrame) {
+@@ -639,47 +620,20 @@ static BOOL ANIMATE_GetAviInfo(ANIMATE_INFO *infoPtr)
+ 
+ static BOOL ANIMATE_GetAviCodec(ANIMATE_INFO *infoPtr)
+ {
+-    DWORD	outSize;
+-
+     /* check uncompressed AVI */
+     if ((infoPtr->ash.fccHandler == mmioFOURCC('D', 'I', 'B', ' ')) ||
+        (infoPtr->ash.fccHandler == mmioFOURCC('R', 'L', 'E', ' ')) ||
++       (infoPtr->ash.fccHandler == mmioFOURCC('m', 's', 'v', 'c')) ||
++       (infoPtr->ash.fccHandler == mmioFOURCC('m', 'r', 'l', 'e')) ||
+        (infoPtr->ash.fccHandler == mmioFOURCC(0, 0, 0, 0)))
+     {
+         infoPtr->hic = 0;
+-	return TRUE;
+-    }
+-
+-    /* try to get a decompressor for that type */
+-    infoPtr->hic = fnIC.fnICOpen(ICTYPE_VIDEO, infoPtr->ash.fccHandler, ICMODE_DECOMPRESS);
+-    if (!infoPtr->hic) {
+-	WARN("Can't load codec for the file\n");
+-	return FALSE;
+-    }
+-
+-    outSize = fnIC.fnICSendMessage(infoPtr->hic, ICM_DECOMPRESS_GET_FORMAT,
+-			    (DWORD_PTR)infoPtr->inbih, 0L);
+-
+-    if (!(infoPtr->outbih = Alloc(outSize)))
+-        return FALSE;
+-
+-    if (fnIC.fnICSendMessage(infoPtr->hic, ICM_DECOMPRESS_GET_FORMAT,
+-		      (DWORD_PTR)infoPtr->inbih, (DWORD_PTR)infoPtr->outbih) != ICERR_OK) 
+-    {
+-	WARN("Can't get output BIH\n");
+-	return FALSE;
++        return TRUE;
+     }
+ 
+-    if (!(infoPtr->outdata = Alloc(infoPtr->outbih->biSizeImage)))
+-        return FALSE;
+-
+-    if (fnIC.fnICSendMessage(infoPtr->hic, ICM_DECOMPRESS_BEGIN,
+-		      (DWORD_PTR)infoPtr->inbih, (DWORD_PTR)infoPtr->outbih) != ICERR_OK) {
+-	WARN("Can't begin decompression\n");
+-	return FALSE;
+-    }
++    FIXME("Unsupported %s\n", debugstr_fourcc(infoPtr->ash.fccHandler));
+ 
+-    return TRUE;
++    return FALSE;
+ }
+ 
+ 
+@@ -693,7 +647,7 @@ static BOOL ANIMATE_OpenW(ANIMATE_INFO *infoPtr, HINSTANCE hInstance, LPWSTR lps
+     {
+ 	TRACE("Closing avi.\n");
+         /* installer of thebat! v1.62 requires FALSE here */
+-	return (infoPtr->hMMio != 0);
++	return FALSE;
+     }
+ 
+     if (!hInstance)
+@@ -788,17 +742,6 @@ static BOOL ANIMATE_Create(HWND hWnd, const CREATESTRUCTW *lpcs)
+ {
+     ANIMATE_INFO *infoPtr;
+ 
+-    if (!fnIC.hModule)
+-    {
+-	fnIC.hModule = LoadLibraryW(L"msvfw32.dll");
+-	if (!fnIC.hModule) return FALSE;
+-
+-	fnIC.fnICOpen        = (void*)GetProcAddress(fnIC.hModule, "ICOpen");
+-	fnIC.fnICClose       = (void*)GetProcAddress(fnIC.hModule, "ICClose");
+-	fnIC.fnICSendMessage = (void*)GetProcAddress(fnIC.hModule, "ICSendMessage");
+-	fnIC.fnICDecompress  = (void*)GetProcAddress(fnIC.hModule, "ICDecompress");
+-    }
+-
+     /* allocate memory for info structure */
+     infoPtr = Alloc(sizeof(*infoPtr));
+     if (!infoPtr) return FALSE;
+diff --git a/dlls/comctl32/comboex.c b/dlls/comctl32/comboex.c
+index 7765df893..6a1c25d0e 100644
+--- a/dlls/comctl32/comboex.c
++++ b/dlls/comctl32/comboex.c
+@@ -221,6 +221,9 @@ COMBOEX_NotifyItem (const COMBOEX_INFO *infoPtr, UINT code, NMCOMBOBOXEXW *hdr)
+ 
+ static INT COMBOEX_NotifyEndEdit (const COMBOEX_INFO *infoPtr, NMCBEENDEDITW *neew, LPCWSTR wstr)
+ {
++    /* Items with empty text have a NULL text pointer. */
++    if (!wstr) wstr = L"";
++
+     /* Change the Text item from Unicode to ANSI if necessary for NOTIFY */
+     if (infoPtr->NtfUnicode) {
+ 	lstrcpynW(neew->szText, wstr, CBEMAXSTRLEN);
+diff --git a/dlls/comctl32/commctrl.c b/dlls/comctl32/commctrl.c
+index 7c742377f..a39e7579a 100644
+--- a/dlls/comctl32/commctrl.c
++++ b/dlls/comctl32/commctrl.c
+@@ -3290,3 +3290,24 @@ BOOL COMCTL32_IsThemed(HWND hwnd)
+     return FALSE;
+ #endif
+ }
++
++HRGN set_control_clipping( HDC hdc, const RECT *rect )
++{
++    RECT rc = *rect;
++    HRGN hrgn = CreateRectRgn( 0, 0, 0, 0 );
++
++    if (GetClipRgn( hdc, hrgn ) != 1)
++    {
++        DeleteObject( hrgn );
++        hrgn = 0;
++    }
++    if (!yesterdesk_nt_external_shell() || GetMapMode(hdc) != MM_TEXT)
++        DPtoLP( hdc, (POINT *)&rc, 2 );
++    if (GetLayout( hdc ) & LAYOUT_RTL)  /* compensate for the shifting done by IntersectClipRect */
++    {
++        rc.left++;
++        rc.right++;
++    }
++    IntersectClipRect( hdc, rc.left, rc.top, rc.right, rc.bottom );
++    return hrgn;
++}
+diff --git a/dlls/comctl32/imagelist.c b/dlls/comctl32/imagelist.c
+index eca8cb457..9278d771f 100644
+--- a/dlls/comctl32/imagelist.c
++++ b/dlls/comctl32/imagelist.c
+@@ -722,6 +722,7 @@ ImageList_Copy (HIMAGELIST himlDst, INT iDst,	HIMAGELIST himlSrc,
+                       hdcBmp, 0, 0, SRCCOPY);
+ 
+         /* image */
++        SelectObject (hdcBmp, hbmTempImage);
+         BitBlt       (himlSrc->hdcImage, ptSrc.x, ptSrc.y, himlSrc->cx, himlSrc->cy,
+                       hdcBmp, 0, 0, SRCCOPY);
+         /* delete temporary bitmaps */
+diff --git a/dlls/comctl32/rebar.c b/dlls/comctl32/rebar.c
+index 1b6e276dd..486249f62 100644
+--- a/dlls/comctl32/rebar.c
++++ b/dlls/comctl32/rebar.c
+@@ -3134,7 +3134,15 @@ REBAR_MouseMove (REBAR_INFO *infoPtr, LPARAM lParam)
+         int yPtMove = (infoPtr->dwStyle & CCS_VERT ? ptMove.x : ptMove.y);
+ 
+         if (GetCapture() != infoPtr->hwndSelf)
+-            ERR("We are dragging but haven't got capture?!?\n");
++        {
++            if (infoPtr->fStatus & BEGIN_DRAG_ISSUED)
++            {
++                REBAR_Notify_NMREBAR (infoPtr, infoPtr->iGrabbedBand, RBN_ENDDRAG);
++                infoPtr->fStatus &= ~BEGIN_DRAG_ISSUED;
++            }
++            infoPtr->iGrabbedBand = -1;
++            return 0;
++        }
+ 
+         band = REBAR_GetBand(infoPtr, infoPtr->iGrabbedBand);
+ 
+diff --git a/dlls/comctl32/tab.c b/dlls/comctl32/tab.c
+index 35c1baa3b..bee4e973b 100644
+--- a/dlls/comctl32/tab.c
++++ b/dlls/comctl32/tab.c
+@@ -287,13 +287,16 @@ static LRESULT TAB_SetCurFocus (TAB_INFO *infoPtr, INT iItem)
+   TRACE("(%p %d)\n", infoPtr, iItem);
+ 
+   if (iItem < 0) {
+-      infoPtr->uFocus = -1;
+-      if (infoPtr->iSelected != -1) {
+-          infoPtr->iSelected = -1;
+-          TAB_SendSimpleNotify(infoPtr, TCN_SELCHANGE);
+-          TAB_InvalidateTabArea(infoPtr);
+-          if (!(infoPtr->dwStyle & TCS_BUTTONS))
+-            NotifyWinEvent(EVENT_OBJECT_SELECTION, infoPtr->hwnd, OBJID_CLIENT, 0);
++      if (!(infoPtr->dwStyle & TCS_BUTTONS))
++      {
++          infoPtr->uFocus = -1;
++          if (infoPtr->iSelected != -1) {
++              infoPtr->iSelected = -1;
++              TAB_SendSimpleNotify(infoPtr, TCN_SELCHANGE);
++              TAB_InvalidateTabArea(infoPtr);
++              if (!(infoPtr->dwStyle & TCS_BUTTONS))
++                NotifyWinEvent(EVENT_OBJECT_SELECTION, infoPtr->hwnd, OBJID_CLIENT, 0);
++          }
+       }
+   }
+   else if (iItem < infoPtr->uNumItem) {
+@@ -316,21 +319,24 @@ static LRESULT TAB_SetCurFocus (TAB_INFO *infoPtr, INT iItem)
+         TAB_SendSimpleNotify(infoPtr, TCN_FOCUSCHANGE);
+         NotifyWinEvent(EVENT_OBJECT_FOCUS, infoPtr->hwnd, OBJID_CLIENT, iItem + 1);
+       }
+-    } else {
+-      INT oldFocus = infoPtr->uFocus;
+-      if (infoPtr->iSelected != iItem || oldFocus == -1 ) {
+-        infoPtr->uFocus = iItem;
+-        if (oldFocus != -1) {
+-          if (!TAB_SendSimpleNotify(infoPtr, TCN_SELCHANGING))  {
+-            infoPtr->iSelected = iItem;
+-            TAB_SendSimpleNotify(infoPtr, TCN_SELCHANGE);
+-          }
+-          else
+-            infoPtr->iSelected = iItem;
+-          TAB_EnsureSelectionVisible(infoPtr);
+-          TAB_InvalidateTabArea(infoPtr);
+-          NotifyWinEvent(EVENT_OBJECT_SELECTION, infoPtr->hwnd, OBJID_CLIENT, iItem + 1);
++    }
++    else
++    {
++      infoPtr->uFocus = iItem;
++      if (infoPtr->iSelected != iItem)
++      {
++        if (infoPtr->iSelected != -1)
++          TAB_GetItem(infoPtr, infoPtr->iSelected)->dwState &= ~TCIS_BUTTONPRESSED;
++        TAB_GetItem(infoPtr, iItem)->dwState |= TCIS_BUTTONPRESSED;
++        if (!TAB_SendSimpleNotify(infoPtr, TCN_SELCHANGING))  {
++          infoPtr->iSelected = iItem;
++          TAB_SendSimpleNotify(infoPtr, TCN_SELCHANGE);
+         }
++        else
++          infoPtr->iSelected = iItem;
++        TAB_EnsureSelectionVisible(infoPtr);
++        TAB_InvalidateTabArea(infoPtr);
++        NotifyWinEvent(EVENT_OBJECT_SELECTION, infoPtr->hwnd, OBJID_CLIENT, iItem + 1);
+       }
+     }
+   }
+@@ -1720,13 +1726,10 @@ TAB_DrawItemInterior(const TAB_INFO *infoPtr, HDC hdc, INT iItem, RECT *drawRect
+   if ((infoPtr->dwStyle & TCS_OWNERDRAWFIXED) && IsWindow(infoPtr->hwndNotify))
+   {
+     DRAWITEMSTRUCT dis;
++    RECT clipRect;
++    HRGN hrgn;
+     UINT id;
+ 
+-    drawRect->top += 2;
+-    drawRect->right -= 1;
+-    if ( iItem == infoPtr->iSelected )
+-        InflateRect(drawRect, -1, 0);
+-
+     id = (UINT)GetWindowLongPtrW( infoPtr->hwnd, GWLP_ID );
+ 
+     /* fill DRAWITEMSTRUCT */
+@@ -1754,8 +1757,17 @@ TAB_DrawItemInterior(const TAB_INFO *infoPtr, HDC hdc, INT iItem, RECT *drawRect
+         memcpy(&dis.itemData, (ULONG_PTR*)TAB_GetItem(infoPtr, iItem)->extra, 4);
+     }
+ 
++    /* Avoid overwriting the background */
++    SetRect( &clipRect, drawRect->left, drawRect->top + 2, drawRect->right - 1, drawRect->bottom );
++    if ( iItem == infoPtr->iSelected )
++        InflateRect( &clipRect, -1, 0 );
++    hrgn = set_control_clipping( hdc, &clipRect );
++
+     /* draw notification */
+     SendMessageW( infoPtr->hwndNotify, WM_DRAWITEM, id, (LPARAM)&dis );
++
++    SelectClipRgn( hdc, hrgn );
++    if (hrgn) DeleteObject( hrgn );
+   }
+   else
+   {
+diff --git a/dlls/comctl32/toolbar.c b/dlls/comctl32/toolbar.c
+index 3826b18d4..3d67c8305 100644
+--- a/dlls/comctl32/toolbar.c
++++ b/dlls/comctl32/toolbar.c
+@@ -235,6 +235,7 @@ typedef enum
+ 
+ static LRESULT TOOLBAR_DoEraseBackground(TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam);
+ static BOOL TOOLBAR_GetButtonInfo(const TOOLBAR_INFO *infoPtr, NMTOOLBARW *nmtb);
++static int TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr);
+ static BOOL TOOLBAR_IsButtonRemovable(const TOOLBAR_INFO *infoPtr, int iItem, const CUSTOMBUTTON *btnInfo);
+ static HIMAGELIST TOOLBAR_GetImageList(const PIMLENTRY *pies, INT cies, INT id);
+ static PIMLENTRY TOOLBAR_GetImageListEntry(const PIMLENTRY *pies, INT cies, INT id);
+@@ -248,6 +249,7 @@ static void TOOLBAR_TooltipAddTool(const TOOLBAR_INFO *infoPtr, const TBUTTON_IN
+ static void TOOLBAR_TooltipSetRect(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *button);
+ static LRESULT TOOLBAR_SetButtonInfo(TOOLBAR_INFO *infoPtr, INT Id,
+                                      const TBBUTTONINFOW *lptbbi, BOOL isW);
++static int TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr);
+ 
+ 
+ static inline int default_top_margin(const TOOLBAR_INFO *infoPtr)
+@@ -1414,6 +1416,8 @@ TOOLBAR_WrapToolbar(TOOLBAR_INFO *infoPtr)
+ 	else if ((btnPtr[i].fsStyle & BTNS_SEP) &&
+             !(infoPtr->dwStyle & CCS_VERT))
+             cx = (btnPtr[i].iBitmap > 0) ? btnPtr[i].iBitmap : SEPARATOR_WIDTH;
++	else if (btnPtr[i].fsStyle & BTNS_AUTOSIZE)
++	    cx = TOOLBAR_AutoSizeButtonWidth(infoPtr, btnPtr + i);
+ 	else
+ 	    cx = infoPtr->nButtonWidth;
+ 
+@@ -1447,10 +1451,10 @@ TOOLBAR_WrapToolbar(TOOLBAR_INFO *infoPtr)
+ 	    /* 	If the current button is a separator and not hidden,  */
+ 	    /*	go to the next until it reaches a non separator.      */
+ 	    /*	Wrap the last separator if it is before a button.     */
+-	    while( ( ((btnPtr[i].fsStyle & BTNS_SEP) &&
++	    while( i < infoPtr->nNumButtons &&
++	           ( ((btnPtr[i].fsStyle & BTNS_SEP) &&
+ 		      !(btnPtr[i].fsStyle & BTNS_DROPDOWN)) ||
+-		     (btnPtr[i].fsState & TBSTATE_HIDDEN) ) &&
+-			i < infoPtr->nNumButtons )
++		     (btnPtr[i].fsState & TBSTATE_HIDDEN) ) )
+ 	    {
+ 		i++;
+ 		bFound = TRUE;
+@@ -1687,6 +1691,25 @@ static inline SIZE TOOLBAR_MeasureButton(const TOOLBAR_INFO *infoPtr, SIZE sizeS
+     return sizeButton;
+ }
+ 
++static int
++TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr)
++{
++    SIZE sz, sizeButton;
++    HDC hdc;
++    HFONT hOldFont;
++    BOOL validBitmapIndex, validImageList;
++
++    hdc = GetDC(infoPtr->hwndSelf);
++    hOldFont = SelectObject(hdc, infoPtr->hFont);
++    validBitmapIndex = TOOLBAR_IsValidBitmapIndex(infoPtr, btnPtr->iBitmap);
++    validImageList = TOOLBAR_IsValidImageList(infoPtr, 0);
++    TOOLBAR_MeasureString(infoPtr, btnPtr, hdc, &sz);
++    SelectObject(hdc, hOldFont);
++    ReleaseDC(infoPtr->hwndSelf, hdc);
++    sizeButton = TOOLBAR_MeasureButton(infoPtr, sz, validBitmapIndex, validImageList);
++
++    return sizeButton.cx;
++}
+ 
+ /***********************************************************************
+ * 		TOOLBAR_CalcToolbar
+@@ -1727,11 +1750,9 @@ static void
+ TOOLBAR_LayoutToolbar(TOOLBAR_INFO *infoPtr)
+ {
+     TBUTTON_INFO *btnPtr;
+-    SIZE sizeButton;
+     INT i, nRows, nSepRows;
+     INT x, y, cx, cy;
+     BOOL bWrap;
+-    BOOL validImageList = TOOLBAR_IsValidImageList(infoPtr, 0);
+ 
+     TOOLBAR_WrapToolbar(infoPtr);
+ 
+@@ -1777,24 +1798,7 @@ TOOLBAR_LayoutToolbar(TOOLBAR_INFO *infoPtr)
+             if (btnPtr->cx)
+               cx = btnPtr->cx;
+             else if (btnPtr->fsStyle & BTNS_AUTOSIZE)
+-            {
+-              SIZE sz;
+-	      HDC hdc;
+-	      HFONT hOldFont;
+-
+-	      hdc = GetDC (infoPtr->hwndSelf);
+-	      hOldFont = SelectObject (hdc, infoPtr->hFont);
+-
+-              TOOLBAR_MeasureString(infoPtr, btnPtr, hdc, &sz);
+-
+-	      SelectObject (hdc, hOldFont);
+-	      ReleaseDC (infoPtr->hwndSelf, hdc);
+-
+-              sizeButton = TOOLBAR_MeasureButton(infoPtr, sz,
+-                  TOOLBAR_IsValidBitmapIndex(infoPtr, infoPtr->buttons[i].iBitmap),
+-                  validImageList);
+-              cx = sizeButton.cx;
+-            }
++              cx = TOOLBAR_AutoSizeButtonWidth(infoPtr, btnPtr);
+             else
+ 	      cx = infoPtr->nButtonWidth;
+ 
+diff --git a/dlls/comctl32/tooltips.c b/dlls/comctl32/tooltips.c
+index b7215cd89..72687c278 100644
+--- a/dlls/comctl32/tooltips.c
++++ b/dlls/comctl32/tooltips.c
+@@ -32,7 +32,6 @@
+  *   - Animation.
+  *   - Links.
+  *   - Messages:
+- *     o TTM_ADJUSTRECT
+  *     o TTM_GETTITLEA
+  *     o TTM_GETTTILEW
+  *     o TTM_POPUP
+@@ -1134,6 +1133,32 @@ TOOLTIPS_AddToolT (TOOLTIPS_INFO *infoPtr, const TTTOOLINFOW *ti, BOOL isW)
+     return TRUE;
+ }
+ 
++/* When is_text is TRUE, calculate a window rect from a text rect.
++ * When is_text is FALSE, calculate a text rect from a window rect. */
++static LRESULT
++TOOLTIPS_AdjustRect(TOOLTIPS_INFO *infoPtr, BOOL is_text, RECT *rect)
++{
++    int sign, margin;
++
++    TRACE("hwnd = %p, is_text = %d, rect = %s\n", infoPtr->hwndSelf, is_text, wine_dbgstr_rect(rect));
++
++    if (!rect)
++        return FALSE;
++
++    sign = is_text ? 1 : -1;
++    if ((GetWindowLongW(infoPtr->hwndSelf, GWL_STYLE) & TTS_BALLOON) || infoPtr->pszTitle)
++        margin = BALLOON_TEXT_MARGIN;
++    else
++        margin = NORMAL_TEXT_MARGIN;
++
++    /* TODO: v6 doesn't use rcMargin when handling TTM_ADJUSTRECT */
++    rect->left -= sign * (margin + infoPtr->rcMargin.left);
++    rect->top -= sign * (margin + infoPtr->rcMargin.top);
++    rect->right += sign * (margin + infoPtr->rcMargin.right);
++    rect->bottom += sign * (margin + infoPtr->rcMargin.bottom);
++    return TRUE;
++}
++
+ static void TOOLTIPS_ResetSubclass (const TTTOOL_INFO *toolPtr)
+ {
+     /* Reset subclassing data. */
+@@ -2132,6 +2157,9 @@ TOOLTIPS_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+ 	case TTM_ADDTOOLW:
+ 	    return TOOLTIPS_AddToolT (infoPtr, (LPTTTOOLINFOW)lParam, uMsg == TTM_ADDTOOLW);
+ 
++        case TTM_ADJUSTRECT:
++            return TOOLTIPS_AdjustRect (infoPtr, (BOOL)wParam, (RECT *)lParam);
++
+ 	case TTM_DELTOOLA:
+ 	case TTM_DELTOOLW:
+ 	    return TOOLTIPS_DelToolT (infoPtr, (LPTOOLINFOW)lParam,
+diff --git a/dlls/comctl32/treeview.c b/dlls/comctl32/treeview.c
+index 8262104f9..6bc3720d7 100644
+--- a/dlls/comctl32/treeview.c
++++ b/dlls/comctl32/treeview.c
+@@ -519,6 +519,29 @@ TREEVIEW_SendRealNotify(const TREEVIEW_INFO *infoPtr, UINT code, NMHDR *hdr)
+     return SendMessageW(infoPtr->hwndNotify, WM_NOTIFY, hdr->idFrom, (LPARAM)hdr);
+ }
+ 
++/* Changes the state of an item unless the parent refuses. */
++static BOOL TREEVIEW_ChangeItemState(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item, UINT state)
++{
++#if __WINE_COMCTL32_VERSION == 6
++    HWND hwnd = infoPtr->hwnd;
++    NMTVITEMCHANGE change = {0};
++
++    if (item->state == state) return TRUE;
++    change.uChanged = TVIF_STATE;
++    change.hItem = item;
++    change.uStateOld = item->state;
++    change.uStateNew = state;
++    change.lParam = item->lParam;
++    if (TREEVIEW_SendRealNotify(infoPtr, TVN_ITEMCHANGINGW, &change.hdr) || !IsWindow(hwnd)) return FALSE;
++    item->state = state;
++    TREEVIEW_SendRealNotify(infoPtr, TVN_ITEMCHANGEDW, &change.hdr);
++    return IsWindow(hwnd);
++#else
++    item->state = state;
++    return TRUE;
++#endif
++}
++
+ /*
+  * Returns TRUE if the TREEVIEW is still valid after the notify.
+  * The notification result is stored in *result if non-NULL.
+@@ -1216,8 +1239,7 @@ TREEVIEW_DoSetItemT(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item,
+     {
+ 	TRACE("prevstate 0x%x, state 0x%x, mask 0x%x\n", item->state, tvItem->state,
+ 	      tvItem->stateMask);
+-	item->state &= ~tvItem->stateMask;
+-	item->state |= (tvItem->state & tvItem->stateMask);
++	TREEVIEW_ChangeItemState(infoPtr, item, (item->state & ~tvItem->stateMask) | (tvItem->state & tvItem->stateMask));
+     }
+ 
+     if (tvItem->mask & TVIF_STATEEX)
+@@ -2358,19 +2380,18 @@ TREEVIEW_ToggleItemState(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
+ {
+     if (infoPtr->dwStyle & TVS_CHECKBOXES)
+     {
+-	static const unsigned int state_table[] = { 0, 2, 1 };
+ 	NMTVSTATEIMAGECHANGING changing;
+ 	NMTVITEMCHANGE change;
+ 	HWND hwnd = infoPtr->hwnd;
+ 	UINT old_state = item->state;
+ 
+-	unsigned int state, old;
++	unsigned int state, old, count = infoPtr->himlState ? ImageList_GetImageCount(infoPtr->himlState) : 0;
+ 
+ 	old = state = STATEIMAGEINDEX(item->state);
+ 	TRACE("state: 0x%x\n", state);
+ 
+-	if (state < 3)
+-	    state = state_table[state];
++	/* goes through all images but the first */
++	if (state && ++state >= max(count, 3)) state = 1;
+ 
+ 	memset(&changing, 0, sizeof(changing));
+ 	changing.hti = item;
+@@ -2700,7 +2721,7 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
+      */
+ 
+     /* Don't paint item's text if it's being edited */
+-    if (!infoPtr->hwndEdit || (infoPtr->selectedItem != item))
++    if (!infoPtr->hwndEdit || (infoPtr->editItem != item))
+     {
+ 	if (item->pszText)
+ 	{
+@@ -4359,9 +4380,14 @@ TREEVIEW_LButtonDown(TREEVIEW_INFO *infoPtr, LPARAM lParam)
+ 
+         if (do_focus)
+         {
+-            infoPtr->focusedItem = ht.hItem;
+             TREEVIEW_InvalidateItem(infoPtr, infoPtr->focusedItem);
+-            TREEVIEW_InvalidateItem(infoPtr, infoPtr->selectedItem);
++            if (infoPtr->focusedItem != ht.hItem)
++            {
++                infoPtr->focusedItem = ht.hItem;
++                TREEVIEW_InvalidateItem(infoPtr, infoPtr->focusedItem);
++            }
++            if (infoPtr->focusedItem != infoPtr->selectedItem)
++                TREEVIEW_InvalidateItem(infoPtr, infoPtr->selectedItem);
+         }
+     }
+ 
+@@ -4591,6 +4617,7 @@ static LRESULT
+ TREEVIEW_DoSelectItem(TREEVIEW_INFO *infoPtr, INT action, HTREEITEM newSelect,
+ 		      INT cause)
+ {
++    HWND hwnd = infoPtr->hwnd;
+     TREEVIEW_ITEM *prevSelect;
+ 
+     assert(newSelect == NULL || TREEVIEW_ValidItem(infoPtr, newSelect));
+@@ -4625,10 +4652,11 @@ TREEVIEW_DoSelectItem(TREEVIEW_INFO *infoPtr, INT action, HTREEITEM newSelect,
+ 					newSelect))
+ 	    return FALSE;
+ 
+-	if (prevSelect)
+-	    prevSelect->state &= ~TVIS_SELECTED;
+-	if (newSelect)
+-	    newSelect->state |= TVIS_SELECTED;
++	if (!prevSelect || TREEVIEW_ChangeItemState(infoPtr, prevSelect, prevSelect->state & ~TVIS_SELECTED))
++	{
++	    if (newSelect) TREEVIEW_ChangeItemState(infoPtr, newSelect, newSelect->state | TVIS_SELECTED);
++	}
++	if (!IsWindow(hwnd)) return FALSE;
+ 
+ 	infoPtr->selectedItem = newSelect;
+ 

@@ -1,0 +1,274 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] ole32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- ole32: Relax COM initialization check in RegisterDragDrop.
+  Akihiro Sagawa, Wine 0996e5c271eb
+- ole32: Implement IStorage::MoveElementTo() for stream element.
+  Dmitry Timoshkov, Wine 9f6f2d274366
+- ole32: Add support for writing VT_BOOL properties.
+  Haoyang Chen, Wine ce28d07d0bb4
+- ole32: Fix offset update in propertystorage_read_scalar.
+  Esme Povirk, Wine a50748f6bac2
+- ole32: Handle failures in StgStreamImpl_CopyTo.
+  Esme Povirk, Wine e42cc6697529
+- ole32: Use common error path.
+  Esme Povirk, Wine b7bf171ee7e1
+- ole32: Check for read past end of stream.
+  Esme Povirk, Wine de7152e0a120
+- ole32: Fix DoDragDrop uninitialized error code.
+  Tobiasz Laskowski, Wine 01599743e203
+- ole32: Avoid flushing storage on failed open.
+  Arsenii Litvinov, Wine 4b6832c74120
+Scope: all programs.
+---
+diff --git a/dlls/ole32/compobj_private.h b/dlls/ole32/compobj_private.h
+index 0708a3d77..f21c0ea09 100644
+--- a/dlls/ole32/compobj_private.h
++++ b/dlls/ole32/compobj_private.h
+@@ -89,11 +89,6 @@ static inline struct oletls *COM_CurrentInfo(void)
+     return NtCurrentTeb()->ReservedForOle;
+ }
+ 
+-static inline struct apartment * COM_CurrentApt(void)
+-{  
+-    return COM_CurrentInfo()->apt;
+-}
+-
+ #define CHARS_IN_GUID 39 /* including NULL */
+ 
+ /* from dlldata.c */
+diff --git a/dlls/ole32/ole2.c b/dlls/ole32/ole2.c
+index b37b5b0e3..c18a46a31 100644
+--- a/dlls/ole32/ole2.c
++++ b/dlls/ole32/ole2.c
+@@ -50,6 +50,9 @@
+ WINE_DEFAULT_DEBUG_CHANNEL(ole);
+ WINE_DECLARE_DEBUG_CHANNEL(accel);
+ 
++/* Combase exports */
++BOOL WINAPI InternalIsProcessInitialized(void);
++
+ /******************************************************************************
+  * These are static/global variables and internal data structures that the
+  * OLE module uses to maintain its state.
+@@ -544,9 +547,9 @@ HRESULT WINAPI RegisterDragDrop(HWND hwnd, LPDROPTARGET pDropTarget)
+ 
+   TRACE("(%p,%p)\n", hwnd, pDropTarget);
+ 
+-  if (!COM_CurrentApt())
++  if (!COM_CurrentInfo()->ole_inits)
+   {
+-    ERR("COM not initialized\n");
++    ERR("OleInitialize not called\n");
+     return E_OUTOFMEMORY;
+   }
+ 
+@@ -559,6 +562,12 @@ HRESULT WINAPI RegisterDragDrop(HWND hwnd, LPDROPTARGET pDropTarget)
+     return DRAGDROP_E_INVALIDHWND;
+   }
+ 
++  if (!InternalIsProcessInitialized())
++  {
++    ERR("COM not initialized\n");
++    return CO_E_NOTINITIALIZED;
++  }
++
+   /* block register for other processes windows */
+   GetWindowThreadProcessId(hwnd, &pid);
+   if (pid != GetCurrentProcessId())
+@@ -737,6 +746,9 @@ HRESULT WINAPI DoDragDrop (
+ 
+   TRACE("%p, %p, %#lx, %p.\n", pDataObject, pDropSource, dwOKEffect, pdwEffect);
+ 
++  if (!COM_CurrentInfo()->ole_inits)
++      return CO_E_NOTINITIALIZED;
++
+   if (!pDataObject || !pDropSource || !pdwEffect)
+       return E_INVALIDARG;
+ 
+diff --git a/dlls/ole32/stg_prop.c b/dlls/ole32/stg_prop.c
+index 0fe8ecc18..2c4515679 100644
+--- a/dlls/ole32/stg_prop.c
++++ b/dlls/ole32/stg_prop.c
+@@ -1441,12 +1441,12 @@ static HRESULT propertystorage_read_scalar(PROPVARIANT *prop, const struct read_
+                 if (codepage == CP_UNICODE)
+                 {
+                     hr = buffer_read_len(buffer, *offset, prop->bstrVal, count);
+-                    offset += ALIGNED_LENGTH(count, sizeof(DWORD) - 1);
++                    *offset += ALIGNED_LENGTH(count, sizeof(DWORD) - 1);
+                 }
+                 else
+                 {
+                     MultiByteToWideChar(codepage, 0, (LPCSTR)(buffer->data + *offset), count, prop->bstrVal, wcount);
+-                    offset += ALIGNED_LENGTH(wcount, sizeof(DWORD) - 1);
++                    *offset += ALIGNED_LENGTH(wcount, sizeof(DWORD) - 1);
+                 }
+ 
+                 prop->bstrVal[wcount - 1] = '\0';
+@@ -2342,6 +2342,13 @@ static HRESULT PropertyStorage_WritePropertyToStream(PropertyStorage_impl *This,
+         bytesWritten = count + sizeof(DWORD);
+         break;
+     }
++    case VT_BOOL:
++    {
++        hr = IStream_Write(This->stm, &var->boolVal, sizeof(var->boolVal),
++         &count);
++        bytesWritten = count;
++        break;
++    }
+     case VT_FILETIME:
+     {
+         FILETIME temp;
+diff --git a/dlls/ole32/stg_stream.c b/dlls/ole32/stg_stream.c
+index 25ead2c7c..aae778232 100644
+--- a/dlls/ole32/stg_stream.c
++++ b/dlls/ole32/stg_stream.c
+@@ -420,11 +420,15 @@ static HRESULT WINAPI StgStreamImpl_CopyTo(
+     else
+       copySize = cb.LowPart;
+ 
+-    IStream_Read(iface, tmpBuffer, copySize, &bytesRead);
++    hr = IStream_Read(iface, tmpBuffer, copySize, &bytesRead);
++    if (FAILED(hr))
++        break;
+ 
+     totalBytesRead.QuadPart += bytesRead;
+ 
+-    IStream_Write(pstm, tmpBuffer, bytesRead, &bytesWritten);
++    hr = IStream_Write(pstm, tmpBuffer, bytesRead, &bytesWritten);
++    if (FAILED(hr))
++        break;
+ 
+     totalBytesWritten.QuadPart += bytesWritten;
+ 
+diff --git a/dlls/ole32/storage32.c b/dlls/ole32/storage32.c
+index c1633e603..1285ea825 100644
+--- a/dlls/ole32/storage32.c
++++ b/dlls/ole32/storage32.c
+@@ -2378,16 +2378,57 @@ static HRESULT WINAPI StorageBaseImpl_CopyTo(
+ /*************************************************************************
+  * MoveElementTo (IStorage)
+  */
+-static HRESULT WINAPI StorageBaseImpl_MoveElementTo(
+-  IStorage*     iface,
+-  const OLECHAR *pwcsName,   /* [string][in] */
+-  IStorage      *pstgDest,   /* [unique][in] */
+-  const OLECHAR *pwcsNewName,/* [string][in] */
+-  DWORD           grfFlags)    /* [in] */
++static HRESULT WINAPI StorageBaseImpl_MoveElementTo(IStorage *iface,
++        const OLECHAR *name, IStorage *dest, const OLECHAR *new_name, DWORD mode)
+ {
+-  FIXME("%p, %s, %p, %s, %#lx: stub\n", iface, debugstr_w(pwcsName), pstgDest,
+-      debugstr_w(pwcsNewName), grfFlags);
+-  return E_NOTIMPL;
++    IStream *src, *dst;
++    HRESULT hr;
++    DWORD create_mode;
++
++    TRACE("%p, %s, %p, %s, %#lx\n", iface, debugstr_w(name), dest, debugstr_w(new_name), mode);
++
++    if (mode != STGMOVE_COPY && mode != STGMOVE_MOVE)
++        return STG_E_INVALIDFLAG;
++
++    if (!name || !new_name)
++        return STG_E_INVALIDNAME;
++
++    if (!dest)
++        return STG_E_INVALIDPOINTER;
++
++    if (iface == dest) /* FIXME */
++        return STG_E_ACCESSDENIED;
++
++    create_mode = STGM_WRITE | STGM_SHARE_EXCLUSIVE;
++    create_mode |= (mode == STGMOVE_MOVE) ? STGM_FAILIFTHERE : STGM_CREATE;
++
++    /* FIXME: Handle STGTY_STORAGE */
++    hr = IStorage_OpenStream(iface, name, NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &src);
++    if (hr == S_OK)
++    {
++        STATSTG stat;
++
++        hr = IStream_Stat(src, &stat, STATFLAG_NONAME);
++        if (hr != S_OK)
++        {
++            IStream_Release(src);
++            return hr;
++        }
++
++        hr = IStorage_CreateStream(dest, new_name, create_mode, 0, 0, &dst);
++        if (hr == S_OK)
++        {
++            hr = IStream_CopyTo(src, dst, stat.cbSize, NULL, NULL);
++            IStream_Release(dst);
++        }
++
++        IStream_Release(src);
++    }
++
++    if (hr == S_OK && mode == STGMOVE_MOVE)
++        hr = IStorage_DestroyElement(iface, name);
++
++    return hr;
+ }
+ 
+ /*************************************************************************
+@@ -4396,7 +4437,7 @@ static HRESULT StorageImpl_StreamReadAt(StorageBaseImpl *base, DirRef index,
+   hr = StorageImpl_ReadDirEntry(This, index, &data);
+   if (FAILED(hr)) return hr;
+ 
+-  if (data.size.QuadPart == 0)
++  if (data.size.QuadPart == 0 || offset.QuadPart >= data.size.QuadPart)
+   {
+     *bytesRead = 0;
+     return S_OK;
+@@ -5223,7 +5264,8 @@ static void StorageImpl_Destroy(StorageBaseImpl* iface)
+   int i;
+   TRACE("(%p)\n", This);
+ 
+-  StorageImpl_Flush(iface);
++  if (This->initialized)
++    StorageImpl_Flush(iface);
+ 
+   StorageImpl_Invalidate(iface);
+ 
+@@ -5379,6 +5421,7 @@ static HRESULT StorageImpl_Construct(
+   }
+   else
+   {
++    This->initialized = TRUE;
+     StorageImpl_Flush(&This->base);
+     *result = This;
+   }
+@@ -8819,11 +8862,13 @@ HRESULT WINAPI StgOpenStorage(
+   if (grfMode & STGM_PRIORITY)
+   {
+     if (grfMode & (STGM_TRANSACTED|STGM_SIMPLE|STGM_NOSCRATCH|STGM_NOSNAPSHOT))
+-      return STG_E_INVALIDFLAG;
+-    if (grfMode & STGM_DELETEONRELEASE)
+-      return STG_E_INVALIDFUNCTION;
+-    if(STGM_ACCESS_MODE(grfMode) != STGM_READ)
+-      return STG_E_INVALIDFLAG;
++      hr = STG_E_INVALIDFLAG;
++    else if (grfMode & STGM_DELETEONRELEASE)
++      hr = STG_E_INVALIDFUNCTION;
++    else if (STGM_ACCESS_MODE(grfMode) != STGM_READ)
++      hr = STG_E_INVALIDFLAG;
++    if (FAILED(hr))
++      goto end;
+     grfMode &= ~0xf0; /* remove the existing sharing mode */
+     grfMode |= STGM_SHARE_DENY_NONE;
+   }
+diff --git a/dlls/ole32/storage32.h b/dlls/ole32/storage32.h
+index dd4b89ace..0aa6379f9 100644
+--- a/dlls/ole32/storage32.h
++++ b/dlls/ole32/storage32.h
+@@ -371,6 +371,7 @@ void StorageBaseImpl_RemoveStream(StorageBaseImpl * stg, StgStreamImpl * strm);
+ struct StorageImpl
+ {
+   struct StorageBaseImpl base;
++  BOOL initialized;
+ 
+   /*
+    * File header

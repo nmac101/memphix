@@ -1,0 +1,341 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] riched20: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- riched20: Fix crash when copying text.
+  Piotr Caban, Wine bb4ef1fbf7d8
+- riched20: Implement EM_LINELENGTH with wParam==-1.
+  Rose Hellsing, Wine d2344e042eba
+- riched20: Properly capture \pntext content.
+  Rose Hellsing, Wine 44054259cf33
+- riched20: Fix reversal of "objlock" and "objupdate" in rtfKey.
+  Alex Henrie, Wine 72b4a96df5f4
+- riched20: Fix logging of wNumberingTab in ME_DumpParaStyleToBuf.
+  Alex Henrie, Wine 2e053468fb2d
+- riched20: Correct always-true condition in ME_AppendToHGLOBAL.
+  Alex Henrie, Wine fe2e89827a4b
+- riched20: Implement IRichEditOle::ImportDataObject
+  Damjan Jovanovic, Wine Staging richedit20-ImportDataObject/0001-riched20-Implement-IRichEditOle-ImportDataObject.patch
+Scope: all programs.
+---
+diff --git a/dlls/riched20/clipboard.c b/dlls/riched20/clipboard.c
+index 65d317b6b..5725b8174 100644
+--- a/dlls/riched20/clipboard.c
++++ b/dlls/riched20/clipboard.c
+@@ -370,7 +370,7 @@ static DWORD CALLBACK ME_AppendToHGLOBAL(DWORD_PTR dwCookie, LPBYTE lpBuff, LONG
+     BYTE *pDest;
+ 
+     nMaxSize = GlobalSize(pData->hData);
+-    if (pData->nLength+cb+1 >= cb) {
++    if (pData->nLength+cb+1 >= nMaxSize) {
+         /* round up to 2^17 */
+         int nNewSize = (((nMaxSize+cb+1)|0x1FFFF)+1) & 0xFFFE0000;
+         pData->hData = GlobalReAlloc(pData->hData, nNewSize, GMEM_MOVEABLE);
+diff --git a/dlls/riched20/editor.c b/dlls/riched20/editor.c
+index a4d378e07..c09057058 100644
+--- a/dlls/riched20/editor.c
++++ b/dlls/riched20/editor.c
+@@ -1521,6 +1521,61 @@ static void ME_RTFReadParnumGroup( RTF_Info *info )
+     RTFRouteToken( info );     /* feed "}" back to router */
+ }
+ 
++static void ME_RTFReadPntextGroup( RTF_Info *info )
++{
++    int level = 1;
++    WCHAR buf[256];
++    int buf_len = 0;
++
++    ME_DestroyString( info->pntext );
++    info->pntext = NULL;
++
++    for (;;)
++    {
++        RTFGetToken( info );
++
++        if (info->rtfClass == rtfEOF)
++            return;
++
++        if (RTFCheckCM( info, rtfGroup, rtfBeginGroup ))
++        {
++            level++;
++            continue;
++        }
++
++        if (RTFCheckCM( info, rtfGroup, rtfEndGroup ))
++        {
++            level--;
++            if (level == 0) break;
++            continue;
++        }
++
++        if (buf_len >= ARRAY_SIZE(buf) - 1)
++            continue;
++
++        if (info->rtfClass == rtfText)
++        {
++            buf[buf_len++] = (WCHAR)(unsigned char)info->rtfMajor;
++        }
++        else if (info->rtfClass == rtfControl && info->rtfMajor == rtfSpecialChar)
++        {
++            switch (info->rtfMinor)
++            {
++            case rtfTab:        buf[buf_len++] = '\t'; break;
++            case rtfBullet:     buf[buf_len++] = 0x2022; break;
++            case rtfNoBrkSpace: buf[buf_len++] = 0x00A0; break;
++            case rtfNoBrkHyphen:buf[buf_len++] = 0x2011; break;
++            case rtfOptDest:
++            default: break;
++            }
++        }
++    }
++
++    info->pntext = ME_MakeStringN( buf, buf_len );
++
++    RTFRouteToken( info );
++}
++
+ static void ME_RTFReadHook(RTF_Info *info)
+ {
+   switch(info->rtfClass)
+@@ -1678,6 +1733,7 @@ static LRESULT ME_StreamIn(ME_TextEditor *editor, DWORD format, EDITSTREAM *stre
+       RTFSetDestinationCallback(&parser, rtfPict, ME_RTFReadPictGroup);
+       RTFSetDestinationCallback(&parser, rtfObject, ME_RTFReadObjectGroup);
+       RTFSetDestinationCallback(&parser, rtfParNumbering, ME_RTFReadParnumGroup);
++      RTFSetDestinationCallback(&parser, rtfParNumText, ME_RTFReadPntextGroup);
+       if (!parser.editor->bEmulateVersion10) /* v4.1 */
+       {
+         RTFSetDestinationCallback(&parser, rtfNoNestTables, RTFSkipGroup);
+@@ -3907,13 +3963,31 @@ LRESULT editor_handle_message( ME_TextEditor *editor, UINT msg, WPARAM wParam,
+     int start_ofs, end_ofs;
+     ME_Cursor cursor;
+ 
+-    if (wParam > ME_GetTextLength(editor))
+-      return 0;
+     if (wParam == -1)
+     {
+-      FIXME("EM_LINELENGTH: returning number of unselected characters on lines with selection unsupported.\n");
+-      return 0;
++      LONG from, to;
++      int line_start, line_end, line_len, result;
++
++      ME_GetSelectionOfs( editor, &from, &to );
++
++      cursor_from_char_ofs( editor, from, &cursor );
++      row = row_from_cursor( &cursor );
++      row_first_cursor( row, &cursor );
++      line_start = ME_GetCursorOfs( &cursor );
++
++      cursor_from_char_ofs( editor, to, &cursor );
++      row = row_from_cursor( &cursor );
++      row_first_cursor( row, &cursor );
++      line_end = ME_GetCursorOfs( &cursor );
++      row_end_cursor( row, &cursor, FALSE );
++      line_len = ME_GetCursorOfs( &cursor ) - line_end;
++
++      result = (from - line_start) + (line_end + line_len - to);
++      TRACE( "EM_LINELENGTH(-1): sel=%ld..%ld result=%d\n", from, to, result );
++      return result;
+     }
++    if (wParam > ME_GetTextLength(editor))
++      return 0;
+     cursor_from_char_ofs( editor, wParam, &cursor );
+     row = row_from_cursor( &cursor );
+     row_first_cursor( row, &cursor );
+diff --git a/dlls/riched20/para.c b/dlls/riched20/para.c
+index 2c9e28921..89c4a7275 100644
+--- a/dlls/riched20/para.c
++++ b/dlls/riched20/para.c
+@@ -836,7 +836,7 @@ void ME_DumpParaStyleToBuf(const PARAFORMAT2 *pFmt, char buf[2048])
+   DUMP(PFM_SHADING,        "Shading Style:",     "%u", wShadingStyle);
+   DUMP(PFM_NUMBERINGSTART, "Numbering Start:",   "%u", wNumberingStart);
+   DUMP(PFM_NUMBERINGSTYLE, "Numbering Style:",   "0x%x", wNumberingStyle);
+-  DUMP(PFM_NUMBERINGTAB,   "Numbering Tab:",     "%u", wNumberingStyle);
++  DUMP(PFM_NUMBERINGTAB,   "Numbering Tab:",     "%u", wNumberingTab);
+   DUMP(PFM_BORDER,         "Border Space:",      "%u", wBorderSpace);
+   DUMP(PFM_BORDER,         "Border Width:",      "%u", wBorderWidth);
+   DUMP(PFM_BORDER,         "Borders:",           "%u", wBorders);
+diff --git a/dlls/riched20/reader.c b/dlls/riched20/reader.c
+index 95360d8b9..ebf90305f 100644
+--- a/dlls/riched20/reader.c
++++ b/dlls/riched20/reader.c
+@@ -150,6 +150,7 @@ RTFDestroy(RTF_Info *info)
+ 	}
+ 	RTFDestroyAttrs(info);
+ 	free(info->cpOutputBuffer);
++        ME_DestroyString( info->pntext );
+         while (info->tableDef)
+         {
+                 RTFTable *tableDef = info->tableDef;
+@@ -252,6 +253,7 @@ void RTFInit(RTF_Info *info)
+         info->nestingLevel = 0;
+         info->canInheritInTbl = FALSE;
+         info->borderType = 0;
++        info->pntext = NULL;
+ 
+         memset(&info->fmt, 0, sizeof(info->fmt));
+         info->fmt.cbSize = sizeof(info->fmt);
+@@ -1971,8 +1973,8 @@ static RTFKey	rtfKey[] =
+ 	{ rtfObjAttr,	rtfObjICEmb,		"objicemb",	0 },
+ 
+ 	{ rtfObjAttr,	rtfObjLinkSelf,		"linkself",	0 },
+-	{ rtfObjAttr,	rtfObjLock,		"objupdate",	0 },
+-	{ rtfObjAttr,	rtfObjUpdate,		"objlock",	0 },
++	{ rtfObjAttr,	rtfObjLock,		"objlock",	0 },
++	{ rtfObjAttr,	rtfObjUpdate,		"objupdate",	0 },
+ 
+ 	{ rtfObjAttr,	rtfObjHt,		"objh",		0 },
+ 	{ rtfObjAttr,	rtfObjWid,		"objw",		0 },
+@@ -2498,13 +2500,42 @@ static void SpecialChar (RTF_Info *info)
+ 	case rtfPage:
+ 	case rtfSect:
+ 	case rtfPar:
++        {
++                ME_Paragraph *para;
+                 RTFFlushOutputBuffer(info);
++                if ((info->fmt.dwMask & PFM_NUMBERING) && !info->pntext)
++                    info->fmt.wNumbering = 0;
++
++                if (info->pntext && info->pntext->nLen &&
++                    info->pntext->szData[info->pntext->nLen - 1] == '\t')
++                {
++                    info->pntext->szData[--info->pntext->nLen] = 0;
++                    if ((info->fmt.dwMask & PFM_NUMBERINGTAB) &&
++                        info->fmt.wNumberingTab == 0)
++                        info->fmt.wNumberingTab = lDefaultTab;
++                }
++
+                 editor_set_selection_para_fmt( info->editor, &info->fmt );
++                para = info->editor->pCursors[0].para;
+                 memset(&info->fmt, 0, sizeof(info->fmt));
+                 info->fmt.cbSize = sizeof(info->fmt);
+ 		RTFPutUnicodeChar (info, '\r');
+ 		if (info->editor->bEmulateVersion10) RTFPutUnicodeChar (info, '\n');
++
++                if (info->pntext)
++                {
++                    if (info->pntext->nLen && para->fmt.wNumbering)
++                    {
++                        para_num_clear( &para->para_num );
++                        para->para_num.text = info->pntext;
++                        info->pntext = NULL;
++                        para_mark_rewrap( info->editor, para );
++                    }
++                    ME_DestroyString( info->pntext );
++                    info->pntext = NULL;
++                }
+ 		break;
++        }
+ 	case rtfNoBrkSpace:
+ 		RTFPutUnicodeChar (info, 0x00A0);
+ 		break;
+diff --git a/dlls/riched20/richole.c b/dlls/riched20/richole.c
+index 51ae41d2f..5771c97cd 100644
+--- a/dlls/riched20/richole.c
++++ b/dlls/riched20/richole.c
+@@ -1345,13 +1345,76 @@ IRichEditOle_fnHandsOffStorage(IRichEditOle *iface, LONG iob)
+     return E_NOTIMPL;
+ }
+ 
++static HRESULT import_dataobject(struct text_services *services, LPDATAOBJECT lpdataobj, CLIPFORMAT cf)
++{
++    HRESULT hr;
++    IDataObject *dataobject;
++    FORMATETC fmtetc;
++    STGMEDIUM medium;
++
++    if (lpdataobj != NULL)
++        dataobject = lpdataobj;
++    else
++    {
++        hr = OleGetClipboard(&dataobject);
++        if (FAILED(hr))
++            return hr;
++    }
++
++    fmtetc.cfFormat = cf;
++    fmtetc.ptd = NULL;
++    fmtetc.dwAspect = DVASPECT_CONTENT;
++    fmtetc.lindex = -1;
++    fmtetc.tymed = TYMED_HGLOBAL;
++    hr = IDataObject_GetData(dataobject, &fmtetc, &medium);
++    if (SUCCEEDED(hr))
++    {
++        void *text = GlobalLock(medium.hGlobal);
++        if (text != NULL)
++        {
++            SETTEXTEX settextex;
++            settextex.flags = ST_KEEPUNDO | ST_SELECTION;
++            settextex.codepage = CP_ACP;
++            if (cf == CF_UNICODETEXT)
++                settextex.codepage = CP_UNICODE;
++            hr = ITextServices_TxSendMessage(&services->ITextServices_iface, EM_SETTEXTEX, (WPARAM)&settextex, (LPARAM)text, NULL);
++            GlobalUnlock(medium.hGlobal);
++        }
++        else
++            hr = E_OUTOFMEMORY;
++        ReleaseStgMedium(&medium);
++    }
++
++    if (lpdataobj == NULL)
++        IDataObject_Release(dataobject);
++    return hr;
++}
++
+ static HRESULT WINAPI
+ IRichEditOle_fnImportDataObject(IRichEditOle *iface, LPDATAOBJECT lpdataobj,
+                CLIPFORMAT cf, HGLOBAL hMetaPict)
+ {
++    CLIPFORMAT cfRTF;
++    HRESULT hr;
+     struct text_services *services = impl_from_IRichEditOle( iface );
+-    FIXME("stub %p\n", services);
+-    return E_NOTIMPL;
++    TRACE("(%p, %p, %hu, %p)\n", services, lpdataobj, cf, hMetaPict);
++
++    cfRTF = RegisterClipboardFormatA("Rich Text Format");
++    if (cf == cfRTF)
++        hr = import_dataobject(services, lpdataobj, cf);
++    else if (cf == CF_TEXT || cf == CF_UNICODETEXT)
++        hr = import_dataobject(services, lpdataobj, cf);
++    else if (cf == 0)
++    {
++        hr = import_dataobject(services, lpdataobj, cfRTF);
++        if (hr == DV_E_FORMATETC)
++            hr = import_dataobject(services, lpdataobj, CF_UNICODETEXT);
++        if (hr == DV_E_FORMATETC)
++            hr = import_dataobject(services, lpdataobj, CF_TEXT);
++    }
++    else
++        hr = DV_E_FORMATETC;
++    return hr;
+ }
+ 
+ static HRESULT WINAPI
+diff --git a/dlls/riched20/rtf.h b/dlls/riched20/rtf.h
+index f2d446ac5..69deb28ea 100644
+--- a/dlls/riched20/rtf.h
++++ b/dlls/riched20/rtf.h
+@@ -1175,6 +1175,7 @@ struct _RTF_Info {
+     int borderType; /* value corresponds to the RTFBorder constants. */
+ 
+     PARAFORMAT2 fmt; /* Accumulated para fmt for current paragraph. */
++    ME_String *pntext; /* Explicit paragraph number text from \pntext destination. */
+ };
+ 
+ 
+diff --git a/dlls/riched20/writer.c b/dlls/riched20/writer.c
+index 70d5290b0..58449d114 100644
+--- a/dlls/riched20/writer.c
++++ b/dlls/riched20/writer.c
+@@ -686,8 +686,8 @@ static BOOL stream_out_para_props( ME_TextEditor *editor, ME_OutStream *pStream,
+             /* Word bar tab (vertical bar). Handled below */
+             break;
+         }
+-        if (fmt->rgxTabs[i] >> 28 <= 5)
+-          strcat(props, leader[fmt->rgxTabs[i] >> 28]);
++        if ((ULONG)fmt->rgxTabs[i] >> 28 <= 5)
++          strcat(props, leader[(ULONG)fmt->rgxTabs[i] >> 28]);
+         sprintf(props+strlen(props), "\\tx%ld", fmt->rgxTabs[i]&0x00FFFFFF);
+       }
+     }

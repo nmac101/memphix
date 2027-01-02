@@ -1,0 +1,399 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] user32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- user32: Respect WS_MAXIMIZEBOX of the MDI child being activated.
+  Dmitry Timoshkov, Wine 120891d01426
+- win32u: Support OBJID_CLASSNAMEIDX in scrollbar controls.
+  Esme Povirk, Wine 5dc69b99db76
+- winex11.drv: Use hwnd_drop instead of hwnd in x11drv_dnd_drop_event.
+  Bernhard Übelacker, Wine e0d2ddb409c9
+- user32: Fix lastSlash handling in TEXT_PathEllipsify.
+  Maotong Zhang, Wine 5909e9070f2f
+- user32: Release drop target at the end of drag_drop_drop and drag_drop_leave.
+  Zhou Zhang, Wine 8ca473d0c6aa
+- user32/listbox: Handle out-of-bounds SETTOPINDEX.
+  Tobiasz Laskowski, Wine 2f66b17d51de
+- user32/listbox: Fix SetRedraw top item handling.
+  Tobiasz Laskowski, Wine d17375387248
+- user32: Fix some length overflows in init_class_name(_ansi).
+  Rémi Bernon, Wine 48740ec2745c
+- user32: Correct the number of bytes that CharToOemBuffW writes.
+  Alex Henrie, Wine 8ab37b5ee30c
+- user32: Avoid 64-bit value truncation of dialog return values.
+  Abdullah Ahmed, Wine cd3e9ba0a76a
+- user32: Handle space in symbol charset (0xf020) in DrawTextExW().
+  Paul Gofman, Wine a337a4427ddf
+- user32: Do not initialize dialog info for every window passed
+  Dmitry Timoshkov, Wine Staging user32-DM_SETDEFID/0001-user32-Do-not-initialize-dialog-info-for-every-windo.patch
+- user32: Use root dialog for DM_SETDEFID/DM_GETDEFID in
+  Dmitry Timoshkov, Wine Staging user32-DM_SETDEFID/0002-user32-Use-root-dialog-for-DM_SETDEFID-DM_GETDEFID-i.patch
+- user32: Fix handling of invert_y in DrawTextExW.
+  Sebastian Lackner, Wine Staging user32-DrawTextExW/0001-user32-Fix-handling-of-invert_y-in-DrawTextExW.patch (adapted)
+Scope: all programs.
+---
+diff --git a/dlls/user32/class.c b/dlls/user32/class.c
+index 3cf066432..344155ad8 100644
+--- a/dlls/user32/class.c
++++ b/dlls/user32/class.c
+@@ -108,7 +108,8 @@ void init_class_name_ansi( UNICODE_STRING *str, const char *name )
+     else
+     {
+         UINT len = MultiByteToWideChar( CP_ACP, 0, name, -1, str->Buffer, str->MaximumLength / sizeof(WCHAR) );
+-        str->Length = (len - 1) * sizeof(WCHAR);
++        if (len && !str->Buffer[len - 1]) len--;
++        str->Length = len * sizeof(WCHAR);
+     }
+ }
+ 
+@@ -122,7 +123,7 @@ void init_class_name( UNICODE_STRING *str, const WCHAR *name )
+     else
+     {
+         str->Length = min( str->MaximumLength, wcslen( name ) * sizeof(WCHAR) );
+-        memcpy( str->Buffer, name, str->Length + sizeof(WCHAR) );
++        memcpy( str->Buffer, name, min( str->MaximumLength, str->Length + sizeof(WCHAR) ) );
+     }
+ }
+ 
+diff --git a/dlls/user32/clipboard.c b/dlls/user32/clipboard.c
+index f2b6ac924..4a05d40dc 100644
+--- a/dlls/user32/clipboard.c
++++ b/dlls/user32/clipboard.c
+@@ -1158,7 +1158,14 @@ void drag_drop_leave(void)
+ 
+     TRACE("DND Operation canceled\n");
+ 
+-    if ((object = get_data_object( TRUE ))) IDataObject_Release( &object->IDataObject_iface );
++    if (!(object = get_data_object( TRUE ))) return;
++    if (object->drop_target)
++    {
++        IDropTarget_DragLeave( object->drop_target );
++        IDropTarget_Release( object->drop_target );
++        object->drop_target = NULL;
++    }
++    IDataObject_Release( &object->IDataObject_iface );
+ }
+ 
+ DWORD drag_drop_drag( HWND hwnd, POINT point, DWORD effect )
+@@ -1276,8 +1283,6 @@ DWORD drag_drop_drop( HWND hwnd )
+     {
+         HRESULT hr = IDropTarget_DragLeave( object->drop_target );
+         if (FAILED(hr)) WARN( "IDropTarget_DragLeave returned %#lx\n", hr );
+-        IDropTarget_Release( object->drop_target );
+-        object->drop_target = NULL;
+     }
+ 
+     if (drop_file)
+@@ -1295,17 +1300,23 @@ DWORD drag_drop_drop( HWND hwnd )
+             RECT rect;
+ 
+             drop->pt = object->target_pos;
+-            drop->fNC = !ScreenToClient( hwnd, &drop->pt ) || !GetClientRect( hwnd, &rect ) || !PtInRect( &rect, drop->pt );
+-            TRACE( "Sending WM_DROPFILES: hwnd %p, pt %s, fNC %u, files %p (%s)\n", hwnd,
++            drop->fNC = !ScreenToClient( hwnd_drop, &drop->pt ) || !GetClientRect( hwnd_drop, &rect ) || !PtInRect( &rect, drop->pt );
++            TRACE( "Sending WM_DROPFILES: hwnd_drop %p, pt %s, fNC %u, files %p (%s)\n", hwnd_drop,
+                    wine_dbgstr_point( &drop->pt), drop->fNC, files, debugstr_w(files) );
+             GlobalUnlock( medium.hGlobal );
+ 
+-            PostMessageW( hwnd, WM_DROPFILES, (WPARAM)medium.hGlobal, 0 );
++            PostMessageW( hwnd_drop, WM_DROPFILES, (WPARAM)medium.hGlobal, 0 );
+             accept = 1;
+             effect = DROPEFFECT_COPY;
+         }
+     }
+ 
++     if (object->drop_target)
++    {
++        IDropTarget_Release( object->drop_target );
++        object->drop_target = NULL;
++    }
++
+     TRACE("effectRequested(0x%lx) accept(%d) performed(0x%lx) at x(%ld),y(%ld)\n",
+           object->target_effect, accept, effect, object->target_pos.x, object->target_pos.y);
+ 
+diff --git a/dlls/user32/controls.h b/dlls/user32/controls.h
+index 8699f6caa..f37054726 100644
+--- a/dlls/user32/controls.h
++++ b/dlls/user32/controls.h
+@@ -65,7 +65,7 @@ struct wow_handlers32
+     HWND    (*get_win_handle)(HWND);
+     WNDPROC (*alloc_winproc)(WNDPROC,BOOL);
+     struct tagDIALOGINFO *(*get_dialog_info)(HWND,BOOL);
+-    INT     (*dialog_box_loop)(HWND,HWND);
++    INT_PTR (*dialog_box_loop)(HWND,HWND);
+ };
+ 
+ extern struct wow_handlers16 wow_handlers;
+@@ -144,14 +144,14 @@ typedef struct tagDIALOGINFO
+     HMENU     hMenu;       /* Dialog menu */
+     UINT      xBaseUnit;   /* Dialog units (depends on the font) */
+     UINT      yBaseUnit;
+-    INT       idResult;    /* EndDialog() result / default pushbutton ID */
++    INT_PTR   idResult;    /* EndDialog() result / default pushbutton ID */
+     UINT      flags;       /* EndDialog() called for this dialog */
+ } DIALOGINFO;
+ 
+ #define DF_END  0x0001
+ 
+ extern DIALOGINFO *DIALOG_get_info( HWND hwnd, BOOL create );
+-extern INT DIALOG_DoDialogBox( HWND hwnd, HWND owner );
++extern INT_PTR DIALOG_DoDialogBox( HWND hwnd, HWND owner );
+ 
+ HRGN set_control_clipping( HDC hdc, const RECT *rect );
+ 
+diff --git a/dlls/user32/defdlg.c b/dlls/user32/defdlg.c
+index fd1a8d10f..c7d96c339 100644
+--- a/dlls/user32/defdlg.c
++++ b/dlls/user32/defdlg.c
+@@ -209,6 +209,25 @@ static void DEFDLG_Reposition( HWND hwnd )
+ }
+ 
+ 
++static HWND root_dialog(HWND hwnd)
++{
++    while ((GetWindowLongA(hwnd, GWL_EXSTYLE) & WS_EX_CONTROLPARENT) &&
++           (GetWindowLongA(hwnd, GWL_STYLE) & (WS_CHILD|WS_POPUP)) == WS_CHILD)
++    {
++        HWND parent = GetParent(hwnd);
++
++        if (!DIALOG_get_info(parent, FALSE))
++            break;
++
++        hwnd = parent;
++
++        if (!(GetWindowLongA(hwnd, GWL_STYLE) & DS_CONTROL))
++            break;
++    }
++
++    return hwnd;
++}
++
+ /***********************************************************************
+  *           DEFDLG_Proc
+  *
+@@ -260,11 +279,17 @@ static LRESULT DEFDLG_Proc( HWND hwnd, UINT msg, WPARAM wParam,
+             return 0;
+ 
+         case DM_SETDEFID:
++            hwnd = root_dialog( hwnd );
++            dlgInfo = DIALOG_get_info( hwnd, FALSE );
++
+             if (dlgInfo && !(dlgInfo->flags & DF_END))
+                 DEFDLG_SetDefId( hwnd, dlgInfo, wParam );
+             return 1;
+ 
+         case DM_GETDEFID:
++            hwnd = root_dialog( hwnd );
++            dlgInfo = DIALOG_get_info( hwnd, FALSE );
++
+             if (dlgInfo && !(dlgInfo->flags & DF_END))
+             {
+                 HWND hwndDefId;
+@@ -350,7 +375,7 @@ static LRESULT USER_DefDlgProcA( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
+     LRESULT result;
+ 
+     /* Perform DIALOGINFO initialization if not done */
+-    if(!(dlgInfo = DIALOG_get_info( hwnd, TRUE ))) return 0;
++    if (!(dlgInfo = DIALOG_get_info( hwnd, msg == WM_NCCREATE ))) return 0;
+ 
+     SetWindowLongPtrW( hwnd, DWLP_MSGRESULT, 0 );
+ 
+@@ -403,7 +428,7 @@ static LRESULT USER_DefDlgProcW( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
+     LRESULT result;
+ 
+     /* Perform DIALOGINFO initialization if not done */
+-    if(!(dlgInfo = DIALOG_get_info( hwnd, TRUE ))) return 0;
++    if (!(dlgInfo = DIALOG_get_info( hwnd, msg == WM_NCCREATE ))) return 0;
+ 
+     SetWindowLongPtrW( hwnd, DWLP_MSGRESULT, 0 );
+     result = WINPROC_CallDlgProcW( hwnd, msg, wParam, lParam );
+diff --git a/dlls/user32/dialog.c b/dlls/user32/dialog.c
+index 3d7284101..f84b70bd1 100644
+--- a/dlls/user32/dialog.c
++++ b/dlls/user32/dialog.c
+@@ -193,7 +193,7 @@ static const WORD *DIALOG_GetControl32( const WORD *p, DLG_CONTROL_INFO *info,
+ static BOOL DIALOG_CreateControls32( HWND hwnd, LPCSTR template, const DLG_TEMPLATE *dlgTemplate,
+                                      HINSTANCE hInst, BOOL unicode )
+ {
+-    DIALOGINFO *dlgInfo = DIALOG_get_info( hwnd, TRUE );
++    DIALOGINFO *dlgInfo = DIALOG_get_info( hwnd, FALSE );
+     DLG_CONTROL_INFO info;
+     HWND hwndCtrl, hwndDefButton = 0;
+     INT items = dlgTemplate->nbItems;
+@@ -793,11 +793,11 @@ HWND WINAPI CreateDialogIndirectParamW( HINSTANCE hInst, LPCDLGTEMPLATEW dlgTemp
+ /***********************************************************************
+  *           DIALOG_DoDialogBox
+  */
+-INT DIALOG_DoDialogBox( HWND hwnd, HWND owner )
++INT_PTR DIALOG_DoDialogBox( HWND hwnd, HWND owner )
+ {
+     DIALOGINFO * dlgInfo;
+     MSG msg;
+-    INT retval;
++    INT_PTR retval;
+     BOOL bFirstEmpty;
+ 
+     if (!(dlgInfo = DIALOG_get_info( hwnd, FALSE ))) return -1;
+diff --git a/dlls/user32/listbox.c b/dlls/user32/listbox.c
+index ebaa4f140..70eabc2b6 100644
+--- a/dlls/user32/listbox.c
++++ b/dlls/user32/listbox.c
+@@ -728,10 +728,7 @@ static void LISTBOX_SetRedraw( LB_DESCR *descr, BOOL on )
+         {     /* page was changed while setredraw false, refresh automatically */
+             NtUserInvalidateRect(descr->self, NULL, TRUE);
+             if ((descr->top_item + descr->page_size) > descr->nb_items)
+-            {      /* reset top of page if less than number of items/page */
+-                descr->top_item = descr->nb_items - descr->page_size;
+-                if (descr->top_item < 0) descr->top_item = 0;
+-            }
++                descr->top_item = LISTBOX_GetMaxTopIndex(descr);
+             descr->style &= ~LBS_DISPLAYCHANGED;
+         }
+         LISTBOX_UpdateScroll( descr );
+@@ -2869,6 +2866,8 @@ LRESULT ListBoxWndProc_common( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
+         return descr->focus_item;
+ 
+     case LB_SETTOPINDEX:
++        if (((INT)wParam < 0) || ((INT)wParam >= descr->nb_items))
++            return LB_ERR;
+         return LISTBOX_SetTopItem( descr, wParam, TRUE );
+ 
+     case LB_SETCOLUMNWIDTH:
+diff --git a/dlls/user32/lstr.c b/dlls/user32/lstr.c
+index a5a906a90..c1bb42df2 100644
+--- a/dlls/user32/lstr.c
++++ b/dlls/user32/lstr.c
+@@ -89,7 +89,7 @@ BOOL WINAPI CharToOemBuffA( LPCSTR s, LPSTR d, DWORD len )
+ BOOL WINAPI CharToOemBuffW( LPCWSTR s, LPSTR d, DWORD len )
+ {
+     if (!s || !d) return FALSE;
+-    WideCharToMultiByte( CP_OEMCP, 0, s, len, d, len, NULL, NULL );
++    WideCharToMultiByte( CP_OEMCP, 0, s, len, d, len * 2, "_", NULL );
+     return TRUE;
+ }
+ 
+diff --git a/dlls/user32/mdi.c b/dlls/user32/mdi.c
+index 11c7f9808..d19990fbd 100644
+--- a/dlls/user32/mdi.c
++++ b/dlls/user32/mdi.c
+@@ -469,7 +469,7 @@ static void MDI_SwitchActiveChild( MDICLIENTINFO *ci, HWND hwndTo, BOOL activate
+     {
+         BOOL was_zoomed = IsZoomed(hwndPrev);
+ 
+-        if (was_zoomed)
++        if (was_zoomed && (GetWindowLongW( hwndTo, GWL_STYLE ) & WS_MAXIMIZEBOX))
+         {
+             /* restore old MDI child */
+             SendMessageW( hwndPrev, WM_SETREDRAW, FALSE, 0 );
+diff --git a/dlls/user32/scroll.c b/dlls/user32/scroll.c
+index e5cb68816..77b143463 100644
+--- a/dlls/user32/scroll.c
++++ b/dlls/user32/scroll.c
+@@ -270,6 +270,7 @@ LRESULT WINAPI USER_ScrollBarProc( HWND hwnd, UINT message, WPARAM wParam, LPARA
+     case WM_KEYDOWN:
+     case WM_KEYUP:
+     case WM_ENABLE:
++    case WM_GETOBJECT:
+     case WM_LBUTTONDBLCLK:
+     case WM_LBUTTONDOWN:
+     case WM_LBUTTONUP:
+diff --git a/dlls/user32/text.c b/dlls/user32/text.c
+index 31d185d42..7d688931d 100644
+--- a/dlls/user32/text.c
++++ b/dlls/user32/text.c
+@@ -84,6 +84,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(text);
+ #define LF     10
+ #define CR     13
+ #define SPACE  32
++#define SYMBOL_SPACE 0xf020
+ #define PREFIX 38
+ #define ALPHA_PREFIX 30 /* Win16: Alphabet prefix */
+ #define KANA_PREFIX  31 /* Win16: Katakana prefix */
+@@ -248,7 +249,7 @@ static void TEXT_PathEllipsify (HDC hdc, WCHAR *str, unsigned int max_len,
+     lastBkSlash  = wcsrchr (str, BACK_SLASH);
+     lastFwdSlash = wcsrchr (str, FORWARD_SLASH);
+     lastSlash = lastBkSlash > lastFwdSlash ? lastBkSlash : lastFwdSlash;
+-    if (!lastSlash) lastSlash = str;
++    if (!lastSlash) lastSlash = str + *len_str;
+     len_trailing = *len_str - (lastSlash - str);
+ 
+     /* overlap-safe movement to the right */
+@@ -425,16 +426,18 @@ static void TEXT_WordBreak (HDC hdc, WCHAR *str, unsigned int max_str,
+     word_fits = TRUE;
+     if (!chars_fit)
+         word_fits = FALSE;
+-    else if (sla[i].fSoftBreak) /* chars_fit < *len_str so this is valid */
++    else if (sla[i].fSoftBreak || *p == SYMBOL_SPACE) /* chars_fit < *len_str so this is valid */
+     {
+          /* the word just fitted */
+         p--;
+     }
+     else
+     {
+-        while (i > 0 && !sla[(--i)+1].fWhiteSpace) p--;
++        /* keep SYMBOL_SPACE on the same line if it fits */
++        while (i > 0 && !(sla[i--].fWhiteSpace || p[-1] == SYMBOL_SPACE ))
++            p--;
+         p--;
+-        word_fits = (i != 0 || sla[i+1].fWhiteSpace );
++        word_fits = (i != 0 || sla[i+1].fWhiteSpace);
+     }
+ 
+     /* If there was one. */
+@@ -978,6 +981,15 @@ INT WINAPI DrawTextExW( HDC hdc, LPWSTR str, INT i_count,
+     if (dtp && dtp->cbSize != sizeof(DRAWTEXTPARAMS))
+         return 0;
+ 
++    if (GetGraphicsMode(hdc) == GM_COMPATIBLE)
++    {
++        SIZE window_ext, viewport_ext;
++        GetWindowExtEx(hdc, &window_ext);
++        GetViewportExtEx(hdc, &viewport_ext);
++        if ((window_ext.cy > 0) != (viewport_ext.cy > 0))
++            invert_y = TRUE;
++    }
++
+     if (count == -1)
+     {
+         count = lstrlenW(str);
+@@ -987,7 +999,7 @@ INT WINAPI DrawTextExW( HDC hdc, LPWSTR str, INT i_count,
+             {
+                 rect->right = rect->left;
+                 if( flags & DT_SINGLELINE)
+-                    rect->bottom = rect->top + lh;
++                    rect->bottom = rect->top + (invert_y ? -lh : lh);
+                 else
+                     rect->bottom = rect->top;
+             }
+@@ -995,15 +1007,6 @@ INT WINAPI DrawTextExW( HDC hdc, LPWSTR str, INT i_count,
+         }
+     }
+ 
+-    if (GetGraphicsMode(hdc) == GM_COMPATIBLE)
+-    {
+-        SIZE window_ext, viewport_ext;
+-        GetWindowExtEx(hdc, &window_ext);
+-        GetViewportExtEx(hdc, &viewport_ext);
+-        if ((window_ext.cy > 0) != (viewport_ext.cy > 0))
+-            invert_y = TRUE;
+-    }
+-
+     if (dtp)
+     {
+         lmargin = dtp->iLeftMargin;
+@@ -1058,11 +1061,11 @@ INT WINAPI DrawTextExW( HDC hdc, LPWSTR str, INT i_count,
+ 	    if (flags & DT_VCENTER)
+             {
+                 if (yesterdesk_nt_external_shell())
+-                    y = rect->top + (rect->bottom - rect->top - size.cy) / 2;
++                    y = rect->top + (rect->bottom - rect->top + (invert_y ? size.cy : -size.cy)) / 2;
+                 else
+-                    y = rect->top + (rect->bottom - rect->top) / 2 - size.cy / 2;
++                    y = rect->top + (rect->bottom - rect->top) / 2 + (invert_y ? size.cy / 2 : -size.cy / 2);
+             }
+-	    else if (flags & DT_BOTTOM) y = rect->bottom - size.cy;
++	    else if (flags & DT_BOTTOM) y = rect->bottom - (invert_y ? 0 : size.cy);
+         }
+ 
+ 	if (!(flags & DT_CALCRECT))

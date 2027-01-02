@@ -1,0 +1,49 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] uxtheme: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- uxtheme: Fix parsing negative integers.
+  Zhiyi Zhang, Wine be8fe5d69d1a
+- uxtheme: Don't repaint the window itself in DrawThemeParentBackground.
+  Alexandre Julliard, Wine 6737c00857b0 (adapted)
+Scope: all programs.
+---
+diff --git a/dlls/uxtheme/draw.c b/dlls/uxtheme/draw.c
+index 29ba168de..04777df21 100644
+--- a/dlls/uxtheme/draw.c
++++ b/dlls/uxtheme/draw.c
+@@ -183,7 +183,7 @@ static UINT draw_parent_background(HWND hwnd, HDC hdc, const RECT *prc, BOOL win
+     if (external_shell_taskbar_background(hwnd, hdc, prc)) return 0;
+     hParent = GetParent(hwnd);
+     if(!hParent)
+-        hParent = hwnd;
++        return S_OK;
+     if(prc) {
+         clip = CreateRectRgn(0,0,1,1);
+         hasClip = GetClipRgn(hdc, clip);
+diff --git a/dlls/uxtheme/msstyles.c b/dlls/uxtheme/msstyles.c
+index d11d2f8af..db2cd4ef1 100644
+--- a/dlls/uxtheme/msstyles.c
++++ b/dlls/uxtheme/msstyles.c
+@@ -1775,14 +1775,15 @@ static BOOL MSSTYLES_GetNextLong(LPCWSTR lpStringStart, LPCWSTR lpStringEnd, LPC
+     LONG total = 0;
+     BOOL gotNeg = FALSE;
+ 
+-    while(cur < lpStringEnd && (*cur < '0' || *cur > '9' || *cur == '-')) cur++;
++    while(cur < lpStringEnd && !(*cur >= '0' && *cur <= '9'))
++    {
++        if (*cur == '-')
++            gotNeg = TRUE;
++        cur++;
++    }
+     if(cur >= lpStringEnd) {
+         return FALSE;
+     }
+-    if(*cur == '-') {
+-        cur++;
+-        gotNeg = TRUE;
+-    }
+     while(cur < lpStringEnd && (*cur >= '0' && *cur <= '9')) {
+         total = total * 10 + (*cur - '0');
+         cur++;

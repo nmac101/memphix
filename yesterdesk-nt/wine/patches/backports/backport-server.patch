@@ -1,0 +1,49 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] server: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- server: Fix returned status for NtUnlockFile on unlocked range.
+  Alexandre Julliard, Wine 93939c065914
+- server: Fix freeing unlinked windows.
+  Nikolay Sivov, Wine 63f8091369cf
+Scope: all programs.
+---
+diff --git a/server/fd.c b/server/fd.c
+index b63f7239b..7fd515d6d 100644
+--- a/server/fd.c
++++ b/server/fd.c
+@@ -1596,7 +1596,7 @@ void unlock_fd( struct fd *fd, file_pos_t start, file_pos_t count )
+             return;
+         }
+     }
+-    set_error( STATUS_FILE_LOCK_CONFLICT );
++    set_error( STATUS_RANGE_NOT_LOCKED );
+ }
+ 
+ 
+diff --git a/server/request_trace.h b/server/request_trace.h
+index 0c18ebfbc..db724643f 100644
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -4653,6 +4653,7 @@ static const struct
+     { "PROCESS_IN_JOB",              STATUS_PROCESS_IN_JOB },
+     { "PROCESS_IS_TERMINATING",      STATUS_PROCESS_IS_TERMINATING },
+     { "PROCESS_NOT_IN_JOB",          STATUS_PROCESS_NOT_IN_JOB },
++    { "RANGE_NOT_LOCKED",            STATUS_RANGE_NOT_LOCKED },
+     { "REPARSE_POINT_NOT_RESOLVED",  STATUS_REPARSE_POINT_NOT_RESOLVED },
+     { "SECTION_TOO_BIG",             STATUS_SECTION_TOO_BIG },
+     { "SEMAPHORE_LIMIT_EXCEEDED",    STATUS_SEMAPHORE_LIMIT_EXCEEDED },
+diff --git a/server/window.c b/server/window.c
+index cf063edde..003cb5da0 100644
+--- a/server/window.c
++++ b/server/window.c
+@@ -2303,7 +2303,7 @@ void free_window_handle( struct window *win )
+         else
+             send_notify_message( child->handle, WM_WINE_DESTROYWINDOW, 0, 0 );
+     }
+-    LIST_FOR_EACH_ENTRY_SAFE( child, next, &win->children, struct window, entry )
++    LIST_FOR_EACH_ENTRY_SAFE( child, next, &win->unlinked, struct window, entry )
+     {
+         if (!child->handle) continue;
+         if (!win->thread || !child->thread || win->thread == child->thread)

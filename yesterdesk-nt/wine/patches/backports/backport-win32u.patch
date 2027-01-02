@@ -1,0 +1,555 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] win32u: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- win32u: Ignore alpha channels for 32-bit DIB bitmaps.
+  Zhiyi Zhang, Wine 5aa9e20efebc
+- win32u: Fixed thread safety issues with NtUserRegistClassExWOW and NtUserUnregisterClass.
+  Yongjie Yao, Wine 27aad48fa80e
+- win32u: Fix deadlock when setting hdc_src to the window's self DC.
+  Zhao Yi, Wine 8bbb829c7241
+- win32u: Support OBJID_CLASSNAMEIDX in scrollbar controls.
+  Esme Povirk, Wine 5dc69b99db76
+- win32u: Fixed incorrect glyph outline size.
+  Kellen Kopp, Wine 66a1d04995a8
+- win32u: Always consider newly created shape updated in set_surface_shape().
+  Paul Gofman, Wine 4d6a6cd0368f
+- win32u: Fix signed coordinate extraction in drag_drop_call.
+  Zhengyong Chen, Wine e45f9ad9bdcf
+- win32u: Fix off-by-one in kbdus_tables.
+  Bernhard Übelacker, Wine 702e44767a8e
+- win32u: Fix get_locale_data() table entry lookup.
+  Matteo Bruni, Wine b4622e972d68
+- win32u: Avoid possible buffer overflow in NtUserGetAtomName.
+  Rémi Bernon, Wine 3e132b3cbb99
+- win32u: Set a clip region when handling WM_PRINT PRF_CHILDREN.
+  Zhiyi Zhang, Wine 79e718d7bfe6
+- win32u: Fix minimum width of WS_EX_TOOLWINDOW windows.
+  Eric Blum, Wine 336df56a67e4
+- win32u: Always write to NtUserToUnicodeEx output buffer.
+  Rémi Bernon, Wine df33af7a823e
+- win32u: Convert LB_GETTEXT returned string in call_messageAtoW.
+  Piotr Caban, Wine fb62d785f3bd
+- win32u: Use case-insensitive compare when checking registry paths.
+  Rémi Bernon, Wine 2c6bc069d4a5
+- win32u: Don't wait for the window's thread in FlashWindowEx().
+  Octavia Togami, Wine ae5f89804555
+- win32u: Always call window_surface_set_clip with a rect if there's a region.
+  Rémi Bernon, Wine c9afae1540f7
+- win32u: Validate checkmark bitmap handles in NtUserSetMenuItemInfo.
+  Ivan Ivlev, Wine 8cfb78cb0ecd
+- win32u: Avoid leaking user lock on NtUserGetClassInfoEx error.
+  Rémi Bernon, Wine f7fed8d7d53a (adapted)
+Scope: all programs.
+---
+diff --git a/dlls/win32u/bitblt.c b/dlls/win32u/bitblt.c
+index 349e1ce26..511459b32 100644
+--- a/dlls/win32u/bitblt.c
++++ b/dlls/win32u/bitblt.c
+@@ -1053,7 +1053,6 @@ BOOL WINAPI NtGdiTransparentBlt( HDC hdcDest, int xDest, int yDest, int widthDes
+     COLORREF oldBackground;
+     COLORREF oldForeground;
+     int oldStretchMode;
+-    DIBSECTION dib;
+     DC *dc_src;
+     DC *dc_work;
+ 
+@@ -1076,12 +1075,9 @@ BOOL WINAPI NtGdiTransparentBlt( HDC hdcDest, int xDest, int yDest, int widthDes
+     if (oldStretchMode == BLACKONWHITE || oldStretchMode == WHITEONBLACK)
+         dc_src->attr->stretch_blt_mode = COLORONCOLOR;
+     hdcWork = NtGdiCreateCompatibleDC( hdcDest );
+-    if ((get_gdi_object_type( hdcDest ) != NTGDI_OBJ_MEMDC ||
+-         NtGdiExtGetObjectW( NtGdiGetDCObject( hdcDest, NTGDI_OBJ_SURF ),
+-                             sizeof(dib), &dib ) == sizeof(BITMAP)) &&
+-        NtGdiGetDeviceCaps( hdcDest, BITSPIXEL ) == 32)
++    if (NtGdiGetDeviceCaps( hdcDest, BITSPIXEL ) == 32)
+     {
+-        /* screen DCs or DDBs are not supposed to have an alpha channel, so use a 24-bpp bitmap as copy */
++        /* the alpha channel should be ignored. use a 24-bpp bitmap as copy */
+         BITMAPINFO info;
+         info.bmiHeader.biSize = sizeof(info.bmiHeader);
+         info.bmiHeader.biWidth = widthDest;
+diff --git a/dlls/win32u/class.c b/dlls/win32u/class.c
+index 016a2869c..a23898ab1 100644
+--- a/dlls/win32u/class.c
++++ b/dlls/win32u/class.c
+@@ -551,6 +551,14 @@ ATOM WINAPI NtUserRegisterClassExWOW( const WNDCLASSEXW *wc, UNICODE_STRING *nam
+ 
+     class->local      = !is_builtin && !(wc->style & CS_GLOBALCLASS);
+ 
++    /* Other non-null values must be set by caller */
++    if (wc->hIcon && !wc->hIconSm)
++        sm_icon = CopyImage( wc->hIcon, IMAGE_ICON,
++                             get_system_metrics( SM_CXSMICON ),
++                             get_system_metrics( SM_CYSMICON ),
++                             LR_COPYFROMRESOURCE );
++
++    user_lock();
+     SERVER_START_REQ( create_class )
+     {
+         req->local      = class->local;
+@@ -566,11 +574,7 @@ ATOM WINAPI NtUserRegisterClassExWOW( const WNDCLASSEXW *wc, UNICODE_STRING *nam
+         atom = reply->atom;
+     }
+     SERVER_END_REQ;
+-    if (!ret)
+-    {
+-        free( class );
+-        return 0;
+-    }
++    if (!ret) goto failed;
+ 
+     if (!(shared = find_shared_session_object( locator.id, locator.offset )))
+     {
+@@ -582,18 +586,10 @@ ATOM WINAPI NtUserRegisterClassExWOW( const WNDCLASSEXW *wc, UNICODE_STRING *nam
+             wine_server_call( req );
+         }
+         SERVER_END_REQ;
+-        free( class );
+-        return 0;
+-    }
+ 
+-    /* Other non-null values must be set by caller */
+-    if (wc->hIcon && !wc->hIconSm)
+-        sm_icon = CopyImage( wc->hIcon, IMAGE_ICON,
+-                             get_system_metrics( SM_CXSMICON ),
+-                             get_system_metrics( SM_CYSMICON ),
+-                             LR_COPYFROMRESOURCE );
++        goto failed;
++    }
+ 
+-    user_lock();
+     if (class->local) list_add_head( &class_list, &class->entry );
+     else list_add_tail( &class_list, &class->entry );
+ 
+@@ -611,6 +607,13 @@ ATOM WINAPI NtUserRegisterClassExWOW( const WNDCLASSEXW *wc, UNICODE_STRING *nam
+     class->shared        = shared;
+     release_class_ptr( class );
+     return atom;
++
++failed:
++    user_unlock();
++    NtUserDestroyCursor( sm_icon, 0 );
++    free( class );
++    return 0;
++
+ }
+ 
+ /***********************************************************************
+@@ -625,6 +628,8 @@ BOOL WINAPI NtUserUnregisterClass( UNICODE_STRING *name, HINSTANCE instance,
+     /* create the desktop window to trigger builtin class registration */
+     get_desktop_window();
+ 
++    user_lock();
++
+     SERVER_START_REQ( destroy_class )
+     {
+         req->instance = wine_server_client_ptr( instance );
+@@ -632,11 +637,14 @@ BOOL WINAPI NtUserUnregisterClass( UNICODE_STRING *name, HINSTANCE instance,
+         if (!wine_server_call_err( req )) class = wine_server_get_ptr( reply->client_ptr );
+     }
+     SERVER_END_REQ;
+-    if (!class) return FALSE;
++    if (!class)
++    {
++        user_unlock();
++        return FALSE;
++    }
+ 
+     TRACE( "%p\n", class );
+ 
+-    user_lock();
+     if (class->dce) free_dce( class->dce, 0, &drawables );
+     list_remove( &class->entry );
+     if (class->hbrBackground > (HBRUSH)(COLOR_GRADIENTINACTIVECAPTION + 1))
+@@ -685,11 +693,9 @@ ATOM WINAPI NtUserGetClassInfoEx( HINSTANCE instance, UNICODE_STRING *name, WNDC
+         }
+         atom = class_shm->atom;
+     }
+-    if (status) return 0;
+-
+     if (menu_name) *menu_name = class->menu_name;
+     release_class_ptr( class );
+-    return atom;
++    return status ? 0 : atom;
+ }
+ 
+ /***********************************************************************
+@@ -697,7 +703,7 @@ ATOM WINAPI NtUserGetClassInfoEx( HINSTANCE instance, UNICODE_STRING *name, WNDC
+  */
+ ULONG WINAPI NtUserGetAtomName( ATOM atom, UNICODE_STRING *name )
+ {
+-    WCHAR buffer[MAX_ATOM_LEN];
++    WCHAR buffer[MAX_ATOM_LEN + 1];
+     UINT size = 0;
+ 
+     if (atom < MAXINTATOM)
+diff --git a/dlls/win32u/clipboard.c b/dlls/win32u/clipboard.c
+index 495b57461..7558abbe8 100644
+--- a/dlls/win32u/clipboard.c
++++ b/dlls/win32u/clipboard.c
+@@ -38,6 +38,9 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(clipboard);
+ 
++#define GET_X_LPARAM(lp) ((int)(short)LOWORD(lp))
++#define GET_Y_LPARAM(lp) ((int)(short)HIWORD(lp))
++
+ static pthread_mutex_t clipboard_mutex = PTHREAD_MUTEX_INITIALIZER;
+ 
+ struct cached_format
+@@ -756,7 +759,7 @@ LRESULT drag_drop_call( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, void
+         return KeUserModeCallback( NtUserDragDropLeave, 0, 0, &ret_ptr, &ret_len );
+     case WINE_DRAG_DROP_DRAG:
+     {
+-        RECT rect = {LOWORD(wparam), HIWORD(wparam), LOWORD(wparam), HIWORD(wparam)};
++        RECT rect = {GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam), GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam)};
+         struct drag_drop_drag_params params =
+         {
+             .hwnd = hwnd,
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+index be768f663..59f7236b0 100644
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -466,20 +466,23 @@ static BOOL set_surface_shape( struct window_surface *surface, const RECT *rect,
+     char shape_buf[FIELD_OFFSET( BITMAPINFO, bmiColors[256] )];
+     BITMAPINFO *shape_info = (BITMAPINFO *)shape_buf;
+     COLORREF color_key = surface->color_key;
+-    void *shape_bits, *old_shape;
++    void *shape_bits, *old_shape = NULL;
+     RECT *shape_rect, tmp_rect;
+     WINEREGION *data;
+-    BOOL ret;
++    BOOL ret, is_new;
+ 
+     width = color_info->bmiHeader.biWidth;
+     height = abs( color_info->bmiHeader.biHeight );
+     assert( !(width & 7) ); /* expect 1bpp bitmap to be aligned on bytes */
+ 
+-    if (!surface->shape_bitmap) surface->shape_bitmap = NtGdiCreateBitmap( width, height, 1, 1, NULL );
++    if ((is_new = !surface->shape_bitmap)) surface->shape_bitmap = NtGdiCreateBitmap( width, height, 1, 1, NULL );
+     if (!(shape_bits = window_surface_get_shape( surface, shape_info ))) return FALSE;
+ 
+-    old_shape = malloc( shape_info->bmiHeader.biSizeImage );
+-    memcpy( old_shape, shape_bits, shape_info->bmiHeader.biSizeImage );
++    if (!is_new)
++    {
++        old_shape = malloc( shape_info->bmiHeader.biSizeImage );
++        memcpy( old_shape, shape_bits, shape_info->bmiHeader.biSizeImage );
++    }
+ 
+     color_stride = color_info->bmiHeader.biSizeImage / height;
+     shape_stride = shape_info->bmiHeader.biSizeImage / abs( shape_info->bmiHeader.biHeight );
+@@ -549,7 +552,7 @@ static BOOL set_surface_shape( struct window_surface *surface, const RECT *rect,
+     }
+     }
+ 
+-    ret = memcmp( old_shape, shape_bits, shape_info->bmiHeader.biSizeImage );
++    ret = is_new || memcmp( old_shape, shape_bits, shape_info->bmiHeader.biSizeImage );
+     free( old_shape );
+     return ret;
+ }
+@@ -1589,6 +1592,7 @@ W32KAPI void window_surface_set_clip( struct window_surface *surface, HRGN clip_
+     }
+     else if (clip_region && !NtGdiEqualRgn( clip_region, surface->clip_region ))
+     {
++        static const RECT empty;
+         WINEREGION *data;
+ 
+         TRACE( "hwnd %p, surface %p %s, setting clip region %p\n", surface->hwnd, surface,
+@@ -1599,7 +1603,8 @@ W32KAPI void window_surface_set_clip( struct window_surface *surface, HRGN clip_
+ 
+         if ((data = GDI_GetObjPtr( clip_region, NTGDI_OBJ_REGION )))
+         {
+-            surface->funcs->set_clip( surface, data->rects, data->numRects );
++            if (!data->numRects) surface->funcs->set_clip( surface, &empty, 1 );
++            else surface->funcs->set_clip( surface, data->rects, data->numRects );
+             GDI_ReleaseObj( clip_region );
+         }
+     }
+diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
+index 515925c0e..34f4cae3c 100644
+--- a/dlls/win32u/defwnd.c
++++ b/dlls/win32u/defwnd.c
+@@ -3591,13 +3591,18 @@ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
+ 
+             if (lparam & PRF_CHILDREN)
+             {
++                HDC hdc = (HDC)wparam;
+                 HWND *list, *child;
++                HRGN clip_rgn;
++                int old_clip;
+                 POINT org;
+                 RECT rect;
+                 UINT dpi;
+ 
+                 if ((list = list_window_children( hwnd )))
+                 {
++                    clip_rgn = NtGdiCreateRectRgn( 0, 0, 0, 0 );
++
+                     for (child = list; *child; child++)
+                     {
+                         if (!(get_window_long( *child, GWL_STYLE ) & WS_VISIBLE))
+@@ -3606,10 +3611,19 @@ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
+                         dpi = NtUserGetDpiForWindow( *child );
+                         NtUserGetClientRect( *child, &rect, dpi );
+                         NtUserMapWindowPoints( *child, hwnd, (POINT *)&rect, 2, dpi );
+-                        offset_viewport_org( (HDC)wparam, rect.left, rect.top, &org );
++
++                        old_clip = NtGdiGetRandomRgn( hdc, clip_rgn, NTGDI_RGN_MIRROR_RTL | 1 );
++                        NtGdiIntersectClipRect( hdc, rect.left, rect.top, rect.right, rect.bottom );
++                        offset_viewport_org( hdc, rect.left, rect.top, &org );
+                         send_message( *child, WM_PRINT, wparam, PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN );
+-                        set_viewport_org( (HDC)wparam, org.x, org.y, NULL );
++                        set_viewport_org( hdc, org.x, org.y, NULL );
++                        if (old_clip == 0)
++                            NtGdiExtSelectClipRgn( hdc, NULL, RGN_COPY );
++                        else if (old_clip == 1)
++                            NtGdiExtSelectClipRgn( hdc, clip_rgn, RGN_COPY );
+                     }
++
++                    NtGdiDeleteObjectApp( clip_rgn );
+                     free( list );
+                 }
+             }
+diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
+index 5e74ea0ad..73834cd20 100644
+--- a/dlls/win32u/font.c
++++ b/dlls/win32u/font.c
+@@ -3870,7 +3870,8 @@ const NLS_LOCALE_DATA *get_locale_data( LCID lcid )
+         else if (lcid > lcids_index[pos].id) min = pos + 1;
+         else
+         {
+-            ULONG offset = locale_table->locales_offset + pos * locale_table->locale_size;
++            const NLS_LOCALE_LCID_INDEX *entry = &lcids_index[pos];
++            ULONG offset = locale_table->locales_offset + entry->idx * locale_table->locale_size;
+             return (const NLS_LOCALE_DATA *)((const char *)locale_table + offset);
+         }
+     }
+diff --git a/dlls/win32u/freetype.c b/dlls/win32u/freetype.c
+index a293feb0d..15e4d56cc 100644
+--- a/dlls/win32u/freetype.c
++++ b/dlls/win32u/freetype.c
+@@ -3402,6 +3402,14 @@ static UINT freetype_get_glyph_outline( struct gdi_font *font, UINT glyph, UINT
+         TEXTMETRICW *ptm = &base_font->otm.otmTextMetrics;
+         INT top = min( metrics.horiBearingY, ptm->tmAscent << 6 );
+         INT bottom = max( metrics.horiBearingY - metrics.height, -(ptm->tmDescent << 6) );
++
++        if (top < bottom)
++        {
++            INT t = top;
++            top = bottom;
++            bottom = t;
++        }
++
+         metrics.horiBearingY = top;
+         metrics.height = top - bottom;
+ 
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+index 5fb942df2..b1c8fd1bd 100644
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -399,7 +399,7 @@ static const KBDTABLES kbdus_tables =
+     .pKeyNames = (VSC_LPWSTR *)key_names,
+     .pKeyNamesExt = (VSC_LPWSTR *)key_names_ext,
+     .pusVSCtoVK = (USHORT *)vsc_to_vk,
+-    .bMaxVSCtoVK = ARRAY_SIZE(vsc_to_vk),
++    .bMaxVSCtoVK = ARRAY_SIZE(vsc_to_vk) - 1,
+     .pVSCtoVK_E0 = (VSC_VK *)vsc_to_vk_e0,
+     .pVSCtoVK_E1 = (VSC_VK *)vsc_to_vk_e1,
+     .fLocaleFlags = MAKELONG(0, KBD_VERSION),
+@@ -1414,7 +1414,11 @@ INT WINAPI NtUserToUnicodeEx( UINT virt, UINT scan, const BYTE *state,
+                       virt, scan, state, str, size, flags, layout );
+ 
+     if (!state || !size) return 0;
+-    if ((len = user_driver->pToUnicodeEx( virt, scan, state, str, size, flags, layout )) >= -1) return len;
++    if ((len = user_driver->pToUnicodeEx( virt, scan, state, str, size, flags, layout )) >= -1)
++    {
++        if (!len && str && size) *str = 0;
++        return len;
++    }
+ 
+     if (!(kbd_tables = user_driver->pKbdLayerDescriptor( layout ))) kbd_tables = &kbdus_tables;
+     if (scan & 0x8000) str[0] = 0; /* key up */
+diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
+index 8a254e813..f848a3019 100644
+--- a/dlls/win32u/menu.c
++++ b/dlls/win32u/menu.c
+@@ -1334,7 +1334,10 @@ UINT WINAPI NtUserThunkedMenuItemInfo( HMENU handle, UINT pos, UINT flags, UINT
+         break;
+ 
+     case NtUserSetMenuItemInfo:
+-        if (!info || info->cbSize != sizeof(*info))
++        if (!info || info->cbSize != sizeof(*info) ||
++            ((info->fMask & MIIM_CHECKMARKS) &&
++             ((info->hbmpChecked && get_gdi_object_type( info->hbmpChecked ) != NTGDI_OBJ_BITMAP) ||
++              (info->hbmpUnchecked && get_gdi_object_type( info->hbmpUnchecked ) != NTGDI_OBJ_BITMAP))))
+         {
+             RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+             return FALSE;
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+index 3fee1b04c..97e1d1cc1 100644
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -4559,6 +4559,28 @@ static LRESULT call_messageAtoW( winproc_callback_t callback, HWND hwnd, UINT ms
+         }
+         break;
+ 
++    case LB_GETTEXT:
++        {
++            LPSTR str = (LPSTR)lparam;
++            WCHAR *ptr, buffer[512];
++            DWORD len;
++
++            if (!listbox_has_strings( hwnd ))
++            {
++                ret = callback( hwnd, msg, wparam, lparam, result, arg );
++                break;
++            }
++
++            len = send_message( hwnd, LB_GETTEXTLEN, wparam, 0 );
++            if (!(ptr = get_buffer( buffer, sizeof(buffer), (len + 1) * sizeof(WCHAR) ))) break;
++            ret = callback( hwnd, msg, wparam, (LPARAM)ptr, result, arg );
++            len = *result ? win32u_wctomb( &ansi_cp, str, -1, ptr, *result ) : 0;
++            str[len] = 0;
++            *result = len;
++            free_buffer( buffer, ptr );
++        }
++        break;
++
+     case LB_ADDSTRING:
+     case LB_INSERTSTRING:
+     case LB_FINDSTRING:
+diff --git a/dlls/win32u/scroll.c b/dlls/win32u/scroll.c
+index 7cd70792b..80f55a147 100644
+--- a/dlls/win32u/scroll.c
++++ b/dlls/win32u/scroll.c
+@@ -1329,6 +1329,11 @@ LRESULT scroll_bar_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
+         }
+         return 0;
+ 
++    case WM_GETOBJECT:
++        if ((LONG)lparam == OBJID_QUERYCLASSNAMEIDX)
++            return 0x1000a;
++        return default_window_proc( hwnd, msg, wparam, lparam, ansi );
++
+     case WM_SETFOCUS:
+         {
+             /* Create a caret when a ScrollBar get focus */
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index 6b2699d9d..a79802bfe 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -909,7 +909,7 @@ static void prepare_devices(void)
+         {
+             if (!(device_key = reg_open_key( subkey, key->Name, key->NameLength ))) continue;
+             size = query_reg_ascii_value( device_key, "ClassGUID", value, sizeof(buffer) );
+-            if (size != sizeof(guid_devclass_displayW) || wcscmp( value_str, guid_devclass_displayW ))
++            if (size != sizeof(guid_devclass_displayW) || wcsicmp( value_str, guid_devclass_displayW ))
+             {
+                 NtClose( device_key );
+                 continue;
+@@ -959,7 +959,7 @@ static void cleanup_devices(void)
+             bufferW[key->NameLength / sizeof(WCHAR)] = 0;
+ 
+             size = query_reg_ascii_value( device_key, "ClassGUID", value, sizeof(buffer) );
+-            if (size != sizeof(guid_devclass_displayW) || wcscmp( value_str, guid_devclass_displayW ))
++            if (size != sizeof(guid_devclass_displayW) || wcsicmp( value_str, guid_devclass_displayW ))
+             {
+                 NtClose( device_key );
+                 continue;
+@@ -2468,7 +2468,7 @@ static void enum_device_keys( const char *root, const WCHAR *classW, UINT class_
+             path[len++] = 0;
+ 
+             size = query_reg_ascii_value( instance_key, "ClassGUID", value, sizeof(buffer) );
+-            if (size != class_size || wcscmp( (WCHAR *)value->Data, classW ))
++            if (size != class_size || wcsicmp( (WCHAR *)value->Data, classW ))
+             {
+                 NtClose( instance_key );
+                 continue;
+@@ -2499,7 +2499,7 @@ static struct gpu *find_gpu_from_path( const char *path )
+     struct gpu *gpu;
+ 
+     LIST_FOR_EACH_ENTRY( gpu, &gpus, struct gpu, entry )
+-        if (!strcmp( gpu->path, path )) return gpu_acquire( gpu );
++        if (!strcasecmp( gpu->path, path )) return gpu_acquire( gpu );
+ 
+     ERR( "Failed to find gpu with path %s\n", debugstr_a(path) );
+     return NULL;
+@@ -2519,7 +2519,7 @@ static struct monitor *find_monitor_from_path( const char *path )
+     struct monitor *monitor;
+ 
+     LIST_FOR_EACH_ENTRY( monitor, &monitors, struct monitor, entry )
+-        if (!strcmp( monitor->path, path )) return monitor;
++        if (!strcasecmp( monitor->path, path )) return monitor;
+ 
+     ERR( "Failed to find monitor with path %s\n", debugstr_a(path) );
+     return NULL;
+@@ -2864,7 +2864,7 @@ static BOOL lock_display_devices( BOOL force )
+ 
+     /* services do not have any adapters, only a virtual monitor */
+     if (NtUserGetObjectInformation( NtUserGetProcessWindowStation(), UOI_NAME, name, sizeof(name), NULL )
+-        && !wcscmp( name, wine_service_station_name ))
++        && !wcsicmp( name, wine_service_station_name ))
+     {
+         clear_display_devices();
+         list_add_tail( &monitors, &virtual_monitor.entry );
+@@ -8822,7 +8822,7 @@ NTSTATUS WINAPI NtGdiDdDDIOpenAdapterFromDeviceName( D3DKMT_OPENADAPTERFROMDEVIC
+     name[len] = 0;
+ 
+     if (!name_len || strncmp( name, "\\\\?\\", 4 )) goto done;
+-    if (strcmp( name + name_len + 1, guid_display_device_arrivalA )) goto done;
++    if (strcasecmp( name + name_len + 1, guid_display_device_arrivalA )) goto done;
+ 
+     name[name_len] = 0;
+     if (!lock_display_devices( FALSE ))
+@@ -8832,7 +8832,7 @@ NTSTATUS WINAPI NtGdiDdDDIOpenAdapterFromDeviceName( D3DKMT_OPENADAPTERFROMDEVIC
+     }
+     LIST_FOR_EACH_ENTRY( gpu, &gpus, struct gpu, entry )
+     {
+-        if (strcmp( name + 4, gpu->path )) continue;
++        if (strcasecmp( name + 4, gpu->path )) continue;
+         found = TRUE;
+         desc_luid.AdapterLuid = gpu->luid;
+         break;
+diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
+index a998d2f24..4fd69d9f0 100644
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -3498,7 +3498,7 @@ BOOL WINAPI NtUserUpdateLayeredWindow( HWND hwnd, HDC hdc_dst, const POINT *pts_
+         apply_window_pos( hwnd, 0, swp_flags, surface, &new_rects, NULL );
+     if (!surface) return FALSE;
+ 
+-    if (!hdc_src || surface == &dummy_surface)
++    if (!hdc_src || surface == &dummy_surface || NtUserWindowFromDC( hdc_src ) == hwnd)
+     {
+         user_driver->pUpdateLayeredWindow( hwnd, source_alpha, flags );
+         ret = TRUE;
+@@ -5405,7 +5405,7 @@ MINMAXINFO get_min_max_info( HWND hwnd )
+ 
+     minmax.ptMaxSize.x = rc.right - rc.left;
+     minmax.ptMaxSize.y = rc.bottom - rc.top;
+-    if (style & (WS_DLGFRAME | WS_BORDER))
++    if (style & (WS_DLGFRAME | WS_BORDER) && !(exstyle &  WS_EX_TOOLWINDOW))
+     {
+         minmax.ptMinTrackSize.x = get_system_metrics( SM_CXMINTRACK );
+         minmax.ptMinTrackSize.y = get_system_metrics( SM_CYMINTRACK );
+@@ -6128,7 +6128,7 @@ BOOL WINAPI NtUserFlashWindowEx( FLASHWINFO *info )
+ 
+     if (is_iconic( info->hwnd ))
+     {
+-        NtUserRedrawWindow( info->hwnd, 0, 0, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_FRAME );
++        NtUserRedrawWindow( info->hwnd, 0, 0, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME );
+ 
+         win = get_win_ptr( info->hwnd );
+         if (!win || win == WND_OTHER_PROCESS || win == WND_DESKTOP) return FALSE;
+@@ -6159,7 +6159,7 @@ BOOL WINAPI NtUserFlashWindowEx( FLASHWINFO *info )
+         release_win_ptr( win );
+ 
+         if (!info->dwFlags || info->dwFlags & FLASHW_CAPTION)
+-            send_message( hwnd, WM_NCACTIVATE, wparam, 0 );
++            send_notify_message( hwnd, WM_NCACTIVATE, wparam, 0, 0 );
+ 
+         user_driver->pFlashWindowEx( info );
+         return wparam;

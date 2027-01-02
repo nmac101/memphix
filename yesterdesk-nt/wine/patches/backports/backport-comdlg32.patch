@@ -1,0 +1,211 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] comdlg32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- comdlg32/filedlg: Return current path as is for CDM_GETFILEPATH if it's absolute.
+  Nikolay Sivov, Wine d29b7e9eb971
+- comdlg32: For CDM_SETCONTROLTEXT(edt1) always use current file control.
+  Nikolay Sivov, Wine bc8e32aca7e7
+- comdlg32: Use ReleaseStgMedium() from ole32.
+  Nikolay Sivov, Wine d3305623e187
+- comdlg32: Consistently use SendDlgItemMessageW for messages.
+  Alistair Leslie-Hughes, Wine f627086be09e
+- comdlg32: Postpone setting ofn->lpstrFileTitle to work around an
+  Dmitry Timoshkov, Wine Staging comdlg32-lpstrFileTitle/0001-comdlg32-Postpone-setting-ofn-lpstrFileTitle-to-work.patch
+Scope: all programs.
+---
+diff --git a/dlls/comdlg32/filedlg.c b/dlls/comdlg32/filedlg.c
+index 0fe6531e6..30be28bcf 100644
+--- a/dlls/comdlg32/filedlg.c
++++ b/dlls/comdlg32/filedlg.c
+@@ -199,7 +199,6 @@ LPITEMIDLIST  GetParentPidl(LPITEMIDLIST pidl);
+ static LPITEMIDLIST GetPidlFromName(IShellFolder *psf,LPWSTR lpcstrFileName);
+ static BOOL IsPidlFolder (LPSHELLFOLDER psf, LPCITEMIDLIST pidl);
+ static UINT GetNumSelected( IDataObject *doSelected );
+-static void COMCTL32_ReleaseStgMedium(STGMEDIUM medium);
+ 
+ static INT_PTR CALLBACK FileOpenDlgProc95(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+ static INT_PTR FILEDLG95_HandleCustomDialogMessages(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+@@ -571,6 +570,23 @@ static BOOL GetFileDialog95(FileOpenDlgInfos *info, UINT dlg_type)
+         ret = FALSE;
+     }
+ 
++    /* set the lpstrFileTitle */
++    if (ret && info->ofnInfos->lpstrFile && info->ofnInfos->lpstrFileTitle)
++    {
++        if (info->unicode)
++        {
++            LPOPENFILENAMEW ofn = info->ofnInfos;
++            WCHAR *file_title = PathFindFileNameW(ofn->lpstrFile);
++            lstrcpynW(ofn->lpstrFileTitle, file_title, ofn->nMaxFileTitle);
++        }
++        else
++        {
++            LPOPENFILENAMEA ofn = (LPOPENFILENAMEA)info->ofnInfos;
++            char *file_title = PathFindFileNameA(ofn->lpstrFile);
++            lstrcpynA(ofn->lpstrFileTitle, file_title, ofn->nMaxFileTitle);
++        }
++    }
++
+     if (current_dir)
+     {
+         SetCurrentDirectoryW(current_dir);
+@@ -986,7 +1002,7 @@ LRESULT SendCustomDlgNotificationMessage(HWND hwndParentDlg, UINT uCode)
+ static INT_PTR FILEDLG95_Handle_GetFilePath(HWND hwnd, DWORD size, LPVOID result)
+ {
+     UINT len, total;
+-    WCHAR *p, *buffer;
++    WCHAR *p, *buffer, *filename = NULL;
+     FileOpenDlgInfos *fodInfos = get_filedlg_infoptr(hwnd);
+ 
+     TRACE("CDM_GETFILEPATH:\n");
+@@ -996,14 +1012,32 @@ static INT_PTR FILEDLG95_Handle_GetFilePath(HWND hwnd, DWORD size, LPVOID result
+ 
+     /* get path and filenames */
+     len = SendMessageW( fodInfos->DlgInfos.hwndFileName, WM_GETTEXTLENGTH, 0, 0 );
++    if (len)
++    {
++        filename = malloc( (len + 1) * sizeof(WCHAR) );
++        SendMessageW( fodInfos->DlgInfos.hwndFileName, WM_GETTEXT, len + 1, (LPARAM)filename );
++    }
+     buffer = malloc( (len + 2 + MAX_PATH) * sizeof(WCHAR) );
+-    COMDLG32_GetDisplayNameOf( fodInfos->ShellInfos.pidlAbsCurrent, buffer );
++
+     if (len)
+     {
+-        p = buffer + lstrlenW(buffer);
+-        *p++ = '\\';
+-        SendMessageW( fodInfos->DlgInfos.hwndFileName, WM_GETTEXT, len + 1, (LPARAM)p );
++        if (PathIsRelativeW( filename ))
++        {
++            COMDLG32_GetDisplayNameOf( fodInfos->ShellInfos.pidlAbsCurrent, buffer );
++            p = buffer + lstrlenW(buffer);
++            *p++ = '\\';
++            lstrcpyW( p, filename );
++        }
++        else
++        {
++            lstrcpyW( buffer, filename );
++        }
+     }
++    else
++    {
++        COMDLG32_GetDisplayNameOf( fodInfos->ShellInfos.pidlAbsCurrent, buffer );
++    }
++
+     if (fodInfos->unicode)
+     {
+         total = lstrlenW( buffer) + 1;
+@@ -1016,6 +1050,7 @@ static INT_PTR FILEDLG95_Handle_GetFilePath(HWND hwnd, DWORD size, LPVOID result
+         if (total <= size) WideCharToMultiByte( CP_ACP, 0, buffer, -1, result, size, NULL, NULL );
+         TRACE( "CDM_GETFILEPATH: returning %u %s\n", total, debugstr_a(result));
+     }
++    free( filename );
+     free( buffer );
+     return total;
+ }
+@@ -1075,6 +1110,14 @@ static INT_PTR FILEDLG95_HandleCustomDialogMessages(HWND hwnd, UINT uMsg, WPARAM
+             TRACE("CDM_SETCONTROLTEXT:\n");
+ 	    if ( lParam )
+             {
++                if (wParam == edt1)
++                {
++                    if (fodInfos->unicode)
++                        SendMessageW(fodInfos->DlgInfos.hwndFileName, WM_SETTEXT, 0, lParam);
++                    else
++                        SendMessageA(fodInfos->DlgInfos.hwndFileName, WM_SETTEXT, 0, lParam);
++                }
++
+                 if( fodInfos->unicode )
+ 	            SetDlgItemTextW( hwnd, (UINT) wParam, (LPWSTR) lParam );
+                 else
+@@ -2880,23 +2923,6 @@ BOOL FILEDLG95_OnOpen(HWND hwnd)
+               fodInfos->ofnInfos->nFileExtension = (*lpszTemp) ? (lpszTemp - tempFileA) + 1 : 0;
+           }
+ 
+-          /* set the lpstrFileTitle */
+-          if(fodInfos->ofnInfos->lpstrFileTitle)
+-	  {
+-            LPWSTR lpstrFileTitle = PathFindFileNameW(lpstrPathAndFile);
+-            if(fodInfos->unicode)
+-            {
+-              LPOPENFILENAMEW ofn = fodInfos->ofnInfos;
+-	      lstrcpynW(ofn->lpstrFileTitle, lpstrFileTitle, ofn->nMaxFileTitle);
+-            }
+-            else
+-            {
+-              LPOPENFILENAMEA ofn = (LPOPENFILENAMEA)fodInfos->ofnInfos;
+-              WideCharToMultiByte(CP_ACP, 0, lpstrFileTitle, -1,
+-                    ofn->lpstrFileTitle, ofn->nMaxFileTitle, NULL, NULL);
+-            }
+-	  }
+-
+           /* copy currently selected filter to lpstrCustomFilter */
+           if (fodInfos->ofnInfos->lpstrCustomFilter)
+           {
+@@ -3843,7 +3869,7 @@ void FILEDLG95_FILENAME_FillFromSelection (HWND hwnd)
+ 
+ ret:
+     free(lpstrAllFiles);
+-    COMCTL32_ReleaseStgMedium(medium);
++    ReleaseStgMedium(&medium);
+ }
+ 
+ /***********************************************************************
+@@ -3876,24 +3902,6 @@ static int FILEDLG95_FILENAME_GetFileNames (HWND hwnd, LPWSTR * lpstrFileList, U
+  * DATAOBJECT Helper functions
+  */
+ 
+-/***********************************************************************
+- * COMCTL32_ReleaseStgMedium
+- *
+- * like ReleaseStgMedium from ole32
+- */
+-static void COMCTL32_ReleaseStgMedium (STGMEDIUM medium)
+-{
+-      if(medium.pUnkForRelease)
+-      {
+-        IUnknown_Release(medium.pUnkForRelease);
+-      }
+-      else
+-      {
+-        GlobalUnlock(medium.hGlobal);
+-        GlobalFree(medium.hGlobal);
+-      }
+-}
+-
+ /***********************************************************************
+  *          GetPidlFromDataObject
+  *
+@@ -3921,7 +3929,7 @@ LPITEMIDLIST GetPidlFromDataObject ( IDataObject *doSelected, UINT nPidlIndex)
+       {
+         pidl = ILClone((LPITEMIDLIST)(&((LPBYTE)cida)[cida->aoffset[nPidlIndex]]));
+       }
+-      COMCTL32_ReleaseStgMedium(medium);
++      ReleaseStgMedium(&medium);
+     }
+     return pidl;
+ }
+@@ -3947,7 +3955,7 @@ static UINT GetNumSelected( IDataObject *doSelected )
+     {
+       LPIDA cida = GlobalLock(medium.hGlobal);
+       retVal = cida->cidl;
+-      COMCTL32_ReleaseStgMedium(medium);
++      ReleaseStgMedium(&medium);
+       return retVal;
+     }
+     return 0;
+diff --git a/dlls/comdlg32/printdlg.c b/dlls/comdlg32/printdlg.c
+index e4070ee48..90538c8d0 100644
+--- a/dlls/comdlg32/printdlg.c
++++ b/dlls/comdlg32/printdlg.c
+@@ -956,7 +956,7 @@ static BOOL PRINTDLG_SetUpPaperComboBoxW(HWND hDlg,
+ 	    old_Sel = i;
+ 	    break;
+ 	}
+-        if(SendDlgItemMessageA(hDlg, nIDComboBox, CB_GETITEMDATA, i, 0) == newWord)
++        if(SendDlgItemMessageW(hDlg, nIDComboBox, CB_GETITEMDATA, i, 0) == newWord)
+             Sel = i;
+     }
+ 

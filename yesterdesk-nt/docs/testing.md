@@ -9,6 +9,7 @@ Abbreviations used in this file: WM = window manager, prefix = Wine prefix, PID 
 - `tests/automation.py`: drives Notepad, file dialogs, folders and GTK programs with `yesterdesk-mcp`, and also checks the permission prompt and the input lock.
   - Run the test inside an XP session.
   - The test needs xdotool and python3-gi.
+- `tests/backports.c`: run `backports-test.exe`. It checks the fixes from newer Wine that were changed to fit: state changes in tree views, text in a rectangle whose y axis goes up, and smooth edges in GDI+.
 - `tests/window-shape.py`: starts `window-shape-test.exe` and compares the shape of its window on the X server with the region that the program set.
 - `tests/wm_steps.py`: gives the WM frames, commands, icons, maximizing and stacking order one after another, and compares the state after each step with `tests/wm_steps.txt`.
   - `tests/wm_steps.txt` is the record from the time when the Python WM and `wm.c` behaved the same.

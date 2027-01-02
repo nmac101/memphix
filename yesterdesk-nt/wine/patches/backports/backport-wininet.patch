@@ -1,0 +1,123 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] wininet: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- wininet: Return correct errors and put handle into invalid state when seeking beyond end of file.
+  Torge Matthies, Wine 4cee7fc4d204
+- wininet: Fix a memory leak in HTTP_DoAuthorization.
+  Alex Henrie, Wine cb3de0f05be4
+- wininet: Fix out-of-bounds read in InternetCrackUrlW for empty file paths.
+  Kyle Yang, Wine af25fb409cec
+Scope: all programs.
+---
+diff --git a/dlls/wininet/http.c b/dlls/wininet/http.c
+index c1bba8a65..857a03381 100644
+--- a/dlls/wininet/http.c
++++ b/dlls/wininet/http.c
+@@ -1158,6 +1158,7 @@ static BOOL HTTP_DoAuthorization( http_request_t *request, LPCWSTR pszAuthValue,
+                                                 in.pvBuffer ? &in_desc : NULL,
+                                                 0, &pAuthInfo->ctx, &out_desc,
+                                                 &pAuthInfo->attr, &pAuthInfo->exp);
++        free(in.pvBuffer);
+         if (sec_status == SEC_E_OK)
+         {
+             pAuthInfo->finished = TRUE;
+@@ -3053,6 +3054,11 @@ static DWORD read_req_file(http_request_t *req, BYTE *buffer, DWORD size, DWORD
+                                &ret_read, allow_blocking);
+         if (res != ERROR_SUCCESS)
+             return res;
++        if (!ret_read && req->content_pos > req->cache_size) {
++            req->state = ERROR_INTERNET_INCORRECT_HANDLE_STATE;
++            *read = 0;
++            return ERROR_NOACCESS;
++        }
+         if (!ret_read) {
+             *read = 0;
+             return ERROR_SUCCESS;
+@@ -3065,6 +3071,10 @@ static DWORD read_req_file(http_request_t *req, BYTE *buffer, DWORD size, DWORD
+             return GetLastError();
+         if (!ReadFile(req->req_file->file_handle, buffer, size, &ret_read, NULL))
+             return GetLastError();
++    } else if (req->content_pos > req->cache_size) {
++        req->state = ERROR_INTERNET_INCORRECT_HANDLE_STATE;
++        *read = 0;
++        return ERROR_NOACCESS;
+     }
+ 
+     *read = ret_read;
+@@ -3153,6 +3163,13 @@ static void async_read_file_proc(task_header_t *hdr)
+         while (req->content_pos > req->cache_size) {
+             ret = read_http_stream(req, (BYTE*)buf, min(sizeof(buf), req->content_pos - req->cache_size),
+                                    &ret_read, TRUE);
++            if (!ret_read && req->content_pos > req->cache_size) {
++                req->state = ERROR_INTERNET_INCORRECT_HANDLE_STATE;
++                if(task->ret_read)
++                    *task->ret_read = 0;
++                send_request_complete(req, FALSE, ERROR_NOACCESS);
++                return;
++            }
+             if(ret != ERROR_SUCCESS || !ret_read)
+                 break;
+         }
+@@ -3219,6 +3236,12 @@ static DWORD HTTPREQ_SetFilePointer(object_header_t *hdr, LONG lDistanceToMove,
+ 
+     EnterCriticalSection(&req->read_section);
+ 
++    if (req->state != ERROR_SUCCESS) {
++        LeaveCriticalSection(&req->read_section);
++        SetLastError(ERROR_INTERNET_INVALID_OPERATION);
++        return INVALID_SET_FILE_POINTER;
++    }
++
+     switch (dwMoveContext) {
+         case FILE_BEGIN:
+             res = lDistanceToMove;
+@@ -3269,8 +3292,10 @@ static DWORD HTTPREQ_ReadFile(object_header_t *hdr, void *buf, DWORD size, DWORD
+             req->state = INTERNET_HANDLE_IN_USE;
+         else if(req->state == INTERNET_HANDLE_IN_USE)
+             req->state = ERROR_INTERNET_INTERNAL_ERROR;
++        else
++            res = req->state;
+ 
+-        if(req->read_size) {
++        if(res == ERROR_SUCCESS && req->read_size) {
+             read = min(size, req->read_size);
+             memcpy(buf, req->read_buf + req->read_pos, read);
+             req->read_size -= read;
+@@ -3278,7 +3303,7 @@ static DWORD HTTPREQ_ReadFile(object_header_t *hdr, void *buf, DWORD size, DWORD
+             req->content_pos += read;
+         }
+ 
+-        if(read < size && req->req_file && req->req_file->file_handle) {
++        if(res == ERROR_SUCCESS && read < size && req->req_file && req->req_file->file_handle) {
+             res = read_req_file(req, (BYTE*)buf + read, size - read, &cread, allow_blocking);
+             if(res == ERROR_SUCCESS) {
+                 read += cread;
+@@ -3365,6 +3390,10 @@ static DWORD HTTPREQ_QueryDataAvailable(object_header_t *hdr, DWORD *available,
+             req->state = INTERNET_HANDLE_IN_USE;
+         else if(req->state == INTERNET_HANDLE_IN_USE)
+             req->state = ERROR_INTERNET_INTERNAL_ERROR;
++        else {
++            LeaveCriticalSection( &req->read_section );
++            return req->state;
++        }
+ 
+         avail = req->read_size;
+         if(req->cache_size > req->content_pos)
+diff --git a/dlls/wininet/internet.c b/dlls/wininet/internet.c
+index aee0b096c..e2dff3f4b 100644
+--- a/dlls/wininet/internet.c
++++ b/dlls/wininet/internet.c
+@@ -2317,9 +2317,9 @@ BOOL WINAPI InternetCrackUrlW(const WCHAR *lpszUrl, DWORD dwUrlLength, DWORD dwF
+                 }
+             }
+             /* if ends in \. or \.. append a backslash */
+-            if (tmppath[len - 1] == '.' &&
++            if (len >= 2 && tmppath[len - 1] == '.' &&
+                     (tmppath[len - 2] == '\\' ||
+-                     (tmppath[len - 2] == '.' && tmppath[len - 3] == '\\')))
++                     (len >= 3 && tmppath[len - 2] == '.' && tmppath[len - 3] == '\\')))
+             {
+                 if (len < MAX_PATH - 1)
+                 {

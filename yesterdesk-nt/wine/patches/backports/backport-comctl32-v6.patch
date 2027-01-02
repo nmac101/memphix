@@ -1,0 +1,113 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] comctl32_v6: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- comctl32/static: Set HALFTONE StretchBlt mode in STATIC_PaintBitmapfn().
+  Paul Gofman, Wine 5c242926a9de
+- comctl32/listbox: Fix SetRedraw top item handling.
+  Tobiasz Laskowski, Wine c5f29253cd94
+- comctl32_v6: Avoid uninitialized values in szDim in SYSLINK_Render.
+  Bernhard Übelacker, Wine 3e48bc67a2bf
+- comctl32_v6: Don't skip BreakChar in SYSLINK_Render.
+  Bernhard Übelacker, Wine 1e3979fd3ce8
+- comctl32/tab: Use a clip region to protect the tab item background.
+  Zhiyi Zhang, Wine 4c1102c4fdf1 (adapted)
+Scope: all programs.
+---
+diff --git a/dlls/comctl32_v6/button.c b/dlls/comctl32_v6/button.c
+index 1b7742475..d598cc649 100644
+--- a/dlls/comctl32_v6/button.c
++++ b/dlls/comctl32_v6/button.c
+@@ -325,27 +325,6 @@ static void init_custom_draw(NMCUSTOMDRAW *nmcd, const BUTTON_INFO *infoPtr, HDC
+     /* FIXME: Handle it properly when we support keyboard cues? */
+ }
+ 
+-HRGN set_control_clipping( HDC hdc, const RECT *rect )
+-{
+-    RECT rc = *rect;
+-    HRGN hrgn = CreateRectRgn( 0, 0, 0, 0 );
+-
+-    if (GetClipRgn( hdc, hrgn ) != 1)
+-    {
+-        DeleteObject( hrgn );
+-        hrgn = 0;
+-    }
+-    if (!yesterdesk_nt_external_shell() || GetMapMode(hdc) != MM_TEXT)
+-        DPtoLP( hdc, (POINT *)&rc, 2 );
+-    if (GetLayout( hdc ) & LAYOUT_RTL)  /* compensate for the shifting done by IntersectClipRect */
+-    {
+-        rc.left++;
+-        rc.right++;
+-    }
+-    IntersectClipRect( hdc, rc.left, rc.top, rc.right, rc.bottom );
+-    return hrgn;
+-}
+-
+ static WCHAR *heap_strndupW(const WCHAR *src, size_t length)
+ {
+     size_t size = (length + 1) * sizeof(WCHAR);
+diff --git a/dlls/comctl32_v6/listbox.c b/dlls/comctl32_v6/listbox.c
+index bb7ea515f..aad2abd63 100644
+--- a/dlls/comctl32_v6/listbox.c
++++ b/dlls/comctl32_v6/listbox.c
+@@ -735,10 +735,7 @@ static void LISTBOX_SetRedraw( LB_DESCR *descr, BOOL on )
+         {     /* page was changed while setredraw false, refresh automatically */
+             InvalidateRect(descr->self, NULL, TRUE);
+             if ((descr->top_item + descr->page_size) > descr->nb_items)
+-            {      /* reset top of page if less than number of items/page */
+-                descr->top_item = descr->nb_items - descr->page_size;
+-                if (descr->top_item < 0) descr->top_item = 0;
+-            }
++                descr->top_item = LISTBOX_GetMaxTopIndex(descr);
+             descr->style &= ~LBS_DISPLAYCHANGED;
+         }
+         LISTBOX_UpdateScroll( descr );
+diff --git a/dlls/comctl32_v6/static.c b/dlls/comctl32_v6/static.c
+index d91aa06ab..30c53ada8 100644
+--- a/dlls/comctl32_v6/static.c
++++ b/dlls/comctl32_v6/static.c
+@@ -859,6 +859,7 @@ static void STATIC_PaintBitmapfn(HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style
+     HDC hMemDC;
+     HBITMAP hBitmap, oldbitmap;
+     RECT rcClient;
++    int prev_mode;
+ 
+     GetClientRect( hwnd, &rcClient );
+     FillRect( hdc, &rcClient, hbrush );
+@@ -890,6 +891,7 @@ static void STATIC_PaintBitmapfn(HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style
+             rcClient.bottom = rcClient.top + bm.bmHeight;
+         }
+ 
++        prev_mode = SetStretchBltMode(hdc, HALFTONE);
+         if (extra->image_has_alpha)
+             GdiAlphaBlend(hdc, rcClient.left, rcClient.top, rcClient.right - rcClient.left,
+                    rcClient.bottom - rcClient.top, hMemDC,
+@@ -898,6 +900,7 @@ static void STATIC_PaintBitmapfn(HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style
+             StretchBlt(hdc, rcClient.left, rcClient.top, rcClient.right - rcClient.left,
+                    rcClient.bottom - rcClient.top, hMemDC,
+                    0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
++        SetStretchBltMode(hdc, prev_mode);
+         SelectObject(hMemDC, oldbitmap);
+         DeleteDC(hMemDC);
+     }
+diff --git a/dlls/comctl32_v6/syslink.c b/dlls/comctl32_v6/syslink.c
+index 357a839d3..345c0ec7c 100644
+--- a/dlls/comctl32_v6/syslink.c
++++ b/dlls/comctl32_v6/syslink.c
+@@ -1237,14 +1237,9 @@ static VOID SYSLINK_Render (const SYSLINK_INFO *infoPtr, HDC hdc, PRECT pRect)
+                     SkipChars++;
+                     n--;
+                 }
+-                while(n > 0 && (*tx) == infoPtr->BreakChar)
+-                {
+-                    tx++;
+-                    SkipChars++;
+-                    n--;
+-                }
+             }
+ 
++            szDim.cx = szDim.cy = 0;
+             if((n == 0 && SkipChars != 0) ||
+                GetTextExtentExPointW(hdc, tx, n, rc.right - x, &nFit, NULL, &szDim))
+             {

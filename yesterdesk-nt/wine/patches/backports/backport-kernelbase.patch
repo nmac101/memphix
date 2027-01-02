@@ -1,0 +1,68 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] kernelbase: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- ntdll: Fix LdrLoadDll() prototype.
+  Paul Gofman, Wine 5e50024ec7fe
+- kernelbase: Don't write result on async NtWriteFile returns.
+  Stefan Dösinger, Wine 49a68b3ea6de
+- kernelbase: Don't write result on async NtReadFile returns.
+  Stefan Dösinger, Wine 97ec2d1486c4
+- ntdll: Open directory handle with FILE_SHARE_DELETE in FindFirstFileW.
+  Daniel Lehman, Wine 999d0031766a
+Scope: all programs.
+---
+diff --git a/dlls/kernelbase/file.c b/dlls/kernelbase/file.c
+index e3b93f96a..26831411a 100644
+--- a/dlls/kernelbase/file.c
++++ b/dlls/kernelbase/file.c
+@@ -1365,7 +1365,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH FindFirstFileExW( LPCWSTR filename, FINDEX_INFO_
+ 
+     InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
+     status = NtOpenFile( &info->handle, FILE_LIST_DIRECTORY | SYNCHRONIZE, &attr, &io,
+-                         FILE_SHARE_READ | FILE_SHARE_WRITE,
++                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                          FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT );
+     if (status != STATUS_SUCCESS)
+     {
+@@ -3623,7 +3623,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH ReadFile( HANDLE file, LPVOID buffer, DWORD count,
+         status = io_status->Status;
+     }
+ 
+-    if (result) *result = overlapped && status ? 0 : io_status->Information;
++    if (result && (!overlapped || !status)) *result = io_status->Information;
+ 
+     if (status == STATUS_END_OF_FILE)
+     {
+@@ -4016,6 +4016,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH WriteFile( HANDLE file, LPCVOID buffer, DWORD coun
+     else piosb->Information = 0;
+     piosb->Status = STATUS_PENDING;
+ 
++    if (result) *result = 0;
++
+     status = NtWriteFile( file, event, NULL, cvalue, piosb, buffer, count, poffset, NULL );
+ 
+     if (status == STATUS_PENDING && !overlapped)
+@@ -4024,7 +4026,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH WriteFile( HANDLE file, LPCVOID buffer, DWORD coun
+         status = piosb->Status;
+     }
+ 
+-    if (result) *result = overlapped && status ? 0 : piosb->Information;
++    if (result && (!overlapped || !status)) *result = piosb->Information;
+ 
+     if (status && status != STATUS_TIMEOUT)
+     {
+diff --git a/dlls/kernelbase/loader.c b/dlls/kernelbase/loader.c
+index 902991f01..0b3eaab7c 100644
+--- a/dlls/kernelbase/loader.c
++++ b/dlls/kernelbase/loader.c
+@@ -169,7 +169,7 @@ static HMODULE load_library( const UNICODE_STRING *libname, DWORD flags )
+     }
+     else
+     {
+-        status = LdrLoadDll( load_path, flags, libname, &module );
++        status = LdrLoadDll( load_path, &flags, libname, &module );
+         if (!set_ntstatus( status ))
+         {
+             module = 0;

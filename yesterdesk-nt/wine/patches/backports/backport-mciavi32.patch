@@ -1,0 +1,196 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] mciavi32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- mciavi32: Fix handling of the end position in the play command.
+  Akihiro Sagawa, Wine e2705a124b4c
+- mciavi32: Fix handling of the end position in the seek command.
+  Akihiro Sagawa, Wine 0380c7320dbd
+- mciavi32: Fix handling of the end position in the step command.
+  Akihiro Sagawa, Wine ab0624ba0c6a
+- mciavi32: Update destination rect on window size change.
+  Paul Gofman, Wine e1e63e19b4e4
+- mciavi32: Use msvfw32 for presentation.
+  Paul Gofman, Wine 6aedb79dd076
+Scope: all programs.
+---
+diff --git a/dlls/mciavi32/mciavi.c b/dlls/mciavi32/mciavi.c
+index a62c791cc..cf0dbe547 100644
+--- a/dlls/mciavi32/mciavi.c
++++ b/dlls/mciavi32/mciavi.c
+@@ -175,6 +175,8 @@ static void MCIAVI_CleanUp(WINE_MCIAVI* wma)
+         free(wma->lpFileName);
+         wma->lpFileName = NULL;
+ 
++        DrawDibClose(wma->hdd);
++
+         free(wma->lpVideoIndex);
+         wma->lpVideoIndex = NULL;
+         free(wma->lpAudioIndex);
+@@ -570,7 +572,7 @@ static	DWORD	MCIAVI_mciPlay(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms
+     }
+ 
+     dwFromFrame = wma->dwCurrVideoFrame;
+-    dwToFrame = wma->dwPlayableVideoFrames - 1;
++    dwToFrame = wma->dwPlayableVideoFrames;
+ 
+     if (dwFlags & MCI_FROM) {
+ 	dwFromFrame = MCIAVI_ConvertTimeFormatToFrame(wma, lpParms->dwFrom);
+@@ -578,8 +580,11 @@ static	DWORD	MCIAVI_mciPlay(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms
+     if (dwFlags & MCI_TO) {
+ 	dwToFrame = MCIAVI_ConvertTimeFormatToFrame(wma, lpParms->dwTo);
+     }
+-    if (dwToFrame >= wma->dwPlayableVideoFrames)
+-	dwToFrame = wma->dwPlayableVideoFrames - 1;
++    if (dwToFrame > wma->dwPlayableVideoFrames)
++    {
++        LeaveCriticalSection(&wma->cs);
++        return MCIERR_OUTOFRANGE;
++    }
+ 
+     TRACE("Playing from frame=%lu to frame=%lu\n", dwFromFrame, dwToFrame);
+ 
+@@ -757,12 +762,12 @@ static	DWORD	MCIAVI_mciSeek(UINT wDevID, DWORD dwFlags, LPMCI_SEEK_PARMS lpParms
+ 
+     if (dwFlags & MCI_TO) {
+ 	position = MCIAVI_ConvertTimeFormatToFrame(wma, lpParms->dwTo);
+-	if (position >= wma->dwPlayableVideoFrames)
++	if (position > wma->dwPlayableVideoFrames)
+ 	    return MCIERR_OUTOFRANGE;
+     } else if (dwFlags & MCI_SEEK_TO_START) {
+ 	position = 0;
+     } else {
+-	position = wma->dwPlayableVideoFrames - 1;
++	position = wma->dwPlayableVideoFrames;
+     }
+     if (dwFlags & MCI_TEST)	return 0;
+ 
+@@ -860,7 +865,7 @@ static	DWORD	MCIAVI_mciStep(UINT wDevID, DWORD dwFlags, LPMCI_DGV_STEP_PARMS lpP
+     if (dwFlags & MCI_DGV_STEP_FRAMES)  delta = lpParms->dwFrames;
+     if (dwFlags & MCI_DGV_STEP_REVERSE) delta = -delta;
+     position = wma->dwCurrVideoFrame + delta;
+-    if (position >= wma->dwPlayableVideoFrames) return MCIERR_OUTOFRANGE;
++    if (position > wma->dwPlayableVideoFrames) return MCIERR_OUTOFRANGE;
+     if (dwFlags & MCI_TEST)	return 0;
+ 
+     MCIAVI_mciStop(wDevID, MCI_WAIT, NULL);
+diff --git a/dlls/mciavi32/mmoutput.c b/dlls/mciavi32/mmoutput.c
+index dd8f96e13..b064d151b 100644
+--- a/dlls/mciavi32/mmoutput.c
++++ b/dlls/mciavi32/mmoutput.c
+@@ -472,6 +472,14 @@ BOOL    MCIAVI_OpenVideo(WINE_MCIAVI* wma)
+     }
+ 
+ paint_frame:
++    if (!(wma->hdd = DrawDibOpen()))
++    {
++	ERR("DrawDibOpen() failed.\n");
++	free(wma->outdata);
++	wma->outdata = NULL;
++	return FALSE;
++    }
++
+     hDC = wma->hWndPaint ? GetDC(wma->hWndPaint) : 0;
+     if (hDC)
+     {
+@@ -588,23 +596,29 @@ double MCIAVI_PaintFrame(WINE_MCIAVI* wma, HDC hDC)
+ {
+     void* 		pBitmapData;
+     LPBITMAPINFO	pBitmapInfo;
++    DWORD		frame;
+ 
+     if (!hDC || !wma->inbih)
+ 	return 0;
+ 
+-    TRACE("Painting frame %lu (cached %lu)\n", wma->dwCurrVideoFrame, wma->dwCachedFrame);
++    if (wma->dwCurrVideoFrame >= wma->dwPlayableVideoFrames)
++        frame = wma->dwPlayableVideoFrames - 1;
++    else
++        frame = wma->dwCurrVideoFrame;
++
++    TRACE("Painting frame %lu (cached %lu)\n", frame, wma->dwCachedFrame);
+ 
+-    if (wma->dwCurrVideoFrame != wma->dwCachedFrame)
++    if (frame != wma->dwCachedFrame)
+     {
+-        if (!wma->lpVideoIndex[wma->dwCurrVideoFrame].dwOffset)
++        if (!wma->lpVideoIndex[frame].dwOffset)
+ 	    return 0;
+ 
+-        if (wma->lpVideoIndex[wma->dwCurrVideoFrame].dwSize)
++        if (wma->lpVideoIndex[frame].dwSize)
+         {
+-            mmioSeek(wma->hFile, wma->lpVideoIndex[wma->dwCurrVideoFrame].dwOffset, SEEK_SET);
+-            mmioRead(wma->hFile, wma->indata, wma->lpVideoIndex[wma->dwCurrVideoFrame].dwSize);
++            mmioSeek(wma->hFile, wma->lpVideoIndex[frame].dwOffset, SEEK_SET);
++            mmioRead(wma->hFile, wma->indata, wma->lpVideoIndex[frame].dwSize);
+ 
+-            wma->inbih->biSizeImage = wma->lpVideoIndex[wma->dwCurrVideoFrame].dwSize;
++            wma->inbih->biSizeImage = wma->lpVideoIndex[frame].dwSize;
+ 
+             if (wma->hic && ICDecompress(wma->hic, 0, wma->inbih, wma->indata,
+                                          wma->outbih, wma->outdata) != ICERR_OK)
+@@ -614,7 +628,7 @@ double MCIAVI_PaintFrame(WINE_MCIAVI* wma, HDC hDC)
+             }
+         }
+ 
+-        wma->dwCachedFrame = wma->dwCurrVideoFrame;
++        wma->dwCachedFrame = frame;
+     }
+ 
+     if (wma->hic) {
+@@ -625,12 +639,9 @@ double MCIAVI_PaintFrame(WINE_MCIAVI* wma, HDC hDC)
+         pBitmapInfo = (LPBITMAPINFO)wma->inbih;
+     }
+ 
+-    StretchDIBits(hDC,
+-                  wma->dest.left, wma->dest.top,
+-                  wma->dest.right - wma->dest.left, wma->dest.bottom - wma->dest.top,
+-                  wma->source.left, wma->source.top,
+-                  wma->source.right - wma->source.left, wma->source.bottom - wma->source.top,
+-                  pBitmapData, pBitmapInfo, DIB_RGB_COLORS, SRCCOPY);
++    DrawDibDraw(wma->hdd, hDC, wma->dest.left, wma->dest.top, wma->dest.right - wma->dest.left, wma->dest.bottom - wma->dest.top,
++                &pBitmapInfo->bmiHeader, pBitmapData,
++                wma->source.left, wma->source.top, wma->source.right - wma->source.left, wma->source.bottom - wma->source.top, 0);
+ 
+     return (wma->ash_video.dwScale / (double)wma->ash_video.dwRate) * 1000000;
+ }
+diff --git a/dlls/mciavi32/private_mciavi.h b/dlls/mciavi32/private_mciavi.h
+index 806804714..32c6189cd 100644
+--- a/dlls/mciavi32/private_mciavi.h
++++ b/dlls/mciavi32/private_mciavi.h
+@@ -84,6 +84,8 @@ typedef struct {
+     /* data for the background mechanism */
+     CRITICAL_SECTION	cs;
+     HANDLE              hStopEvent;
++    /* data for presentation */
++    HDRAWDIB            hdd;
+ } WINE_MCIAVI;
+ 
+ extern HINSTANCE MCIAVI_hInstance;
+diff --git a/dlls/mciavi32/wnd.c b/dlls/mciavi32/wnd.c
+index 643478f01..bf3b23e39 100644
+--- a/dlls/mciavi32/wnd.c
++++ b/dlls/mciavi32/wnd.c
+@@ -78,6 +78,20 @@ static LRESULT WINAPI MCIAVI_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPA
+         }
+        return 1;
+ 
++       case WM_SIZE:
++        {
++            WINE_MCIAVI *wma = (WINE_MCIAVI *)mciGetDriverData(GetWindowLongW(hWnd, 0));
++
++            if (!wma)
++                return DefWindowProcW(hWnd, uMsg, wParam, lParam);
++
++            EnterCriticalSection(&wma->cs);
++            wma->dest.right = LOWORD(lParam);
++            wma->dest.bottom = HIWORD(lParam);
++            LeaveCriticalSection(&wma->cs);
++            return DefWindowProcW(hWnd, uMsg, wParam, lParam);
++        }
++
+     default:
+         return DefWindowProcW(hWnd, uMsg, wParam, lParam);
+     }

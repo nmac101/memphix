@@ -1,0 +1,539 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] wined3d: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- wined3d/glsl: Fix WINED3DTSS_TCI_SPHEREMAP calculation.
+  Elizabeth Figura, Wine dec086456298
+- wined3d/hlsl: Implement generated texcoords.
+  Elizabeth Figura, Wine 0f3858a83e9a
+- wined3d: Handle data aliasing when blitting to itself with FX transforms.
+  Paul Gofman, Wine 77d56ec16f60
+- wined3d: Don't delay-clear backbuffers except to black.
+  Stefan Dösinger, Wine 01e1aeaa3cdd
+- wined3d: Support vertex blending for position in process_vertices_strided().
+  Paul Gofman, Wine e8aab51af20e
+- wined3d: Support vertex blending for lighting in process_vertices_strided().
+  Paul Gofman, Wine bd0f453b7bb4
+- wined3d: Avoid NaNs in RCP and RSQ in <= SM3.
+  Matteo Bruni, Proton 1b84f8f8d
+- wined3d: Dont set DDSCAPS_FLIP for gdi renderer
+  Henri Verbeet, Wine Staging wined3d-unset-flip-gdi/0001-wined3d-Dont-set-DDSCAPS_FLIP-for-gdi-renderer.patch
+Scope: all programs.
+---
+diff --git a/dlls/wined3d/adapter_gl.c b/dlls/wined3d/adapter_gl.c
+index e33e27b4c..3c5c9cb4e 100644
+--- a/dlls/wined3d/adapter_gl.c
++++ b/dlls/wined3d/adapter_gl.c
+@@ -4135,6 +4135,7 @@ static void adapter_gl_get_wined3d_caps(const struct wined3d_adapter *adapter, s
+     const struct wined3d_d3d_info *d3d_info = &adapter->d3d_info;
+ 
+     caps->ddraw_caps.dds_caps |= WINEDDSCAPS_BACKBUFFER
++            | WINEDDSCAPS_FLIP
+             | WINEDDSCAPS_COMPLEX
+             | WINEDDSCAPS_FRONTBUFFER
+             | WINEDDSCAPS_3DDEVICE
+diff --git a/dlls/wined3d/adapter_vk.c b/dlls/wined3d/adapter_vk.c
+index 86f7971fd..53f4ade41 100644
+--- a/dlls/wined3d/adapter_vk.c
++++ b/dlls/wined3d/adapter_vk.c
+@@ -510,6 +510,7 @@ static void adapter_vk_get_wined3d_caps(const struct wined3d_adapter *adapter, s
+     const struct wined3d_vk_info *vk_info = &adapter_vk->vk_info;
+ 
+     caps->ddraw_caps.dds_caps |= WINEDDSCAPS_BACKBUFFER
++            | WINEDDSCAPS_FLIP
+             | WINEDDSCAPS_COMPLEX
+             | WINEDDSCAPS_FRONTBUFFER
+             | WINEDDSCAPS_3DDEVICE
+diff --git a/dlls/wined3d/device.c b/dlls/wined3d/device.c
+index efa1632ec..cf8d07134 100644
+--- a/dlls/wined3d/device.c
++++ b/dlls/wined3d/device.c
+@@ -46,8 +46,9 @@ struct lights_settings
+ {
+     struct light_transformed lights[WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS];
+     struct wined3d_color ambient_light;
+-    struct wined3d_matrix modelview_matrix;
+-    struct wined3d_matrix normal_matrix;
++    struct wined3d_matrix modelview_matrix[4];
++    struct wined3d_matrix normal_matrix[4];
++    struct wined3d_matrix normal_matrix_blended;
+     struct wined3d_vec4 position_transformed;
+ 
+     float fog_start, fog_end, fog_density;
+@@ -62,7 +63,9 @@ struct lights_settings
+     uint32_t localviewer                : 1;
+     uint32_t fog_coord_mode             : 2;
+     uint32_t fog_mode                   : 2;
+-    uint32_t padding                    : 24;
++    uint32_t vertexblends               : 2;
++    uint32_t have_normals               : 1;
++    uint32_t padding                    : 21;
+ };
+ 
+ /* Define the default light parameters as specified by MSDN. */
+@@ -2928,8 +2931,8 @@ static void wined3d_color_rgb_mul_add(struct wined3d_color *dst, const struct wi
+     dst->b += src->b * c;
+ }
+ 
+-static void init_transformed_lights(struct lights_settings *ls,
+-        const struct wined3d_stateblock_state *state, BOOL legacy_lighting, BOOL compute_lighting)
++static void init_transformed_lights(struct lights_settings *ls, const struct wined3d_stateblock_state *state,
++        BOOL legacy_lighting, BOOL compute_lighting, unsigned int vertexblends, BOOL have_normals)
+ {
+     const struct wined3d_light_info *lights[WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS];
+     const struct wined3d_light_info *light_info;
+@@ -2948,17 +2951,21 @@ static void init_transformed_lights(struct lights_settings *ls,
+     ls->fog_start = int_to_float(state->rs[WINED3D_RS_FOGSTART]);
+     ls->fog_end = int_to_float(state->rs[WINED3D_RS_FOGEND]);
+     ls->fog_density = int_to_float(state->rs[WINED3D_RS_FOGDENSITY]);
++    ls->vertexblends = vertexblends;
++    ls->have_normals = !!have_normals;
+ 
+     if (ls->fog_mode == WINED3D_FOG_NONE && !compute_lighting)
+         return;
+ 
+-    multiply_matrix(&ls->modelview_matrix, &state->transforms[WINED3D_TS_VIEW],
+-            &state->transforms[WINED3D_TS_WORLD_MATRIX(0)]);
++    for (i = 0; i < vertexblends + 1; ++i)
++        multiply_matrix(&ls->modelview_matrix[i], &state->transforms[WINED3D_TS_VIEW],
++                &state->transforms[WINED3D_TS_WORLD_MATRIX(i)]);
+ 
+     if (!compute_lighting)
+         return;
+ 
+-    compute_normal_matrix(&ls->normal_matrix, legacy_lighting, &ls->modelview_matrix);
++    for (i = 0; i < vertexblends + 1; ++i)
++        compute_normal_matrix(&ls->normal_matrix[i], legacy_lighting, &ls->modelview_matrix[i]);
+ 
+     wined3d_color_from_d3dcolor(&ls->ambient_light, state->rs[WINED3D_RS_AMBIENT]);
+     ls->legacy_lighting = !!legacy_lighting;
+@@ -3104,14 +3111,42 @@ static void update_light_diffuse_specular(struct wined3d_color *diffuse, struct
+         wined3d_color_rgb_mul_add(specular, &light->specular, att * powf(t, material_shininess));
+ }
+ 
++static void get_blended_matrix(struct wined3d_matrix *m, unsigned int vertexblends, const struct wined3d_matrix *mat,
++        const float *blendweights)
++{
++    unsigned int i, j;
++    const float *s;
++    float *d;
++
++    if (!vertexblends)
++    {
++        *m = mat[0];
++        return;
++    }
++
++    memset(m, 0, sizeof(*m));
++    d = (float *)m;
++    for (i = 0; i < vertexblends + 1; ++i)
++    {
++        s = (const float *)&mat[i];
++        for (j = 0; j < 16; ++j)
++            d[j] += blendweights[i] * s[j];
++    }
++}
++
+ static void light_set_vertex_data(struct lights_settings *ls,
+-        const struct wined3d_vec4 *position)
++        const struct wined3d_vec4 *position, const float blendweights[4])
+ {
++    struct wined3d_matrix m;
++
+     if (ls->fog_mode == WINED3D_FOG_NONE && !ls->lighting)
+         return;
+ 
+-    wined3d_vec4_transform(&ls->position_transformed, position, &ls->modelview_matrix);
++    get_blended_matrix(&m, ls->vertexblends, ls->modelview_matrix, blendweights);
++    wined3d_vec4_transform(&ls->position_transformed, position, &m);
+     wined3d_vec3_scale((struct wined3d_vec3 *)&ls->position_transformed, 1.0f / ls->position_transformed.w);
++    if (ls->lighting && ls->have_normals)
++        get_blended_matrix(&ls->normal_matrix_blended, ls->vertexblends, ls->normal_matrix, blendweights);
+ }
+ 
+ static void compute_light(struct wined3d_color *ambient, struct wined3d_color *diffuse,
+@@ -3130,7 +3165,7 @@ static void compute_light(struct wined3d_color *ambient, struct wined3d_color *d
+ 
+     if (normal)
+     {
+-        wined3d_vec3_transform(&normal_transformed, normal, &ls->normal_matrix);
++        wined3d_vec3_transform(&normal_transformed, normal, &ls->normal_matrix_blended);
+         if (ls->normalise)
+             wined3d_vec3_normalise(&normal_transformed);
+     }
+@@ -3295,20 +3330,21 @@ static HRESULT process_vertices_strided(const struct wined3d_device *device,
+ {
+     enum wined3d_material_color_source diffuse_source, specular_source, ambient_source, emissive_source;
+     const struct wined3d_state *device_state = device->cs->c.state;
+-    const struct wined3d_matrix *proj_mat, *view_mat, *world_mat;
++    const struct wined3d_matrix *proj_mat, *view_mat, *world_mat[4];
+     const struct wined3d_color *material_specular_state_colour;
+     const struct wined3d_format *output_colour_format;
+     static const struct wined3d_color black;
+     struct wined3d_map_desc map_desc;
++    unsigned int vertexblends = 0;
+     struct wined3d_box box = {0};
++    struct wined3d_matrix mat[4];
+     struct wined3d_viewport vp;
+     unsigned int texture_count;
+     struct lights_settings ls;
+-    struct wined3d_matrix mat;
+     unsigned int vertex_size;
+     BOOL do_clip, lighting;
+     float min_z, max_z;
+-    unsigned int i;
++    unsigned int i, j;
+     BYTE *dest_ptr;
+     HRESULT hr;
+ 
+@@ -3349,9 +3385,33 @@ static HRESULT process_vertices_strided(const struct wined3d_device *device,
+     }
+     dest_ptr = map_desc.data;
+ 
++    switch (state->rs[WINED3D_RS_VERTEXBLEND])
++    {
++        case WINED3D_VBF_DISABLE:
++        case WINED3D_VBF_1WEIGHTS:
++        case WINED3D_VBF_2WEIGHTS:
++        case WINED3D_VBF_3WEIGHTS:
++            vertexblends = state->rs[WINED3D_RS_VERTEXBLEND];
++            break;
++        default:
++            FIXME("Unsupported vertex blending: %d\n", state->rs[WINED3D_RS_VERTEXBLEND]);
++            break;
++    }
++    if (vertexblends && stream_info->use_map & (1u << WINED3D_FFP_BLENDINDICES))
++    {
++        FIXME("Indexed vertex blending is not supported.\n");
++        vertexblends = 0;
++    }
++    if (vertexblends && !(stream_info->use_map & (1u << WINED3D_FFP_BLENDWEIGHT)))
++    {
++        ERR("Vertex blend without blend weights.\n");
++        vertexblends = 0;
++    }
++
+     view_mat = &state->transforms[WINED3D_TS_VIEW];
+     proj_mat = &state->transforms[WINED3D_TS_PROJECTION];
+-    world_mat = &state->transforms[WINED3D_TS_WORLD];
++    for (i = 0; i < vertexblends + 1; ++i)
++        world_mat[i] = &state->transforms[WINED3D_TS_WORLD_MATRIX(i)];
+ 
+     TRACE("View mat:\n");
+     TRACE("%.8e %.8e %.8e %.8e\n", view_mat->_11, view_mat->_12, view_mat->_13, view_mat->_14);
+@@ -3365,19 +3425,25 @@ static HRESULT process_vertices_strided(const struct wined3d_device *device,
+     TRACE("%.8e %.8e %.8e %.8e\n", proj_mat->_31, proj_mat->_32, proj_mat->_33, proj_mat->_34);
+     TRACE("%.8e %.8e %.8e %.8e\n", proj_mat->_41, proj_mat->_42, proj_mat->_43, proj_mat->_44);
+ 
+-    TRACE("World mat:\n");
+-    TRACE("%.8e %.8e %.8e %.8e\n", world_mat->_11, world_mat->_12, world_mat->_13, world_mat->_14);
+-    TRACE("%.8e %.8e %.8e %.8e\n", world_mat->_21, world_mat->_22, world_mat->_23, world_mat->_24);
+-    TRACE("%.8e %.8e %.8e %.8e\n", world_mat->_31, world_mat->_32, world_mat->_33, world_mat->_34);
+-    TRACE("%.8e %.8e %.8e %.8e\n", world_mat->_41, world_mat->_42, world_mat->_43, world_mat->_44);
++    for (i = 0; i < vertexblends + 1; ++i)
++    {
++        TRACE("World mat %u:\n", i);
++        TRACE("%.8e %.8e %.8e %.8e\n", world_mat[i]->_11, world_mat[i]->_12, world_mat[i]->_13, world_mat[i]->_14);
++        TRACE("%.8e %.8e %.8e %.8e\n", world_mat[i]->_21, world_mat[i]->_22, world_mat[i]->_23, world_mat[i]->_24);
++        TRACE("%.8e %.8e %.8e %.8e\n", world_mat[i]->_31, world_mat[i]->_32, world_mat[i]->_33, world_mat[i]->_34);
++        TRACE("%.8e %.8e %.8e %.8e\n", world_mat[i]->_41, world_mat[i]->_42, world_mat[i]->_43, world_mat[i]->_44);
++    }
+ 
+     /* Get the viewport */
+     wined3d_device_context_get_viewports(&device->cs->c, NULL, &vp);
+     TRACE("viewport x %.8e, y %.8e, width %.8e, height %.8e, min_z %.8e, max_z %.8e.\n",
+           vp.x, vp.y, vp.width, vp.height, vp.min_z, vp.max_z);
+ 
+-    multiply_matrix(&mat, view_mat, world_mat);
+-    multiply_matrix(&mat, proj_mat, &mat);
++    for (i = 0; i < vertexblends + 1; ++i)
++    {
++        multiply_matrix(&mat[i], view_mat, world_mat[i]);
++        multiply_matrix(&mat[i], proj_mat, &mat[i]);
++    }
+ 
+     texture_count = (dst_fvf & WINED3DFVF_TEXCOUNT_MASK) >> WINED3DFVF_TEXCOUNT_SHIFT;
+ 
+@@ -3389,7 +3455,7 @@ static HRESULT process_vertices_strided(const struct wined3d_device *device,
+     material_specular_state_colour = state->rs[WINED3D_RS_SPECULARENABLE]
+             ? &state->material.specular : &black;
+     init_transformed_lights(&ls, state, device->adapter->d3d_info.wined3d_creation_flags
+-            & WINED3D_LEGACY_FFP_LIGHTING, lighting);
++            & WINED3D_LEGACY_FFP_LIGHTING, lighting, vertexblends, stream_info->use_map & (1u << WINED3D_FFP_NORMAL));
+ 
+     wined3d_viewport_get_z_range(&vp, &min_z, &max_z);
+ 
+@@ -3399,14 +3465,28 @@ static HRESULT process_vertices_strided(const struct wined3d_device *device,
+         const float *p = (const float *)&position_element->data.addr[i * position_element->stride];
+         struct wined3d_color ambient, diffuse, specular;
+         struct wined3d_vec4 position;
++        struct wined3d_matrix m;
+         unsigned int tex_index;
++        float blendweights[4];
++
++        if (vertexblends)
++        {
++            const struct wined3d_stream_info_element *weight_element = &stream_info->elements[WINED3D_FFP_BLENDWEIGHT];
++            const float *w = (const float *)&weight_element->data.addr[i * weight_element->stride];
+ 
++            blendweights[vertexblends] = 1.0f;
++            for (j = 0; j < vertexblends; ++j)
++            {
++                blendweights[j] = w[j];
++                blendweights[vertexblends] -= w[j];
++            }
++        }
+         position.x = p[0];
+         position.y = p[1];
+         position.z = p[2];
+         position.w = 1.0f;
+ 
+-        light_set_vertex_data(&ls, &position);
++        light_set_vertex_data(&ls, &position, blendweights);
+ 
+         if ( ((dst_fvf & WINED3DFVF_POSITION_MASK) == WINED3DFVF_XYZ ) ||
+              ((dst_fvf & WINED3DFVF_POSITION_MASK) == WINED3DFVF_XYZRHW ) ) {
+@@ -3415,10 +3495,11 @@ static HRESULT process_vertices_strided(const struct wined3d_device *device,
+             TRACE("In: ( %06.2f %06.2f %06.2f )\n", p[0], p[1], p[2]);
+ 
+             /* Multiplication with world, view and projection matrix. */
+-            x   = (p[0] * mat._11) + (p[1] * mat._21) + (p[2] * mat._31) + mat._41;
+-            y   = (p[0] * mat._12) + (p[1] * mat._22) + (p[2] * mat._32) + mat._42;
+-            z   = (p[0] * mat._13) + (p[1] * mat._23) + (p[2] * mat._33) + mat._43;
+-            rhw = (p[0] * mat._14) + (p[1] * mat._24) + (p[2] * mat._34) + mat._44;
++            get_blended_matrix(&m, vertexblends, mat, blendweights);
++            x   = (p[0] * m._11) + (p[1] * m._21) + (p[2] * m._31) + m._41;
++            y   = (p[0] * m._12) + (p[1] * m._22) + (p[2] * m._32) + m._42;
++            z   = (p[0] * m._13) + (p[1] * m._23) + (p[2] * m._33) + m._43;
++            rhw = (p[0] * m._14) + (p[1] * m._24) + (p[2] * m._34) + m._44;
+ 
+             TRACE("x=%f y=%f z=%f rhw=%f\n", x, y, z, rhw);
+ 
+diff --git a/dlls/wined3d/directx.c b/dlls/wined3d/directx.c
+index 2b673123b..378cd7071 100644
+--- a/dlls/wined3d/directx.c
++++ b/dlls/wined3d/directx.c
+@@ -2758,8 +2758,7 @@ HRESULT CDECL wined3d_get_device_caps(const struct wined3d_adapter *adapter,
+     caps->ddraw_caps.ssb_color_key_caps = ckey_caps;
+     caps->ddraw_caps.ssb_fx_caps = fx_caps;
+ 
+-    caps->ddraw_caps.dds_caps = WINEDDSCAPS_FLIP
+-            | WINEDDSCAPS_OFFSCREENPLAIN
++    caps->ddraw_caps.dds_caps = WINEDDSCAPS_OFFSCREENPLAIN
+             | WINEDDSCAPS_PALETTE
+             | WINEDDSCAPS_PRIMARYSURFACE
+             | WINEDDSCAPS_TEXTURE
+diff --git a/dlls/wined3d/ffp_hlsl.c b/dlls/wined3d/ffp_hlsl.c
+index dd03eeea7..7f834e72d 100644
+--- a/dlls/wined3d/ffp_hlsl.c
++++ b/dlls/wined3d/ffp_hlsl.c
+@@ -329,6 +329,24 @@ static bool ffp_hlsl_generate_vertex_shader(const struct wined3d_ffp_vs_settings
+                     continue;
+                 break;
+ 
++            case WINED3DTSS_TCI_CAMERASPACENORMAL:
++                shader_addline(&texcoord, "float4(normal, 1.0)");
++                break;
++
++            case WINED3DTSS_TCI_CAMERASPACEPOSITION:
++                shader_addline(&texcoord, "ec_pos");
++                break;
++
++            case WINED3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR:
++                shader_addline(&texcoord, "float4(reflect(ffp_normalize(ec_pos.xyz), normal), 1.0)");
++                break;
++
++            case WINED3DTSS_TCI_SPHEREMAP:
++                shader_addline(buffer, "float3 r = reflect(ffp_normalize(ec_pos.xyz), normal);");
++                shader_addline(buffer, "float m = 2.0 * length(float3(r.xy, r.z - 1.0));");
++                shader_addline(&texcoord, "float4(r.xy / m + 0.5, 0.0, 1.0)");
++                break;
++
+             default:
+                 FIXME("Unhandled texgen %#x.\n", settings->texgen[i]);
+                 break;
+diff --git a/dlls/wined3d/glsl_shader.c b/dlls/wined3d/glsl_shader.c
+index 3eae22257..545f88aeb 100644
+--- a/dlls/wined3d/glsl_shader.c
++++ b/dlls/wined3d/glsl_shader.c
+@@ -2772,6 +2772,7 @@ static void shader_generate_glsl_declarations(const struct wined3d_context_gl *c
+             shader_addline(buffer, ";\n");
+         }
+     }
++    shader_addline(buffer, "const float FLT_MAX = 1e38;\n");
+ }
+ 
+ /* Prototypes */
+@@ -4392,9 +4393,10 @@ static void shader_glsl_scalar_op(const struct wined3d_shader_instruction *ins)
+ {
+     DWORD shader_version = WINED3D_SHADER_VERSION(ins->ctx->reg_maps->shader_version.major,
+             ins->ctx->reg_maps->shader_version.minor);
++    struct shader_glsl_ctx_priv *priv = ins->ctx->backend_data;
+     struct wined3d_string_buffer *buffer = ins->ctx->buffer;
++    struct wined3d_string_buffer *prefix, *suffix;
+     struct glsl_src_param src0_param;
+-    const char *prefix, *suffix;
+     unsigned int dst_size;
+     DWORD dst_write_mask;
+ 
+@@ -4406,41 +4408,50 @@ static void shader_glsl_scalar_op(const struct wined3d_shader_instruction *ins)
+ 
+     shader_glsl_add_src_param(ins, &ins->src[0], dst_write_mask, &src0_param);
+ 
++    prefix = string_buffer_get(priv->string_buffers);
++    suffix = string_buffer_get(priv->string_buffers);
++
+     switch (ins->handler_idx)
+     {
+         case WINED3DSIH_EXP:
+         case WINED3DSIH_EXPP:
+-            prefix = "exp2(";
+-            suffix = ")";
++            string_buffer_sprintf(prefix, "exp2(");
++            string_buffer_sprintf(suffix, ")");
+             break;
+ 
+         case WINED3DSIH_LOG:
+         case WINED3DSIH_LOGP:
+-            prefix = "log2(abs(";
+-            suffix = "))";
++            string_buffer_sprintf(prefix, "log2(abs(");
++            string_buffer_sprintf(suffix, "))");
+             break;
+ 
+         case WINED3DSIH_RCP:
+-            prefix = "1.0 / ";
+-            suffix = "";
++            if (shader_version <= WINED3D_SHADER_VERSION(3, 0))
++                string_buffer_sprintf(prefix, "%s == 0.0 ? FLT_MAX : 1.0 / ", src0_param.param_str);
++            else
++                string_buffer_sprintf(prefix, "1.0 / ");
+             break;
+ 
+         case WINED3DSIH_RSQ:
+-            prefix = "inversesqrt(abs(";
+-            suffix = "))";
++            if (shader_version <= WINED3D_SHADER_VERSION(3, 0))
++                string_buffer_sprintf(prefix, "%s == 0.0 ? FLT_MAX : inversesqrt(abs(", src0_param.param_str);
++            else
++                string_buffer_sprintf(prefix, "inversesqrt(abs(");
++            string_buffer_sprintf(suffix, "))");
+             break;
+ 
+         default:
+-            prefix = "";
+-            suffix = "";
+             FIXME("Unhandled instruction %#x.\n", ins->handler_idx);
+             break;
+     }
+ 
+     if (dst_size > 1 && shader_version < WINED3D_SHADER_VERSION(4, 0))
+-        shader_addline(buffer, "vec%u(%s%s%s));\n", dst_size, prefix, src0_param.param_str, suffix);
++        shader_addline(buffer, "vec%u(%s%s%s));\n", dst_size, prefix->buffer, src0_param.param_str, suffix->buffer);
+     else
+-        shader_addline(buffer, "%s%s%s);\n", prefix, src0_param.param_str, suffix);
++        shader_addline(buffer, "%s%s%s);\n", prefix->buffer, src0_param.param_str, suffix->buffer);
++
++    string_buffer_release(priv->string_buffers, prefix);
++    string_buffer_release(priv->string_buffers, suffix);
+ }
+ 
+ /** Process the WINED3DSIO_EXPP instruction in GLSL:
+@@ -9337,7 +9348,7 @@ static GLuint shader_glsl_generate_ffp_vertex_shader(struct shader_glsl_priv *pr
+ 
+             case WINED3DTSS_TCI_SPHEREMAP:
+                 shader_addline(buffer, "r = reflect(ffp_normalize(ec_pos.xyz), normal);\n");
+-                shader_addline(buffer, "m = 2.0 * length(vec3(r.x, r.y, r.z + 1.0));\n");
++                shader_addline(buffer, "m = 2.0 * length(vec3(r.x, r.y, r.z - 1.0));\n");
+                 shader_addline(texcoord, "vec4(r.x / m + 0.5, r.y / m + 0.5, 0.0, 1.0)");
+                 break;
+ 
+diff --git a/dlls/wined3d/surface.c b/dlls/wined3d/surface.c
+index 067b3afc3..e4cca8f7d 100644
+--- a/dlls/wined3d/surface.c
++++ b/dlls/wined3d/surface.c
+@@ -826,9 +826,6 @@ static HRESULT surface_cpu_blt(struct wined3d_texture *dst_texture, unsigned int
+                     memcpy(dbuf, sbuf, row_byte_count);
+                     dbuf += dst_map.row_pitch;
+                 }
+-
+-                if (same_sub_resource)
+-                    free(tmp_buffer);
+             }
+         }
+         else
+@@ -904,9 +901,6 @@ do { \
+                 dbuf += dst_map.row_pitch;
+                 last_sy = sy;
+             }
+-
+-            if (same_sub_resource)
+-                free(tmp_buffer);
+         }
+     }
+     else
+@@ -964,6 +958,19 @@ do { \
+             dBottomLeft  = dTopLeft + ((dst_height - 1) * dst_map.row_pitch);
+             dBottomRight = dBottomLeft + ((dst_width - 1) * bpp);
+ 
++            if (same_sub_resource &&
++                    !(dst_box->bottom <= src_box->top || src_box->bottom <= dst_box->top
++                    || dst_box->right <= src_box->left || src_box->right <= dst_box->left)
++                    && fx->fx & (WINEDDBLTFX_MIRRORLEFTRIGHT | WINEDDBLTFX_MIRRORUPDOWN | WINEDDBLTFX_ROTATE180
++                    | WINEDDBLTFX_ROTATE270 | WINEDDBLTFX_ROTATE90))
++            {
++                if ((tmp_buffer = malloc(src_height * src_map.row_pitch)))
++                {
++                    memcpy(tmp_buffer, sbase, src_height * src_map.row_pitch);
++                    sbase = tmp_buffer;
++                }
++            }
++
+             if (fx->fx & WINEDDBLTFX_ARITHSTRETCHY)
+             {
+                 /* I don't think we need to do anything about this flag. */
+@@ -1112,6 +1119,8 @@ error:
+         FIXME("    Unsupported flags %#x.\n", flags);
+ 
+ release:
++    free(tmp_buffer);
++
+     if (upload && hr == WINED3D_OK)
+     {
+         struct wined3d_bo_address data;
+diff --git a/dlls/wined3d/texture_vk.c b/dlls/wined3d/texture_vk.c
+index 3148a5c7b..34db226e4 100644
+--- a/dlls/wined3d/texture_vk.c
++++ b/dlls/wined3d/texture_vk.c
+@@ -1205,21 +1205,26 @@ static void vk_blitter_clear_rendertargets(struct wined3d_context_vk *context_vk
+ 
+     for (i = 0, attachment_count = 0, layer_count = 1; i < rt_count; ++i)
+     {
++        struct wined3d_texture *texture;
++        bool view_dependent;
++
+         if (!(view = fb->render_targets[i]))
+             continue;
++        texture = texture_from_resource(view->resource);
+ 
+         /* Don't delay typeless clears because the data written into the resource depends on the
+-         * view format. Except all-zero clears, those should result in zeros in either case.
++         * view format. Except all-zero clears, those should result in zeros in either case. The
++         * same applies to swapchain backbuffers as they may have views with an RGB/sRGB mismatch.
+          *
+          * We could store the clear format along with the clear value, but then we'd have to
+          * create a matching RTV at draw time, which would need its own render pass, thus mooting
+          * the point of the delayed clear. (Unless we are lucky enough that the application
+          * draws with the same RTV as it clears.) */
++        view_dependent = wined3d_format_is_typeless(texture->resource.format) || texture->swapchain;
++
+         if (wined3d_rendertarget_view_is_full_clear(view, draw_rect, clear_rects)
+-                && (!wined3d_format_is_typeless(view->resource->format) || (!colour->r && !colour->g
+-                && !colour->b && !colour->a)))
++                && (!view_dependent || (!colour->r && !colour->g && !colour->b && !colour->a)))
+         {
+-            struct wined3d_texture *texture = texture_from_resource(view->resource);
+             wined3d_rendertarget_view_validate_location(view, WINED3D_LOCATION_CLEARED);
+             wined3d_rendertarget_view_invalidate_location(view, ~WINED3D_LOCATION_CLEARED);
+             texture->sub_resources[view->sub_resource_idx].clear_value.colour = *colour;

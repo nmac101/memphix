@@ -1,0 +1,1133 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] ddraw: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- ddraw: Enumerate the ramp device.
+  Elizabeth Figura, Wine f4626afec7c1
+- ddraw: Pass the active device to material_activate.
+  Rémi Bernon, Wine 7df175a66fae
+- ddraw: Do not render to the clipping window in exclusive fullscreen mode.
+  Paul Gofman, Wine 303b7903766e
+- ddraw: Force render target bind flags on v1 swapchain candidate surfaces.
+  Paul Gofman, Wine 6b486ec7830a
+- ddraw: Stage execute buffer vertices at execute time.
+  Evan Morse, Wine 365e610147db
+- ddraw: Fill system memory depth buffers on the CPU.
+  Kyle S. Cooper, Wine 6b17d73c04a2
+- ddraw: Force x87 arithmetic.
+  Paul Gofman, Proton 4912df4e3
+- ddraw: Remove topmost from the previous window when releasing exclusive cooperative level.
+  Rémi Bernon, Proton 14d3bdbb4
+- ddraw: Implement Pick() and GetPickRecords().
+  Matthew Wong, Wine Staging ddraw-GetPickRecords/0001-ddraw-Implement-Pick-and-GetPickRecords.patch
+- ddraw: Allow size and format conversions in
+  Michael Müller, Wine Staging ddraw-IDirect3DTexture2_Load/0001-ddraw-Allow-size-and-format-conversions-in-IDirect3D.patch
+Scope: all programs.
+---
+diff --git a/dlls/ddraw/ddraw.c b/dlls/ddraw/ddraw.c
+index fb8895f01..e79736aab 100644
+--- a/dlls/ddraw/ddraw.c
++++ b/dlls/ddraw/ddraw.c
+@@ -968,7 +968,7 @@ static HRESULT ddraw_set_cooperative_level(struct ddraw *ddraw, HWND window,
+            topmost bit unless the DDSCL_NOWINDOWCHANGES flag is set in
+            this call that sets it to normal, not in the old coop level. */
+         if (!(cooplevel & DDSCL_NOWINDOWCHANGES))
+-            SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
++            SetWindowPos(ddraw->dest_window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+ 
+         if (restore_mode_on_normal && FAILED(ddraw7_RestoreDisplayMode(&ddraw->IDirectDraw7_iface)))
+             ERR("RestoreDisplayMode failed\n");
+@@ -3847,7 +3847,8 @@ static HRESULT WINAPI d3d7_EnumDevices(IDirect3D7 *iface, LPD3DENUMDEVICESCALLBA
+     return D3D_OK;
+ }
+ 
+-static HRESULT enum_devices_d3d3(struct ddraw *ddraw, LPD3DENUMDEVICESCALLBACK callback, void *context, DWORD desc_size)
++static HRESULT enum_devices_d3d3(struct ddraw *ddraw, LPD3DENUMDEVICESCALLBACK callback,
++        void *context, unsigned int version, DWORD desc_size)
+ {
+     static CHAR wined3d_description[] = "Wine D3DDevice using WineD3D and OpenGL";
+     D3DDEVICEDESC device_desc1, hal_desc, hel_desc;
+@@ -3863,7 +3864,6 @@ static HRESULT enum_devices_d3d3(struct ddraw *ddraw, LPD3DENUMDEVICESCALLBACK c
+      * name string. Let's put the string in a sufficiently sized array in
+      * writable memory. */
+     char device_name[50];
+-    strcpy(device_name, "RGB Emulation");
+ 
+     if (!callback)
+         return DDERR_INVALIDPARAMS;
+@@ -3888,9 +3888,12 @@ static HRESULT enum_devices_d3d3(struct ddraw *ddraw, LPD3DENUMDEVICESCALLBACK c
+      * It expects D3DPTEXTURECAPS_POW2 to be set (yeah, it is a
+      * limitation flag), and it refuses all devices that have the perspective
+      * flag set. This way it refuses the emulation device, and HAL devices
+-     * never have POW2 unset in d3d7 on windows. */
++     * never have POW2 unset in d3d7 on windows.
++     *
++     * Microsoft Golf 99 enumerates devices for version 1 and uses the second
++     * device enumerated without checking its identity. It expects the RGB
++     * device. */
+ 
+-    TRACE("Enumerating RGB Direct3D device.\n");
+     hal_desc = device_desc1;
+     hel_desc = device_desc1;
+     /* The rgb device has the pow2 flag set in the hel caps, but not in the hal caps. */
+@@ -3906,6 +3909,30 @@ static HRESULT enum_devices_d3d3(struct ddraw *ddraw, LPD3DENUMDEVICESCALLBACK c
+     hal_desc.dwDevCaps &= ~(D3DDEVCAPS_HWTRANSFORMANDLIGHT | D3DDEVCAPS_DRAWPRIMITIVES2EX | D3DDEVCAPS_HWRASTERIZATION);
+     hel_desc.dwDevCaps &= ~(D3DDEVCAPS_HWTRANSFORMANDLIGHT | D3DDEVCAPS_DRAWPRIMITIVES2EX | D3DDEVCAPS_HWRASTERIZATION);
+ 
++    if (version <= 2)
++    {
++        TRACE("Enumerating RAMP device.\n");
++
++        strcpy(device_name, "Ramp Emulation");
++
++        hel_desc.dcmColorModel = D3DCOLOR_MONO;
++
++        hr = callback((GUID *)&IID_IDirect3DRampDevice, reference_description,
++                device_name, &hal_desc, &hel_desc, context);
++        if (hr != D3DENUMRET_OK)
++        {
++            TRACE("Application cancelled the enumeration.\n");
++            wined3d_mutex_unlock();
++            return D3D_OK;
++        }
++    }
++
++    TRACE("Enumerating RGB Direct3D device.\n");
++
++    strcpy(device_name, "RGB Emulation");
++
++    hel_desc.dcmColorModel = D3DCOLOR_RGB;
++
+     hr = callback((GUID *)&IID_IDirect3DRGBDevice, reference_description,
+             device_name, &hal_desc, &hel_desc, context);
+     if (hr != D3DENUMRET_OK)
+@@ -3953,7 +3980,7 @@ static HRESULT WINAPI d3d3_EnumDevices(IDirect3D3 *iface, LPD3DENUMDEVICESCALLBA
+ 
+     TRACE("iface %p, callback %p, context %p.\n", iface, callback, context);
+ 
+-    return enum_devices_d3d3(ddraw, callback, context, sizeof(D3DDEVICEDESC));
++    return enum_devices_d3d3(ddraw, callback, context, 3, sizeof(D3DDEVICEDESC));
+ }
+ 
+ static HRESULT WINAPI d3d2_EnumDevices(IDirect3D2 *iface, LPD3DENUMDEVICESCALLBACK callback, void *context)
+@@ -3962,7 +3989,7 @@ static HRESULT WINAPI d3d2_EnumDevices(IDirect3D2 *iface, LPD3DENUMDEVICESCALLBA
+ 
+     TRACE("iface %p, callback %p, context %p.\n", iface, callback, context);
+ 
+-    return enum_devices_d3d3(ddraw, callback, context, offsetof(D3DDEVICEDESC, dwMaxTextureRepeat));
++    return enum_devices_d3d3(ddraw, callback, context, 2, offsetof(D3DDEVICEDESC, dwMaxTextureRepeat));
+ }
+ 
+ static HRESULT WINAPI d3d1_EnumDevices(IDirect3D *iface, LPD3DENUMDEVICESCALLBACK callback, void *context)
+@@ -3971,7 +3998,7 @@ static HRESULT WINAPI d3d1_EnumDevices(IDirect3D *iface, LPD3DENUMDEVICESCALLBAC
+ 
+     TRACE("iface %p, callback %p, context %p.\n", iface, callback, context);
+ 
+-    return enum_devices_d3d3(ddraw, callback, context, offsetof(D3DDEVICEDESC, dwMinTextureWidth));
++    return enum_devices_d3d3(ddraw, callback, context, 1, offsetof(D3DDEVICEDESC, dwMinTextureWidth));
+ }
+ 
+ /*****************************************************************************
+diff --git a/dlls/ddraw/ddraw_private.h b/dlls/ddraw/ddraw_private.h
+index bd1df8e1b..ca0166019 100644
+--- a/dlls/ddraw/ddraw_private.h
++++ b/dlls/ddraw/ddraw_private.h
+@@ -19,6 +19,10 @@
+ #ifndef __WINE_DLLS_DDRAW_DDRAW_PRIVATE_H
+ #define __WINE_DLLS_DDRAW_DDRAW_PRIVATE_H
+ 
++#ifdef __i386__
++#pragma GCC target ("fpmath=387")
++#endif
++
+ #include <assert.h>
+ #include <limits.h>
+ #include <math.h>
+@@ -339,6 +343,11 @@ struct d3d_device
+     struct d3d_viewport *current_viewport;
+     D3DVIEWPORT7 active_viewport;
+ 
++    /* Pick data */
++    D3DPICKRECORD *pick_records;
++    DWORD pick_record_count;
++    DWORD pick_record_size;
++
+     /* Required to keep track which of two available texture blending modes in d3ddevice3 is used */
+     BOOL legacyTextureBlending;
+     D3DTEXTUREBLEND texture_map_blend;
+@@ -488,14 +497,12 @@ struct d3d_material
+ 
+     /* IDirect3DMaterial2 fields */
+     struct ddraw *ddraw;
+-    struct d3d_device *active_device;
+-
+     D3DMATERIAL mat;
+     DWORD Handle;
+ };
+ 
+ /* Helper functions */
+-void material_activate(struct d3d_material *material);
++void material_activate(struct d3d_device *device, struct d3d_material *material);
+ struct d3d_material *d3d_material_create(struct ddraw *ddraw);
+ 
+ enum ddraw_viewport_version
+@@ -560,7 +567,7 @@ struct d3d_execute_buffer
+ 
+     /* This buffer will store the transformed vertices */
+     unsigned int         index_size, index_pos;
+-    unsigned int         vertex_size, src_vertex_pos;
++    unsigned int         vertex_size;
+     struct wined3d_buffer *src_vertex_buffer, *dst_vertex_buffer, *index_buffer;
+ 
+     /* This flags is set to TRUE if we allocated ourselves the
+@@ -575,7 +582,7 @@ struct d3d_execute_buffer *unsafe_impl_from_IDirect3DExecuteBuffer(IDirect3DExec
+ 
+ /* The execute function */
+ HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *execute_buffer,
+-        struct d3d_device *device);
++        struct d3d_device *device, D3DRECT *pick_rect);
+ 
+ /*****************************************************************************
+  * IDirect3DVertexBuffer
+diff --git a/dlls/ddraw/device.c b/dlls/ddraw/device.c
+index 9882c2613..99b95f7c6 100644
+--- a/dlls/ddraw/device.c
++++ b/dlls/ddraw/device.c
+@@ -335,6 +335,9 @@ static ULONG WINAPI d3d_device_inner_Release(IUnknown *iface)
+             This->ddraw = NULL;
+         }
+ 
++        if (This->pick_record_size > 0)
++            free(This->pick_records);
++
+         TRACE("Releasing render target %p.\n", This->rt_iface);
+         rt_iface = This->rt_iface;
+         This->rt_iface = NULL;
+@@ -750,7 +753,7 @@ static HRESULT WINAPI d3d_device1_Execute(IDirect3DDevice *iface,
+ 
+     /* Execute... */
+     wined3d_mutex_lock();
+-    hr = d3d_execute_buffer_execute(buffer, device);
++    hr = d3d_execute_buffer_execute(buffer, device, NULL);
+     wined3d_mutex_unlock();
+ 
+     return hr;
+@@ -1017,16 +1020,44 @@ static HRESULT WINAPI d3d_device1_NextViewport(IDirect3DDevice *iface,
+  *        x2 and y2 are ignored.
+  *
+  * Returns:
+- *  D3D_OK because it's a stub
++ *  D3D_OK on success
++ *  DDERR_INVALIDPARAMS if any of the parameters == NULL
+  *
+  *****************************************************************************/
+ static HRESULT WINAPI d3d_device1_Pick(IDirect3DDevice *iface, IDirect3DExecuteBuffer *buffer,
+         IDirect3DViewport *viewport, DWORD flags, D3DRECT *rect)
+ {
+-    FIXME("iface %p, buffer %p, viewport %p, flags %#lx, rect %s stub!\n",
+-            iface, buffer, viewport, flags, wine_dbgstr_rect((RECT *)rect));
++    struct d3d_device *device = impl_from_IDirect3DDevice(iface);
++    struct d3d_execute_buffer *buffer_impl = unsafe_impl_from_IDirect3DExecuteBuffer(buffer);
++    struct d3d_viewport *viewport_impl = unsafe_impl_from_IDirect3DViewport(viewport);
++    HRESULT hr;
+ 
+-    return D3D_OK;
++    TRACE("iface %p, buffer %p, viewport %p, flags %#lx, rect %s.\n",
++             iface, buffer, viewport, flags, wine_dbgstr_rect((RECT *)rect));
++
++    /* Sanity checks */
++    if (!buffer)
++    {
++        WARN("NULL buffer, returning DDERR_INVALIDPARAMS\n");
++        return DDERR_INVALIDPARAMS;
++    }
++
++    if (!viewport)
++    {
++        WARN("NULL viewport, returning DDERR_INVALIDPARAMS\n");
++        return DDERR_INVALIDPARAMS;
++    }
++
++    if (FAILED(hr = IDirect3DDevice3_SetCurrentViewport
++            (&device->IDirect3DDevice3_iface, &viewport_impl->IDirect3DViewport3_iface)))
++        return hr;
++
++    /* Execute the pick */
++    wined3d_mutex_lock();
++    hr = d3d_execute_buffer_execute(buffer_impl, device, rect);
++    wined3d_mutex_unlock();
++
++    return hr;
+ }
+ 
+ /*****************************************************************************
+@@ -1042,13 +1073,35 @@ static HRESULT WINAPI d3d_device1_Pick(IDirect3DDevice *iface, IDirect3DExecuteB
+  *  D3DPickRec: Address to store the resulting D3DPICKRECORD array.
+  *
+  * Returns:
+- *  D3D_OK, because it's a stub
++ *  D3D_OK always
+  *
+  *****************************************************************************/
+ static HRESULT WINAPI d3d_device1_GetPickRecords(IDirect3DDevice *iface,
+         DWORD *count, D3DPICKRECORD *records)
+ {
+-    FIXME("iface %p, count %p, records %p stub!\n", iface, count, records);
++    struct d3d_device *device;
++
++    TRACE("iface %p, count %p, records %p.\n", iface, count, records);
++
++    /* Windows doesn't check if count is non-NULL */
++
++    wined3d_mutex_lock();
++
++    device = impl_from_IDirect3DDevice(iface);
++
++    /* Set count to the number of pick records we have */
++    *count = device->pick_record_count;
++
++    /* It is correct usage according to documentation to call this function with records == NULL
++       to retrieve _just_ the record count, which the caller can then use to allocate an
++       appropriately sized array, then call this function again to fill that array with data. */
++    if (records && count)
++    {
++        /* If we have a destination array and records to copy, copy them now */
++        memcpy(records, device->pick_records, sizeof(*device->pick_records) * device->pick_record_count);
++    }
++
++    wined3d_mutex_unlock();
+ 
+     return D3D_OK;
+ }
+@@ -2943,7 +2996,7 @@ static HRESULT WINAPI d3d_device3_SetLightState(IDirect3DDevice3 *iface,
+                 return DDERR_INVALIDPARAMS;
+             }
+ 
+-            material_activate(m);
++            material_activate(device, m);
+         }
+ 
+         device->material = value;
+diff --git a/dlls/ddraw/executebuffer.c b/dlls/ddraw/executebuffer.c
+index 84bf091db..a7a66f491 100644
+--- a/dlls/ddraw/executebuffer.c
++++ b/dlls/ddraw/executebuffer.c
+@@ -45,19 +45,224 @@ static void _dump_D3DEXECUTEBUFFERDESC(const D3DEXECUTEBUFFERDESC *lpDesc) {
+     TRACE("lpData       : %p\n", lpDesc->lpData);
+ }
+ 
+-HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d_device *device)
++static bool d3d_execute_buffer_has_process_vertices(const struct d3d_execute_buffer *buffer)
++{
++    DWORD instr_offset = buffer->data.dwInstructionOffset;
++    DWORD buf_size = buffer->desc.dwBufferSize;
++    const BYTE *base = buffer->desc.lpData;
++    const BYTE *p, *end;
++    bool op_found = false;
++
++    if (!base || !buf_size || instr_offset >= buf_size)
++        return false;
++
++    end = base + buf_size;
++    p = base + instr_offset;
++    while ((size_t)(end - p) >= sizeof(D3DINSTRUCTION))
++    {
++        const D3DINSTRUCTION *inst = (const D3DINSTRUCTION *)p;
++        const BYTE *payload = p + sizeof(*inst);
++        size_t payload_size = (size_t)inst->bSize * inst->wCount;
++
++        if (inst->bOpcode == D3DOP_EXIT)
++            break;
++
++        if (inst->bOpcode == D3DOP_PROCESSVERTICES)
++        {
++            op_found = true;
++            break;
++        }
++
++        /* Scan can't continue with bad payload_size, but assuming true only costs one copy */
++        if (payload_size > (size_t)(end - payload))
++        {
++            op_found = true;
++            break;
++        }
++
++        /* advance is at least sizeof(D3DINSTRUCTION), so this always progresses */
++        p = payload + payload_size;
++    }
++
++    return op_found;
++}
++
++/* Stage the vertex region at execute time, when the
++ * application's buffer contents are finally authoritative. */
++static HRESULT d3d_execute_buffer_stage_vertices(struct d3d_execute_buffer *buffer)
++{
++    DWORD buf_size = buffer->desc.dwBufferSize;
++    DWORD vertex_offset = buffer->data.dwVertexOffset;
++    struct wined3d_map_desc map_desc;
++    struct wined3d_box box = {0};
++    unsigned int vertex_count;
++    HRESULT hr;
++
++    if (!buf_size || vertex_offset >= buf_size)
++        return D3D_OK;
++
++    if (!d3d_execute_buffer_has_process_vertices(buffer))
++        return D3D_OK;
++
++    vertex_count = (buf_size - vertex_offset) / sizeof(D3DVERTEX);
++
++    if (buffer->vertex_size < vertex_count)
++    {
++        unsigned int new_size = max(vertex_count, buffer->vertex_size * 2);
++        struct wined3d_buffer *src_buffer, *dst_buffer;
++        struct wined3d_buffer_desc desc;
++
++        desc.byte_width = new_size * sizeof(D3DVERTEX);
++        desc.usage = 0;
++        desc.bind_flags = WINED3D_BIND_VERTEX_BUFFER;
++        desc.access = WINED3D_RESOURCE_ACCESS_CPU | WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
++        desc.misc_flags = 0;
++        desc.structure_byte_stride = 0;
++
++        if (FAILED(hr = wined3d_buffer_create(buffer->d3ddev->wined3d_device, &desc,
++                NULL, NULL, &ddraw_null_wined3d_parent_ops, &src_buffer)))
++            return hr;
++
++        desc.byte_width = new_size * sizeof(D3DTLVERTEX);
++        desc.usage = WINED3DUSAGE_STATICDECL;
++        desc.access = WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_MAP_W;
++
++        if (FAILED(hr = wined3d_buffer_create(buffer->d3ddev->wined3d_device, &desc,
++                NULL, NULL, &ddraw_null_wined3d_parent_ops, &dst_buffer)))
++        {
++            wined3d_buffer_decref(src_buffer);
++            return hr;
++        }
++
++        if (buffer->dst_vertex_buffer)
++        {
++            wined3d_buffer_decref(buffer->src_vertex_buffer);
++            wined3d_buffer_decref(buffer->dst_vertex_buffer);
++        }
++        buffer->src_vertex_buffer = src_buffer;
++        buffer->dst_vertex_buffer = dst_buffer;
++        buffer->vertex_size = new_size;
++    }
++
++    box.left = 0;
++    box.right = vertex_count * sizeof(D3DVERTEX);
++    if (FAILED(hr = wined3d_resource_map(wined3d_buffer_get_resource(buffer->src_vertex_buffer),
++            0, &map_desc, &box, WINED3D_MAP_WRITE)))
++        return hr;
++
++    memcpy(map_desc.data, ((BYTE *)buffer->desc.lpData) + vertex_offset, vertex_count * sizeof(D3DVERTEX));
++
++    wined3d_resource_unmap(wined3d_buffer_get_resource(buffer->src_vertex_buffer), 0);
++    return D3D_OK;
++}
++
++#define TRIANGLE_SIZE 3
++/*****************************************************************************
++ * d3d_execute_buffer_pick_test
++ *
++ * Determines whether a "point" is inside a "triangle". Mainly used when
++ * executing a "pick" from an execute buffer to determine whether a pixel
++ * coordinate (often a mouse coordinate) is inside a triangle (and
++ * therefore clicking or hovering over a 3D object in the scene). This
++ * function uses triangle rasterization algorithms to determine if the
++ * pixel falls inside (using the top-left rule, in accordance with
++ * documentation).
++ *
++ * Params:
++ *  x:     The X coordinate of the point to verify.
++ *  y:     The Y coordinate of the point to verify.
++ *  verts: An array of vertices describing the screen coordinates of the
++ *         triangle. This function expects 3 elements in this array.
++ *
++ * Returns:
++ *  TRUE if the pixel coordinate is inside this triangle
++ *  FALSE if not
++ *
++ *****************************************************************************/
++static BOOL d3d_execute_buffer_pick_test(LONG x, LONG y, D3DTLVERTEX* verts)
++{
++    UINT i;
++
++    for (i = 0; i < TRIANGLE_SIZE; i++)
++    {
++        D3DTLVERTEX* v1 = &verts[(i)     % TRIANGLE_SIZE];
++        D3DTLVERTEX* v2 = &verts[(i + 1) % TRIANGLE_SIZE];
++        D3DVALUE bias = 0.0f;
++
++        /* Edge function - determines whether pixel is inside triangle */
++        D3DVALUE w = (v2->sx - v1->sx) * (y - v1->sy) - (v2->sy - v1->sy) * (x - v1->sx);
++
++        /* Force top-left rule */
++        if ((v1->sy == v2->sy && v1->sx > v2->sx) || (v1->sy < v2->sy))
++            bias = 1.0f;
++
++        if (w < bias)
++            return FALSE;
++    }
++
++    return TRUE;
++}
++
++/*****************************************************************************
++ * d3d_execute_buffer_z_value_at_coords
++ *
++ * Returns the Z point of a triangle given an X, Y coordinate somewhere inside
++ * the triangle. Used as the `dvZ` parameter of D3DPICKRECORD.
++ *
++ * Params:
++ *  x:     The X coordinate of the point to verify.
++ *  y:     The Y coordinate of the point to verify.
++ *  verts: An array of vertices describing the screen coordinates of the
++ *         triangle. This function expects 3 elements in this array.
++ *
++ * Returns:
++ *  A floating-point Z value that can be used directly as the dvZ member of a
++ *  D3DPICKRECORD.
++ *
++ *****************************************************************************/
++static D3DVALUE d3d_execute_buffer_z_value_at_coords(LONG x, LONG y, D3DTLVERTEX* verts)
++{
++    UINT i;
++
++    D3DVALUE z1 = 0;
++    D3DVALUE z2 = 0;
++
++    for (i = 0; i < TRIANGLE_SIZE; i++)
++    {
++        D3DTLVERTEX* v1 = &verts[i];
++        D3DTLVERTEX* v2 = &verts[(i + 1) % TRIANGLE_SIZE];
++        D3DTLVERTEX* v3 = &verts[(i + 2) % TRIANGLE_SIZE];
++
++        z1 += v3->sz * (x - v1->sx) * (y - v2->sy) - v2->sz * (x - v1->sx) * (y - v3->sy);
++        z2 += (x - v1->sx) * (y - v2->sy) - (x - v1->sx) * (y - v3->sy);
++    }
++
++    return z1 / z2;
++}
++
++HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d_device *device,
++    D3DRECT* pick_rect)
+ {
+     DWORD is = buffer->data.dwInstructionOffset;
+     char *instr = (char *)buffer->desc.lpData + is;
+     unsigned int i, primitive_size;
+-    struct wined3d_map_desc map_desc;
++    struct wined3d_map_desc map_desc, vert_map_desc;
+     struct wined3d_box box = {0};
+     HRESULT hr;
+ 
++    /* Variables used for picking */
++    const unsigned int vertex_size = get_flexible_vertex_size(D3DFVF_TLVERTEX);
++    D3DTLVERTEX verts[TRIANGLE_SIZE];
++
++    device->pick_record_count = 0;
++
+     TRACE("ExecuteData :\n");
+     if (TRACE_ON(ddraw))
+         _dump_executedata(&(buffer->data));
+ 
++    if (FAILED(hr = d3d_execute_buffer_stage_vertices(buffer)))
++        return hr;
++
+     for (;;)
+     {
+         D3DINSTRUCTION *current = (D3DINSTRUCTION *)instr;
+@@ -69,6 +274,26 @@ HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d
+         instr += sizeof(*current);
+         primitive_size = 0;
+ 
++        if (pick_rect != NULL)
++        {
++            switch (current->bOpcode)
++            {
++                /* None of these opcodes seem to be necessary for picking */
++                case D3DOP_POINT:
++                case D3DOP_LINE:
++                case D3DOP_STATETRANSFORM:
++                case D3DOP_STATELIGHT:
++                case D3DOP_STATERENDER:
++                case D3DOP_TEXTURELOAD:
++                case D3DOP_SPAN:
++                    FIXME("ignoring opcode %d for picking\n", current->bOpcode);
++                    instr += count * size;
++                    continue;
++                default:
++                    break;
++            }
++        }
++
+         switch (current->bOpcode)
+         {
+             case D3DOP_POINT:
+@@ -173,6 +398,66 @@ HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d
+                     {
+                         case 3:
+                             indices[(i * primitive_size) + 2] = ci->v3;
++
++                            if (pick_rect != NULL) {
++                                UINT j;
++
++                                /* Get D3DTLVERTEX objects for each triangle vertex */
++                                for (j = 0; j < TRIANGLE_SIZE; j++) {
++
++                                    /* Get index of vertex from D3DTRIANGLE struct */
++                                    switch (j) {
++                                    case 0: box.left = vertex_size * ci->v1; break;
++                                    case 1: box.left = vertex_size * ci->v2; break;
++                                    case 2: box.left = vertex_size * ci->v3; break;
++                                    }
++
++                                    box.right = box.left + vertex_size;
++                                    if (FAILED(hr = wined3d_resource_map(wined3d_buffer_get_resource(buffer->dst_vertex_buffer),
++                                            0, &vert_map_desc, &box, WINED3D_MAP_WRITE))) {
++                                        return hr;
++                                    } else {
++                                        /* Copy vert data into stack array */
++                                        verts[j] = *((D3DTLVERTEX*)vert_map_desc.data);
++
++                                        wined3d_resource_unmap(wined3d_buffer_get_resource(buffer->dst_vertex_buffer), 0);
++                                    }
++                                }
++
++                                /* Use vertices acquired above to test for clicking */
++                                if (d3d_execute_buffer_pick_test(pick_rect->x1, pick_rect->y1, verts))
++                                {
++                                    D3DPICKRECORD* record;
++
++                                    device->pick_record_count++;
++
++                                    /* Grow the array if necessary */
++                                    if (device->pick_record_count > device->pick_record_size)
++                                    {
++                                        if (device->pick_record_size == 0) device->pick_record_size = 1;
++                                        device->pick_record_size *= 2;
++                                        device->pick_records = realloc(device->pick_records,
++                                            sizeof(*device->pick_records) * device->pick_record_size);
++                                    }
++
++                                    /* Fill record parameters */
++                                    record = &device->pick_records[device->pick_record_count - 1];
++
++                                    record->bOpcode = current->bOpcode;
++                                    record->bPad = 0;
++
++                                    /* Write current instruction offset into file */
++                                    record->dwOffset = (DWORD_PTR)instr - (DWORD_PTR)buffer->desc.lpData - is;
++
++                                    /* Formula for returning the Z value at this X/Y */
++                                    record->dvZ = d3d_execute_buffer_z_value_at_coords(pick_rect->x1, pick_rect->y1, verts);
++
++                                    /* We have a successful pick so we can skip the rest of the triangles */
++                                    instr += size * (count - i - 1);
++                                    count = i;
++                                }
++                            }
++
+                             /* Drop through. */
+                         case 2:
+                             indices[(i * primitive_size) + 1] = ci->v2;
+@@ -303,7 +588,7 @@ HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d
+                         case D3DPROCESSVERTICES_TRANSFORMLIGHT:
+                         case D3DPROCESSVERTICES_TRANSFORM:
+                             wined3d_stateblock_set_stream_source(device->state, 0,
+-                                    buffer->src_vertex_buffer, buffer->src_vertex_pos * sizeof(D3DVERTEX), sizeof(D3DVERTEX));
++                                    buffer->src_vertex_buffer, 0, sizeof(D3DVERTEX));
+                             wined3d_stateblock_set_render_state(device->state, WINED3D_RS_LIGHTING,
+                                     op == D3DPROCESSVERTICES_TRANSFORMLIGHT && !!device->material);
+                             wined3d_stateblock_set_vertex_declaration(device->state,
+@@ -315,7 +600,7 @@ HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d
+                             break;
+ 
+                         case D3DPROCESSVERTICES_COPY:
+-                            box.left = (buffer->src_vertex_pos + ci->wStart) * sizeof(D3DTLVERTEX);
++                            box.left = ci->wStart * sizeof(D3DTLVERTEX);
+                             box.right = box.left + ci->dwCount * sizeof(D3DTLVERTEX);
+                             box.top = box.front = 0;
+                             box.bottom = box.back = 1;
+@@ -421,6 +706,7 @@ HRESULT d3d_execute_buffer_execute(struct d3d_execute_buffer *buffer, struct d3d
+ end_of_buffer:
+     return D3D_OK;
+ }
++#undef TRIANGLE_SIZE
+ 
+ static inline struct d3d_execute_buffer *impl_from_IDirect3DExecuteBuffer(IDirect3DExecuteBuffer *iface)
+ {
+@@ -579,10 +865,6 @@ static HRESULT WINAPI d3d_execute_buffer_Unlock(IDirect3DExecuteBuffer *iface)
+ static HRESULT WINAPI d3d_execute_buffer_SetExecuteData(IDirect3DExecuteBuffer *iface, D3DEXECUTEDATA *data)
+ {
+     struct d3d_execute_buffer *buffer = impl_from_IDirect3DExecuteBuffer(iface);
+-    struct wined3d_map_desc map_desc;
+-    struct wined3d_box box = {0};
+-    HRESULT hr;
+-    DWORD buf_size = buffer->desc.dwBufferSize, copy_size;
+ 
+     TRACE("iface %p, data %p.\n", iface, data);
+ 
+@@ -592,69 +874,6 @@ static HRESULT WINAPI d3d_execute_buffer_SetExecuteData(IDirect3DExecuteBuffer *
+         return DDERR_INVALIDPARAMS;
+     }
+ 
+-    /* Skip past previous vertex data. */
+-    buffer->src_vertex_pos += buffer->data.dwVertexCount;
+-
+-    if (buffer->vertex_size < data->dwVertexCount)
+-    {
+-        unsigned int new_size = max(data->dwVertexCount, buffer->vertex_size * 2);
+-        struct wined3d_buffer *src_buffer, *dst_buffer;
+-        struct wined3d_buffer_desc desc;
+-
+-        desc.byte_width = new_size * sizeof(D3DVERTEX);
+-        desc.usage = 0;
+-        desc.bind_flags = WINED3D_BIND_VERTEX_BUFFER;
+-        desc.access = WINED3D_RESOURCE_ACCESS_CPU | WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
+-        desc.misc_flags = 0;
+-        desc.structure_byte_stride = 0;
+-
+-        if (FAILED(hr = wined3d_buffer_create(buffer->d3ddev->wined3d_device, &desc,
+-                NULL, NULL, &ddraw_null_wined3d_parent_ops, &src_buffer)))
+-            return hr;
+-
+-        desc.byte_width = new_size * sizeof(D3DTLVERTEX);
+-        desc.usage = WINED3DUSAGE_STATICDECL;
+-        desc.access = WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_MAP_W;
+-
+-        if (FAILED(hr = wined3d_buffer_create(buffer->d3ddev->wined3d_device, &desc,
+-                NULL, NULL, &ddraw_null_wined3d_parent_ops, &dst_buffer)))
+-        {
+-            wined3d_buffer_decref(src_buffer);
+-            return hr;
+-        }
+-
+-        if (buffer->dst_vertex_buffer)
+-        {
+-            wined3d_buffer_decref(buffer->src_vertex_buffer);
+-            wined3d_buffer_decref(buffer->dst_vertex_buffer);
+-        }
+-        buffer->src_vertex_buffer = src_buffer;
+-        buffer->dst_vertex_buffer = dst_buffer;
+-        buffer->vertex_size = new_size;
+-        buffer->src_vertex_pos = 0;
+-    }
+-    else if (buffer->vertex_size - data->dwVertexCount < buffer->src_vertex_pos)
+-    {
+-        buffer->src_vertex_pos = 0;
+-    }
+-
+-    if (data->dwVertexCount && (!buf_size || data->dwVertexOffset < buf_size))
+-    {
+-        box.left = buffer->src_vertex_pos * sizeof(D3DVERTEX);
+-        box.right = box.left + data->dwVertexCount * sizeof(D3DVERTEX);
+-        if (FAILED(hr = wined3d_resource_map(wined3d_buffer_get_resource(buffer->src_vertex_buffer),
+-                0, &map_desc, &box, WINED3D_MAP_WRITE)))
+-            return hr;
+-
+-        copy_size = data->dwVertexCount * sizeof(D3DVERTEX);
+-        if (buf_size)
+-            copy_size = min(copy_size, buf_size - data->dwVertexOffset);
+-
+-        memcpy(map_desc.data, ((BYTE *)buffer->desc.lpData) + data->dwVertexOffset, copy_size);
+-
+-        wined3d_resource_unmap(wined3d_buffer_get_resource(buffer->src_vertex_buffer), 0);
+-    }
+-
+     memcpy(&buffer->data, data, data->dwSize);
+ 
+     if (TRACE_ON(ddraw))
+diff --git a/dlls/ddraw/material.c b/dlls/ddraw/material.c
+index efc739c8d..90d514844 100644
+--- a/dlls/ddraw/material.c
++++ b/dlls/ddraw/material.c
+@@ -292,12 +292,10 @@ static HRESULT WINAPI d3d_material3_GetHandle(IDirect3DMaterial3 *iface,
+         IDirect3DDevice3 *device, D3DMATERIALHANDLE *handle)
+ {
+     struct d3d_material *material = impl_from_IDirect3DMaterial3(iface);
+-    struct d3d_device *device_impl = unsafe_impl_from_IDirect3DDevice3(device);
+ 
+     TRACE("iface %p, device %p, handle %p.\n", iface, device, handle);
+ 
+     wined3d_mutex_lock();
+-    material->active_device = device_impl;
+     if (!material->Handle)
+     {
+         DWORD h = ddraw_allocate_handle(NULL, material, DDRAW_HANDLE_MATERIAL);
+@@ -441,7 +439,7 @@ static HRESULT WINAPI d3d_material1_GetMaterial(IDirect3DMaterial *iface, D3DMAT
+  *  This: Pointer to the material implementation to activate
+  *
+  *****************************************************************************/
+-void material_activate(struct d3d_material *material)
++void material_activate(struct d3d_device *device, struct d3d_material *material)
+ {
+     D3DMATERIAL7 d3d7mat;
+ 
+@@ -453,7 +451,7 @@ void material_activate(struct d3d_material *material)
+     d3d7mat.emissive = material->mat.emissive;
+     d3d7mat.power = material->mat.power;
+ 
+-    IDirect3DDevice7_SetMaterial(&material->active_device->IDirect3DDevice7_iface, &d3d7mat);
++    IDirect3DDevice7_SetMaterial(&device->IDirect3DDevice7_iface, &d3d7mat);
+ }
+ 
+ static const struct IDirect3DMaterial3Vtbl d3d_material3_vtbl =
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+index 534d03cd4..e5cda61d9 100644
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -1547,52 +1547,47 @@ static HRESULT WINAPI DECLSPEC_HOTPATCH ddraw_surface2_Flip(IDirectDrawSurface2
+             src_impl ? &src_impl->IDirectDrawSurface_iface : NULL, flags);
+ }
+ 
++static HRESULT ddraw_surface_clear(struct ddraw_surface *surface, const RECT *rect,
++        DWORD flags, DWORD fill_colour, DWORD clear_flags)
++{
++    struct ddraw *ddraw = surface->ddraw;
++    struct wined3d_color colour;
++    unsigned int location_flags = rect ? DDRAW_SURFACE_RW : DDRAW_SURFACE_WRITE;
++    DWORD wined3d_flags = clear_flags;
++
++    if (!(flags & DDBLT_ASYNC))
++        wined3d_flags |= WINED3DCLEAR_SYNCHRONOUS;
++
++    if (!wined3d_colour_from_ddraw_colour(&surface->surface_desc.ddpfPixelFormat,
++            surface->palette, fill_colour, &colour))
++        return DDERR_INVALIDPARAMS;
++
++    if (surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY)
++        return wined3d_device_context_clear_sysmem_texture(ddraw->immediate_context,
++                ddraw_surface_get_default_texture(surface, location_flags),
++                surface->sub_resource_idx, rect, wined3d_flags, &colour);
++
++    ddraw_surface_get_draw_texture(surface, location_flags);
++    return wined3d_device_context_clear_rendertarget_view(ddraw->immediate_context,
++            ddraw_surface_get_rendertarget_view(surface), rect, wined3d_flags,
++            (clear_flags & WINED3DCLEAR_TARGET) ? &colour : NULL,
++            (clear_flags & WINED3DCLEAR_TARGET) ? 0.0f : colour.r, 0);
++}
++
+ static HRESULT ddraw_surface_blt(struct ddraw_surface *dst_surface, const RECT *dst_rect,
+         struct ddraw_surface *src_surface, const RECT *src_rect, DWORD flags, DWORD fill_colour,
+         const struct wined3d_blt_fx *fx, enum wined3d_texture_filter_type filter)
+ {
+     struct ddraw *ddraw = dst_surface->ddraw;
+-    struct wined3d_color colour;
+     DWORD wined3d_flags;
+ 
+     if (flags & DDBLT_COLORFILL)
+-    {
+-        unsigned int location_flags = dst_rect ? DDRAW_SURFACE_RW : DDRAW_SURFACE_WRITE;
+-
+-        wined3d_flags = WINED3DCLEAR_TARGET;
+-        if (!(flags & DDBLT_ASYNC))
+-            wined3d_flags |= WINED3DCLEAR_SYNCHRONOUS;
+-
+-        if (!wined3d_colour_from_ddraw_colour(&dst_surface->surface_desc.ddpfPixelFormat,
+-                dst_surface->palette, fill_colour, &colour))
+-            return DDERR_INVALIDPARAMS;
+-
+-        if (dst_surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY)
+-            return wined3d_device_context_clear_sysmem_texture(ddraw->immediate_context,
+-                    ddraw_surface_get_default_texture(dst_surface, location_flags),
+-                    dst_surface->sub_resource_idx, dst_rect, wined3d_flags, &colour);
+-
+-        ddraw_surface_get_draw_texture(dst_surface, location_flags);
+-        return wined3d_device_context_clear_rendertarget_view(ddraw->immediate_context,
+-                ddraw_surface_get_rendertarget_view(dst_surface),
+-                dst_rect, wined3d_flags, &colour, 0.0f, 0);
+-    }
++        return ddraw_surface_clear(dst_surface, dst_rect, flags, fill_colour,
++                WINED3DCLEAR_TARGET);
+ 
+     if (flags & DDBLT_DEPTHFILL)
+-    {
+-        wined3d_flags = WINED3DCLEAR_ZBUFFER;
+-        if (!(flags & DDBLT_ASYNC))
+-            wined3d_flags |= WINED3DCLEAR_SYNCHRONOUS;
+-
+-        if (!wined3d_colour_from_ddraw_colour(&dst_surface->surface_desc.ddpfPixelFormat,
+-                dst_surface->palette, fill_colour, &colour))
+-            return DDERR_INVALIDPARAMS;
+-
+-        ddraw_surface_get_draw_texture(dst_surface, dst_rect ? DDRAW_SURFACE_RW : DDRAW_SURFACE_WRITE);
+-        return wined3d_device_context_clear_rendertarget_view(ddraw->immediate_context,
+-                ddraw_surface_get_rendertarget_view(dst_surface),
+-                dst_rect, wined3d_flags, NULL, colour.r, 0);
+-    }
++        return ddraw_surface_clear(dst_surface, dst_rect, flags, fill_colour,
++                WINED3DCLEAR_ZBUFFER);
+ 
+     wined3d_flags = flags & ~DDBLT_ASYNC;
+     if (wined3d_flags & ~WINED3D_BLT_MASK)
+@@ -4641,7 +4636,8 @@ static HRESULT WINAPI ddraw_surface7_SetClipper(IDirectDrawSurface7 *iface,
+     if (old_clipper && ddraw_clipper_is_valid(old_clipper))
+         IDirectDrawClipper_Release(&old_clipper->IDirectDrawClipper_iface);
+ 
+-    if ((This->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) && This->ddraw->wined3d_swapchain)
++    if ((This->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) && This->ddraw->wined3d_swapchain
++            && !(This->ddraw->cooperative_level & DDSCL_EXCLUSIVE))
+     {
+         clipWindow = NULL;
+         if(clipper) {
+@@ -5518,6 +5514,46 @@ static struct ddraw_surface *get_sub_mimaplevel(struct ddraw_surface *surface)
+     return impl_from_IDirectDrawSurface7(next_level);
+ }
+ 
++static BOOL compare_format(DDPIXELFORMAT *format1, DDPIXELFORMAT *format2)
++{
++    if ((format1->dwFlags & (DDPF_RGB|DDPF_YUV|DDPF_FOURCC)) !=
++        (format2->dwFlags & (DDPF_RGB|DDPF_YUV|DDPF_FOURCC)))
++        return FALSE;
++
++    if (format1->dwFlags & (DDPF_RGB|DDPF_YUV))
++    {
++        if (!(format1->dwFlags & DDPF_ALPHA))
++        {
++            /* The RGB and YUV bits are stored in the same fields */
++            if (format1->dwRGBBitCount != format2->dwRGBBitCount)
++                return FALSE;
++
++            if (format1->dwRBitMask != format2->dwRBitMask)
++                return FALSE;
++
++            if (format1->dwGBitMask != format2->dwGBitMask)
++                return FALSE;
++
++            if (format1->dwBBitMask != format2->dwBBitMask)
++                return FALSE;
++        }
++
++        if (format1->dwFlags & (DDPF_ALPHAPIXELS | DDPF_ALPHA))
++        {
++            if (format1->dwRGBAlphaBitMask != format2->dwRGBAlphaBitMask)
++                return FALSE;
++        }
++    }
++
++    if (format1->dwFlags & DDPF_FOURCC)
++    {
++        if (format1->dwFourCC != format2->dwFourCC)
++            return FALSE;
++    }
++
++    return TRUE;
++}
++
+ /*****************************************************************************
+  * IDirect3DTexture2::Load
+  *
+@@ -5539,7 +5575,7 @@ static HRESULT WINAPI d3d_texture2_Load(IDirect3DTexture2 *iface, IDirect3DTextu
+ {
+     struct ddraw_surface *dst_surface = impl_from_IDirect3DTexture2(iface);
+     struct ddraw_surface *src_surface = unsafe_impl_from_IDirect3DTexture2(src_texture);
+-    struct wined3d_resource *dst_resource, *src_resource;
++    RECT src_rect, dst_rect;
+     HRESULT hr;
+ 
+     TRACE("iface %p, src_texture %p.\n", iface, src_texture);
+@@ -5552,90 +5588,62 @@ static HRESULT WINAPI d3d_texture2_Load(IDirect3DTexture2 *iface, IDirect3DTextu
+ 
+     wined3d_mutex_lock();
+ 
+-    dst_resource = wined3d_texture_get_resource(ddraw_surface_get_default_texture(dst_surface, DDRAW_SURFACE_WRITE));
+-    src_resource = wined3d_texture_get_resource(ddraw_surface_get_default_texture(src_surface, DDRAW_SURFACE_READ));
+-
+-    if (((src_surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_MIPMAP)
+-            != (dst_surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_MIPMAP))
+-            || (src_surface->surface_desc.dwMipMapCount != dst_surface->surface_desc.dwMipMapCount))
+-    {
+-        ERR("Trying to load surfaces with different mip-map counts.\n");
+-    }
+-
+     for (;;)
+     {
+-        struct ddraw_palette *dst_pal, *src_pal;
+-        DDSURFACEDESC *src_desc, *dst_desc;
++        DDSURFACEDESC *src_desc = (DDSURFACEDESC *)&src_surface->surface_desc;
+ 
+         TRACE("Copying surface %p to surface %p.\n", src_surface, dst_surface);
+ 
+-        /* Suppress the ALLOCONLOAD flag */
+-        dst_surface->surface_desc.ddsCaps.dwCaps &= ~DDSCAPS_ALLOCONLOAD;
+-
+-        /* Get the palettes */
+-        dst_pal = dst_surface->palette;
+-        src_pal = src_surface->palette;
+-
+-        if (src_pal)
++        if (compare_format(&src_surface->surface_desc.ddpfPixelFormat,
++                           &dst_surface->surface_desc.ddpfPixelFormat))
+         {
+-            PALETTEENTRY palent[256];
++            struct ddraw_palette *dst_pal, *src_pal;
+ 
+-            if (!dst_pal)
+-            {
+-                wined3d_mutex_unlock();
+-                return DDERR_NOPALETTEATTACHED;
+-            }
+-            IDirectDrawPalette_GetEntries(&src_pal->IDirectDrawPalette_iface, 0, 0, 256, palent);
+-            IDirectDrawPalette_SetEntries(&dst_pal->IDirectDrawPalette_iface, 0, 0, 256, palent);
+-        }
++            /* Get the palettes */
++            dst_pal = dst_surface->palette;
++            src_pal = src_surface->palette;
+ 
+-        /* Copy one surface on the other */
+-        dst_desc = (DDSURFACEDESC *)&(dst_surface->surface_desc);
+-        src_desc = (DDSURFACEDESC *)&(src_surface->surface_desc);
++            if (src_pal)
++            {
++                PALETTEENTRY palent[256];
+ 
+-        if ((src_desc->dwWidth != dst_desc->dwWidth) || (src_desc->dwHeight != dst_desc->dwHeight))
+-        {
+-            /* Should also check for same pixel format, lPitch, ... */
+-            ERR("Error in surface sizes.\n");
+-            wined3d_mutex_unlock();
+-            return D3DERR_TEXTURE_LOAD_FAILED;
+-        }
+-        else
+-        {
+-            struct wined3d_map_desc src_map_desc, dst_map_desc;
++                if (!dst_pal)
++                {
++                    wined3d_mutex_unlock();
++                    return DDERR_NOPALETTEATTACHED;
++                }
++                IDirectDrawPalette_GetEntries(&src_pal->IDirectDrawPalette_iface, 0, 0, 256, palent);
++                IDirectDrawPalette_SetEntries(&dst_pal->IDirectDrawPalette_iface, 0, 0, 256, palent);
++            }
+ 
+-            /* Copy the src blit color key if the source has one, don't erase
+-             * the destination's ckey if the source has none */
+             if (src_desc->dwFlags & DDSD_CKSRCBLT)
+             {
+                 IDirectDrawSurface7_SetColorKey(&dst_surface->IDirectDrawSurface7_iface,
+                         DDCKEY_SRCBLT, &src_desc->ddckCKSrcBlt);
+             }
++        }
++        else
++        {
++            if (src_desc->dwFlags & DDSD_CKSRCBLT)
++                return E_FAIL;
++        }
+ 
+-            if (FAILED(hr = wined3d_resource_map(src_resource,
+-                    src_surface->sub_resource_idx, &src_map_desc, NULL, WINED3D_MAP_READ)))
+-            {
+-                ERR("Failed to lock source surface, hr %#lx.\n", hr);
+-                wined3d_mutex_unlock();
+-                return D3DERR_TEXTURE_LOAD_FAILED;
+-            }
+-
+-            if (FAILED(hr = wined3d_resource_map(dst_resource,
+-                    dst_surface->sub_resource_idx, &dst_map_desc, NULL, WINED3D_MAP_WRITE)))
+-            {
+-                ERR("Failed to lock destination surface, hr %#lx.\n", hr);
+-                wined3d_resource_unmap(src_resource, src_surface->sub_resource_idx);
+-                wined3d_mutex_unlock();
+-                return D3DERR_TEXTURE_LOAD_FAILED;
+-            }
++        /* Suppress the ALLOCONLOAD flag */
++        dst_surface->surface_desc.ddsCaps.dwCaps &= ~DDSCAPS_ALLOCONLOAD;
+ 
+-            if (dst_surface->surface_desc.ddpfPixelFormat.dwFlags & DDPF_FOURCC)
+-                memcpy(dst_map_desc.data, src_map_desc.data, src_surface->surface_desc.dwLinearSize);
+-            else
+-                memcpy(dst_map_desc.data, src_map_desc.data, src_map_desc.row_pitch * src_desc->dwHeight);
++        SetRect(&src_rect, 0, 0, src_surface->surface_desc.dwWidth, src_surface->surface_desc.dwHeight);
++        SetRect(&dst_rect, 0, 0, dst_surface->surface_desc.dwWidth, dst_surface->surface_desc.dwHeight);
+ 
+-            wined3d_resource_unmap(dst_resource, dst_surface->sub_resource_idx);
+-            wined3d_resource_unmap(src_resource, src_surface->sub_resource_idx);
++        hr = wined3d_device_context_blt(dst_surface->ddraw->immediate_context,
++                ddraw_surface_get_default_texture(dst_surface, DDRAW_SURFACE_WRITE),
++                dst_surface->sub_resource_idx, &dst_rect,
++                ddraw_surface_get_default_texture(src_surface, DDRAW_SURFACE_READ),
++                src_surface->sub_resource_idx, &src_rect, 0, NULL, WINED3D_TEXF_LINEAR);
++        if (FAILED(hr))
++        {
++            ERR("Failed to blit surface, hr %#lx.\n", hr);
++            wined3d_mutex_unlock();
++            return hr;
+         }
+ 
+         if (src_surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_MIPMAP)
+@@ -5648,12 +5656,11 @@ static HRESULT WINAPI d3d_texture2_Load(IDirect3DTexture2 *iface, IDirect3DTextu
+         else
+             dst_surface = NULL;
+ 
++        if (src_surface && !dst_surface)
++            return DDERR_NOTFOUND;
++
+         if (!src_surface || !dst_surface)
+-        {
+-            if (src_surface != dst_surface)
+-                ERR("Loading surface with different mipmap structure.\n");
+             break;
+-        }
+     }
+ 
+     wined3d_mutex_unlock();
+@@ -6209,10 +6216,17 @@ static HRESULT ddraw_surface_reserve_memory(struct wined3d_texture *wined3d_text
+     return hr;
+ }
+ 
++static bool is_render_target(struct ddraw *ddraw, DWORD caps, unsigned int surface_version)
++{
++    if (caps & DDSCAPS_3DDEVICE)
++        return true;
++    return surface_version == 1 && caps & DDSCAPS_PRIMARYSURFACE && !(ddraw->flags & DDRAW_NO3D);
++}
++
+ static void wined3d_resource_desc_from_ddraw(struct ddraw *ddraw,
+-        struct wined3d_resource_desc *wined3d_desc, const DDSURFACEDESC2 *desc)
++        struct wined3d_resource_desc *wined3d_desc, const DDSURFACEDESC2 *desc, unsigned int version)
+ {
+-    const DWORD caps = desc->ddsCaps.dwCaps;
++    DWORD caps = desc->ddsCaps.dwCaps;
+     const DWORD caps2 = desc->ddsCaps.dwCaps2;
+ 
+     wined3d_desc->resource_type = WINED3D_RTYPE_TEXTURE_2D;
+@@ -6232,7 +6246,7 @@ static void wined3d_resource_desc_from_ddraw(struct ddraw *ddraw,
+     wined3d_desc->bind_flags |= WINED3D_BIND_SHADER_RESOURCE;
+     if (caps & DDSCAPS_ZBUFFER)
+         wined3d_desc->bind_flags |= WINED3D_BIND_DEPTH_STENCIL;
+-    else if (caps & DDSCAPS_3DDEVICE)
++    else if (is_render_target(ddraw, caps, version))
+         wined3d_desc->bind_flags |= WINED3D_BIND_RENDER_TARGET;
+ 
+     if ((caps & DDSCAPS_SYSTEMMEMORY) && !(caps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)))
+@@ -6250,7 +6264,7 @@ static void wined3d_resource_desc_from_ddraw(struct ddraw *ddraw,
+         else if (caps & DDSCAPS_VIDEOMEMORY)
+         {
+             /* Dynamic resources can't be written by the GPU. */
+-            if (!(caps & (DDSCAPS_3DDEVICE | DDSCAPS_ZBUFFER)))
++            if (!(caps & DDSCAPS_ZBUFFER) && !is_render_target(ddraw, caps, version))
+                 wined3d_desc->usage |= WINED3DUSAGE_DYNAMIC;
+         }
+     }
+@@ -6279,7 +6293,7 @@ static HRESULT ddraw_texture_init(struct ddraw_texture *texture, struct ddraw *d
+     unsigned int i, j;
+     HRESULT hr;
+ 
+-    wined3d_resource_desc_from_ddraw(ddraw, &wined3d_desc, desc);
++    wined3d_resource_desc_from_ddraw(ddraw, &wined3d_desc, desc, texture->version);
+ 
+     if (wined3d_desc.format == WINED3DFMT_UNKNOWN)
+     {
+@@ -6858,7 +6872,7 @@ HRESULT ddraw_surface_create(struct ddraw *ddraw, const DDSURFACEDESC2 *surface_
+ 
+             if (desc->ddsCaps.dwCaps & DDSCAPS_ZBUFFER)
+                 bind_flags |= WINED3D_BIND_DEPTH_STENCIL;
+-            else if (desc->ddsCaps.dwCaps & DDSCAPS_3DDEVICE)
++            else if (is_render_target(ddraw, desc->ddsCaps.dwCaps, version))
+                 bind_flags |= WINED3D_BIND_RENDER_TARGET;
+ 
+             if (!(ddraw->flags & DDRAW_NO3D) && SUCCEEDED(hr = wined3d_check_device_format(ddraw->wined3d,

@@ -1,0 +1,73 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] kernel32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- kernel32: Fix CreateToolhelp32Snapshot on old WoW64.
+  Yuxuan Shui, Wine 83853da51d08
+- kernel32: Limit old exe to 3MB available space
+  Akihiro Sagawa, Wine Staging kernel32-limit_heap_old_exe/0001-kernel32-Limit-old-exe-to-3MB-available-space.patch
+Scope: all programs.
+---
+diff --git a/dlls/kernel32/heap.c b/dlls/kernel32/heap.c
+index 1ec2f5cce..834f4d07e 100644
+--- a/dlls/kernel32/heap.c
++++ b/dlls/kernel32/heap.c
+@@ -475,12 +475,15 @@ VOID WINAPI GlobalMemoryStatus( LPMEMORYSTATUS lpBuffer )
+     if ( lpBuffer->dwAvailPhys +  lpBuffer->dwAvailPageFile >= 2U*1024*1024*1024)
+          lpBuffer->dwAvailPageFile = 2U*1024*1024*1024 -  lpBuffer->dwAvailPhys - 1;
+ 
+-    /* limit page file size for really old binaries */
++    /* limit value for really old binaries */
++    /* use MAXLONG/2, so that dwAvailPhys + dwAvailPageFile < MAXLONG */
+     if (nt->OptionalHeader.MajorSubsystemVersion < 4 ||
+         nt->OptionalHeader.MajorOperatingSystemVersion < 4)
+     {
+-        if (lpBuffer->dwTotalPageFile > MAXLONG) lpBuffer->dwTotalPageFile = MAXLONG;
+-        if (lpBuffer->dwAvailPageFile > MAXLONG) lpBuffer->dwAvailPageFile = MAXLONG;
++        lpBuffer->dwTotalPhys = min(lpBuffer->dwTotalPhys, MAXLONG / 2);
++        lpBuffer->dwAvailPhys = min(lpBuffer->dwAvailPhys, MAXLONG / 2);
++        lpBuffer->dwTotalPageFile = min(lpBuffer->dwTotalPageFile, MAXLONG / 2);
++        lpBuffer->dwAvailPageFile = min(lpBuffer->dwAvailPageFile, MAXLONG / 2);
+     }
+ #endif
+ 
+diff --git a/dlls/kernel32/toolhelp.c b/dlls/kernel32/toolhelp.c
+index 5e1ec84d1..8d8920703 100644
+--- a/dlls/kernel32/toolhelp.c
++++ b/dlls/kernel32/toolhelp.c
+@@ -92,11 +92,16 @@ static BOOL fetch_module( DWORD process, DWORD flags, LDR_DATA_TABLE_ENTRY **ldr
+     if (set_ntstatus( NtQueryInformationProcess( hProcess, ProcessBasicInformation,
+                                                  &pbi, sizeof(pbi), NULL )))
+     {
+-        if (ReadProcessMemory( hProcess, &pbi.PebBaseAddress->LdrData,
+-                               &pLdrData, sizeof(pLdrData), NULL ) &&
+-            ReadProcessMemory( hProcess,
+-                               &pLdrData->InLoadOrderModuleList.Flink,
+-                               &curr, sizeof(curr), NULL ))
++        if (!ReadProcessMemory( hProcess, &pbi.PebBaseAddress->LdrData,
++                               &pLdrData, sizeof(pLdrData), NULL ) ||
++            (pLdrData && !ReadProcessMemory( hProcess, &pLdrData->InLoadOrderModuleList.Flink,
++                                             &curr, sizeof(curr), NULL )))
++        {
++            goto out;
++        }
++
++        /* pLdrData is NULL on "old" wow64. Don't fail, just return an empty modules list. */
++        if (pLdrData)
+         {
+             head = &pLdrData->InLoadOrderModuleList;
+ 
+@@ -124,10 +129,11 @@ static BOOL fetch_module( DWORD process, DWORD flags, LDR_DATA_TABLE_ENTRY **ldr
+                 else
+                     HeapFree( GetProcessHeap(), 0, (*ldr_mod)[*num].BaseDllName.Buffer );
+             }
+-            ret = TRUE;
+         }
++        ret = TRUE;
+     }
+ 
++out:
+     if (process) CloseHandle( hProcess );
+     return ret;
+ }

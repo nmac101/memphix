@@ -1,0 +1,31 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] urlmon: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- urlmon: Fix URLDownloadToCacheFile buffer handling.
+  Jiajin Cui, Wine 3f4bff72fa8e
+Scope: all programs.
+---
+diff --git a/dlls/urlmon/umon.c b/dlls/urlmon/umon.c
+index 0ee8502d0..f00895f93 100644
+--- a/dlls/urlmon/umon.c
++++ b/dlls/urlmon/umon.c
+@@ -850,7 +850,7 @@ HRESULT WINAPI URLDownloadToCacheFileA(LPUNKNOWN lpUnkCaller, LPCSTR szURL, LPST
+     if(szFileName)
+         file_name = malloc(dwBufLength * sizeof(WCHAR));
+ 
+-    hres = URLDownloadToCacheFileW(lpUnkCaller, url, file_name, dwBufLength*sizeof(WCHAR),
++    hres = URLDownloadToCacheFileW(lpUnkCaller, url, file_name, dwBufLength,
+             dwReserved, pBSC);
+ 
+     if(SUCCEEDED(hres) && file_name)
+@@ -899,7 +899,7 @@ HRESULT WINAPI URLDownloadToCacheFileW(LPUNKNOWN lpUnkCaller, LPCWSTR szURL, LPW
+                               header, sizeof(header), NULL, NULL))
+         return E_FAIL;
+ 
+-    if (lstrlenW(cache_path) > dwBufLength)
++    if (lstrlenW(cache_path) + 1 > dwBufLength)
+         return E_OUTOFMEMORY;
+ 
+     lstrcpyW(szFileName, cache_path);

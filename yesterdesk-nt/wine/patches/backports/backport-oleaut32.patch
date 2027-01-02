@@ -1,0 +1,607 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] oleaut32: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- oleaut32: Handle reference tables when processing SLTG records.
+  Wolfgang Hartl, Wine c1776e0941f5
+- oleaut32: Fix Null handling in VarAnd.
+  Francis De Brabandere, Wine 46b4efbb47b0
+- oleaut32: Fix VT_CY Null handling in VarImp.
+  Francis De Brabandere, Wine 199ef80eb057
+- oleaut32: Take into account that SAFEARRAY element in an SLTG typelib uses 32-bit units.
+  Dmitry Timoshkov, Wine 119cc93ae5d9
+- oleaut32: Add aggregation support for CreateStdDispatch().
+  Nikolay Sivov, Wine 580004758ab5
+- oleaut32: Fix allocation failure check in SafeArrayGetElement().
+  Nikolay Sivov, Wine cb47d15fc2f2
+- oleaut32: Use correct types for UI8/I8 -> UI2 conversion.
+  Nikolay Sivov, Wine 777485c3f5e6
+- oleaut32: Use correct fields in VarSub() between UI1 values.
+  Nikolay Sivov, Wine 3e48860db4e1
+- oleaut32: Don't skip characters after 'c' in VarTokenizeFormatString.
+  Alistair Leslie-Hughes, Wine 82e647343079
+- oleaut32: Correctly compare the last character in VarFormatPercent.
+  Alistair Leslie-Hughes, Wine f8b1ce3c42b0
+- oleaut32: Use the correct sizeof value in VARIANT_FormatString.
+  Alistair Leslie-Hughes, Wine 4220de1c29e7
+- oleaut32: Assign the correct size in FmtMediumTime.
+  Alistair Leslie-Hughes, Wine f8ca33aab84d
+- oleaut32: Output the correct varType variable.
+  Alistair Leslie-Hughes, Wine 62fdad0b6d73
+- oleaut32: Call get_ptr_size only once in TLB_size_instance.
+  Alex Henrie, Wine 968b915ea400
+- oleaut32: Don't overflow maximum date value in VariantTimeToSystemTime when handling milliseconds.
+  Piotr Caban, Wine f6317153b191
+- oleaut32: Fix VarDecRound() rounding of discarded digits.
+  Vishnunithyasoundhar S, Wine 6880117619af
+- oleaut32: Fix float mantissa normalization boundary in VARIANT_DI_normalize.
+  Vishnunithyasoundhar S, Wine e3c3d3486761
+- oleaut32: preferentially load icons having the desired size
+  Damjan Jovanovic, Wine Staging oleaut32-default-pic-size/0001-oleaut32-preferentially-load-icons-having-the-desire.patch
+Scope: all programs.
+---
+diff --git a/dlls/oleaut32/dispatch.c b/dlls/oleaut32/dispatch.c
+index 7fa96e5af..f6d2ee2b3 100644
+--- a/dlls/oleaut32/dispatch.c
++++ b/dlls/oleaut32/dispatch.c
+@@ -203,6 +203,8 @@ done:
+ typedef struct
+ {
+     IDispatch IDispatch_iface;
++    IUnknown IUnknown_inner;
++    IUnknown *outer_unk;
+     void * pvThis;
+     ITypeInfo * pTypeInfo;
+     LONG ref;
+@@ -213,65 +215,27 @@ static inline StdDispatch *impl_from_IDispatch(IDispatch *iface)
+     return CONTAINING_RECORD(iface, StdDispatch, IDispatch_iface);
+ }
+ 
+-/******************************************************************************
+- * IDispatch_QueryInterface {OLEAUT32}
+- *
+- * See IUnknown_QueryInterface.
+- */
+-static HRESULT WINAPI StdDispatch_QueryInterface(
+-  LPDISPATCH iface,
+-  REFIID riid,
+-  void** ppvObject)
++static inline StdDispatch *impl_from_IUnknown(IUnknown *iface)
+ {
+-    StdDispatch *This = impl_from_IDispatch(iface);
+-    TRACE("(%p)->(%s, %p)\n", This, debugstr_guid(riid), ppvObject);
+-
+-    *ppvObject = NULL;
+-
+-    if (IsEqualIID(riid, &IID_IDispatch) ||
+-        IsEqualIID(riid, &IID_IUnknown))
+-    {
+-        *ppvObject = iface;
+-        IDispatch_AddRef(iface);
+-        return S_OK;
+-    }
+-    return E_NOINTERFACE;
++    return CONTAINING_RECORD(iface, StdDispatch, IUnknown_inner);
+ }
+ 
+-/******************************************************************************
+- * IDispatch_AddRef {OLEAUT32}
+- *
+- * See IUnknown_AddRef.
+- */
+-static ULONG WINAPI StdDispatch_AddRef(LPDISPATCH iface)
++static HRESULT WINAPI StdDispatch_QueryInterface(IDispatch *iface, REFIID riid, void **obj)
+ {
+-    StdDispatch *This = impl_from_IDispatch(iface);
+-    ULONG refCount = InterlockedIncrement(&This->ref);
+-
+-    TRACE("%p, refcount %lu.\n", iface, refCount);
+-
+-    return refCount;
++    StdDispatch *dispatch = impl_from_IDispatch(iface);
++    return IUnknown_QueryInterface(dispatch->outer_unk, riid, obj);
+ }
+ 
+-/******************************************************************************
+- * IDispatch_Release {OLEAUT32}
+- *
+- * See IUnknown_Release.
+- */
+-static ULONG WINAPI StdDispatch_Release(LPDISPATCH iface)
++static ULONG WINAPI StdDispatch_AddRef(IDispatch *iface)
+ {
+-    StdDispatch *This = impl_from_IDispatch(iface);
+-    ULONG refCount = InterlockedDecrement(&This->ref);
+-
+-    TRACE("%p, refcount %lu.\n", iface, refCount);
+-
+-    if (!refCount)
+-    {
+-        ITypeInfo_Release(This->pTypeInfo);
+-        CoTaskMemFree(This);
+-    }
++    StdDispatch *dispatch = impl_from_IDispatch(iface);
++    return IUnknown_AddRef(dispatch->outer_unk);
++}
+ 
+-    return refCount;
++static ULONG WINAPI StdDispatch_Release(IDispatch *iface)
++{
++    StdDispatch *dispatch = impl_from_IDispatch(iface);
++    return IUnknown_Release(dispatch->outer_unk);
+ }
+ 
+ /******************************************************************************
+@@ -422,17 +386,66 @@ static const IDispatchVtbl StdDispatch_VTable =
+   StdDispatch_Invoke
+ };
+ 
++static HRESULT WINAPI std_dispatch_inner_QueryInterface(IUnknown *iface, REFIID riid, void **obj)
++{
++    StdDispatch *dispatch = impl_from_IUnknown(iface);
++
++    TRACE("%p, %s, %p.\n", iface, debugstr_guid(riid), obj);
++
++    if (IsEqualIID(riid, &IID_IUnknown))
++    {
++        *obj = iface;
++    }
++    else if (IsEqualIID(riid, &IID_IDispatch))
++    {
++        *obj = &dispatch->IDispatch_iface;
++    }
++    else
++    {
++        WARN("Unsupported interface %s.\n", debugstr_guid(riid));
++        *obj = NULL;
++        return E_NOINTERFACE;
++    }
++
++    IUnknown_AddRef((IUnknown *)*obj);
++    return S_OK;
++}
++
++static ULONG WINAPI std_dispatch_inner_AddRef(IUnknown *iface)
++{
++    StdDispatch *dispatch = impl_from_IUnknown(iface);
++    ULONG refcount = InterlockedIncrement(&dispatch->ref);
++
++    TRACE("%p, refcount %lu.\n", iface, refcount);
++
++    return refcount;
++}
++
++static ULONG WINAPI std_dispatch_inner_Release(IUnknown *iface)
++{
++    StdDispatch *dispatch = impl_from_IUnknown(iface);
++    ULONG refcount = InterlockedDecrement(&dispatch->ref);
++
++    TRACE("%p, refcount %lu.\n", iface, refcount);
++
++    if (!refcount)
++    {
++        ITypeInfo_Release(dispatch->pTypeInfo);
++        CoTaskMemFree(dispatch);
++    }
++
++    return refcount;
++}
++
++static const IUnknownVtbl std_dispatch_inner_vtbl =
++{
++    std_dispatch_inner_QueryInterface,
++    std_dispatch_inner_AddRef,
++    std_dispatch_inner_Release,
++};
++
+ /******************************************************************************
+  * CreateStdDispatch [OLEAUT32.32]
+- *
+- * Create and return a standard IDispatch object.
+- *
+- * RETURNS
+- *  Success: S_OK. ppunkStdDisp contains the new object.
+- *  Failure: An HRESULT error code.
+- *
+- * NOTES
+- *  Outer unknown appears to be completely ignored.
+  */
+ HRESULT WINAPI CreateStdDispatch(
+         IUnknown* punkOuter,
+@@ -452,14 +465,14 @@ HRESULT WINAPI CreateStdDispatch(
+         return E_OUTOFMEMORY;
+ 
+     pStdDispatch->IDispatch_iface.lpVtbl = &StdDispatch_VTable;
++    pStdDispatch->IUnknown_inner.lpVtbl = &std_dispatch_inner_vtbl;
++    pStdDispatch->outer_unk = punkOuter ? punkOuter : &pStdDispatch->IUnknown_inner;
++    pStdDispatch->ref = 1;
+     pStdDispatch->pvThis = pvThis;
+     pStdDispatch->pTypeInfo = ptinfo;
+-    pStdDispatch->ref = 1;
+-
+-    /* we keep a reference to the type info so prevent it from
+-     * being destroyed until we are done with it */
+     ITypeInfo_AddRef(ptinfo);
+-    *stddisp = (IUnknown*)&pStdDispatch->IDispatch_iface;
++
++    *stddisp = &pStdDispatch->IUnknown_inner;
+ 
+     return S_OK;
+ }
+diff --git a/dlls/oleaut32/olepicture.c b/dlls/oleaut32/olepicture.c
+index c4559764a..004ff96b8 100644
+--- a/dlls/oleaut32/olepicture.c
++++ b/dlls/oleaut32/olepicture.c
+@@ -165,6 +165,8 @@ typedef struct OLEPictureImpl {
+     BOOL bIsDirty;                  /* Set to TRUE if picture has changed */
+     unsigned int loadtime_magic;    /* If a length header was found, saves value */
+     unsigned int loadtime_format;   /* for PICTYPE_BITMAP only, keeps track of image format (GIF/BMP/JPEG) */
++    DWORD desiredWidth;
++    DWORD desiredHeight;
+ } OLEPictureImpl;
+ 
+ static inline OLEPictureImpl *impl_from_IPicture(IPicture *iface)
+@@ -1265,14 +1267,20 @@ static HRESULT OLEPictureImpl_LoadIcon(OLEPictureImpl *This, BYTE *xbuf, ULONG x
+         return E_FAIL;
+     }
+     i=0;
+-    /* If we have more than one icon, try to find the best.
+-     * this currently means '32 pixel wide'.
+-     */
+     if (cifd->idCount!=1) {
++	/* First try exact match on the desired dimensions */
+ 	for (i=0;i<cifd->idCount;i++) {
+-	    if (cifd->idEntries[i].bWidth == 32)
++	    if (cifd->idEntries[i].bWidth == This->desiredWidth &&
++		cifd->idEntries[i].bHeight == This->desiredHeight)
+ 		break;
+ 	}
++	/* Otherwise, try to find the best. This currently means '32 pixel wide'. */
++	if (i==cifd->idCount) {
++	    for (i=0;i<cifd->idCount;i++) {
++		if (cifd->idEntries[i].bWidth == 32)
++		    break;
++	    }
++	}
+ 	if (i==cifd->idCount) i=0;
+     }
+     if (xread < cifd->idEntries[i].dwDIBOffset + cifd->idEntries[i].dwDIBSize)
+@@ -2530,14 +2538,21 @@ HRESULT WINAPI OleLoadPictureEx( LPSTREAM lpstream, LONG lSize, BOOL fRunmode,
+ {
+   LPPERSISTSTREAM ps;
+   IPicture	*newpic;
++  OLEPictureImpl *pictureImpl;
+   HRESULT hr;
+ 
+   FIXME("%p, %ld, %d, %s, %lu, %lu, %#lx, %p, partially implemented.\n",
+ 	lpstream, lSize, fRunmode, debugstr_guid(riid), xsiz, ysiz, flags, ppvObj);
++  /* hack to prevent this patch from applying in the wrong place */
+ 
+   hr = OleCreatePictureIndirect(NULL,riid,!fRunmode,(LPVOID*)&newpic);
+   if (hr != S_OK)
+     return hr;
++  if (xsiz == LP_DEFAULT && ysiz == LP_DEFAULT)
++      xsiz = ysiz = 32;
++  pictureImpl = impl_from_IPicture(newpic);
++  pictureImpl->desiredWidth = xsiz;
++  pictureImpl->desiredHeight = ysiz;
+   hr = IPicture_QueryInterface(newpic,&IID_IPersistStream, (LPVOID*)&ps);
+   if (hr != S_OK) {
+       ERR("Could not get IPersistStream iface from Ole Picture?\n");
+diff --git a/dlls/oleaut32/safearray.c b/dlls/oleaut32/safearray.c
+index 92a73c768..b5999af93 100644
+--- a/dlls/oleaut32/safearray.c
++++ b/dlls/oleaut32/safearray.c
+@@ -981,7 +981,7 @@ HRESULT WINAPI SafeArrayGetElement(SAFEARRAY *psa, LONG *rgIndices, void *pvData
+         if (*lpBstr)
+         {
+           *lpDest = SysAllocStringByteLen((char*)*lpBstr, SysStringByteLen(*lpBstr));
+-          if (!*lpBstr)
++          if (!*lpDest)
+             hRet = E_OUTOFMEMORY;
+         }
+         else
+diff --git a/dlls/oleaut32/typelib.c b/dlls/oleaut32/typelib.c
+index 9dc4e50f1..ad503acdb 100644
+--- a/dlls/oleaut32/typelib.c
++++ b/dlls/oleaut32/typelib.c
+@@ -1983,7 +1983,7 @@ static HRESULT TLB_size_instance(ITypeInfoImpl *info, SYSKIND sys,
+         break;
+     case VT_VARIANT:
+         *size = sizeof(VARIANT);
+-        if(get_ptr_size(sys) != sizeof(void*))
++        if(ptr_size != sizeof(void*))
+             *size += is_win64 ? -8 : 8; /* 32-bit VARIANT is 8 bytes smaller than 64-bit VARIANT */
+         break;
+     case VT_DECIMAL:
+@@ -3904,7 +3904,15 @@ static WORD *SLTG_DoType(WORD *pType, char *pBlk, TYPEDESC *pTD, const sltg_ref_
+ 	    /* *(pType+1) is offset to a SAFEARRAY, *(pType+2) is type of
+ 	       array */
+ 
+-	    SAFEARRAY *pSA = (SAFEARRAY *)(pBlk + *(++pType));
++	    struct SLTG_SAFEARRAY
++	    {
++	        short cDims;
++	        short fFetures;
++	        int cbElements;
++	        int cLocks;
++	        int pvData;
++	        SAFEARRAYBOUND rgsabound[1];
++	    } *pSA = (struct SLTG_SAFEARRAY *)(pBlk + *(++pType));
+ 
+ 	    pTD->vt = VT_CARRAY;
+ 	    pTD->lpadesc = calloc(1, sizeof(ARRAYDESC) + (pSA->cDims - 1) * sizeof(SAFEARRAYBOUND));
+@@ -4350,7 +4358,17 @@ static void SLTG_ProcessRecord(char *pBlk, ITypeInfoImpl *pTI,
+ 			       const char *pNameTable, SLTG_TypeInfoHeader *pTIHeader,
+ 			       const SLTG_TypeInfoTail *pTITail, const BYTE *hlp_strings)
+ {
+-  SLTG_DoVars(pBlk, pBlk + pTITail->vars_off, pTI, pTITail->cVars, pNameTable, NULL, hlp_strings);
++  sltg_ref_lookup_t *ref_lookup = NULL;
++
++  if (pTIHeader->href_table != 0xffffffff)
++      ref_lookup = SLTG_DoRefs((SLTG_RefInfo*)((char *)pTIHeader + pTIHeader->href_table),
++                               pTI->pTypeLib, (char *)pNameTable);
++
++  if (pTITail->vars_off != 0xffff)
++    SLTG_DoVars(pBlk, pBlk + pTITail->vars_off, pTI, pTITail->cVars,
++                pNameTable, ref_lookup, hlp_strings);
++
++  free(ref_lookup);
+ }
+ 
+ static void SLTG_ProcessAlias(char *pBlk, ITypeInfoImpl *pTI,
+diff --git a/dlls/oleaut32/usrmarshal.c b/dlls/oleaut32/usrmarshal.c
+index 25bce3155..3cbd08178 100644
+--- a/dlls/oleaut32/usrmarshal.c
++++ b/dlls/oleaut32/usrmarshal.c
+@@ -2334,7 +2334,7 @@ HRESULT __RPC_STUB IPropertyBag_Read_Stub(
+ 
+   if(varType & (VT_BYREF | VT_ARRAY | VT_VECTOR))
+   {
+-    FIXME("Variant type %x is byref, array or vector. Not implemented.\n", V_VT(pVar));
++    FIXME("Variant type %lx is byref, array or vector. Not implemented.\n", varType);
+     return E_NOTIMPL;
+   }
+ 
+diff --git a/dlls/oleaut32/varformat.c b/dlls/oleaut32/varformat.c
+index dacdb9673..17849e372 100644
+--- a/dlls/oleaut32/varformat.c
++++ b/dlls/oleaut32/varformat.c
+@@ -313,7 +313,7 @@ static const BYTE fmtMediumTime[0x11] =
+ 
+ static const BYTE fmtLongTime[0x0d] =
+ {
+-  0x0a,FMT_TYPE_DATE,sizeof(FMT_SHORT_HEADER),
++  0x0d,FMT_TYPE_DATE,sizeof(FMT_SHORT_HEADER),
+   0x0,0x0,0x0,0x0,0x0,
+   FMT_DATE_TIME_SYS,FMT_GEN_END
+ };
+@@ -822,7 +822,7 @@ HRESULT WINAPI VarTokenizeFormatString(LPOLESTR lpszFormat, LPBYTE rgbTok,
+        */
+       header->type = FMT_TYPE_DATE;
+       NEED_SPACE(sizeof(BYTE));
+-      pFormat += ARRAY_SIZE(szAMSlashPM);
++      pFormat++;
+       *pOut++ = FMT_DATE_GENERAL;
+       TRACE("gen date\n");
+     }
+@@ -1961,7 +1961,7 @@ static HRESULT VARIANT_FormatString(LPVARIANT pVarIn, LPOLESTR lpszFormat,
+   if ((strHeader->flags & (FMT_FLAG_LT|FMT_FLAG_GT)) == FMT_FLAG_GT)
+     bUpper = TRUE;
+   blanks_first = strHeader->copy_chars - lstrlenW(pSrc);
+-  pToken = (const BYTE*)strHeader + sizeof(FMT_DATE_HEADER);
++  pToken = (const BYTE*)strHeader + sizeof(FMT_STRING_HEADER);
+ 
+   while (*pToken != FMT_GEN_END)
+   {
+@@ -2383,7 +2383,7 @@ HRESULT WINAPI VarFormatPercent(LPVARIANT pVarIn, INT nDigits, INT nLeading, INT
+       if (SUCCEEDED(hRet))
+       {
+         DWORD dwLen = lstrlenW(*pbstrOut);
+-        BOOL bBracket = (*pbstrOut)[dwLen] == ')';
++        BOOL bBracket = (*pbstrOut)[dwLen - 1] == ')';
+ 
+         dwLen -= bBracket;
+         memcpy(buff, *pbstrOut, dwLen * sizeof(WCHAR));
+diff --git a/dlls/oleaut32/variant.c b/dlls/oleaut32/variant.c
+index 48851ba05..07a9eb1bf 100644
+--- a/dlls/oleaut32/variant.c
++++ b/dlls/oleaut32/variant.c
+@@ -204,8 +204,8 @@ static inline HRESULT VARIANT_Coerce(VARIANTARG* pd, LCID lcid, USHORT wFlags,
+     case VT_I4:       return VarUI2FromI4(V_I4(ps), &V_UI2(pd));
+     case VT_UI1:      return VarUI2FromUI1(V_UI1(ps), &V_UI2(pd));
+     case VT_UI4:      return VarUI2FromUI4(V_UI4(ps), &V_UI2(pd));
+-    case VT_I8:       return VarUI4FromI8(V_I8(ps), &V_UI4(pd));
+-    case VT_UI8:      return VarUI4FromUI8(V_UI8(ps), &V_UI4(pd));
++    case VT_I8:       return VarUI2FromI8(V_I8(ps), &V_UI2(pd));
++    case VT_UI8:      return VarUI2FromUI8(V_UI8(ps), &V_UI2(pd));
+     case VT_R4:       return VarUI2FromR4(V_R4(ps), &V_UI2(pd));
+     case VT_R8:       return VarUI2FromR8(V_R8(ps), &V_UI2(pd));
+     case VT_DATE:     return VarUI2FromDate(V_DATE(ps), &V_UI2(pd));
+@@ -1456,7 +1456,8 @@ HRESULT WINAPI VarUdateFromDate(DATE dateIn, ULONG dwFlags, UDATE *lpUdate)
+   lpUdate->st.wSecond = timePart;
+   timePart -= lpUdate->st.wSecond;
+   lpUdate->st.wMilliseconds = 0;
+-  if (timePart > 0.5)
++  if ((dateIn < DATE_MAX || lpUdate->st.wHour != 23 || lpUdate->st.wMinute != 59 ||
++              lpUdate->st.wSecond != 59) && timePart > 0.5)
+   {
+     /* Round the milliseconds, adjusting the time/date forward if needed */
+     if (lpUdate->st.wSecond < 59)
+@@ -3048,52 +3049,69 @@ HRESULT WINAPI VarAnd(LPVARIANT left, LPVARIANT right, LPVARIANT result)
+ 
+     if (leftvt == VT_NULL || rightvt == VT_NULL)
+     {
+-        /*
+-         * Special cases for when left variant is VT_NULL
+-         * (VT_NULL & 0 = VT_NULL, VT_NULL & value = value)
+-         */
+-        if (leftvt == VT_NULL)
++        /* Three-valued logic for `And` with Null:
++         *   zero    And Null = zero  (typed by the resvt computed above)
++         *   nonzero And Null = Null
++         *   Null    And Null = Null
++         *
++         * Both orderings must produce the same result. */
++        VARIANT *other = leftvt == VT_NULL ? right : left;
++
++        switch (V_VT(other))
++        {
++        case VT_EMPTY:                                break;
++        case VT_I1:   if (V_I1(other))                resvt = VT_NULL; break;
++        case VT_UI1:  if (V_UI1(other))               resvt = VT_NULL; break;
++        case VT_I2:   if (V_I2(other))                resvt = VT_NULL; break;
++        case VT_UI2:  if (V_UI2(other))               resvt = VT_NULL; break;
++        case VT_I4:   if (V_I4(other))                resvt = VT_NULL; break;
++        case VT_UI4:  if (V_UI4(other))               resvt = VT_NULL; break;
++        case VT_I8:   if (V_I8(other))                resvt = VT_NULL; break;
++        case VT_UI8:  if (V_UI8(other))               resvt = VT_NULL; break;
++        case VT_INT:  if (V_INT(other))               resvt = VT_NULL; break;
++        case VT_UINT: if (V_UINT(other))              resvt = VT_NULL; break;
++        case VT_BOOL: if (V_BOOL(other))              resvt = VT_NULL; break;
++        case VT_R4:   if (V_R4(other) != 0.0f)        resvt = VT_NULL; break;
++        case VT_R8:   if (V_R8(other) != 0.0)         resvt = VT_NULL; break;
++        case VT_DATE: if (V_DATE(other) != 0.0)       resvt = VT_NULL; break;
++        case VT_CY:   if (V_CY(other).int64)          resvt = VT_NULL; break;
++        case VT_DECIMAL: if (V_DECIMAL(other).Hi32 || V_DECIMAL(other).Lo64) resvt = VT_NULL; break;
++        case VT_BSTR:
+         {
+             VARIANT_BOOL b;
+-            switch(rightvt)
+-            {
+-            case VT_I1:   if (V_I1(right)) resvt = VT_NULL; break;
+-            case VT_UI1:  if (V_UI1(right)) resvt = VT_NULL; break;
+-            case VT_I2:   if (V_I2(right)) resvt = VT_NULL; break;
+-            case VT_UI2:  if (V_UI2(right)) resvt = VT_NULL; break;
+-            case VT_I4:   if (V_I4(right)) resvt = VT_NULL; break;
+-            case VT_UI4:  if (V_UI4(right)) resvt = VT_NULL; break;
+-            case VT_I8:   if (V_I8(right)) resvt = VT_NULL; break;
+-            case VT_UI8:  if (V_UI8(right)) resvt = VT_NULL; break;
+-            case VT_INT:  if (V_INT(right)) resvt = VT_NULL; break;
+-            case VT_UINT: if (V_UINT(right)) resvt = VT_NULL; break;
+-            case VT_BOOL: if (V_BOOL(right)) resvt = VT_NULL; break;
+-            case VT_R4:   if (V_R4(right)) resvt = VT_NULL; break;
+-            case VT_R8:   if (V_R8(right)) resvt = VT_NULL; break;
+-            case VT_CY:
+-                if(V_CY(right).int64)
+-                    resvt = VT_NULL;
+-                break;
+-            case VT_DECIMAL:
+-                if (V_DECIMAL(right).Hi32 || V_DECIMAL(right).Lo64)
+-                    resvt = VT_NULL;
+-                break;
+-            case VT_BSTR:
+-                hres = VarBoolFromStr(V_BSTR(right),
++            hres = VarBoolFromStr(V_BSTR(other),
+                 LOCALE_USER_DEFAULT, VAR_LOCALBOOL, &b);
+-                if (FAILED(hres))
+-                    return hres;
+-                else if (b)
+-                    V_VT(result) = VT_NULL;
+-                else
+-                {
+-                    V_VT(result) = VT_BOOL;
+-                    V_BOOL(result) = b;
+-                }
++            if (FAILED(hres))
+                 goto VarAnd_Exit;
++            if (b)
++                V_VT(result) = VT_NULL;
++            else
++            {
++                V_VT(result) = VT_BOOL;
++                V_BOOL(result) = VARIANT_FALSE;
+             }
++            goto VarAnd_Exit;
+         }
++        default:
++            V_VT(result) = VT_NULL;
++            goto VarAnd_Exit;
++        }
++
+         V_VT(result) = resvt;
++        switch (resvt)
++        {
++        case VT_BOOL: V_BOOL(result) = VARIANT_FALSE; break;
++        case VT_I1:   V_I1(result)   = 0; break;
++        case VT_UI1:  V_UI1(result)  = 0; break;
++        case VT_I2:   V_I2(result)   = 0; break;
++        case VT_UI2:  V_UI2(result)  = 0; break;
++        case VT_I4:   V_I4(result)   = 0; break;
++        case VT_UI4:  V_UI4(result)  = 0; break;
++        case VT_I8:   V_I8(result)   = 0; break;
++        case VT_UI8:  V_UI8(result)  = 0; break;
++        case VT_INT:  V_INT(result)  = 0; break;
++        case VT_UINT: V_UINT(result) = 0; break;
++        }
+         goto VarAnd_Exit;
+     }
+ 
+@@ -3975,7 +3993,7 @@ HRESULT WINAPI VarSub(LPVARIANT left, LPVARIANT right, LPVARIANT result)
+     V_I2(result) = V_I2(&lv) - V_I2(&rv);
+     break;
+     case VT_UI1:
+-    V_UI1(result) = V_UI2(&lv) - V_UI1(&rv);
++    V_UI1(result) = V_UI1(&lv) - V_UI1(&rv);
+     break;
+     case VT_R8:
+     V_R8(result) = V_R8(&lv) - V_R8(&rv);
+@@ -5912,7 +5930,8 @@ HRESULT WINAPI VarImp(LPVARIANT left, LPVARIANT right, LPVARIANT result)
+         case VT_BOOL:   if (V_BOOL(left) == VARIANT_TRUE) resvt = VT_NULL; break;
+         case VT_R4:     if (V_R4(left) == -1.0) resvt = VT_NULL; break;
+         case VT_R8:     if (V_R8(left) == -1.0) resvt = VT_NULL; break;
+-        case VT_CY:     if (V_CY(left).int64 == -1) resvt = VT_NULL; break;
++        /* VT_CY stores values scaled by 10000, so -1 is -10000 in .int64. */
++        case VT_CY:     if (V_CY(left).int64 == -10000) resvt = VT_NULL; break;
+         case VT_DECIMAL:
+             if (V_DECIMAL(left).Hi32 == 0xffffffff)
+                 resvt = VT_NULL;
+diff --git a/dlls/oleaut32/vartype.c b/dlls/oleaut32/vartype.c
+index 9fad7485a..662d68328 100644
+--- a/dlls/oleaut32/vartype.c
++++ b/dlls/oleaut32/vartype.c
+@@ -5236,12 +5236,28 @@ static HRESULT VARIANT_DI_div(const VARIANT_DI * dividend, const VARIANT_DI * di
+             underflow = VARIANT_int_addlossy( quotient->bitsnum, &quotientscale,
+                 ARRAY_SIZE(quotient->bitsnum), remainderplusquotient, &tempquotientscale, 4);
+             if (round_remainder) {
+-                if(remainderplusquotient[4] >= 5){
+-                    unsigned int i;
+-                    unsigned char remainder = 1;
+-                    for (i = 0; i < ARRAY_SIZE(quotient->bitsnum) && remainder; i++) {
+-                        ULONGLONG digit = quotient->bitsnum[i] + 1;
+-                        remainder = (digit > 0xFFFFFFFF) ? 1 : 0;
++                /* Round the quotient to the nearest integer, with exact halves
++                   rounded to the even neighbour. The remainder is left in the
++                   second half of the buffer, and is always less than the divisor,
++                   so comparing it against half of the divisor decides the rounding.
++                 */
++                DWORD halfdivisor[4];
++                BOOL even_divisor;
++                int cmp = 0;
++                unsigned int i;
++
++                memset(halfdivisor, 0, sizeof(halfdivisor));
++                memcpy(halfdivisor, divisor->bitsnum, sizeof(divisor->bitsnum));
++                even_divisor = !VARIANT_int_divbychar(halfdivisor, ARRAY_SIZE(halfdivisor), 2);
++                for (i = ARRAY_SIZE(halfdivisor); i > 0 && !cmp; i--) {
++                    if (remainderplusquotient[3 + i] != halfdivisor[i - 1])
++                        cmp = (remainderplusquotient[3 + i] > halfdivisor[i - 1]) ? 1 : -1;
++                }
++                if (cmp > 0 || (cmp == 0 && even_divisor && (quotient->bitsnum[0] & 1))) {
++                    unsigned char carry = 1;
++                    for (i = 0; i < ARRAY_SIZE(quotient->bitsnum) && carry; i++) {
++                        ULONGLONG digit = (ULONGLONG)quotient->bitsnum[i] + carry;
++                        carry = (digit > 0xFFFFFFFF) ? 1 : 0;
+                         quotient->bitsnum[i] = digit & 0xFFFFFFFF;
+                     }
+                 }
+@@ -5405,7 +5421,7 @@ static HRESULT VARIANT_DI_normalize(VARIANT_DI * val, int exponent2, BOOL isDoub
+         }
+     } else {
+         while (exponent10 < 0 && (val->bitsnum[2] != 0 || val->bitsnum[1] != 0 ||
+-            (val->bitsnum[2] == 0 && val->bitsnum[1] == 0 && (val->bitsnum[0] & 0xFF000000) != 0))) {
++            (val->bitsnum[2] == 0 && val->bitsnum[1] == 0 && val->bitsnum[0] > 9999999))) {
+             int rem10;
+ 
+             rem10 = VARIANT_int_divbychar(val->bitsnum, 3, 10);

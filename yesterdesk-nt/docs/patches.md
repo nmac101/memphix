@@ -50,6 +50,7 @@ Each folder of `wine/patches/` has a document here with one heading for each pat
 - [patches/taskmgr.md](patches/taskmgr.md): Task Manager
 - [patches/console.md](patches/console.md): the console
 - [patches/speed.md](patches/speed.md): speed
+- [patches/backports.md](patches/backports.md): fixes from newer Wine, Wine Staging and Proton
 
 In each document:
 

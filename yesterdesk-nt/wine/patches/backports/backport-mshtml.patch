@@ -1,0 +1,314 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] mshtml: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- mshtml: Handle DISPATCH_PROPERTYGET | DISPATCH_METHOD in dispex_value as property getter.
+  Gabriel Ivăncescu, Wine de79e4f9f2bb
+- mshtml: Update element event handlers when the corresponding attribute value changes.
+  Jacek Caban, Wine 6df983834fe3
+- mshtml: Added IHTMLTextAreaElement::disabled property implementation.
+  Piotr Caban, Wine f4880b7ee65b
+- mshtml: Don't leak gecko attr when creating attribute.
+  Gabriel Ivăncescu, Wine 632963fc4fbb
+- mshtml: Don't leak ref from attribute collection when detaching attribute.
+  Gabriel Ivăncescu, Wine 3131eba5b352
+- mshtml: Don't leak gecko attribute when obtaining DISPID from collection.
+  Gabriel Ivăncescu, Wine 8e6d4b91001e
+- mshtml: Don't leak the attribute after forwarding in setAttributeNode.
+  Gabriel Ivăncescu, Wine e99fc2f7587d
+- mshtml: Don't throw when retrieving window.external if the DocHost returns E_NOINTERFACE.
+  Gabriel Ivăncescu, Wine 0bd80f09c034
+- mshtml: Improve IOleInPlaceActiveObject TranslateAccelerator
+  Alistair Leslie-Hughes, Wine Staging mshtml-TranslateAccelerator/0001-mshtml-Improve-IOleInPlaceActiveObject-TranslateAcce.patch
+Scope: all programs.
+---
+diff --git a/dlls/mshtml/dispex.c b/dlls/mshtml/dispex.c
+index 0af89aca6..a6b8afb05 100644
+--- a/dlls/mshtml/dispex.c
++++ b/dlls/mshtml/dispex.c
+@@ -868,6 +868,7 @@ static HRESULT dispex_value(DispatchEx *This, LCID lcid, WORD flags, DISPPARAMS
+         return This->info->vtbl->value(This, lcid, flags, params, res, ei, caller);
+ 
+     switch(flags) {
++    case DISPATCH_PROPERTYGET | DISPATCH_METHOD:
+     case DISPATCH_PROPERTYGET:
+         V_VT(res) = VT_BSTR;
+         hres = dispex_to_string(This, &V_BSTR(res));
+diff --git a/dlls/mshtml/htmlelem.c b/dlls/mshtml/htmlelem.c
+index b90fc24d2..e3920b697 100644
+--- a/dlls/mshtml/htmlelem.c
++++ b/dlls/mshtml/htmlelem.c
+@@ -1214,6 +1214,9 @@ static HRESULT WINAPI HTMLElement_removeAttribute(IHTMLElement *iface, BSTR strA
+             list_remove(&attr->entry);
+             IHTMLDOMNode_Release(&attr->elem->node.IHTMLDOMNode_iface);
+             attr->elem = NULL;
++
++            /* The collection also keeps ref to us, release it */
++            IHTMLDOMAttribute_Release(&attr->IHTMLDOMAttribute_iface);
+         }
+ 
+         if(id == DISPID_IHTMLELEMENT_STYLE) {
+@@ -4669,6 +4672,7 @@ static HRESULT WINAPI HTMLElement6_setAttributeNode(IHTMLElement6 *iface, IHTMLD
+         return hres;
+ 
+     hres = IHTMLElement4_setAttributeNode(&This->IHTMLElement4_iface, attr, &ret_attr);
++    IHTMLDOMAttribute_Release(attr);
+     if(FAILED(hres))
+         return hres;
+ 
+@@ -8206,6 +8210,7 @@ static HRESULT HTMLAttributeCollection_get_dispid(DispatchEx *dispex, const WCHA
+             if(iter == nsattr)
+                 break;
+         }
++        nsIDOMAttr_Release(nsattr);
+ 
+         assert(i < length);
+         *dispid = MSHTML_DISPID_CUSTOM_MIN + i;
+diff --git a/dlls/mshtml/htmlevent.c b/dlls/mshtml/htmlevent.c
+index cb5c1127b..e579c3309 100644
+--- a/dlls/mshtml/htmlevent.c
++++ b/dlls/mshtml/htmlevent.c
+@@ -4881,6 +4881,45 @@ void update_doc_cp_events(HTMLDocumentNode *doc, cp_static_data_t *cp)
+     }
+ }
+ 
++void event_attr_changed(HTMLDocumentNode *doc, nsIDOMElement *nselem, const WCHAR *name)
++{
++    nsAString name_str, value_str;
++    const PRUnichar *value;
++    HTMLDOMNode *node;
++    IDispatch *disp;
++    eventid_t eid;
++    nsresult nsres;
++    HRESULT hres;
++
++    eid = attr_to_eid(name);
++    if(eid == EVENTID_LAST)
++        return;
++
++    hres = get_node((nsIDOMNode*)nselem, TRUE, &node);
++    if(FAILED(hres))
++        return;
++
++    nsAString_InitDepend(&name_str, name);
++    nsAString_InitDepend(&value_str, NULL);
++
++    nsres = nsIDOMElement_GetAttribute(nselem, &name_str, &value_str);
++    if(NS_SUCCEEDED(nsres)) {
++        nsAString_GetData(&value_str, &value);
++
++        TRACE("%p.%s = %s\n", nselem, debugstr_w(name), debugstr_w(value));
++
++        disp = script_parse_event(doc->window, value);
++        if(disp) {
++            set_event_handler_disp(get_node_event_prop_target(node, eid), eid, disp);
++            IDispatch_Release(disp);
++        }
++    }
++
++    node_release(node);
++    nsAString_Finish(&name_str);
++    nsAString_Finish(&value_str);
++}
++
+ void check_event_attr(HTMLDocumentNode *doc, nsIDOMElement *nselem)
+ {
+     nsIDOMMozNamedAttrMap *attr_map;
+diff --git a/dlls/mshtml/htmlevent.h b/dlls/mshtml/htmlevent.h
+index 3f4e11690..9576d91c9 100644
+--- a/dlls/mshtml/htmlevent.h
++++ b/dlls/mshtml/htmlevent.h
+@@ -98,6 +98,7 @@ typedef struct DOMEvent {
+ 
+ const WCHAR *get_event_name(eventid_t);
+ void check_event_attr(HTMLDocumentNode*,nsIDOMElement*);
++void event_attr_changed(HTMLDocumentNode*,nsIDOMElement*,const WCHAR*);
+ void traverse_event_target(EventTarget*,nsCycleCollectionTraversalCallback*);
+ void release_event_target(EventTarget*);
+ HRESULT set_event_handler(EventTarget*,eventid_t,VARIANT*);
+diff --git a/dlls/mshtml/htmlnode.c b/dlls/mshtml/htmlnode.c
+index 022acccf9..b82ab5710 100644
+--- a/dlls/mshtml/htmlnode.c
++++ b/dlls/mshtml/htmlnode.c
+@@ -1294,6 +1294,7 @@ static HRESULT create_node(HTMLDocumentNode *doc, nsIDOMNode *nsnode, HTMLDOMNod
+         nsres = nsIDOMNode_QueryInterface(nsnode, &IID_nsIDOMAttr, (void **)&nsattr);
+         assert(nsres == NS_OK);
+         hres = create_attr_node(doc, nsattr, &attr);
++        nsIDOMAttr_Release(nsattr);
+         if(SUCCEEDED(hres))
+             *ret = &attr->node;
+         return hres;
+diff --git a/dlls/mshtml/htmltextarea.c b/dlls/mshtml/htmltextarea.c
+index 58d8ff362..f3d560e4d 100644
+--- a/dlls/mshtml/htmltextarea.c
++++ b/dlls/mshtml/htmltextarea.c
+@@ -131,15 +131,35 @@ static HRESULT WINAPI HTMLTextAreaElement_get_status(IHTMLTextAreaElement *iface
+ static HRESULT WINAPI HTMLTextAreaElement_put_disabled(IHTMLTextAreaElement *iface, VARIANT_BOOL v)
+ {
+     HTMLTextAreaElement *This = impl_from_IHTMLTextAreaElement(iface);
+-    FIXME("(%p)->(%x)\n", This, v);
+-    return E_NOTIMPL;
++    nsresult nsres;
++
++    TRACE("(%p)->(%x)\n", This, v);
++
++    nsres = nsIDOMHTMLTextAreaElement_SetDisabled(This->nstextarea, v != VARIANT_FALSE);
++    if(NS_FAILED(nsres)) {
++        ERR("SetDisabled failed: %08lx\n", nsres);
++        return E_FAIL;
++    }
++
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI HTMLTextAreaElement_get_disabled(IHTMLTextAreaElement *iface, VARIANT_BOOL *p)
+ {
+     HTMLTextAreaElement *This = impl_from_IHTMLTextAreaElement(iface);
+-    FIXME("(%p)->(%p)\n", This, p);
+-    return E_NOTIMPL;
++    nsresult nsres;
++    cpp_bool b;
++
++    TRACE("(%p)->(%p)\n", This, p);
++
++    nsres = nsIDOMHTMLTextAreaElement_GetDisabled(This->nstextarea, &b);
++    if(NS_FAILED(nsres)) {
++        ERR("GetDisabled failed: %08lx\n", nsres);
++        return E_FAIL;
++    }
++
++    *p = variant_bool(b);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI HTMLTextAreaElement_get_form(IHTMLTextAreaElement *iface, IHTMLFormElement **p)
+diff --git a/dlls/mshtml/htmlwindow.c b/dlls/mshtml/htmlwindow.c
+index 1977c6137..0fb6e184e 100644
+--- a/dlls/mshtml/htmlwindow.c
++++ b/dlls/mshtml/htmlwindow.c
+@@ -1411,6 +1411,7 @@ static HRESULT WINAPI HTMLWindow2_resizeBy(IHTMLWindow2 *iface, LONG x, LONG y)
+ static HRESULT WINAPI HTMLWindow2_get_external(IHTMLWindow2 *iface, IDispatch **p)
+ {
+     HTMLWindow *This = impl_from_IHTMLWindow2(iface);
++    HRESULT hres;
+ 
+     TRACE("(%p)->(%p)\n", This, p);
+ 
+@@ -1422,7 +1423,14 @@ static HRESULT WINAPI HTMLWindow2_get_external(IHTMLWindow2 *iface, IDispatch **
+     if(!This->outer_window->browser->doc->hostui)
+         return S_OK;
+ 
+-    return IDocHostUIHandler_GetExternal(This->outer_window->browser->doc->hostui, p);
++    hres = IDocHostUIHandler_GetExternal(This->outer_window->browser->doc->hostui, p);
++    if(FAILED(hres)) {
++        *p = NULL;
++        if(hres == E_NOINTERFACE)
++            hres = S_OK;
++    }
++
++    return hres;
+ }
+ 
+ static const IHTMLWindow2Vtbl HTMLWindow2Vtbl = {
+diff --git a/dlls/mshtml/mutation.c b/dlls/mshtml/mutation.c
+index 92fc97a03..b330bf3d8 100644
+--- a/dlls/mshtml/mutation.c
++++ b/dlls/mshtml/mutation.c
+@@ -785,8 +785,27 @@ static void NSAPI nsDocumentObserver_AttributeWillChange(nsIDocumentObserver *if
+ }
+ 
+ static void NSAPI nsDocumentObserver_AttributeChanged(nsIDocumentObserver *iface, nsIDocument *aDocument,
+-        void *aElement, LONG aNameSpaceID, nsIAtom *aAttribute, LONG aModType, const nsAttrValue *aOldValue)
++        /*mozilla::dom::Element*/ void *aElement, LONG aNameSpaceID, nsIAtom *aAttribute, LONG aModType, const nsAttrValue *aOldValue)
+ {
++    HTMLDocumentNode *This = impl_from_nsIDocumentObserver(iface);
++    nsIDOMElement *elem;
++    nsAString name_str;
++    const WCHAR *name;
++    nsresult nsres;
++
++    nsAString_Init(&name_str, NULL);
++    nsres = nsIAtom_ScriptableToString(aAttribute, &name_str);
++    assert(nsres == NS_OK);
++    nsAString_GetData(&name_str, &name);
++
++    TRACE("(%p)->(%p, %s)\n", This, aElement, debugstr_w(name));
++
++    nsres = nsISupports_QueryInterface(aElement, &IID_nsIDOMElement, (void **)&elem);
++    assert(nsres == NS_OK);
++
++    event_attr_changed(This, elem, name);
++    nsAString_Finish(&name_str);
++    nsIDOMElement_Release(elem);
+ }
+ 
+ static void NSAPI nsDocumentObserver_NativeAnonymousChildListChange(nsIDocumentObserver *iface, nsIDocument *aDocument,
+diff --git a/dlls/mshtml/nsiface.idl b/dlls/mshtml/nsiface.idl
+index 1f2131dfb..8bba7d9f8 100644
+--- a/dlls/mshtml/nsiface.idl
++++ b/dlls/mshtml/nsiface.idl
+@@ -143,7 +143,6 @@ typedef nsISupports nsIDOMCSSValue;
+ typedef nsISupports nsIPrintSession;
+ typedef nsISupports nsIControllerCommandTable;
+ typedef nsISupports nsIPrincipal;
+-typedef nsISupports nsIAtom;
+ typedef nsISupports nsISupportsArray;
+ typedef nsISupports nsIContentFilter;
+ typedef nsISupports nsIDOMMediaList;
+@@ -273,6 +272,20 @@ interface nsIRunnable : nsISupports
+     nsresult Run();
+ }
+ 
++[
++    object,
++    uuid(8b8c11d4-3ed5-4079-8974-73c7576cdb34),
++    local
++]
++interface nsIAtom : nsISupports
++{
++  nsresult ScriptableToString(nsAString *_retval);
++  nsresult ToUTF8String(nsACString *_retval);
++  nsresult ScriptableEquals(const nsAString *aString, bool *_retval);
++  bool EqualsUTF8(const nsACString *aString);
++  bool IsStaticAtom();
++}
++
+ [
+     object,
+     uuid(d1899240-f9d2-11d2-bdd6-000064657374),
+diff --git a/dlls/mshtml/oleobj.c b/dlls/mshtml/oleobj.c
+index 7dffdbeee..af32a1c44 100644
+--- a/dlls/mshtml/oleobj.c
++++ b/dlls/mshtml/oleobj.c
+@@ -1392,8 +1392,28 @@ static HRESULT WINAPI DocObjOleInPlaceActiveObject_ContextSensitiveHelp(IOleInPl
+ static HRESULT WINAPI DocObjOleInPlaceActiveObject_TranslateAccelerator(IOleInPlaceActiveObject *iface, LPMSG lpmsg)
+ {
+     HTMLDocumentObj *This = HTMLDocumentObj_from_IOleInPlaceActiveObject(iface);
+-    FIXME("(%p)->(%p)\n", This, lpmsg);
+-    return E_NOTIMPL;
++    HRESULT hres = S_FALSE;
++
++    TRACE("(%p)->(%p)\n", This, lpmsg);
++
++    switch(lpmsg->message)
++    {
++        case WM_KEYDOWN:
++            break;
++        case WM_KEYUP:
++        {
++            TRACE("Processing key %Ix\n", lpmsg->wParam);
++            if (lpmsg->wParam == VK_F5)
++                hres = IOleCommandTarget_Exec(&This->IOleCommandTarget_iface, NULL, OLECMDID_REFRESH, 0, NULL, NULL);
++
++            break;
++        }
++        default:
++            FIXME("Unsupported message %04x\n", lpmsg->message);
++    }
++
++    TRACE("result 0x%08lx\n", hres);
++    return hres;
+ }
+ 
+ static HRESULT WINAPI DocObjOleInPlaceActiveObject_OnFrameWindowActivate(IOleInPlaceActiveObject *iface,

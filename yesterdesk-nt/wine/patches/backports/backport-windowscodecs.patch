@@ -1,0 +1,586 @@
+From: Yesterdesk <yesterdesk@localhost>
+Subject: [PATCH] windowscodecs: fixes from newer Wine and its forks
+
+Purpose: compatibility with older programs and fewer drawing faults.
+Change:
+- windowscodecs: Add support for converting 8bpp indexed to 24bpp format.
+  Dmitry Timoshkov, Wine e7638893df08
+- windowscodecs: Support trivial cases for copying 1bpp indexed data.
+  Dmitry Timoshkov, Wine 57e711d44d16
+- windowscodecs: Add support for converting from 32bpp RGBA to 64bpp RGBA.
+  Dmitry Timoshkov, Wine f83483b37fbf
+- windowscodecs: Fix conversion from 64bpp RGBA to 32bpp BGRA.
+  Dmitry Timoshkov, Wine 95fa88630ee4
+- windowscodecs: Correct GIF LZW compression initialization for images with truncated color palette.
+  Jiajin Cui, Wine 0706ffc06c18
+- windowscodecs: Fix size check in gif copy_interlaced_pixels.
+  Esme Povirk, Wine 45190d46646b
+- windowscodecs: Fix decoding GIFs that fill the LZW code table.
+  Marius Kamm, Wine 89b35d3f7079
+- windowscodecs: Always pass a valid pcbRead pointer to IStream::Read().
+  Shaun Ren, Wine 111e5197390a
+- windowscodecs: Check for multiplication overflow in BMP decoder.
+  Esme Povirk, Wine d22810d47bf3
+- windowscodecs: Check for integer overflow in DDS decoder.
+  Esme Povirk, Wine 258ee951ab1b
+- windowscodecs: Add support for converting 32bppRGB to 32bppBGRA.
+  Dmitry Timoshkov, Wine 6d3de83a2482
+Scope: all programs.
+---
+diff --git a/dlls/windowscodecs/bmpdecode.c b/dlls/windowscodecs/bmpdecode.c
+index ae6feda5b..67e98ac78 100644
+--- a/dlls/windowscodecs/bmpdecode.c
++++ b/dlls/windowscodecs/bmpdecode.c
+@@ -26,6 +26,7 @@
+ #include "winreg.h"
+ #include "wingdi.h"
+ #include "objbase.h"
++#include "intsafe.h"
+ 
+ #include "wincodecs_private.h"
+ 
+@@ -360,7 +361,7 @@ static HRESULT WINAPI BmpFrameDecode_GetThumbnail(IWICBitmapFrameDecode *iface,
+ 
+ static HRESULT BmpFrameDecode_ReadUncompressed(BmpDecoder* This)
+ {
+-    UINT bytesperrow;
++    UINT bitsperrow, bytesperrow;
+     UINT width, height;
+     UINT datasize;
+     int bottomup;
+@@ -383,8 +384,11 @@ static HRESULT BmpFrameDecode_ReadUncompressed(BmpDecoder* This)
+     }
+ 
+     /* row sizes in BMP files must be divisible by 4 bytes */
+-    bytesperrow = (((width * This->bitsperpixel)+31)/32)*4;
+-    datasize = bytesperrow * height;
++    if (UIntMult(width, This->bitsperpixel, &bitsperrow))
++        return E_FAIL;
++    bytesperrow = ((bitsperrow+31)/32)*4;
++    if (!bytesperrow || UIntMult(bytesperrow, height, &datasize))
++        return E_FAIL;
+ 
+     This->imagedata = malloc(datasize);
+     if (!This->imagedata) return E_OUTOFMEMORY;
+@@ -506,8 +510,9 @@ static HRESULT BmpFrameDecode_ReadRLE8(BmpDecoder* This)
+ 
+     width = This->bih.bV5Width;
+     height = abs(This->bih.bV5Height);
+-    bytesperrow = width * 4;
+-    datasize = bytesperrow * height;
++    if (UIntMult(width, 4, &bytesperrow) ||
++        UIntMult(bytesperrow, height, &datasize))
++        return E_FAIL;
+     if (This->bih.bV5ClrUsed && This->bih.bV5ClrUsed < 256)
+         palettesize = 4 * This->bih.bV5ClrUsed;
+     else
+@@ -630,8 +635,9 @@ static HRESULT BmpFrameDecode_ReadRLE4(BmpDecoder* This)
+ 
+     width = This->bih.bV5Width;
+     height = abs(This->bih.bV5Height);
+-    bytesperrow = width * 4;
+-    datasize = bytesperrow * height;
++    if (UIntMult(width, 4, &bytesperrow) ||
++        UIntMult(bytesperrow, height, &datasize))
++        return E_FAIL;
+     if (This->bih.bV5ClrUsed && This->bih.bV5ClrUsed < 16)
+         palettesize = 4 * This->bih.bV5ClrUsed;
+     else
+diff --git a/dlls/windowscodecs/converter.c b/dlls/windowscodecs/converter.c
+index d6be5920e..e7f8a750e 100644
+--- a/dlls/windowscodecs/converter.c
++++ b/dlls/windowscodecs/converter.c
+@@ -738,6 +738,7 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
+             return res;
+         }
+         return S_OK;
++    case format_32bppRGB:
+     case format_32bppBGR:
+         if (prc)
+         {
+@@ -747,6 +748,9 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
+             res = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
+             if (FAILED(res)) return res;
+ 
++            if (source_format == format_32bppRGB)
++                reverse_bgr8(4, pbBuffer, prc->Width, prc->Height, cbStride);
++
+             /* set all alpha values to 255 */
+             for (y=0; y<prc->Height; y++)
+                 for (x=0; x<prc->Width; x++)
+@@ -840,9 +844,9 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
+             BYTE *srcdata;
+             UINT srcstride, srcdatasize;
+             const BYTE *srcrow;
+-            const BYTE *srcpixel;
++            const WORD *srcpixel;
+             BYTE *dstrow;
+-            DWORD *dstpixel;
++            BYTE *dstpixel;
+ 
+             srcstride = 8 * prc->Width;
+             srcdatasize = srcstride * prc->Height;
+@@ -857,15 +861,15 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
+                 srcrow = srcdata;
+                 dstrow = pbBuffer;
+                 for (y=0; y<prc->Height; y++) {
+-                    srcpixel=srcrow;
+-                    dstpixel=(DWORD*)dstrow;
++                    srcpixel=(const WORD *)srcrow;
++                    dstpixel=dstrow;
+                     for (x=0; x<prc->Width; x++) {
+-                        BYTE red, green, blue, alpha;
+-                        srcpixel++; red = *srcpixel++;
+-                        srcpixel++; green = *srcpixel++;
+-                        srcpixel++; blue = *srcpixel++;
+-                        srcpixel++; alpha = *srcpixel++;
+-                        *dstpixel++=alpha<<24|red<<16|green<<8|blue;
++                        dstpixel[2] = (srcpixel[0] + 127) / 257;
++                        dstpixel[1] = (srcpixel[1] + 127) / 257;
++                        dstpixel[0] = (srcpixel[2] + 127) / 257;
++                        dstpixel[3] = (srcpixel[3] + 127) / 257;
++                        srcpixel += 4;
++                        dstpixel += 4;
+                     }
+                     srcrow += srcstride;
+                     dstrow += cbStride;
+@@ -1087,7 +1091,7 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
+         }
+         return S_OK;
+     default:
+-        FIXME("Unimplemented conversion path!\n");
++        FIXME("Unimplemented conversion path %d!\n", source_format);
+         return WINCODEC_ERR_UNSUPPORTEDOPERATION;
+     }
+ }
+@@ -1314,6 +1318,64 @@ static HRESULT copypixels_to_24bppBGR(struct FormatConverter *This, const WICRec
+             return res;
+         }
+         return S_OK;
++
++    case format_8bppIndexed:
++        if (prc)
++        {
++            HRESULT res;
++            INT x, y;
++            BYTE *srcdata;
++            UINT srcstride, srcdatasize;
++            const BYTE *srcrow;
++            const BYTE *srcbyte;
++            BYTE *dstrow;
++            BYTE *dstpixel;
++            WICColor colors[256];
++            IWICPalette *palette;
++            UINT actualcolors;
++
++            res = PaletteImpl_Create(&palette);
++            if (FAILED(res)) return res;
++
++            res = IWICBitmapSource_CopyPalette(This->source, palette);
++            if (SUCCEEDED(res))
++                res = IWICPalette_GetColors(palette, 256, colors, &actualcolors);
++
++            IWICPalette_Release(palette);
++
++            if (FAILED(res)) return res;
++
++            srcstride = prc->Width;
++            srcdatasize = srcstride * prc->Height;
++
++            srcdata = malloc(srcdatasize);
++            if (!srcdata) return E_OUTOFMEMORY;
++
++            res = IWICBitmapSource_CopyPixels(This->source, prc, srcstride, srcdatasize, srcdata);
++            if (SUCCEEDED(res))
++            {
++                srcrow = srcdata;
++                dstrow = pbBuffer;
++                for (y=0; y<prc->Height; y++) {
++                    srcbyte = srcrow;
++                    dstpixel = dstrow;
++                    for (x=0; x<prc->Width; x++)
++                    {
++                        DWORD argb = colors[*srcbyte++];
++                        *dstpixel++ = argb & 0xff;
++                        *dstpixel++ = (argb >> 8) & 0xff;
++                        *dstpixel++ = (argb >> 16) & 0xff;
++                    }
++                    srcrow += srcstride;
++                    dstrow += cbStride;
++                }
++            }
++
++            free(srcdata);
++            return res;
++        }
++        return S_OK;
++
+     case format_24bppBGR:
+     case format_24bppRGB:
+         if (prc)
+@@ -1477,7 +1539,7 @@ static HRESULT copypixels_to_24bppBGR(struct FormatConverter *This, const WICRec
+         return S_OK;
+ 
+     default:
+-        FIXME("Unimplemented conversion path!\n");
++        FIXME("Unimplemented conversion path! (%d)\n", source_format);
+         return WINCODEC_ERR_UNSUPPORTEDOPERATION;
+     }
+ }
+@@ -1489,6 +1551,63 @@ static HRESULT copypixels_to_24bppRGB(struct FormatConverter *This, const WICRec
+ 
+     switch (source_format)
+     {
++    case format_8bppIndexed:
++        if (prc)
++        {
++            HRESULT res;
++            INT x, y;
++            BYTE *srcdata;
++            UINT srcstride, srcdatasize;
++            const BYTE *srcrow;
++            const BYTE *srcbyte;
++            BYTE *dstrow;
++            BYTE *dstpixel;
++            WICColor colors[256];
++            IWICPalette *palette;
++            UINT actualcolors;
++
++            res = PaletteImpl_Create(&palette);
++            if (FAILED(res)) return res;
++
++            res = IWICBitmapSource_CopyPalette(This->source, palette);
++            if (SUCCEEDED(res))
++                res = IWICPalette_GetColors(palette, 256, colors, &actualcolors);
++
++            IWICPalette_Release(palette);
++
++            if (FAILED(res)) return res;
++
++            srcstride = prc->Width;
++            srcdatasize = srcstride * prc->Height;
++
++            srcdata = malloc(srcdatasize);
++            if (!srcdata) return E_OUTOFMEMORY;
++
++            res = IWICBitmapSource_CopyPixels(This->source, prc, srcstride, srcdatasize, srcdata);
++            if (SUCCEEDED(res))
++            {
++                srcrow = srcdata;
++                dstrow = pbBuffer;
++                for (y=0; y<prc->Height; y++) {
++                    srcbyte = srcrow;
++                    dstpixel = dstrow;
++                    for (x=0; x<prc->Width; x++)
++                    {
++                        DWORD argb = colors[*srcbyte++];
++                        *dstpixel++ = (argb >> 16) & 0xff;
++                        *dstpixel++ = (argb >> 8) & 0xff;
++                        *dstpixel++ =  argb & 0xff;
++                    }
++                    srcrow += srcstride;
++                    dstrow += cbStride;
++                }
++            }
++
++            free(srcdata);
++            return res;
++        }
++        return S_OK;
++
+     case format_24bppBGR:
+     case format_24bppRGB:
+         if (prc)
+@@ -1550,7 +1669,7 @@ static HRESULT copypixels_to_24bppRGB(struct FormatConverter *This, const WICRec
+         }
+         return S_OK;
+     default:
+-        FIXME("Unimplemented conversion path!\n");
++        FIXME("Unimplemented conversion path! (%d)\n", source_format);
+         return WINCODEC_ERR_UNSUPPORTEDOPERATION;
+     }
+ }
+@@ -1773,6 +1892,22 @@ static HRESULT copypixels_to_8bppIndexed(struct FormatConverter *This, const WIC
+     return hr;
+ }
+ 
++static HRESULT copypixels_to_1bppIndexed(struct FormatConverter *This, const WICRect *prc,
++    UINT cbStride, UINT cbBufferSize, BYTE *pbBuffer, enum pixelformat source_format)
++{
++    switch (source_format)
++    {
++    case format_1bppIndexed:
++    case format_BlackWhite:
++        if (prc)
++            return IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
++        return S_OK;
++    default:
++        FIXME("Unimplemented conversion path! %d\n", source_format);
++        return WINCODEC_ERR_UNSUPPORTEDOPERATION;
++    }
++}
++
+ static HRESULT copypixels_to_16bppBGRA5551(struct FormatConverter *This, const WICRect *prc,
+     UINT cbStride, UINT cbBufferSize, BYTE *pbBuffer, enum pixelformat source_format)
+ {
+@@ -1891,6 +2026,95 @@ static HRESULT copypixels_to_64bppRGBA(struct FormatConverter *This, const WICRe
+         free(srcdata);
+         return hr;
+     }
++
++    case format_32bppRGBA:
++    {
++        UINT srcstride, srcdatasize;
++        const BYTE *srcpixel;
++        const BYTE *srcrow;
++        WORD *dstpixel;
++        BYTE *srcdata;
++        BYTE *dstrow;
++        INT x, y;
++
++        if (!prc)
++            return S_OK;
++
++        srcstride = 4 * prc->Width;
++        srcdatasize = srcstride * prc->Height;
++
++        srcdata = malloc(srcdatasize);
++        if (!srcdata) return E_OUTOFMEMORY;
++
++        hr = IWICBitmapSource_CopyPixels(This->source, prc, srcstride, srcdatasize, srcdata);
++        if (SUCCEEDED(hr))
++        {
++            srcrow = srcdata;
++            dstrow = pbBuffer;
++            for (y = 0; y < prc->Height; y++)
++            {
++                srcpixel = srcrow;
++                dstpixel = (WORD *)dstrow;
++                for (x = 0; x < prc->Width; x++)
++                {
++                    *dstpixel++ = srcpixel[0] * 257;
++                    *dstpixel++ = srcpixel[1] * 257;
++                    *dstpixel++ = srcpixel[2] * 257;
++                    *dstpixel++ = srcpixel[3] * 257;
++                    srcpixel += 4;
++                }
++                srcrow += srcstride;
++                dstrow += cbStride;
++            }
++        }
++        free(srcdata);
++        return hr;
++    }
++
++    case format_32bppBGRA:
++    {
++        UINT srcstride, srcdatasize;
++        const BYTE *srcpixel;
++        const BYTE *srcrow;
++        WORD *dstpixel;
++        BYTE *srcdata;
++        BYTE *dstrow;
++        INT x, y;
++
++        if (!prc)
++            return S_OK;
++
++        srcstride = 4 * prc->Width;
++        srcdatasize = srcstride * prc->Height;
++
++        srcdata = malloc(srcdatasize);
++        if (!srcdata) return E_OUTOFMEMORY;
++
++        hr = IWICBitmapSource_CopyPixels(This->source, prc, srcstride, srcdatasize, srcdata);
++        if (SUCCEEDED(hr))
++        {
++            srcrow = srcdata;
++            dstrow = pbBuffer;
++            for (y = 0; y < prc->Height; y++)
++            {
++                srcpixel = srcrow;
++                dstpixel = (WORD *)dstrow;
++                for (x = 0; x < prc->Width; x++)
++                {
++                    *dstpixel++ = srcpixel[2] * 257;
++                    *dstpixel++ = srcpixel[1] * 257;
++                    *dstpixel++ = srcpixel[0] * 257;
++                    *dstpixel++ = srcpixel[3] * 257;
++                    srcpixel += 4;
++                }
++                srcrow += srcstride;
++                dstrow += cbStride;
++            }
++        }
++        free(srcdata);
++        return hr;
++    }
++
+     default:
+         FIXME("Unimplemented conversion path %d.\n", source_format);
+         return WINCODEC_ERR_UNSUPPORTEDOPERATION;
+@@ -2189,7 +2413,7 @@ static HRESULT copypixels_to_128bppRGBFloat(struct FormatConverter *This, const
+ }
+ 
+ static const struct pixelformatinfo supported_formats[] = {
+-    {format_1bppIndexed, &GUID_WICPixelFormat1bppIndexed, NULL, TRUE},
++    {format_1bppIndexed, &GUID_WICPixelFormat1bppIndexed, copypixels_to_1bppIndexed, TRUE},
+     {format_2bppIndexed, &GUID_WICPixelFormat2bppIndexed, NULL, TRUE},
+     {format_4bppIndexed, &GUID_WICPixelFormat4bppIndexed, NULL, TRUE},
+     {format_8bppIndexed, &GUID_WICPixelFormat8bppIndexed, copypixels_to_8bppIndexed, TRUE},
+diff --git a/dlls/windowscodecs/ddsformat.c b/dlls/windowscodecs/ddsformat.c
+index a1ef19cd2..d523d3b92 100644
+--- a/dlls/windowscodecs/ddsformat.c
++++ b/dlls/windowscodecs/ddsformat.c
+@@ -855,7 +855,7 @@ static HRESULT WINAPI DdsFrameDecode_CopyPixels(IWICBitmapFrameDecode *iface,
+     bpp = This->info.pixel_format_bpp;
+     if (!bpp) return WINCODEC_ERR_UNSUPPORTEDPIXELFORMAT;
+ 
+-    frame_stride = This->info.width * bpp / 8;
++    frame_stride = This->info.width * (bpp / 8);
+     frame_size = frame_stride * This->info.height;
+     if (!prc) {
+         if (cbStride < frame_stride) return E_INVALIDARG;
+@@ -870,7 +870,7 @@ static HRESULT WINAPI DdsFrameDecode_CopyPixels(IWICBitmapFrameDecode *iface,
+             y + height > This->info.height) {
+             return E_INVALIDARG;
+         }
+-        if (cbStride < width * bpp / 8) return E_INVALIDARG;
++        if (cbStride < width * (bpp / 8)) return E_INVALIDARG;
+         if (cbBufferSize < cbStride * height) return WINCODEC_ERR_INSUFFICIENTBUFFER;
+     }
+ 
+@@ -1431,6 +1431,10 @@ static HRESULT WINAPI DdsDecoder_Dds_GetFrame(IWICDdsDecoder *iface,
+         if (depth > 1) depth /= 2;
+     }
+ 
++    if (This->info.pixel_format_bpp && (frame_height == 0 || frame_width >= (UINT_MAX / (This->info.pixel_format_bpp / 8) / frame_height)))
++        /* Size calculation in CopyPixels may overflow */
++        return E_FAIL;
++
+     hr = DdsFrameDecode_CreateInstance(&frame_decode);
+     if (hr != S_OK) goto end;
+     frame_decode->info.width = frame_width;
+diff --git a/dlls/windowscodecs/gifformat.c b/dlls/windowscodecs/gifformat.c
+index 4fde4f81b..287a49f83 100644
+--- a/dlls/windowscodecs/gifformat.c
++++ b/dlls/windowscodecs/gifformat.c
+@@ -607,7 +607,7 @@ static HRESULT copy_interlaced_pixels(const BYTE *srcbuffer,
+     if (dststride < rc->Width)
+         return E_INVALIDARG;
+ 
+-    if ((dststride * rc->Height) > dstbuffersize)
++    if ((dststride * (rc->Height - 1)) + rc->Width > dstbuffersize)
+         return E_INVALIDARG;
+ 
+     row_offset = rc->X;
+@@ -1415,7 +1415,7 @@ static inline int read_byte(struct input_stream *in, unsigned char *byte)
+     return 0;
+ }
+ 
+-static HRESULT gif_compress(IStream *out_stream, const BYTE *in_data, ULONG in_size)
++static HRESULT gif_compress(IStream *out_stream, const BYTE *in_data, ULONG in_size, int color_bits)
+ {
+     struct input_stream in;
+     struct output_stream out;
+@@ -1429,7 +1429,7 @@ static HRESULT gif_compress(IStream *out_stream, const BYTE *in_data, ULONG in_s
+     out.gif_block.len = 0;
+     out.out = out_stream;
+ 
+-    init_code_bits = suffix = 8;
++    init_code_bits = suffix = max(2, color_bits);
+     if (IStream_Write(out.out, &suffix, sizeof(suffix), NULL) != S_OK)
+         return E_FAIL;
+ 
+@@ -1534,6 +1534,7 @@ static HRESULT WINAPI GifFrameEncode_Commit(IWICBitmapFrameEncode *iface)
+             if (hr == S_OK)
+             {
+                 struct image_descriptor imd;
++                int colors, color_bits = 1;
+ 
+                 /* Image Descriptor */
+                 imd.left = 0;
+@@ -1548,23 +1549,33 @@ static HRESULT WINAPI GifFrameEncode_Commit(IWICBitmapFrameEncode *iface)
+                 }
+                 /* FIXME: interlace flag */
+                 hr = IStream_Write(This->encoder->stream, &imd, sizeof(imd), NULL);
+-                if (hr == S_OK && This->colors)
++                if (hr == S_OK)
+                 {
+-                    UINT i;
+-
+-                    /* Local Color Table */
+-                    memset(gif_palette, 0, sizeof(gif_palette));
+-                    for (i = 0; i < This->colors; i++)
++                    if (This->colors)
+                     {
+-                        gif_palette[i][0] = (This->palette[i] >> 16) & 0xff;
+-                        gif_palette[i][1] = (This->palette[i] >> 8) & 0xff;
+-                        gif_palette[i][2] = This->palette[i] & 0xff;
++                        UINT i;
++
++                        /* Local Color Table */
++                        memset(gif_palette, 0, sizeof(gif_palette));
++                        for (i = 0; i < This->colors; i++)
++                        {
++                            gif_palette[i][0] = (This->palette[i] >> 16) & 0xff;
++                            gif_palette[i][1] = (This->palette[i] >> 8) & 0xff;
++                            gif_palette[i][2] = This->palette[i] & 0xff;
++                        }
++                        hr = IStream_Write(This->encoder->stream, gif_palette, sizeof(gif_palette), NULL);
++                        if (hr == S_OK)
++                            colors = This->colors;
+                     }
+-                    hr = IStream_Write(This->encoder->stream, gif_palette, sizeof(gif_palette), NULL);
++                    else
++                        colors = This->encoder->colors;
++
+                     if (hr == S_OK)
+                     {
++                        while ((1 << color_bits) < colors) color_bits++;
++
+                         /* Image Data */
+-                        hr = gif_compress(This->encoder->stream, This->image_data, This->width * This->height);
++                        hr = gif_compress(This->encoder->stream, This->image_data, This->width * This->height, color_bits);
+                         if (hr == S_OK)
+                             This->committed = TRUE;
+                     }
+diff --git a/dlls/windowscodecs/ungif.c b/dlls/windowscodecs/ungif.c
+index aa0552c04..fc32875c3 100644
+--- a/dlls/windowscodecs/ungif.c
++++ b/dlls/windowscodecs/ungif.c
+@@ -724,7 +724,9 @@ DGifDecompressLine(GifFileType * GifFile,
+                 while (StackPtr != 0 && i < LineLen)
+                     Line[i++] = Stack[--StackPtr];
+             }
+-            if (LastCode != NO_SUCH_CODE) {
++            if (LastCode != NO_SUCH_CODE &&
++                Private->RunningCode - 2 < (LZ_MAX_CODE + 1) &&
++                Prefix[Private->RunningCode - 2] == NO_SUCH_CODE) {
+                 Prefix[Private->RunningCode - 2] = LastCode;
+ 
+                 if (CrntCode == Private->RunningCode - 2) {
+diff --git a/dlls/windowscodecs/wincodecs_common.c b/dlls/windowscodecs/wincodecs_common.c
+index 8da1bfed2..a60e4b70d 100644
+--- a/dlls/windowscodecs/wincodecs_common.c
++++ b/dlls/windowscodecs/wincodecs_common.c
+@@ -188,7 +188,18 @@ HRESULT CDECL stream_getsize(IStream *stream, ULONGLONG *size)
+ 
+ HRESULT CDECL stream_read(IStream *stream, void *buffer, ULONG read, ULONG *bytes_read)
+ {
+-    return IStream_Read(stream, buffer, read, bytes_read);
++    ULONG nread;
++    HRESULT hr;
++
++    /* Ensure that we always pass a non-NULL bytes_read pointer, as some
++     * implementations (e.g. SharpDX) can't handle it being NULL. */
++    if (!bytes_read)
++        bytes_read = &nread;
++
++    hr = IStream_Read(stream, buffer, read, bytes_read);
++    if (SUCCEEDED(hr) && *bytes_read != read)
++        return S_FALSE;
++    return hr;
+ }
+ 
+ HRESULT CDECL stream_seek(IStream *stream, LONGLONG ofs, DWORD origin, ULONGLONG *new_position)
